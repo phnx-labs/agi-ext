@@ -2476,7 +2476,8 @@ ${MADE_SCRIPT}
   function unpackColumns() {
     const cols = main.querySelectorAll(':scope > .pcol');
     if (!cols.length) return;
-    const kids = [...main.children].flatMap((c) => (c.classList.contains('pcol') ? [...c.children] : [c]));
+    // The lane never moves (moving it would blur a reply being typed there); only the columns' topics go back, in the page's order.
+    const kids = [...main.children].flatMap((c) => (c.classList.contains('pcol') ? [...c.children] : c.classList.contains('lane') ? [] : [c]));
     kids.sort((a, b) => (a.__i ?? 0) - (b.__i ?? 0));
     for (const c of cols) c.remove();
     for (const k of kids) main.appendChild(k);
@@ -2503,6 +2504,30 @@ ${MADE_SCRIPT}
     const max = st.scrollWidth - st.clientWidth;
     st.classList.toggle('more-r', max > 1 && st.scrollLeft < max - 1);
     st.classList.toggle('more-l', st.scrollLeft > 1);
+  }
+  // A redraw puts the topics back in place to patch them, then packs them again: where the viewer
+  // scrolled (along the columns and inside each topic) and the reply they were typing come back.
+  function boardHold() {
+    const a = document.activeElement;
+    const input = a && a.matches && a.matches('main .card input') ? a : null;
+    const card = input && input.closest('.card[data-key]');
+    return {
+      x: main.scrollLeft,
+      tops: [...main.querySelectorAll('.grp[data-group] .items')].map((it) => [it.closest('.grp').dataset.group, it.scrollTop]),
+      input: card ? { el: input, key: card.dataset.key, lane: !!card.closest('.lane'), attr: [...input.attributes].find((x) => x.name.startsWith('data-'))?.name, value: input.value, at: [input.selectionStart, input.selectionEnd] } : null,
+    };
+  }
+  function boardRestore(h) {
+    if (!h) return;
+    main.scrollLeft = h.x;
+    for (const [g, top] of h.tops) { const it = main.querySelector('.grp[data-group="' + CSS.escape(g) + '"] .items'); if (it) it.scrollTop = top; }
+    const t = h.input;
+    if (!t || document.activeElement === t.el) return;
+    const el = t.el.isConnected ? t.el : [...main.querySelectorAll('.card[data-key="' + CSS.escape(t.key) + '"]')].filter((c) => !!c.closest('.lane') === t.lane).map((c) => t.attr ? c.querySelector('input[' + t.attr + ']') : null).find(Boolean);
+    if (!el) return;
+    if (!el.value) el.value = t.value;
+    el.focus({ preventScroll: true });
+    try { el.setSelectionRange(t.at[0], t.at[1]); } catch {}
   }
   function boardAfterPatch() {
     for (const st of main.querySelectorAll('.card .cstrip')) chipEdges(st);
@@ -2533,7 +2558,9 @@ ${MADE_SCRIPT}
     if (f.files != null) facts.push([String(f.files), 'files changed']);
     const steps = c.querySelector('.bsteps');
     const hide = c.querySelector('.cmenu [data-act="hide"]');
-    const short = c.classList.contains('short') && !c.querySelector('.ask[data-ask]') && /Unfinished/.test(pill ? pill.textContent : '');
+    const short = !!c.querySelector('.ask.short .slead');
+    const was = bpeek.querySelector('[data-peek-input]');
+    const typed = was ? { value: was.value, focused: document.activeElement === was, at: [was.selectionStart, was.selectionEnd] } : null;
     bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .lg')?.innerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
       + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (machine ? '<span>·</span><span>' + esc(machine.textContent) + '</span>' : '') + '</div>'
       + (q ? '<div><h4>' + (short ? 'Where it stopped' : 'It is asking') + '</h4><div class="stop">' + q.innerHTML + '</div></div>' : '')
@@ -2550,6 +2577,8 @@ ${MADE_SCRIPT}
     const sent = c.querySelector('.ask .asend:not([hidden])');
     const box = bpeek.querySelector('.preply .asend');
     if (box && sent) { box.hidden = false; box.innerHTML = sent.innerHTML; }
+    const input = bpeek.querySelector('[data-peek-input]');
+    if (input && typed) { input.value = typed.value; if (typed.focused) { input.focus({ preventScroll: true }); try { input.setSelectionRange(typed.at[0], typed.at[1]); } catch {} } }
   }
   function openPeek(c) {
     if (!c) return;
@@ -2564,7 +2593,7 @@ ${MADE_SCRIPT}
   function replyTo(card, text) {
     const id = card.dataset.session, held = pendingReply.get(id);
     if (!text.trim() || (held && held.state === 'sending')) return;
-    pendingReply.set(id, { state: 'sending', label: text.length > 40 ? text.slice(0, 40) + '…' : text });
+    pendingReply.set(id, { state: 'sending', text, label: text.length > 40 ? text.slice(0, 40) + '…' : text });
     drawReply(id);
     vscode.postMessage({ type: 'reply', sessionId: id, text });
   }
@@ -2579,6 +2608,8 @@ ${MADE_SCRIPT}
       const q = '“' + p.label + '”';
       if (p.state === 'sent') { send.innerHTML = '<b>Sent</b><span></span>'; send.lastChild.textContent = q; markReplied(el.closest('.card')); }
       else send.textContent = p.state === 'sending' ? 'Sending ' + q + '…' : 'Not sent: ' + p.error;
+      const line = el.querySelector('[data-reply-input]');
+      if (p.state === 'error' && line && !line.value) line.value = p.text;
     }
     syncPeekSend();
   }
@@ -2661,15 +2692,21 @@ ${MADE_SCRIPT}
   // The board's keys, when you are not typing: j/k move, n jumps to what needs you, Space peeks,
   // Enter goes, r replies, / or ⌘F filters, ? shows them, Esc closes the peek.
   function shownCards() {
+    const seen = new Set();
+    // The lane comes first on the page, so a session that also shows in its topic or Favorites is visited there.
     return [...main.querySelectorAll('.card[data-session]')].filter((c) => {
+      if (seen.has(c.dataset.key)) return false;
       for (let el = c; el && el !== main; el = el.parentElement) if (el.style.display === 'none' || el.hidden) return false;
-      return !c.closest('.arts') && !c.closest('.grp.closed') && !(c.closest('.lane') && document.body.classList.contains('lane-folded')) && !c.closest('.empties[hidden]');
+      const on = !c.closest('.arts') && !c.closest('.grp.closed') && !(c.closest('.lane') && document.body.classList.contains('lane-folded')) && !c.closest('.empties[hidden]');
+      if (on) seen.add(c.dataset.key);
+      return on;
     });
   }
   let boardCur = '';
   function curCard() {
     const a = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.card[data-session]') : null;
-    return a || (boardCur ? cardByKey(boardCur) : null);
+    const key = a ? a.dataset.key : boardCur;
+    return key ? (shownCards().find((c) => c.dataset.key === key) || null) : null;
   }
   function focusCard(c) {
     if (!c) return;
@@ -2683,6 +2720,7 @@ ${MADE_SCRIPT}
     if (!keysheet.hidden) { if (e.key === 'Escape' || e.key === '?') { keysheet.hidden = true; return true; } return false; }
     if (e.key === 'Escape' && bpeekKey) { closePeek(); return true; }
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return false;
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"]')) return false;
     if (e.key === '?') { keysheet.hidden = false; return true; }
     if (e.key === '/') { e.preventDefault(); findBox.focus(); findBox.select(); return true; }
     if (boardView !== 'sessions') return false;
@@ -2888,6 +2926,7 @@ ${MADE_SCRIPT}
       const page = document.createElement('template'); page.innerHTML = m.html;
       const head = [...page.content.children].find((c) => c.classList.contains('shead')); if (head) head.remove();
       patchChildren(ctl, head ? head.outerHTML : EMPTY_HEAD);
+      const boardHeld = BOARD && same ? boardHold() : null;
       if (BOARD) unpackColumns();
       if (same) patchChildren(main, page.innerHTML); else main.innerHTML = page.innerHTML;
       for (const [key, place, box] of keepConfirm) cardsOf('key', key).find((c) => placeOf(c) === place)?.appendChild(box);
@@ -2897,6 +2936,7 @@ ${MADE_SCRIPT}
       observeThumbs(main);
       applyFind();
       main.scrollTop = y;
+      boardRestore(boardHeld);
       holdAnchor();
       if (focused) { const el = cardsOf('key', focused.key).find((c) => placeOf(c) === focused.place); if (el) el.focus({ preventScroll: true }); }
       if (m.tab === 'lead') { syncLeadBox(); if (!same || leadEnd) main.scrollTop = main.scrollHeight; }
