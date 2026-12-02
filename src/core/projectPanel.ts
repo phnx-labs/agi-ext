@@ -9,7 +9,7 @@ import * as os from 'os';
 import { extractLinearTicketId, isHostFallbackLabel } from './utils';
 import { isDerivedSessionName } from './remoteSessions';
 import { ticketFace } from './ticketFaces';
-import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
+import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
@@ -304,6 +304,16 @@ export interface SessionLike {
   recap?: { text: string; at: string };
   /** The CLI's done-check (agents-cli `doneVerdict`); absent draws no verdict. */
   doneVerdict?: DoneVerdict;
+  /** How its last turn ended (agents-cli `turnVerdict`): the Sessions tab files an idle card that
+   *  stopped on a question or with work undone under Needs you (`stoppedShortOf`). */
+  turnVerdict?: TurnVerdict;
+  /** What the Sessions tab's peek counts, each only when the row carries it. */
+  tokenCount?: number;
+  durationMs?: number;
+  activityHistogram?: { buckets: { tools: number }[] };
+  subagents?: readonly unknown[];
+  /** Who the session runs for (the CLI's `owner`, an email): your steps show their picture. */
+  owner?: string;
   /** Your turns, oldest first; the last one dates a recap written before it. */
   userTurns?: { atMs: number; text?: string }[];
   lastResponse: string;
@@ -722,6 +732,8 @@ export interface SessionListOptions {
   board?: boolean;
   /** The session under the pointer in the Sessions tab: the panel pins it in place of the front tab's. */
   peek?: { sessionId: string; host: string };
+  /** The Sessions tab's "You" on a step: the owner's picture from the avatar cache, null (the word) until it is there. */
+  youAvatar?: (owner: string) => string | null;
 }
 
 const ACT_ICON = {
@@ -737,6 +749,7 @@ const ACT_ICON = {
   machine: '<rect x="2.5" y="3" width="11" height="7.5" rx="1"/><path d="M6 13.5h4M8 10.5v3"/>',
   state: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
+  peek: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M9.6 3.2v9.6M11.2 6h1.2M11.2 8h1.2"/>',
   merge: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 3 3 5.5 3"/>',
 };
 function glyph(name: keyof typeof ACT_ICON, cls = 'ic'): string {
@@ -880,7 +893,7 @@ function recButton(d: { text?: string; choiceId?: string; label: string } | unde
  *  ▾ opens the full question, every choice (keys 1–9), Other…, Try another way and Edit.
  *  Without a draft the choices stay on the pinned card as before. A listed card shows the
  *  question and its ★, which answers that agent from the list without fronting its tab. */
-function askBlock(s: SessionLike, cards: CardSettings, elsewhere = false): string {
+function askBlock(s: SessionLike, cards: CardSettings, elsewhere = false, inline?: string): string {
   const a = s.attention?.state === 'open' ? s.attention : undefined;
   const q = a?.question ?? s.question ?? undefined;
   const text = plain(q?.text || '');
@@ -900,11 +913,44 @@ function askBlock(s: SessionLike, cards: CardSettings, elsewhere = false): strin
   const question = `<div class="q${permission ? ' cmdq' : ''}${full ? ' full' : ''}" title="${escapeHtml(text)}"${full ? '' : ' data-expand'}>${escapeHtml(text)}</div>`;
   const line = `<div class="aline">${question}${rec}${more}</div>`;
   if (!answers && !rec) return `<div class="ask">${line}</div>`;
-  const tail = `<div class="aother" hidden><input data-ask-input aria-label="Your reply" placeholder="Type a reply · Enter sends"></div><div class="asend" hidden></div>`;
+  // In the Sessions tab's Needs you the reply line is always there (inline: the card's title); elsewhere Other… opens it.
+  const tail = inline && answers
+    ? `<div class="aother inline">${replyLine('data-ask-input', inline)}</div><div class="asend" hidden></div>`
+    : `<div class="aother" hidden><input data-ask-input aria-label="Your reply" placeholder="Type a reply · Enter sends"></div><div class="asend" hidden></div>`;
   if (!answers) return `<div class="ask" data-ask="${escapeHtml(key!)}" data-undo="${cards.answerUndo === 'five' ? 5 : 0}">${line}${tail}</div>`;
   const edit = a?.draft?.text && !a.draft.choiceId ? `<button class="lnk" data-ask-edit="${escapeHtml(a.draft.text)}">Edit the draft</button>` : '';
   const rest = `<div class="amore">${opts ? `<div class="opts">${opts}</div>` : ''}<div class="alt"><button class="lnk" data-ask-other>Other…</button><button class="lnk" data-ask-text="${escapeHtml(TRY_ANOTHER_WAY)}" data-label="Try another way" title="${escapeHtml(TRY_ANOTHER_WAY)}">Try another way</button>${edit}</div></div>`;
   return `<div class="ask${rec ? ' hasrec' : ''}" data-ask="${escapeHtml(key!)}" data-undo="${cards.answerUndo === 'five' ? 5 : 0}">${line}${rest}${tail}</div>`;
+}
+
+/** The Sessions tab's reply line: one input, Enter sends. */
+function replyLine(attr: string, title: string): string {
+  return `<label class="rin"><input ${attr} aria-label="Reply to ${escapeHtml(title)}" placeholder="Reply to ${escapeHtml(title)}" spellcheck="false" autocomplete="off"><kbd aria-hidden="true">↵</kbd></label>`;
+}
+
+/** A turn that stopped short, where an ask would be: the agent's own sentence ("Not done:" when it
+ *  left work undone) and, when its tab is in this window (`inline`, the card's title), the answers
+ *  it offered (keys 1–9) and a reply line, each typed into that tab as the reply box does. */
+function shortBlock(v: StoppedShort, inline?: string): string {
+  const lead = v.kind === 'not_done' ? '<b class="slead">Not done:</b> ' : '';
+  const line = `<div class="aline"><div class="q" title="${escapeHtml(v.quote)}" data-expand>${lead}${escapeHtml(v.quote)}</div></div>`;
+  if (!inline) return `<div class="ask short">${line}</div>`;
+  const opts = v.choices.map((c, i) => `<button class="opt" data-reply-text="${escapeHtml(c)}" data-label="${escapeHtml(c)}">${i < 9 ? `<span class="k">${i + 1}</span>` : ''}<span class="ol">${escapeHtml(c)}</span></button>`).join('');
+  return `<div class="ask short" data-reply="1">${line}${opts ? `<div class="amore"><div class="opts">${opts}</div></div>` : ''}<div class="aother inline">${replyLine('data-reply-input', inline)}</div><div class="asend" hidden></div></div>`;
+}
+
+/** What the Sessions tab's peek shows beyond the card, only what the row carries: when it was
+ *  last active, its tokens, how long it ran, its tool calls, subagents, files changed, its last words. */
+function peekFacts(s: SessionLike, said: string): Record<string, number | string> {
+  const out: Record<string, number | string> = {};
+  if (s.lastActivityMs) out.last = s.lastActivityMs;
+  if (typeof s.tokenCount === 'number') out.tokens = s.tokenCount;
+  if (typeof s.durationMs === 'number') out.ran = s.durationMs;
+  if (s.activityHistogram) out.tools = s.activityHistogram.buckets.reduce((n, b) => n + (b.tools || 0), 0);
+  if (s.subagents) out.subagents = s.subagents.length;
+  if (s.files) out.files = s.files.total;
+  if (said) out.said = said;
+  return out;
 }
 
 /** A thumbnail's markup: no `src` until the webview's cache holds a 480 px copy
@@ -937,9 +983,11 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
 /** The card's ⋯ menu: actions only. Rename (the pinned card's Claude session), Favorites
  *  (for a harness with no logo to click), the session id and folder to copy, then Close the
  *  tab, or Hide for a card with no tab, out of a stray click's way (owner video, 2026-10-17). */
-function cardMenu(s: SessionLike, place: SessionPlace, opts: { favorite?: boolean; rename?: boolean; star?: boolean }): string {
+function cardMenu(s: SessionLike, place: SessionPlace, opts: { favorite?: boolean; rename?: boolean; star?: boolean; where?: { folder: string; machine: string } }): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
-  const items = [
+  const w = opts.where;
+  const info = w ? `<div class="minfo">${w.folder ? `<div><span>Folder</span><b title="${escapeHtml(w.folder)}">${escapeHtml(w.folder)}</b></div>` : ''}<div><span>Machine</span><b>${escapeHtml(w.machine)}</b></div></div>` : '';
+  const items = info + [
     opts.rename ? '<button data-act="rename">Rename…</button>' : '',
     opts.star ? `<button data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}">${opts.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>` : '',
     `<button data-copy="${escapeHtml(s.sessionId)}">Copy session id</button>`,
@@ -964,19 +1012,21 @@ function recapBlock(s: Pick<SessionLike, 'recap' | 'userTurns'>, now: number): s
 
 type Step = NonNullable<SessionLike['timeline']>['steps'][number];
 
-/** One step with its clock time; a harness's own "Recap:" label is dropped. */
-function stepItem(st: Step): string {
+/** One step with its clock time; a harness's own "Recap:" label is dropped. Your step shows
+ *  your picture when the Sessions tab has it, else the word You; `tail` ends the line (the card's age). */
+function stepItem(st: Step, avatar?: string | null, tail = ''): string {
   const t = Date.parse(st.at ?? '');
   const you = st.source === 'user';
   const now = st.live && st.now ? `<span class="fc-now">${escapeHtml(plain(st.now))}</span>` : '';
-  return `<li class="${you ? 'user' : ''}${st.live ? ' live' : ''}"><time>${Number.isFinite(t) ? clock(t) : ''}</time><span class="fc-at">${you ? '<span class="fc-you">You</span> ' : ''}${escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''))}${now}</span></li>`;
+  const who = !you ? '' : avatar ? `<img class="you-av" src="${escapeHtml(avatar)}" alt="You" title="You">` : '<span class="fc-you">You</span> ';
+  return `<li class="${you ? 'user' : ''}${st.live ? ' live' : ''}"><time>${Number.isFinite(t) ? clock(t) : ''}</time><span class="fc-at">${who}${escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''))}${now}</span>${tail}</li>`;
 }
 
 /** A Sessions tab card's last three steps under its question (owner, 2026-11-27 9:46 AM:
- *  "the last two lines or three lines of the activity"). '' without any. */
-function lastSteps(s: SessionLike): string {
+ *  "the last two lines or three lines of the activity"); `tail` ends the newest one. '' without any. */
+function lastSteps(s: SessionLike, avatar?: string | null, tail = ''): string {
   const steps = (s.timeline?.steps ?? []).filter((st) => plain(st.text)).slice(-3);
-  return steps.length ? `<ol class="bsteps" aria-label="Last steps, newest last">${steps.map(stepItem).join('')}</ol>` : '';
+  return steps.length ? `<ol class="bsteps" aria-label="Last steps, newest last">${steps.map((st, i) => stepItem(st, avatar, i === steps.length - 1 ? tail : '')).join('')}</ol>` : '';
 }
 
 /** The pinned card's activity: every step the row carries with its clock time, newest
@@ -986,24 +1036,30 @@ function lastSteps(s: SessionLike): string {
 function activitySteps(s: SessionLike): string {
   const steps = (s.timeline?.steps ?? []).filter((st) => plain(st.text));
   const earlier = s.timeline?.earlier?.steps ?? 0;
-  const items = steps.map(stepItem).join('');
+  const items = steps.map((st) => stepItem(st)).join('');
   const before = earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '';
   return `<div class="fc-act"><div class="fc-k">Activity<a href="#" class="fc-more" data-open-sidebar>Open the sidebar ›</a></div><ol tabindex="0" aria-label="Activity, newest last"${items ? '' : ' hidden'}>${before}${items}</ol></div>`;
 }
 
-export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean }): string {
+export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null }): string {
   const state = sessionStateOf(s);
   const title = cardTitle(s);
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
-  const ask = state === 'asks' && cards.asks !== 'off' ? askBlock(s, cards, opts.answeredElsewhere) : '';
+  // The Sessions tab (opts.steps): a turn that stopped on a question or with work undone says so and waits on you.
+  const board = !!opts.steps && !opts.front;
+  const short = board && !opts.blocked ? stoppedShortOf(state, s.turnVerdict, s.userTurns) : null;
+  const ask = state === 'asks' && cards.asks !== 'off' ? askBlock(s, cards, opts.answeredElsewhere, opts.inline ? title : undefined)
+    : short && cards.asks !== 'off' ? shortBlock(short, opts.inline && place.kind === 'here' ? title : undefined) : '';
   const said = agentLine(s);
   const live = cards.command && state === 'working' && s.activity && !said.startsWith(plain(s.activity).slice(0, 40)) ? s.activity : '';
   const made = opts.made;
   const busy = state === 'working' || state === 'waiting' || state === 'asks';
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
   // A tab here is fronted by the card's own click, so it has no ↗ (owner video, 2026-10-18 8:59 PM).
+  // On the Sessions tab a click on the card goes to the session, so its header's icon peeks instead (owner, 2026-12-02).
   const go = state === 'ended'
     ? (s.resumable === false ? '' : `<button class="act" data-act="resume" title="Resume the agent${hasTab ? ' in its tab' : ''}">${glyph('resume')}</button>`)
+    : board ? `<button class="act" data-act="peek" title="Peek (Space)" aria-label="Peek at ${escapeHtml(title)}">${glyph('peek')}</button>`
     : place.kind === 'here' ? '' : `<button class="act" data-act="focus" title="Focus ${escapeHtml(place.kind === 'window' ? `its tab in ${place.name}` : place.kind === 'ghostty' ? 'its Ghostty window' : 'it')}">${glyph('focus')}</button>`;
   const ticketId = made?.ticket ?? s.ticket ?? '';
   const ticket = ticketId ? ticketFace(ticketId) : null;
@@ -1021,8 +1077,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const items = made?.items;
   const ring = (m: NonNullable<MadeItem['merge']>) => mergeRing(m, opts.mergeWith ?? 'squash');
   const chips = items ? [...items.filter((i) => i.mention).map((i) => madeChip(i, now, ring)), ticketChip, ...items.filter((i) => !i.mention).map((i) => madeChip(i, now, ring))].join('') : [prs, ticketChip, folderChip].join('');
-  const asked = askedAt(s);
-  const waited = (state === 'asks' || state === 'stuck') && Number.isFinite(asked) ? Math.max(0, now - asked) : -1;
+  const asked = short ? short.atMs : askedAt(s);
+  const waited = (state === 'asks' || state === 'stuck' || short) && Number.isFinite(asked) && asked > 0 ? Math.max(0, now - asked) : -1;
   // Background work is named on the pill's hover, never a row of its own (owner, 2026-10-22 12:30 PM).
   const pendHover = pendingLines(s.pending, now).join('\n');
   const counts = pendingCounts(s.pending);
@@ -1030,15 +1086,16 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // word stays in its tooltip and for screen readers, and on the card when Settings asks.
   // A finished turn the CLI's done-check judged says ✓ Done or Not done on the
   // title row, instead of Idle (owner video, 2026-10-18 8:59 PM: no second idle label, no new row).
-  const verdict = opts.blocked || !cards.verdict ? null : verdictChipOf(state, s.doneVerdict);
-  const word = opts.blocked ? 'Blocked' : verdict ? verdict.word : SESSION_STATE_WORD[state];
-  const tip = verdict ? verdict.why : word;
+  const verdict = opts.blocked || short || !cards.verdict ? null : verdictChipOf(state, s.doneVerdict);
+  const word = opts.blocked ? 'Blocked' : short ? short.word : verdict ? verdict.word : SESSION_STATE_WORD[state];
+  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : verdict ? verdict.why : word;
   const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
   const vchip = verdictChipHtml(verdict);
   // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
   const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting');
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
-  const pill = !verdict && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
+  const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
+    : !verdict && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
   // rest of what ⋯ used to list; the card's color already says it needs you (owner video,
@@ -1056,14 +1113,16 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const preview = ask || saidLine(s, said);
   // What it was started with: a card part, off by default, its words only (owner video, 2026-10-19 1:32 AM).
   const started = cards.firstMessage && s.startedAs && cleanTitle(s.startedAs) !== title ? `<div class="started" title="${escapeHtml(`Started with: ${s.startedAs}`)}">${escapeHtml(plain(s.startedAs))}</div>` : '';
+  const strip = cards.chips && chips ? `<div class="cstrip">${chips}</div>` : '';
+  // The Sessions tab's age sits at the bottom: at the end of the chips, else of the newest step, else on a row of its own (owner, 2026-12-02).
+  const stepsHere = opts.steps && !opts.compact && (s.timeline?.steps ?? []).some((st) => plain(st.text));
   // The Sessions tab: its question, then its last steps in place of the latest line, which is the newest step.
-  const steps = opts.steps && !opts.compact ? lastSteps(s) : '';
+  const steps = opts.steps && !opts.compact ? lastSteps(s, opts.avatar, board && !strip ? age : '') : '';
   const text = opts.compact ? (cards.description ? preview : '') : steps
     ? `${started}${ask}${steps}`
     : cards.description
       ? `${started}${preview}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}`
       : ask;
-  const strip = cards.chips && chips ? `<div class="cstrip">${chips}</div>` : '';
   // The repository and the machine share the card's last line; a colored dot there is only ever a state (owner video, 2026-10-27 9:24 AM).
   const host = cards.machine ? `<span class="hst" title="${escapeHtml(place.device)}">${repoTag}${escapeHtml(shortDevice(place.device))}</span>` : '';
   const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">⑂</span>` : '';
@@ -1090,12 +1149,18 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : opts.front
       ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy its title, session id, machine and recap`)}">${escapeHtml(title)}</span>`
       : `<span class="ttl" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
-  const menu = cardMenu(s, place, { favorite: opts.favorite, rename: opts.front && rename.can, star: canStar });
+  // The Sessions tab's ⋯ says where it runs above its actions; the card itself no longer does.
+  const menu = cardMenu(s, place, { favorite: opts.favorite, rename: opts.front && rename.can, star: canStar, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });
   // A listed card's ⋯ and ↗/▶ sit on its last row, so a hover never shortens the title (owner, 2026-11-06).
-  const acts = `<span class="acts">${go}${menu}</span>`;
+  // On the Sessions tab they stay in the header, quiet until the card is hovered: peek, copy, ⋯.
+  const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}${menu}</span>` : `<span class="acts">${go}${menu}</span>`;
   // A card shrunk to its title row (no chips, no machine) keeps its icons there, the age giving way on hover.
-  const lastRow = !!(strip || host);
-  const top = `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}${pill}${age}${copy}${lastRow ? '' : acts}</div>`;
+  const lastRow = board ? !!strip : !!(strip || host);
+  const top = board
+    ? `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}${pill}${acts}</div>`
+    : `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}${pill}${age}${copy}${lastRow ? '' : acts}</div>`;
+  const bottom = !board ? (lastRow ? `<div class="cbot">${strip}${acts}${host}</div>` : '')
+    : strip ? `<div class="cbot">${strip}${age}</div>` : stepsHere || !age ? '' : `<div class="cbot">${age}</div>`;
   // An ended card opens in place on a click, with ▶ Resume and how long it ran (owner video,
   // 2026-11-07 3:11 AM: "I'm clicking on them and nothing is happening").
   const endedRow = state === 'ended' && !opts.front
@@ -1120,14 +1185,14 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const body = opts.front ? frontBody() : `
     ${top}
     ${text}
-    ${cards.previews && thumbs.length ? `<div class="thumbs">${thumbs.join('')}</div>` : ''}${lastRow ? `<div class="cbot">${strip}${acts}${host}</div>` : ''}${endedRow}
+    ${cards.previews && thumbs.length ? `<div class="thumbs">${thumbs.join('')}</div>` : ''}${bottom}${endedRow}
   `;
   const rank = state === 'asks' && s.attention?.state === 'open' ? urgencyOf(s.attention) : 'normal';
   const urgency = rank === 'high' || rank === 'urgent' ? ` u-${rank}` : '';
-  const cls = `card st-${opts.blocked ? 'blocked' : state}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
-  // What the Sessions tab's filters read: your move, a PR ready to merge, something you have not opened.
-  const marks = `${opts.blocked || ballOf(state) === 'move' ? ' data-need="1"' : ''}${items?.some((i) => i.merge) ? ' data-ready="1"' : ''}${items?.some((i) => i.read !== 'seen') ? ' data-unread="1"' : ''}`;
-  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${marks} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}" data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;
+  const cls = `card st-${opts.blocked ? 'blocked' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
+  // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
+  const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said)))}"` : '';
+  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}" data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;
   // data-key pairs the card with its node across a redraw; data-h skips one whose markup is unchanged.
   return `<div class="${cls}" ${attrs} data-key="${escapeHtml(`${s.sessionId}@${s.host}`)}" data-h="${fieldsHash(cls + attrs + body)}">${body}</div>`;
 }
@@ -1225,15 +1290,20 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const shown: CardSettings = prefs.view === 'compact' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false } : cards;
   const listedCards: CardSettings = { ...shown, asks: shown.asks === 'off' ? 'off' : 'question' };
   // A Favorites copy also asks with its question only: the answers stay on its own card.
-  const card = ({ row, place }: { row: SessionLike; place: SessionPlace }, pinned = false, copy = false) => renderSessionCard(row, place, now, {
-    selected: row.sessionId === opts.selectedId, front: pinned, pinned, here, thumbs: opts.thumbsFor?.(row) ?? [], made: opts.madeFor?.(row) ?? null, today: today(row), blocked: blocked(row), project: opts.project, linearName: opts.linearName,
+  // `inline`: a card in the Sessions tab's Needs you, which answers in place.
+  // What each session made, worked out once per draw: its cards and the Sessions tab's Artifacts read it.
+  const madeMemo = new Map<SessionLike, SessionMade | null>();
+  const madeOf = (row: SessionLike) => { if (!madeMemo.has(row)) madeMemo.set(row, opts.madeFor?.(row) ?? null); return madeMemo.get(row)!; };
+  const card = ({ row, place }: { row: SessionLike; place: SessionPlace }, pinned = false, copy = false, inline = false) => renderSessionCard(row, place, now, {
+    selected: row.sessionId === opts.selectedId, front: pinned, pinned, here, thumbs: opts.thumbsFor?.(row) ?? [], made: madeOf(row), today: today(row), blocked: blocked(row), project: opts.project, linearName: opts.linearName,
     // The pinned card is where an ask is answered, so it keeps its answers whatever the list shows (owner video, 2026-10-22 8:50 AM).
-    cards: pinned ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view === 'compact', shelf: pinned ? opts.shelfFor?.(row) : undefined,
+    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view === 'compact', shelf: pinned ? opts.shelfFor?.(row) : undefined,
     favorite: !!opts.favorites?.has(row.sessionId), answeredElsewhere: !pinned && (copy || (!!front && row.sessionId === front.row.sessionId)),
     // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676).
-    drag: !pinned && !copy && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
+    drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
+    inline, avatar: opts.board && row.owner ? opts.youAvatar?.(row.owner) : undefined,
   });
-  return { all, front, blocked, tabHere, cards, today, card };
+  return { all, front, blocked, tabHere, cards, today, card, madeOf };
 }
 
 /** Settings > A card shows: real sessions drawn by the list's own `cardDrawer` with the
@@ -1274,7 +1344,7 @@ export function renderCardPreview(rows: SessionLike[], now: number, opts: Sessio
 
 export function renderSessions(rows: SessionLike[], now: number, opts: SessionListOptions): string {
   const { here, prefs } = opts;
-  const { all, front, blocked, tabHere, cards, today, card } = cardDrawer(rows, now, opts);
+  const { all, front, blocked, tabHere, cards, today, card, madeOf } = cardDrawer(rows, now, opts);
   const visible = visibleSessions(rows, here, prefs);
   const onToday = visible.filter(({ row }) => today(row)).length;
   const openKind = (r: SessionLike) => (r.attention?.state === 'open' ? r.attention.kind : undefined);
@@ -1291,8 +1361,12 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   };
   // Tabs in this window off leaves a tab here listed only while it is your move; ‹ › still walk every tab.
   const others = all.filter((x) => prefs.showOpen || !tabHere(x) || ball(x.row) === 'move');
-  const quiet = (x: { row: SessionLike; place: SessionPlace }) => cards.finishedGroups && !tabHere(x) && (ball(x.row) === 'review' || ball(x.row) === 'idle');
-  const rest = others.filter((x) => !quiet(x));
+  // The Sessions tab's Needs you: every live session holding your move, and every idle one whose
+  // last turn stopped on a question or with work undone; they leave their groups for it.
+  const shortOf = (r: SessionLike) => (blocked(r) ? null : stoppedShortOf(sessionStateOf(r), r.turnVerdict, r.userTurns));
+  const inLane = (x: { row: SessionLike }) => !!opts.board && sessionStateOf(x.row) !== 'ended' && (ball(x.row) === 'move' || !!shortOf(x.row));
+  const quiet = (x: { row: SessionLike; place: SessionPlace }) => cards.finishedGroups && !tabHere(x) && !inLane(x) && (ball(x.row) === 'review' || ball(x.row) === 'idle');
+  const rest = others.filter((x) => !quiet(x) && !inLane(x));
   // The tab row's two controls, as on every tab; ☀ is a Show item in ⇅. The filter box is the page's own, under the tabs.
   const head = tabHead(menuHtml(prefs, opts.todayId && (onToday || prefs.todayOnly) ? { id: opts.todayId, n: onToday } : undefined));
   const tail = '<div class="bulk" hidden></div>';
@@ -1365,7 +1439,60 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  return head + pinned + sections.map(section).join('') + tail;
+  return head + pinned + (opts.board ? needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + sections.map(section).join('') + renderArtifacts(all, madeOf, now) : sections.map(section).join('')) + tail;
+}
+
+/** The Sessions tab's Needs you lane, pinned first: what holds your move by urgency and wait,
+ *  then turns that stopped short, longest waiting first; each card under its topic's name and
+ *  answering in place. Folding it and the Columns layout are the page's own (vscode state). */
+function needsYouLane(items: { row: SessionLike; place: SessionPlace }[], o: {
+  yourMove: (a: { row: SessionLike }, b: { row: SessionLike }) => number; ball: (r: SessionLike) => string; shortOf: (r: SessionLike) => StoppedShort | null;
+  topicOf: (x: { row: SessionLike; place: SessionPlace }) => string; here: SessionHere; card: (x: { row: SessionLike; place: SessionPlace }, pinned?: boolean, copy?: boolean, inline?: boolean) => string;
+}): string {
+  const moves = items.filter((x) => o.ball(x.row) === 'move').sort(o.yourMove);
+  const shorts = items.filter((x) => o.ball(x.row) !== 'move').sort((a, b) => o.shortOf(a.row)!.atMs - o.shortOf(b.row)!.atMs);
+  const cards = [...moves, ...shorts].map((x) => {
+    const topic = o.topicOf(x);
+    const name = topic || x.place.name;
+    const icon = topic ? topicIcon(topic) : placeIcon(x.place, o.here);
+    return `<div class="lw" data-key="lw:${escapeHtml(`${x.row.sessionId}@${x.row.host}`)}"><div class="ltopic">${icon}<em>${escapeHtml(name)}</em></div>${o.card(x, false, false, true)}</div>`;
+  }).join('');
+  return `<section class="lane" data-key="lane" aria-label="Needs you"><div class="lbox"><div class="lh"><i></i><b>Needs you</b><span class="n">${items.length}</span><button class="lfold" title="Fold" aria-label="Fold Needs you"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg></button></div><div class="li">${cards}</div><div class="lempty"${items.length ? ' hidden' : ''}>Nothing needs you.</div></div></section>`;
+}
+
+/** The Sessions tab's Artifacts: every page, image, document and PR the listed sessions made,
+ *  newest first by kind, from what each card's Made row already holds (nothing is read). A tile
+ *  opens as that session's chip does, and is found by its name, its path and the session's title. */
+function renderArtifacts(all: { row: SessionLike; place: SessionPlace }[], madeOf: (r: SessionLike) => SessionMade | null, now: number): string {
+  type Tile = { kind: 'Pages' | 'Images' | 'Documents' | 'Pull requests'; key: string; label: string; at: number; html: string };
+  const tiles = new Map<string, Tile>();
+  for (const { row } of all) {
+    const made = madeOf(row);
+    if (!made) continue;
+    const who = cardTitle(row);
+    const owner = `data-art-session="${escapeHtml(row.sessionId)}" data-host="${escapeHtml(row.host)}"`;
+    const foot = (at: number) => `<div class="am"><span class="s">${escapeHtml(who)}</span>${at ? `<span class="w">${escapeHtml(ageWords(at, now))}</span>` : ''}</div>`;
+    const add = (t: Omit<Tile, 'html'>, attrs: string, preview: string, name: boolean) => {
+      if (tiles.has(t.key)) return;
+      const hay = `${t.label} ${t.key} ${who}`.toLowerCase();
+      tiles.set(t.key, { ...t, html: `<a class="at" href="#" ${attrs} data-hay="${escapeHtml(hay)}" title="${escapeHtml(t.key)}">${preview}<div class="ab">${name ? `<div class="an">${escapeHtml(t.label)}</div>` : ''}${foot(t.at)}</div></a>` });
+    };
+    for (const i of made.items ?? []) {
+      const at = i.atMs ?? 0;
+      if (i.kind === 'pr') add({ kind: 'Pull requests', key: i.key, label: i.label, at }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(i.label)}${i.word ? ` · ${escapeHtml(i.word)}` : ''}</div>`, true);
+      else if (/\.html?$/i.test(i.path!)) add({ kind: 'Pages', key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page"><span class="pt">${escapeHtml(i.label)}</span></div>`, false);
+      else add({ kind: 'Documents', key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(baseName(i.path!))}</div>`, true);
+    }
+    for (const img of made.folders.flatMap((f) => f.images)) {
+      add({ kind: 'Images', key: img.path, label: img.name, at: row.lastActivityMs }, `${owner} data-artifact="${escapeHtml(img.path)}"`, `<div class="pv">${thumbImg(img.uri, img.path, img.name)}</div>`, true);
+    }
+  }
+  const made = [...tiles.values()];
+  const kinds = (['Pages', 'Images', 'Documents', 'Pull requests'] as const).map((k) => {
+    const xs = made.filter((t) => t.kind === k).sort((a, b) => b.at - a.at);
+    return xs.length ? `<h3>${k}<span class="n">${xs.length}</span></h3><div class="agrid">${xs.map((t) => t.html).join('')}</div>` : '';
+  }).join('');
+  return `<section class="arts" data-key="arts" data-n="${made.length}">${kinds || '<div class="empty">Nothing made yet: pages, images and PRs the agents make show here.</div>'}</section>`;
 }
 
 /** An ended session with no title, no words from its agent and no prompt of yours. */

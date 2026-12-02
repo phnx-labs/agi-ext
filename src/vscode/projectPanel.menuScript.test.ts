@@ -85,12 +85,13 @@ test('the filter bar keeps only the listed cards that match every word typed, su
   deliver({ type: 'html', tab: 'sessions', html: draw({}, [row('a', 1), row('b', 2)]) });
   const box = el('[data-find]') as unknown as HTMLInputElement;
   const shown = () => [...document.querySelectorAll('main .grp .items .card')].filter((c) => (c as unknown as HTMLElement).style.display !== 'none').map((c) => (c as unknown as HTMLElement).dataset.session);
-  box.value = 'task b';
+  // Words in any order, split on whitespace (the page once split on the letter s).
+  box.value = 'b.   task';
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
   expect(shown()).toEqual(['b']);
   // A stream tick redraws the list; what was typed still filters it.
   deliver({ type: 'html', tab: 'sessions', html: draw({}, [row('a', 1), row('b', 2), row('c', 3)]) });
-  expect((el('[data-find]') as unknown as HTMLInputElement).value).toBe('task b');
+  expect((el('[data-find]') as unknown as HTMLInputElement).value).toBe('b.   task');
   expect(shown()).toEqual(['b']);
   box.value = 'nothing like this';
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);

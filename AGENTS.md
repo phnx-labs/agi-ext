@@ -146,7 +146,12 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   pointer rests on is the Project panel's pinned card in place of the front tab's
   (`ProjectPanelController.peek`, `SessionListOptions.peek`), and no tab comes forward until a
   click; leaving the page or hiding the tab gives the pinned card back to the front tab. Its
-  stream demand is its own
+  Needs you lane (`needsYouLane`) holds your move and every idle row whose `turnVerdict` stopped
+  short (`stoppedShortOf`, `src/shared/sessionState.ts`); a lane card answers with the ask's one
+  `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
+  other send path. Its peek (the header icon, or Space) draws only the card's `data-peek`
+  (`peekFacts`), never a read; Columns, the lane's fold and the Artifacts view live in the
+  webview's own state. Its stream demand is its own
   (`setProjectSessionsVisible(…, 'board')`). When the viewer opened each PR and page from a
   Made row lives in `globalState` (`agents.made.opened`, newest 3000), with the first run's
   time as the line before which nothing counts as new (`agents.made.since`).

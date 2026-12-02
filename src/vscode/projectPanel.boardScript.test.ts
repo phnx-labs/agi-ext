@@ -1,8 +1,10 @@
-// The Sessions tab (⌘⇧K, the approved prototype of 2026-11-26): the panel's real script and
-// patch in happy-dom, drawn in board mode. One click on a card goes to its session, the pointer
-// on a card shows it in the panel's pinned card; each card carries its last three steps; the four
-// views filter by what each card carries; a PR or page opened from a Made row is reported seen;
-// a ready PR's ring starts Review's merge flow without going to the session.
+// The Sessions tab (⌘⇧K, the approved prototypes of 2026-11-26 and 2026-12-02): the panel's real
+// script and patch in happy-dom, drawn in board mode. One click on a card goes to its session, its
+// peek icon opens the peek beside the board, the pointer on a card shows it in the panel's pinned
+// card; each card carries its last three steps and its age at the bottom; what needs you, a turn
+// that stopped short included, sits in the Needs you lane and answers there with one message;
+// Grid or Columns; the keys; a PR or page opened from a Made row is reported seen; a ready PR's
+// ring starts Review's merge flow without going to the session.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { vscodeDouble } from '../testing/vscodeDouble';
@@ -32,6 +34,14 @@ const rows: Row[] = [
     { text: 'Recap: you asked to ship it, and it is merged.', at: new Date(NOW - 120_000).toISOString() },
   ] } }),
   row('c', 2),
+  // Idle, its last turn left work undone, its tab here: Needs you, and a reply types into that tab.
+  row('d', 3, { tabHere: true, turnVerdict: { kind: 'not_done', quote: "I still haven't run Neon.", choices: ['Run it now', 'Skip it'], atMs: NOW - 180_000 },
+    tokenCount: 30_000_000, durationMs: 5_760 * 60_000, activityHistogram: { buckets: [{ tools: 120 }, { tools: 66 }] }, subagents: [{}, {}], files: { total: 4 },
+    timeline: { steps: [{ text: 'Recap: tried the credentials', at: new Date(NOW - 200_000).toISOString() }] } }),
+  // Idle, its last turn ended on a question, elsewhere: Needs you, with no reply line (nothing here can type it).
+  row('e', 4, { turnVerdict: { kind: 'asks', quote: 'Copy them into LinkedIn yourself?', choices: ['Yes'], atMs: NOW - 240_000 } }),
+  // A verdict you already answered (you wrote after it) is no longer a stop.
+  row('f', 5, { turnVerdict: { kind: 'asks', quote: 'Old question?', choices: [], atMs: NOW - 600_000 }, userTurns: [{ atMs: NOW - 300_000 }] }),
 ];
 const madeFor = (s: Row) => ({
   prs: [], ticket: null, folders: [],
@@ -53,9 +63,10 @@ const sent: { type: string; sessionId?: string; host?: string; key?: string; pat
 const script = page.match(/<script[^>]*>([\s\S]*?)<\/script[^>]*>/i)![1];
 const main = document.querySelector('main') as unknown as HTMLElement;
 (window.HTMLElement.prototype as unknown as { animate(): unknown }).animate = function () { return {}; };
-new Function('window', 'document', 'acquireVsCodeApi', 'CSS', 'IntersectionObserver', 'innerWidth', 'innerHeight', script)(
-  window, document, () => ({ postMessage: (m: { type: string }) => sent.push(m), getState: () => ({}), setState: () => undefined }), { escape: (s: string) => s.replace(/["\\]/g, '\\$&') },
-  class { observe() { /* the thumbnails are not under test */ } unobserve() { /* noop */ } disconnect() { /* noop */ } }, 1200, 800,
+let state: Record<string, unknown> = {};
+new Function('window', 'document', 'acquireVsCodeApi', 'CSS', 'IntersectionObserver', 'getComputedStyle', 'innerWidth', 'innerHeight', script)(
+  window, document, () => ({ postMessage: (m: { type: string }) => sent.push(m), getState: () => state, setState: (s: Record<string, unknown>) => { state = s; } }), { escape: (s: string) => s.replace(/["\\]/g, '\\$&') },
+  class { observe() { /* the thumbnails are not under test */ } unobserve() { /* noop */ } disconnect() { /* noop */ } }, (el: Element) => window.getComputedStyle(el as never), 1200, 800,
 );
 const deliver = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data }));
 const $ = (sel: string) => document.querySelector(sel) as unknown as HTMLElement;
@@ -65,22 +76,142 @@ const shown = () => $$('.grp .items .card').filter((c) => c.style.display !== 'n
 deliver({ type: 'tab', tab: 'sessions' });
 deliver({ type: 'html', tab: 'sessions', html: draw() });
 
-test('the Sessions tab pins nothing and always shows its filter with four counted views', () => {
+const key = (k: string) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }) as unknown as Event);
+const lane = () => $$('.lane .lw > .card').map((c) => c.dataset.session);
+
+test('the Sessions tab pins nothing and always shows its filter, Sessions and Artifacts counted', () => {
   expect($$('.front-pin')).toHaveLength(0);
   expect(($('.frow') as unknown as { hidden: boolean }).hidden).toBe(false);
-  expect([...document.querySelectorAll('.bseg [data-seg]')].map((b) => `${b.getAttribute('data-seg')} ${b.querySelector('.n')!.textContent}`))
-    .toEqual(['all 3', 'need 1', 'ready 2', 'unread 3']);
+  expect([...document.querySelectorAll('.vtabs [data-view]')].map((b) => `${b.getAttribute('data-view')} ${b.querySelector('.n')!.textContent}`))
+    .toEqual(['sessions 6', 'artifacts 2']);
+  expect(document.querySelector('.bseg')).toBeNull();
 });
 
-test('each view keeps only the cards that carry it', () => {
-  ($('.bseg [data-seg="need"]')).click();
-  expect(shown()).toEqual(['a']);
-  ($('.bseg [data-seg="ready"]')).click();
-  expect(shown().sort()).toEqual(['a', 'b']);
-  ($('.bseg [data-seg="unread"]')).click();
-  expect(shown().sort()).toEqual(['a', 'b', 'c']);
-  ($('.bseg [data-seg="all"]')).click();
-  expect(shown().sort()).toEqual(['a', 'b', 'c']);
+test('Needs you holds the open ask, then the turns that stopped short, and they leave their groups', () => {
+  expect(lane()).toEqual(['a', 'e', 'd']);
+  expect(shown().sort()).toEqual(['b', 'c', 'f']);
+  expect($('.lane .lh .n').textContent).toBe('3');
+  const d = $('.lane .card[data-session="d"]');
+  expect(d.querySelector('.top .pill')!.textContent).toBe('Unfinished');
+  expect(d.querySelector('.ask .q')!.textContent).toBe("Not done: I still haven't run Neon.");
+  expect($('.lane .card[data-session="e"] .top .pill').textContent).toBe('Asks');
+  // The answered one stays where it was, an ordinary idle card.
+  expect($('.grp .card[data-session="f"] .top .pill').textContent).toBe('Idle');
+});
+
+test('a reply from Needs you sends exactly one message of its kind', () => {
+  sent.length = 0;
+  ($('.lane .card[data-session="a"] .opt')).click();
+  expect(sent.filter((m) => m.type === 'answer')).toEqual([{ type: 'answer', key: 'k-a', choice: undefined, text: 'Yes' } as never]);
+  expect(sent.filter((m) => m.type === 'focus' || m.type === 'reply')).toEqual([]);
+  deliver({ type: 'answered', key: 'k-a', error: null });
+  expect($('.lane .card[data-session="a"] .asend').textContent).toBe('Sent“Yes”');
+  expect($('.lane .card[data-session="a"] .top .pill').textContent).toBe('Working');
+  sent.length = 0;
+  const input = $('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement;
+  input.value = 'go ahead';
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  expect(sent).toEqual([{ type: 'reply', sessionId: 'd', text: 'go ahead' }]);
+  deliver({ type: 'replyResult', sessionId: 'd', ok: true });
+  expect($('.lane .card[data-session="d"] .asend').textContent).toBe('Sent“go ahead”');
+  // A stop with no tab here has no reply line: nothing here could type it.
+  expect($('.lane .card[data-session="e"] [data-reply-input]')).toBeNull();
+});
+
+test('the peek icon opens the peek in one click and goes nowhere; a click on the card still goes once', () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  sent.length = 0;
+  ($('.lane .card[data-session="d"] [data-act="peek"]')).click();
+  expect(sent.filter((m) => m.type !== 'peek')).toEqual([]);
+  expect($('.bpeek').classList.contains('on')).toBe(true);
+  expect($('.bpeek h2').textContent).toBe('Task d');
+  expect([...document.querySelectorAll('.bpeek .facts span')].map((x) => x.textContent)).toEqual(['last active, ' + new Date(NOW - 180_000).toLocaleDateString([], { month: 'short', day: 'numeric' }), 'tokens used', 'running', 'tool calls', 'subagents', 'files changed']);
+  expect([...document.querySelectorAll('.bpeek .facts b')].slice(1).map((x) => x.textContent)).toEqual(['30M', '4d 0h', '186', '2', '4']);
+  expect([...document.querySelectorAll('.bpeek .pa button')].map((b) => b.textContent)).toEqual(['Open↵']);
+  // A card the row says little about shows only what it has.
+  ($('.grp .card[data-session="c"] [data-act="peek"]')).click();
+  expect([...document.querySelectorAll('.bpeek .facts span')].map((x) => x.textContent)).toEqual([expect.stringContaining('last active')]);
+  key('Escape');
+  expect($('.bpeek').classList.contains('on')).toBe(false);
+  sent.length = 0;
+  ($('.grp .card[data-session="c"] .bsteps, .grp .card[data-session="c"] .said') ?? $('.grp .card[data-session="c"] .top .ttl')).click();
+  expect(sent).toEqual([{ type: 'focus', sessionId: 'c', host: 'this-mac' }]);
+  // The question is part of the card: one click goes to the session, it does not expand in place.
+  sent.length = 0;
+  ($('.card[data-session="e"] .ask .q')).click();
+  expect(sent).toEqual([{ type: 'focus', sessionId: 'e', host: 'this-mac' }]);
+  expect($('.card[data-session="e"]').classList.contains('ask-open')).toBe(false);
+  // An open ask's block carries data-undo; only the Undo button answers to it.
+  sent.length = 0;
+  ($('.card[data-session="a"] .ask[data-ask] .q')).click();
+  expect(sent).toEqual([{ type: 'focus', sessionId: 'a', host: 'this-mac' }]);
+});
+
+test('the age sits at the bottom: after the chips, else on the newest step, else on a row of its own', () => {
+  expect($$('.card .top .age')).toHaveLength(0);
+  expect($('.card[data-session="b"] .cbot > .cstrip + .age')).not.toBeNull();
+  expect($('.lane .card[data-session="d"] .bsteps li:last-child > .age.wait')).not.toBeNull();
+  expect($('.grp .card[data-session="f"] .cbot > .age:only-child')).not.toBeNull();
+  // No "+N" fold: every chip stays in the strip that scrolls sideways.
+  expect($$('.cstrip *').some((el) => /^\+\d+$/.test(el.textContent!.trim()))).toBe(false);
+  // Folder and machine moved from the card into ⋯.
+  expect($$('.card .cbot .hst')).toHaveLength(0);
+  expect($('.grp .card[data-session="c"] .cmenu .minfo').textContent).toContain('Machine');
+});
+
+test('Grid | Columns packs the topics into columns and back, and the page remembers it and the fold', () => {
+  ($('[data-layout="cols"]') as unknown as HTMLElement).click();
+  expect(document.body.classList.contains('cols')).toBe(true);
+  expect($$(':scope > .pcol').length).toBeGreaterThan(0);
+  expect(state.boardLayout).toBe('cols');
+  // A redraw patches the page's own order, then packs again.
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  expect($$(':scope > .pcol .grp').length).toBe($$('.grp').length - $$('.grp').filter((g) => !g.querySelector('.items > .card')).length);
+  ($('.lane .lfold')).click();
+  expect(document.body.classList.contains('lane-folded')).toBe(true);
+  expect(state.laneFolded).toBe(true);
+  ($('.lane .lfold')).click();
+  ($('[data-layout="grid"]') as unknown as HTMLElement).click();
+  expect(document.body.classList.contains('cols')).toBe(false);
+  expect($$(':scope > .pcol')).toHaveLength(0);
+  expect(state.boardLayout).toBe('grid');
+});
+
+test('keys: j and k move between cards, n to what needs you, Space peeks, Enter goes', () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  (document.activeElement as unknown as HTMLElement | null)?.blur?.();
+  key('j');
+  expect((document.activeElement as unknown as HTMLElement).dataset.session).toBe('a');
+  key('j'); key('j');
+  expect((document.activeElement as unknown as HTMLElement).dataset.session).toBe('d');
+  key('k');
+  expect((document.activeElement as unknown as HTMLElement).dataset.session).toBe('e');
+  key('n');
+  expect((document.activeElement as unknown as HTMLElement).dataset.session).toBe('d');
+  key(' ');
+  expect($('.bpeek').classList.contains('on')).toBe(true);
+  expect($('.bpeek h2').textContent).toBe('Task d');
+  key(' ');
+  expect($('.bpeek').classList.contains('on')).toBe(false);
+  sent.length = 0;
+  key('Enter');
+  expect(sent).toEqual([{ type: 'focus', sessionId: 'd', host: 'this-mac' }]);
+  key('?');
+  expect(($('.bkeysheet') as unknown as { hidden: boolean }).hidden).toBe(false);
+  key('Escape');
+  expect(($('.bkeysheet') as unknown as { hidden: boolean }).hidden).toBe(true);
+});
+
+test('the filter splits on whitespace, not the letter s (it was /s+/ in the page)', () => {
+  expect(script).not.toContain('split(/s+/)');
+  expect(script).toContain('split(/\\s+/)');
+  const box = $('[data-find]') as unknown as HTMLInputElement;
+  box.value = 'neon   task';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect($$('.lane .lw').filter((w) => w.style.display !== 'none').map((w) => w.querySelector('.card')!.getAttribute('data-session'))).toEqual(['d']);
+  expect($('.lane .lh .n').textContent).toBe('1');
+  box.value = '';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });
 
 test('one click on a card goes to its session', () => {

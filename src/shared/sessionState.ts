@@ -230,6 +230,34 @@ export interface DoneVerdict {
   at: string;
 }
 
+/** How the agent's last turn ended (agents-cli `turnVerdict` on the row): `asks` when it ended
+ *  on a question to you, `not_done` when it left work undone, with the agent's own sentence and
+ *  the answers it offered. `done` and `waiting` draw nothing. Absent on an older CLI. */
+export interface TurnVerdict {
+  kind: 'asks' | 'not_done' | 'done' | 'waiting';
+  quote: string;
+  choices: string[];
+  atMs: number;
+}
+
+/** A turn that stopped short: an idle card whose last turn ended on a question or with work
+ *  undone, so it waits on you though nothing is open (the Sessions tab's Needs you). Null
+ *  while it works, waits or asks, once you wrote after the verdict, or without a quote. */
+export interface StoppedShort {
+  kind: 'asks' | 'not_done';
+  word: 'Asks' | 'Unfinished';
+  quote: string;
+  choices: string[];
+  atMs: number;
+}
+
+export function stoppedShortOf(state: SessionStateKey, v: TurnVerdict | null | undefined, userTurns?: readonly { atMs: number }[]): StoppedShort | null {
+  if (!v || state !== 'idle' || (v.kind !== 'asks' && v.kind !== 'not_done') || !v.quote.trim()) return null;
+  const last = userTurns?.length ? userTurns[userTurns.length - 1]!.atMs : 0;
+  if (last > v.atMs) return null;
+  return { kind: v.kind, word: v.kind === 'asks' ? 'Asks' : 'Unfinished', quote: v.quote.replace(/\s*\n+\s*/g, ' ').trim(), choices: v.choices, atMs: v.atMs };
+}
+
 /** Each gap the CLI names, in words; a gap this version does not know shows as the CLI wrote it. */
 const DONE_GAP_WORDS: Record<string, string> = {
   'open-pr': 'a PR it opened is still open',

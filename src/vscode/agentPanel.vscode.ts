@@ -30,7 +30,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { createHash } from 'crypto';
+import { gravatarUrl } from '../core/avatarCache';
 import * as os from 'os';
 import { displayPath } from '../core/displayPath';
 import * as terminals from './terminals.vscode';
@@ -1003,7 +1003,7 @@ class AgentPanelProvider implements vscode.WebviewViewProvider {
           const email = live.owner.trim().toLowerCase();
           snapshot.requester = {
             name: email.split('@')[0],
-            avatar: 'https://www.gravatar.com/avatar/' + createHash('sha256').update(email).digest('hex') + '?d=404&s=40',
+            avatar: gravatarUrl(email),
           };
         }
         if (webview) {

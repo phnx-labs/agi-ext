@@ -6,6 +6,11 @@ const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg',
 const RETRY_MS = 10 * 60_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 
+/** A session owner's picture: the Gravatar for their email that artifacts-cli also uses. */
+export function gravatarUrl(email: string): string {
+  return 'https://www.gravatar.com/avatar/' + createHash('sha256').update(email.trim().toLowerCase()).digest('hex') + '?d=404&s=40';
+}
+
 /** People's pictures (Linear assignees, GitHub PR authors), each downloaded once into
  *  `dir` and drawn from there, so no redraw, window or restart fetches one again. */
 export class AvatarCache {
