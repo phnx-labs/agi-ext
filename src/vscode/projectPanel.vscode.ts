@@ -2609,8 +2609,9 @@ ${MADE_SCRIPT}
       if (p.state === 'sent') { send.innerHTML = '<b>Sent</b><span></span>'; send.lastChild.textContent = q; markReplied(el.closest('.card')); }
       else send.textContent = p.state === 'sending' ? 'Sending ' + q + '…' : 'Not sent: ' + p.error;
       const line = el.querySelector('[data-reply-input]');
-      if (p.state === 'error' && line && !line.value) line.value = p.text;
+      if (p.state === 'error' && line && !line.value && !p.refilled) line.value = p.text;
     }
+    if (p && p.state === 'error') p.refilled = true;
     syncPeekSend();
   }
   // Sent: until the stream says otherwise, the card reads Working (its next draw shows the truth).
