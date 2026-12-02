@@ -290,3 +290,40 @@ test('one PR’s ring on two cards counts down, stops and lands as one (review o
   deliver({ type: 'merged', repo: 'me/x', number: 7, error: '', merged: true });
   expect(rings().every((r) => r.classList.contains('v-merged'))).toBe(true);
 });
+
+test('a redraw in Columns keeps the reply being typed in Needs you and where the columns were scrolled', () => {
+  ($('[data-layout="cols"]')).click();
+  expect($$('main > .pcol').length).toBeGreaterThan(0);
+  const input = $('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement;
+  input.focus(); input.value = 'half typed';
+  main.scrollLeft = 120;
+  const x = main.scrollLeft;
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  const after = $('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement;
+  expect(document.activeElement as unknown).toBe(after);
+  expect(after.value).toBe('half typed');
+  expect(main.scrollLeft).toBe(x);
+  expect($$('main > .pcol').length).toBeGreaterThan(0);
+  after.blur();
+});
+
+test('Enter or Space on a button is that button’s, never a session’s', () => {
+  key('j');
+  sent.length = 0;
+  const grid = $('[data-layout="grid"]');
+  grid.focus();
+  grid.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  grid.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true }) as unknown as Event);
+  expect(sent.filter((m) => m.type === 'focus')).toEqual([]);
+  expect($('.bpeek').classList.contains('on')).toBe(false);
+});
+
+test('a reply that was not sent comes back to its line', () => {
+  const input = $('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement;
+  input.value = 'try again';
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  expect(input.value).toBe('');
+  deliver({ type: 'replyResult', sessionId: 'd', ok: false, error: 'No tab here' });
+  expect(($('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement).value).toBe('try again');
+  expect($('.lane .card[data-session="d"] .asend').textContent).toBe('Not sent: No tab here');
+});
