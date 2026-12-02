@@ -124,6 +124,12 @@ describe('resolveProject', () => {
     expect(at({ doneVerdict: { state: 'maybe', gaps: [], at: '2026-10-18T20:00:00Z' } }).doneVerdict).toBeUndefined();
     expect(at({ doneVerdict: { state: 'done', gaps: [] } }).doneVerdict).toBeUndefined();
     expect(at({}).doneVerdict).toBeUndefined();
+    // How its last turn ended, as `agents feed watch --json` sends it (captured 2026-12-01).
+    expect(at({ turnVerdict: { kind: 'asks', quote: 'Do you want task pages to get their own cards?', choices: ['Extend cards', '', 'Leave as is'], atMs: 1796134062678 } }).turnVerdict)
+      .toEqual({ kind: 'asks', quote: 'Do you want task pages to get their own cards?', choices: ['Extend cards', 'Leave as is'], atMs: 1796134062678 });
+    expect(at({ turnVerdict: { kind: 'not_done', quote: 'I still haven\'t run Neon.', choices: [], atMs: 1 } }).turnVerdict?.kind).toBe('not_done');
+    expect(at({ turnVerdict: { kind: 'maybe', quote: 'x', choices: [], atMs: 1 } }).turnVerdict).toBeUndefined();
+    expect(at({}).turnVerdict).toBeUndefined();
     expect(at({ forkOf: '4aa3c855-eb2e' }).forkOf).toBe('4aa3c855-eb2e');
     expect(at({}).forkOf).toBeUndefined();
     // Tickets it created, and what it only acted on: entries the CLI filled in, else absent.

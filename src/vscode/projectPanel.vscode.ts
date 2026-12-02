@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { runAgentsArgs, runCliArgs } from '../core/agentsBin';
-import { AvatarCache } from '../core/avatarCache';
+import { AvatarCache, gravatarUrl } from '../core/avatarCache';
 import { issuesMenu, nextMilestone, openMilestones, parseGoals, type Goals } from '../core/goals';
 import { resolveLaunchTarget, type LaunchTarget } from '../core/launchTarget';
 import { mergeNow } from './prMerge.vscode';
@@ -218,7 +218,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       // the one reply rail; the mic is the Active Session sidebar's recorder.
       else if (msg.type === 'reply' && typeof msg.sessionId === 'string' && typeof msg.text === 'string') {
         const error = deliverReply(terminals.getBySessionId(msg.sessionId), msg.text);
-        void view.webview.postMessage({ type: 'replyResult', ok: !error, ...(error ? { error } : {}) });
+        void view.webview.postMessage({ type: 'replyResult', sessionId: msg.sessionId, ok: !error, ...(error ? { error } : {}) });
       }
       else if (msg.type === 'dictate' || msg.type === 'dictationState') dictationMessage(msg, view.webview);
       else if (msg.type === 'openSidebar') revealAgentPanel();
@@ -627,13 +627,13 @@ class ProjectPanelController {
     this.board = new ProjectView(this, context, true);
     // Before the first run everything counts as seen, so nothing starts out marked new (C5).
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
-    this.avatars = new AvatarCache(path.join(os.homedir(), '.agents', '.cache', 'avatars'), () => this.view.avatarsArrived());
+    // A picture that arrives redraws Issues or Review, and the Sessions tab, whose steps show yours.
+    this.avatars = new AvatarCache(path.join(os.homedir(), '.agents', '.cache', 'avatars'), () => { this.view.avatarsArrived(); void this.board.redrawSessions(); });
   }
 
   /** A person's picture from the avatar cache as the webview loads it; null (initials) until it is there. */
-  private avatarUri(url: string): string | null {
+  private avatarUri(url: string, webview = this.view.view?.webview): string | null {
     const file = this.avatars.file(url);
-    const webview = this.view.view?.webview;
     return file && webview ? webview.asWebviewUri(vscode.Uri.file(file)).toString() : null;
   }
 
@@ -1250,7 +1250,8 @@ class ProjectPanelController {
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
     const subject = currentAgentPanelSubject();
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, todayId: this.todayId, blockedIds, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash' } };
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, todayId: this.todayId, blockedIds, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+      youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
   /** Agents: Next Agent That Needs You: fronts the session tab › fronts in
@@ -1477,6 +1478,20 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
 }
 
 /** The panel's webview document; exported for the script syntax test. */
+/** The Sessions tab's two views: its sessions, and everything they made. */
+const BOARD_VIEWS = '<div class="vtabs" role="tablist" aria-label="Show"><button data-view="sessions" aria-pressed="true">Sessions<span class="n"></span></button><button data-view="artifacts" aria-pressed="false">Artifacts<span class="n"></span></button></div>';
+/** Grid or Columns, and the keyboard sheet. */
+const BOARD_TOOLS = '<span class="bview" role="group" aria-label="Layout">'
+  + '<button data-layout="grid" aria-pressed="true" title="Grid" aria-label="Grid"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg></button>'
+  + '<button data-layout="cols" aria-pressed="false" title="Columns" aria-label="Columns"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="3.2" height="11" rx="1"/><rect x="6.9" y="2.5" width="3.2" height="7.5" rx="1"/><rect x="11.3" y="2.5" width="2.2" height="5" rx="1"/></svg></button></span>'
+  + '<button class="bkeys" data-keys title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>';
+/** What the keys do on the Sessions tab, in the sheet ? opens. */
+const BOARD_KEYS: [string, string][] = [['J K', 'Next or previous session'], ['N', 'Next one that needs you'], ['Space', 'Peek at it'], ['Enter', 'Go to it'], ['R', 'Reply'], ['1 to 9', 'Pick one of its answers'], ['/ or ⌘F', 'Filter'], ['Esc', 'Close the peek, clear the filter'], ['?', 'This sheet']];
+const BOARD_OVERLAYS = '<aside class="bpeek" aria-label="Session details" aria-hidden="true"></aside>'
+  + '<div class="bkeysheet" hidden><div class="mb" role="dialog" aria-label="Keyboard shortcuts"><h3>Keyboard</h3><table>'
+  + BOARD_KEYS.map(([k, what]) => `<tr><td>${k.split(' ').map((w) => (w === 'to' || w === 'or' ? w : `<kbd>${w}</kbd>`)).join(' ')}</td><td>${what}</td></tr>`).join('')
+  + '</table></div></div>';
+
 export function shell(cspSource: string, logoCss = '', board = false): string {
   const n = getNonce();
   return /* html */ `<!doctype html>
@@ -1695,21 +1710,171 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .said-q { flex: none; color: var(--r-gold); font-weight: 700; }
   .mi-pr { display: inline-flex; align-items: center; gap: 2px; flex: none; }
   .mi-pr .pring { width: 20px; height: 20px; } .mi-pr .pring svg { width: 16px; height: 16px; }
-  /* The Sessions tab (⌘⇧K): the panel's own cards in a grid, the filter and its four views on top. */
+  /* The Sessions tab (⌘⇧K, the approved prototype of 2026-12-02): one toolbar (Sessions | Artifacts,
+     the filter, Grid | Columns, ?), a Needs you lane pinned first, then the topics as a grid or packed columns. */
   body.board { background: var(--vscode-editor-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }
-  body.board main { padding: 0 18px 24px; }
-  body.board .frow { display: flex; padding: 12px 18px 4px; gap: 10px; align-items: center; flex-wrap: wrap; }
-  body.board .frow[hidden] { display: flex; }
-  body.board .hfind { flex: 1 1 320px; }
-  body.board .bseg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--r-edge); border-radius: 8px; }
-  body.board .bseg button { font: inherit; color: var(--r-caption); background: none; border: 0; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
-  body.board .bseg button[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); }
-  body.board .bseg button .n { margin-left: 4px; }
+  body.board main { padding: 14px 20px 24px; }
+  body.board .sctl { display: none; }
+  body.board .frow, body.board .frow[hidden] { display: flex; height: 48px; box-sizing: border-box; padding: 0 20px; gap: 18px; align-items: center; flex-wrap: nowrap; border-bottom: 1px solid color-mix(in srgb, var(--r-text) 8%, transparent); }
+  body.board .vtabs { display: flex; align-self: stretch; gap: 4px; }
+  body.board .vtabs button { position: relative; height: 100%; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--r-faint); cursor: pointer; }
+  body.board .vtabs button:hover, body.board .vtabs button[aria-pressed="true"] { color: var(--r-text); }
+  body.board .vtabs button[aria-pressed="true"]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--r-gold-line); }
+  body.board .vtabs .n { margin-left: 6px; font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  body.board .hfind { flex: 0 1 230px; margin-left: auto; transition: flex-basis .18s ease; }
+  body.board .hfind:focus-within { flex-basis: 340px; }
+  body.board .hfind input { height: 28px; padding: 0 44px 0 28px; border-radius: 7px; border: 1px solid transparent; background: color-mix(in srgb, var(--r-text) 5%, transparent); }
+  body.board .hfind input:focus { border-color: color-mix(in srgb, var(--r-gold-line) 60%, transparent); }
+  body.board .hfind svg { left: 10px; }
+  body.board .hfind kbd { position: absolute; right: 7px; font: 10.5px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--r-edge); pointer-events: none; }
+  body.board .hfind:focus-within kbd { display: none; }
+  body.board .bview { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: color-mix(in srgb, var(--r-text) 5%, transparent); }
+  body.board .bview button, body.board .bkeys { width: 28px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--r-faint); cursor: pointer; font: inherit; }
+  body.board .bview button:hover, body.board .bkeys:hover { color: var(--r-text); }
+  body.board .bview button[aria-pressed="true"] { background: color-mix(in srgb, var(--r-text) 11%, transparent); color: var(--r-text); }
+  body.board .bview svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+  body.board .bkeys { width: auto; padding: 0 8px; font: 11px var(--vscode-editor-font-family, monospace); border: 1px solid var(--r-edge); }
+  body.board.arts .bview { visibility: hidden; }
+  /* Grid: every topic a grid of cards. */
   body.board .grp .items { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; align-items: stretch; }
-  body.board .grp .items > .card { display: flex; flex-direction: column; min-height: 132px; box-sizing: border-box; }
-  body.board .grp .items > .card > .cbot { margin-top: auto; padding-top: 6px; }
+  body.board :is(.grp .items, .lane .lw) > .card { display: flex; flex-direction: column; min-height: 132px; box-sizing: border-box; }
+  body.board :is(.grp .items, .lane .lw) > .card > .cbot { margin-top: auto; padding-top: 6px; }
   body.board .grp .items > .emptyrow, body.board .grp .items > .empties { grid-column: 1 / -1; }
   body.board .card.sel { box-shadow: none; }
+  body.board .card { cursor: pointer; }
+  body.board .card:focus-visible { outline: 2px solid color-mix(in srgb, var(--r-gold-line) 85%, transparent); outline-offset: 2px; }
+  /* The header's peek, copy and ⋯ are always there, quiet until the card is hovered; the age sits at the bottom. */
+  body.board .card .top .acts { display: flex; gap: 0; flex: none; margin-right: -4px; opacity: .5; transition: opacity .12s; }
+  body.board .card:is(:hover, :focus-within, :has(.cmore[open])) .top .acts { opacity: 1; }
+  body.board .card .act .ic { fill: none; stroke: currentColor; }
+  body.board .card .cbot { align-items: center; }
+  body.board .card :is(.cbot, .bsteps li) > .age { flex: none; margin-left: auto; padding-left: 8px; font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); white-space: nowrap; }
+  body.board .card .bsteps > li:has(> .age) { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  body.board .card :is(.cbot, .bsteps li) > .age.wait { color: var(--r-need); }
+  body.board .bsteps li .you-av { width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; margin-right: 5px; box-shadow: 0 0 0 1px var(--r-edge-hi); }
+  body.board .bsteps li.user .fc-at:has(.you-av) { font-style: normal; color: var(--r-text); }
+  /* ⋯ opens beside its button above everything (placed by the page), so no column's scroll clips it. */
+  body.board .card:has(.cmore[open]) { filter: none; } /* a filter would make the card the fixed menu's frame */
+  body.board .cmenu { position: fixed; z-index: 1000; width: 240px; padding: 5px; border-radius: 10px; box-shadow: var(--r-float); }
+  body.board .cmenu .minfo { padding: 5px 9px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--r-edge); display: grid; gap: 3px; cursor: default; }
+  body.board .cmenu .minfo div { display: flex; gap: 8px; font-size: 11.5px; min-width: 0; }
+  body.board .cmenu .minfo span { flex: none; width: 52px; color: var(--r-faint); }
+  body.board .cmenu .minfo b { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  /* Chips scroll sideways under the wheel; an edge fades where more are hidden (never a "+N"). */
+  body.board .card .cbot .cstrip { overscroll-behavior-x: contain; }
+  .cstrip.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+  .cstrip.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+  .cstrip.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+  /* A turn that stopped short reads like an ask: Asks or Unfinished, the agent's sentence, "Not done:" first. */
+  .card.short .pill.short { color: var(--r-need); border-color: var(--r-need); } .card.short .pill.short i { background: var(--r-need) !important; }
+  .card .ask .slead { font-weight: 600; color: var(--r-need); }
+  /* Needs you answers in place: the choices (keys 1–9) and one reply line; once sent, the card says so. */
+  body.board .lane .ask .amore { display: block; } body.board .lane .ask .alt { display: none; }
+  body.board .card .ask { padding: 0; background: none; }
+  body.board .card .ask .aline { padding: 7px 10px; border-radius: 8px; background: var(--r-warn-tint); }
+  body.board .card:is(.st-stuck, .st-blocked, .u-high, .u-urgent) .ask .aline { background: color-mix(in srgb, var(--r-bad) 14%, transparent); }
+  body.board .card .ask .opts { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 5px; margin-top: 7px; }
+  body.board .card .ask .opt, .bpeek .opt { border-color: color-mix(in srgb, var(--r-need) 45%, transparent); background: color-mix(in srgb, var(--r-need) 10%, transparent); border-radius: 7px; padding: 3px 9px; }
+  body.board .card .ask .opt:hover, .bpeek .opt:hover { background: color-mix(in srgb, var(--r-need) 22%, transparent); }
+  .ask .aother.inline { margin-top: 7px; }
+  .card .aother.inline .rin input { width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--r-text); font-size: 12px; }
+  .rin { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 9px; height: 28px; border-radius: 8px; background: var(--r-well); box-shadow: inset 0 0 0 1px var(--r-edge); cursor: text; }
+  .rin:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-need) 70%, transparent); }
+  .rin input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--r-text); font: inherit; font-size: 12px; }
+  .rin input::placeholder { color: var(--r-faint); }
+  .rin kbd { font: 10px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  body.board .card .asend.sent b { color: var(--r-ok); font-weight: 600; margin-right: 6px; }
+  body.board .card.replied :is(.amore, .aother) { display: none; }
+  /* Columns: the lane pinned left, then topics packed top to bottom into columns that scroll sideways. */
+  body.board.cols { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  body.board.cols main { flex: 1; min-height: 0; display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; overflow-y: hidden; padding: 16px 20px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  body.board.cols main > .grp { display: none; }
+  body.board.cols .pcol { flex: 0 0 344px; width: 344px; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 14px; scroll-snap-align: start; }
+  body.board.cols .pcol > .grp, body.board.cols .pprobe > .grp { display: flex; margin: 0; padding: 0; min-height: 0; flex-direction: column; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 5%, transparent); flex: 0 1 auto; }
+  body.board.cols .pcol > .grp:only-child { flex: 1 1 auto; max-height: 100%; }
+  body.board.cols .grp .gh { padding: 11px 14px 7px; border: 0; gap: 8px; }
+  body.board.cols .grp .gh:hover { background: none; }
+  body.board.cols .grp .gh :is(.car, .gmv, .gneed) { display: none; }
+  body.board.cols .grp .items { display: flex; flex-direction: column; gap: 8px; padding: 2px 8px 8px; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+  body.board.cols :is(.grp .items, .lane .li) .card { flex: 0 0 auto; min-height: 0; min-width: 0; max-width: 100%; }
+  body.board.cols .card * { min-width: 0; }
+  body.board .pprobe { position: absolute; visibility: hidden; width: 344px; }
+  /* Needs you: gold, foldable; in Columns a topic-sized column pinned at the left edge. */
+  body.board .lane { margin: 0 0 22px; padding: 0; border: 0; }
+  body.board .lane .lbox { border-radius: 12px; padding-bottom: 10px; background: color-mix(in srgb, var(--r-need) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-need) 26%, transparent); }
+  body.board .lane .lh { display: flex; align-items: center; gap: 8px; padding: 11px 10px 7px 14px; font-size: 12px; }
+  body.board .lane .lh i { width: 7px; height: 7px; border-radius: 50%; background: var(--r-need); flex: none; }
+  body.board .lane .lh b { font-weight: 600; } body.board .lane .lh .n { color: var(--r-need); font: 11px var(--vscode-editor-font-family, monospace); }
+  body.board .lane .lfold { margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--r-faint); cursor: pointer; transform: rotate(90deg); }
+  body.board .lane .lfold:hover { color: var(--r-text); background: color-mix(in srgb, var(--r-text) 8%, transparent); }
+  body.board .lane .lfold svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+  body.board .lane .li { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; padding: 2px 10px; }
+  body.board .lane .ltopic { display: flex; align-items: center; gap: 6px; margin: 4px 0 4px 6px; font-size: 11px; color: var(--r-faint); }
+  body.board .lane .ltopic em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.board .lane .ltopic :is(.gi-topic, .gi, .appic) { transform: scale(.8); flex: none; }
+  body.board .lane .lempty { color: var(--r-faint); font-size: 12px; padding: 0 14px 4px; }
+  body.board.lane-folded .lane :is(.li, .lempty) { display: none; }
+  body.board.lane-folded .lane .lbox { padding-bottom: 0; } body.board.lane-folded .lane .lfold { transform: rotate(-90deg); }
+  body.board.cols .lane { flex: 0 0 auto; align-self: stretch; display: flex; min-height: 0; position: sticky; left: -20px; z-index: 3; margin: -16px 0 -16px -20px; padding: 16px 14px 16px 20px; background: var(--vscode-editor-background); box-shadow: 14px 0 18px -16px rgba(0,0,0,.6); }
+  body.board.cols .lane .lbox { width: 344px; display: flex; flex-direction: column; min-height: 0; max-height: 100%; align-self: flex-start; padding-bottom: 0; }
+  body.board.cols .lane .lfold { transform: none; }
+  body.board.cols .lane .li { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 2px 8px 8px; scrollbar-width: thin; }
+  body.board.cols.lane-folded .lane .lbox { width: 40px; align-self: stretch; cursor: pointer; }
+  body.board.cols.lane-folded .lane .lh { flex-direction: column; padding: 12px 0; gap: 10px; }
+  body.board.cols.lane-folded .lane .lh b { writing-mode: vertical-rl; }
+  body.board.cols.lane-folded .lane .lfold { margin: 0; order: -1; transform: rotate(180deg); }
+  /* Artifacts: everything the agents made, newest first, by kind. */
+  body.board:not(.arts) main > .arts { display: none; }
+  body.board.arts main { display: block; overflow-y: auto; }
+  body.board.arts main > :not(.arts) { display: none !important; }
+  .arts { border: 0; padding: 4px 0 40px; }
+  .arts h3 { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 10px; font-size: 12px; font-weight: 600; color: var(--r-text); }
+  .arts h3 .n { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  .arts .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; margin-bottom: 26px; }
+  .arts .at { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; color: inherit; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); transition: box-shadow .12s; }
+  .arts .at:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 70%, transparent); }
+  .arts .pv { height: 132px; display: grid; place-items: center; background: color-mix(in srgb, var(--r-text) 4%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--r-text) 6%, transparent); overflow: hidden; }
+  .arts .pv img { width: 100%; height: 100%; object-fit: cover; }
+  .arts .pv.page { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 18px; box-sizing: border-box; background: linear-gradient(160deg, color-mix(in srgb, var(--r-info) 22%, transparent), color-mix(in srgb, var(--r-text) 3%, transparent) 70%); }
+  .arts .pv.page .pt { margin-top: auto; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .arts .pv.doc { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
+  .arts .ab { padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .arts .an { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .arts .am { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--r-faint); min-width: 0; }
+  .arts .am .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .arts .am .w { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family, monospace); }
+  /* Peek: one session in full, from its row, without leaving the board. */
+  .bpeek { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 800; transform: translateX(105%); transition: transform .18s ease; background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background)); border-left: 1px solid var(--r-edge); box-shadow: -20px 0 40px rgba(0,0,0,.45); display: flex; flex-direction: column; visibility: hidden; }
+  .bpeek.on { transform: none; visibility: visible; }
+  .bpeek .ph { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px 18px; border-bottom: 1px solid var(--r-edge); }
+  .bpeek .ph h2 { margin: 0; font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bpeek .ph .x { margin-left: auto; }
+  .bpeek .pb { flex: 1; overflow-y: auto; padding: 14px 18px 22px; display: flex; flex-direction: column; gap: 18px; font-size: 12.5px; }
+  .bpeek .sub { display: flex; align-items: center; gap: 8px; color: var(--r-faint); font-size: 11.5px; flex-wrap: wrap; }
+  .bpeek h4 { margin: 0 0 7px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--r-faint); }
+  .bpeek .stop { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--r-need) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-need) 30%, transparent); line-height: 1.45; }
+  .bpeek .said { line-height: 1.45; color: var(--r-text); }
+  .bpeek .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .bpeek .facts div { padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--r-text) 4%, transparent); }
+  .bpeek .facts b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bpeek .facts span { font-size: 11px; color: var(--r-faint); }
+  .bpeek .bsteps { margin: 0; } .bpeek .bsteps li .fc-at { -webkit-line-clamp: 3; }
+  .bpeek .preply .opts { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  .bpeek .opt { display: inline-flex; align-items: baseline; gap: 6px; font: inherit; font-size: 11.5px; line-height: 1.35; color: var(--r-text); border-width: 1px; border-style: solid; cursor: pointer; text-align: left; } .bpeek .opt .k { font-size: 10.5px; color: var(--r-faint); }
+  .bpeek .preply .asend { margin-top: 6px; font-size: 11.5px; color: var(--r-text-2); }
+  .bpeek .pa { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 14px; border-top: 1px solid var(--r-edge); }
+  .bbtn { font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--r-edge); background: none; color: var(--r-text); cursor: pointer; }
+  .bbtn:hover { background: var(--r-glass-hover); }
+  .bbtn.primary { background: color-mix(in srgb, var(--r-need) 18%, transparent); border-color: color-mix(in srgb, var(--r-need) 50%, transparent); }
+  .bbtn kbd { font: 10px var(--vscode-editor-font-family, monospace); color: var(--r-faint); margin-left: 5px; }
+  /* ?: the keys, in a small sheet. */
+  .bkeysheet { position: fixed; inset: 0; z-index: 1050; display: grid; place-items: center; background: rgba(0,0,0,.6); padding: 16px; }
+  .bkeysheet[hidden] { display: none; }
+  .bkeysheet .mb { width: min(440px, 100%); border-radius: 14px; background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background)); border: 1px solid var(--r-edge); padding: 18px 20px; box-shadow: var(--r-float); }
+  .bkeysheet h3 { margin: 0 0 10px; font-size: 14px; }
+  .bkeysheet table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .bkeysheet td { padding: 5px 0; border-bottom: 1px solid var(--r-edge); } .bkeysheet td:first-child { width: 130px; }
+  .bkeysheet kbd { display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 5px; text-align: center; font: 11px var(--vscode-editor-font-family, monospace); background: var(--r-glass-hover); color: var(--r-text); }
 ${REPLY_BOX_CSS}
 ${LEAD_TAB_CSS}
 ${MADE_CSS}
@@ -1810,7 +1975,7 @@ ${MADE_CSS}
   .ended-x .rsm { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border: 1px solid var(--r-edge); border-radius: 6px; background: var(--r-glass); color: var(--r-text); cursor: pointer; } .ended-x .rsm:hover { background: var(--r-glass-hover); } .ended-x .rsm .ic { width: 10px; height: 10px; }
   .emptyrow { font-size: 11px; color: var(--r-caption); padding: 1px 4px; } .empties { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .empties[hidden] { display: none; }
   .card .ask .q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .card .ask .q[data-expand] { cursor: zoom-in; } .card.ask-open .ask .q { display: block; cursor: zoom-out; } .card .ask .q.full { display: block; }
+  .card .ask .q[data-expand] { cursor: zoom-in; } body.board .card .ask .q[data-expand] { cursor: pointer; } .card.ask-open .ask .q { display: block; cursor: zoom-out; } .card .ask .q.full { display: block; }
   .card .ask .q.cmdq { font-family: var(--vscode-editor-font-family); font-size: 11px; }
   .card .ask [hidden] { display: none !important; }
   .card .opts, .kask .opts { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; }
@@ -1988,13 +2153,13 @@ ${MADE_CSS}
 </head>
 <body${board ? ' class="board"' : ''}>
 <div class="frow" hidden>
-  <label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter sessions by title, topic, PR or page' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off"></label>${board ? '<span class="bseg" role="group" aria-label="Show"><button data-seg="all" aria-pressed="true">All<span class="n"></span></button><button data-seg="need" aria-pressed="false">Needs you<span class="n"></span></button><button data-seg="ready" aria-pressed="false">Ready to merge<span class="n"></span></button><button data-seg="unread" aria-pressed="false">Something unread<span class="n"></span></button></span>' : ''}
+  ${board ? BOARD_VIEWS : ''}<label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter sessions' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off">${board ? '<kbd>⌘F</kbd>' : ''}</label>${board ? BOARD_TOOLS : ''}
 </div>
 <div class="sctl">${tabHead(null)}</div>
 <span class="hnote" role="status" aria-live="polite" hidden></span>
 <main role="tabpanel"><div class="empty">Loading…</div></main>
 <div class="kscrim" hidden><div class="kpal" role="dialog" aria-label="Search sessions"><input id="kq" placeholder="Search sessions" autocomplete="off" spellcheck="false" aria-controls="klist"><div class="klist" id="klist" role="listbox"></div><div class="kfoot">Favorites, then asks, running, idle; ended last · ↑↓ ↵ · esc</div></div></div>
-<div class="kql" hidden><figure><img alt=""><figcaption></figcaption></figure></div>
+<div class="kql" hidden><figure><img alt=""><figcaption></figcaption></figure></div>${board ? BOARD_OVERLAYS : ''}
 <script nonce="${n}">
   const vscode = acquireVsCodeApi();
   const main = document.querySelector('main');
@@ -2035,42 +2200,38 @@ ${MADE_SCRIPT}
     // A tab with words shows its field; one without shows none. The Sessions tab always shows it.
     frow.hidden = !BOARD && !findBox.value;
   }
-  for (const b of document.querySelectorAll('.bseg [data-seg]')) b.addEventListener('click', () => { seg = b.dataset.seg; applyFind(); });
-  // The Sessions tab's views (C1, C8): every session, those that need you, those with a PR ready
-  // to merge, those with something you have not opened. Each button counts its listed cards.
-  let seg = 'all';
-  const SEG_ATTR = { need: 'need', ready: 'ready', unread: 'unread' };
-  function countSegs() {
-    if (!BOARD) return;
-    const listed = [...main.querySelectorAll('.grp:not([data-group="favorites"]) .items .card')];
-    for (const b of document.querySelectorAll('.bseg [data-seg]')) {
-      const a = SEG_ATTR[b.dataset.seg];
-      b.querySelector('.n').textContent = String(a ? listed.filter((c) => c.dataset[a] === '1').length : listed.length);
-      b.setAttribute('aria-pressed', String(b.dataset.seg === seg));
-    }
-  }
+  // Every word typed must appear in a card (the Sessions tab also reads the full names its chips
+  // carry, a PR's title or a page's path), or in an Artifacts tile's name, path and session.
   function applyFind() {
-    countSegs();
-    const words = findBox.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const segOk = (c) => !SEG_ATTR[seg] || c.dataset[SEG_ATTR[seg]] === '1';
+    const words = findBox.value.toLowerCase().split(/\\s+/).filter(Boolean);
     findWords[current] = findBox.value;
-    const groups = [...main.querySelectorAll(':scope > .grp, :scope > .rgrp, :scope > details, :scope > .lead')];
+    const groups = [...main.querySelectorAll(':scope > .grp, :scope > .pcol > .grp, :scope > .rgrp, :scope > details, :scope > .lead')];
     const rows = (g) => g.querySelectorAll('.items .card, li.prli, li.tli, .lt');
+    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi[title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
     let shown = 0;
     for (const grp of groups) {
       let left = 0;
-      for (const c of rows(grp)) {
-        // The Sessions tab also finds a card by the full names its chips carry (a PR's title, a page's path).
-        const hay = ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi[title]')].map((t) => t.title).join(' ') : '')).toLowerCase();
-        const hit = words.every((w) => hay.includes(w)) && (!c.classList.contains('card') || segOk(c));
-        c.style.display = hit ? '' : 'none';
-        if (hit) left++;
-      }
-      if (!grp.classList.contains('lead')) grp.style.display = (words.length || SEG_ATTR[seg]) && !left && !grp.classList.contains('closed') ? 'none' : '';
+      for (const c of rows(grp)) { const on = hit(c); c.style.display = on ? '' : 'none'; if (on) left++; }
+      if (!grp.classList.contains('lead')) grp.style.display = words.length && !left && !grp.classList.contains('closed') ? 'none' : '';
       shown += left;
     }
+    if (BOARD) shown += boardFind(words, hit);
     const none = main.querySelector('.nofind');
     if (none) none.hidden = !words.length || shown > 0;
+  }
+  // The Sessions tab: Needs you counts what the words leave; Artifacts filters its tiles; Columns repacks.
+  function boardFind(words, hit) {
+    let left = 0;
+    for (const w of main.querySelectorAll('.lane .lw')) { const c = w.querySelector('.card'); const on = !!c && hit(c); w.style.display = on ? '' : 'none'; if (on) left++; }
+    const lane = main.querySelector('.lane');
+    if (lane) { lane.querySelector('.lh .n').textContent = String(left); lane.querySelector('.lempty').hidden = left > 0; }
+    let tiles = 0;
+    for (const t of main.querySelectorAll('.arts .at')) { const on = words.every((w) => t.dataset.hay.includes(w)); t.style.display = on ? '' : 'none'; if (on) tiles++; }
+    for (const h of main.querySelectorAll('.arts h3')) { const grid = h.nextElementSibling; const n = [...grid.children].filter((t) => t.style.display !== 'none').length; h.style.display = grid.style.display = n ? '' : 'none'; }
+    const counts = { sessions: main.querySelectorAll('.lane .lw > .card, .grp:not([data-group="favorites"]) .items > .card').length, artifacts: main.querySelectorAll('.arts .at').length };
+    for (const b of document.querySelectorAll('.vtabs [data-view]')) b.querySelector('.n').textContent = String(counts[b.dataset.view]);
+    if (boardLayout === 'cols') packColumns();
+    return left;
   }
   findBox.addEventListener('input', applyFind);
   // ⌘K (or 🔍 in VS Code's row) is the one search: the session palette, except on Review and
@@ -2290,6 +2451,256 @@ ${MADE_SCRIPT}
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
   }
+  // The Sessions tab's own page state, kept in the webview's state across reloads: Grid or
+  // Columns, Needs you folded, Sessions or Artifacts.
+  let boardLayout = 'grid', boardView = 'sessions';
+  function boardSave(patch) { vscode.setState(Object.assign({}, vscode.getState() || {}, patch)); }
+  function setLayout(v) {
+    boardLayout = v === 'cols' ? 'cols' : 'grid';
+    document.body.classList.toggle('cols', boardLayout === 'cols');
+    for (const b of document.querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === boardLayout));
+    boardSave({ boardLayout });
+    if (boardLayout === 'cols') packColumns(); else unpackColumns();
+  }
+  function setView(v) {
+    boardView = v === 'artifacts' ? 'artifacts' : 'sessions';
+    document.body.classList.toggle('arts', boardView === 'artifacts');
+    for (const b of document.querySelectorAll('.vtabs [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === boardView));
+    findBox.placeholder = boardView === 'artifacts' ? 'Filter artifacts' : 'Filter sessions';
+    boardSave({ boardView });
+    if (boardView === 'artifacts') closePeek();
+  }
+  function setLaneFolded(on) { document.body.classList.toggle('lane-folded', on); boardSave({ laneFolded: on }); if (boardLayout === 'cols') packColumns(); }
+  // Columns: topics fill a column top to bottom, then the next; a topic taller than the room gets
+  // its own, which scrolls. The page's own order comes back before every patch (unpackColumns).
+  function unpackColumns() {
+    const cols = main.querySelectorAll(':scope > .pcol');
+    if (!cols.length) return;
+    const kids = [...main.children].flatMap((c) => (c.classList.contains('pcol') ? [...c.children] : [c]));
+    kids.sort((a, b) => (a.__i ?? 0) - (b.__i ?? 0));
+    for (const c of cols) c.remove();
+    for (const k of kids) main.appendChild(k);
+  }
+  function packColumns() {
+    unpackColumns();
+    if (boardLayout !== 'cols' || boardView !== 'sessions') return;
+    [...main.children].forEach((c, i) => { c.__i = i; });
+    const cs = getComputedStyle(main);
+    const room = main.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - 2;
+    const shown = [...main.querySelectorAll(':scope > .grp')].filter((g) => g.style.display !== 'none' && g.querySelector('.items > .card'));
+    const probe = document.createElement('div'); probe.className = 'pprobe'; main.append(probe);
+    const heights = shown.map((g) => { const at = g.nextSibling; probe.append(g); const h = g.getBoundingClientRect().height + 14; main.insertBefore(g, at); return h; });
+    probe.remove();
+    let col = null, used = 0, at = main.querySelector(':scope > .lane');
+    shown.forEach((g, i) => {
+      if (!col || used + heights[i] > room) { col = document.createElement('div'); col.className = 'pcol'; if (at) at.after(col); else main.prepend(col); at = col; used = 0; }
+      col.append(g); used += heights[i];
+    });
+  }
+  window.addEventListener('resize', () => { if (BOARD && boardLayout === 'cols') packColumns(); });
+  // A chip row scrolls sideways under the wheel; an edge fades while more is hidden that way.
+  function chipEdges(st) {
+    const max = st.scrollWidth - st.clientWidth;
+    st.classList.toggle('more-r', max > 1 && st.scrollLeft < max - 1);
+    st.classList.toggle('more-l', st.scrollLeft > 1);
+  }
+  function boardAfterPatch() {
+    for (const st of main.querySelectorAll('.card .cstrip')) chipEdges(st);
+    if (bpeekKey) { const c = cardByKey(bpeekKey); if (c) fillPeek(c); else closePeek(); }
+    for (const [id] of pendingReply) drawReply(id);
+  }
+  // Peek: everything about one session the row carries, beside the board; one click on the
+  // card itself still goes to the session.
+  const bpeek = document.querySelector('.bpeek');
+  const keysheet = document.querySelector('.bkeysheet');
+  let bpeekKey = '';
+  function cardByKey(key) { return [...main.querySelectorAll('.card[data-key="' + CSS.escape(key) + '"]')].sort((a, b) => Number(!!b.closest('.lane')) - Number(!!a.closest('.lane')))[0] || null; }
+  const tokWords = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? Math.round(n / 1e6) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
+  const spanWords = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : Math.floor(m / 1440) + 'd ' + Math.round((m % 1440) / 60) + 'h'; };
+  function fillPeek(c) {
+    let f = {}; try { f = JSON.parse(c.dataset.peek || '{}'); } catch { f = {}; }
+    const q = c.querySelector('.ask .q');
+    const pill = c.querySelector('.top .pill');
+    const where = c.closest('.lw') ? c.closest('.lw').querySelector('.ltopic em') : c.closest('.grp') ? c.closest('.grp').querySelector('.gname b') : null;
+    const machine = [...c.querySelectorAll('.cmenu .minfo b')].pop();
+    const answers = c.querySelector('.ask[data-ask]') || c.querySelector('.ask[data-reply]') || (c.dataset.here === '1' ? c : null);
+    const facts = [];
+    if (f.last) facts.push([new Date(f.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 'last active, ' + new Date(f.last).toLocaleDateString([], { month: 'short', day: 'numeric' })]);
+    if (f.tokens != null) facts.push([tokWords(f.tokens), 'tokens used']);
+    if (f.ran != null) facts.push([spanWords(f.ran), 'running']);
+    if (f.tools != null) facts.push([Number(f.tools).toLocaleString(), 'tool calls']);
+    if (f.subagents != null) facts.push([String(f.subagents), 'subagents']);
+    if (f.files != null) facts.push([String(f.files), 'files changed']);
+    const steps = c.querySelector('.bsteps');
+    const hide = c.querySelector('.cmenu [data-act="hide"]');
+    const short = c.classList.contains('short') && !c.querySelector('.ask[data-ask]') && /Unfinished/.test(pill ? pill.textContent : '');
+    bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .lg')?.innerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
+      + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (machine ? '<span>·</span><span>' + esc(machine.textContent) + '</span>' : '') + '</div>'
+      + (q ? '<div><h4>' + (short ? 'Where it stopped' : 'It is asking') + '</h4><div class="stop">' + q.innerHTML + '</div></div>' : '')
+      + (answers ? '<div class="preply">' + (q ? '' : '<h4>Reply</h4>') + '<div class="opts"></div><label class="rin"><input data-peek-input aria-label="Reply" placeholder="Reply to ' + esc(c.dataset.title) + '" spellcheck="false" autocomplete="off"><kbd aria-hidden="true">↵</kbd></label><div class="asend" hidden></div></div>' : '')
+      + (f.said ? '<div><h4>Its last word</h4><div class="said"></div></div>' : '')
+      + (facts.length ? '<div class="facts">' + facts.map((x) => '<div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>').join('') + '</div>' : '')
+      + (steps ? '<div><h4>Last steps</h4>' + steps.outerHTML + '</div>' : '')
+      + '</div><div class="pa"><button class="bbtn primary" data-peek-open>Open<kbd>↵</kbd></button>' + (hide ? '<button class="bbtn" data-peek-hide>Hide</button>' : '') + '</div>';
+    bpeek.querySelector('h2').textContent = c.dataset.title;
+    bpeek.querySelector('.bsteps .age')?.remove();
+    if (f.said) bpeek.querySelector('.said').textContent = f.said;
+    const opts = bpeek.querySelector('.preply .opts');
+    if (opts) for (const o of c.querySelectorAll('.ask .opts .opt')) opts.append(o.cloneNode(true));
+    const sent = c.querySelector('.ask .asend:not([hidden])');
+    const box = bpeek.querySelector('.preply .asend');
+    if (box && sent) { box.hidden = false; box.innerHTML = sent.innerHTML; }
+  }
+  function openPeek(c) {
+    if (!c) return;
+    bpeekKey = c.dataset.key; fillPeek(c);
+    bpeek.classList.add('on'); bpeek.setAttribute('aria-hidden', 'false');
+    c.focus({ preventScroll: true });
+  }
+  function closePeek() { if (!bpeek) return; bpeekKey = ''; bpeek.classList.remove('on'); bpeek.setAttribute('aria-hidden', 'true'); }
+  // A reply to a card with no open ask (a turn that stopped short): typed into its tab here,
+  // the reply box's one rail (deliverReply); the card says Sending, then Sent or why not.
+  const pendingReply = new Map();
+  function replyTo(card, text) {
+    const id = card.dataset.session, held = pendingReply.get(id);
+    if (!text.trim() || (held && held.state === 'sending')) return;
+    pendingReply.set(id, { state: 'sending', label: text.length > 40 ? text.slice(0, 40) + '…' : text });
+    drawReply(id);
+    vscode.postMessage({ type: 'reply', sessionId: id, text });
+  }
+  function drawReply(id) {
+    const p = pendingReply.get(id);
+    const asks = [...main.querySelectorAll('.card[data-session="' + CSS.escape(id) + '"] .ask[data-reply]')];
+    if (!asks.length) { pendingReply.delete(id); return; }
+    for (const el of asks) {
+      const send = el.querySelector('.asend');
+      send.hidden = !p; if (!p) continue;
+      send.className = 'asend' + (p.state === 'error' ? ' err' : p.state === 'sent' ? ' sent' : '');
+      const q = '“' + p.label + '”';
+      if (p.state === 'sent') { send.innerHTML = '<b>Sent</b><span></span>'; send.lastChild.textContent = q; markReplied(el.closest('.card')); }
+      else send.textContent = p.state === 'sending' ? 'Sending ' + q + '…' : 'Not sent: ' + p.error;
+    }
+    syncPeekSend();
+  }
+  // Sent: until the stream says otherwise, the card reads Working (its next draw shows the truth).
+  function markReplied(card) {
+    if (!BOARD || !card || card.classList.contains('replied')) return;
+    card.classList.add('replied'); card.removeAttribute('data-h');
+    const pill = card.querySelector('.top .pill');
+    if (pill) { pill.className = 'pill st-working'; pill.innerHTML = '<i></i>Working'; }
+  }
+  function syncPeekSend() {
+    if (!bpeekKey) return;
+    const c = cardByKey(bpeekKey), box = bpeek.querySelector('.preply .asend');
+    const sent = c && c.querySelector('.ask .asend:not([hidden])');
+    if (box) { box.hidden = !sent; box.innerHTML = sent ? sent.innerHTML : ''; }
+  }
+  // The peek's answers go out exactly as the card's own would.
+  function peekSend(c, opt, text) {
+    const ask = c.querySelector('.ask[data-ask]');
+    if (ask) { if (opt) answerAsk(ask.dataset.ask, opt.dataset.label, opt.dataset.choice ? { choice: opt.dataset.choice } : { text: opt.dataset.askText }); else answerAsk(ask.dataset.ask, text.length > 40 ? text.slice(0, 40) + '…' : text, { text }); }
+    else replyTo(c, opt ? opt.dataset.replyText : text);
+    syncPeekSend();
+  }
+  if (BOARD) {
+    const st = vscode.getState() || {};
+    setView(st.boardView); setLayout(st.boardLayout); document.body.classList.toggle('lane-folded', !!st.laneFolded);
+    document.addEventListener('click', (e) => {
+      const v = e.target.closest && e.target.closest('.vtabs [data-view]');
+      if (v) { setView(v.dataset.view); applyFind(); return; }
+      const l = e.target.closest && e.target.closest('[data-layout]');
+      if (l) { setLayout(l.dataset.layout); return; }
+      if (e.target.closest && e.target.closest('[data-keys]')) { keysheet.hidden = !keysheet.hidden; return; }
+      if (e.target === keysheet) keysheet.hidden = true;
+    });
+    // Needs you folds from its header (in Columns, the folded rail opens it again).
+    main.addEventListener('click', (e) => {
+      const lane = e.target.closest('.lane');
+      if (!lane || !(e.target.closest('.lfold') || (document.body.classList.contains('lane-folded') && boardLayout === 'cols' && !e.target.closest('.card')))) return;
+      e.stopPropagation(); setLaneFolded(!document.body.classList.contains('lane-folded'));
+    }, true);
+    bpeek.addEventListener('click', (e) => {
+      const c = bpeekKey ? cardByKey(bpeekKey) : null;
+      if (e.target.closest('[data-peek-close]') || !c) { closePeek(); return; }
+      if (e.target.closest('[data-peek-open]')) { opening(c); vscode.postMessage({ type: 'focus', sessionId: c.dataset.session, host: c.dataset.host }); return; }
+      if (e.target.closest('[data-peek-hide]')) { closePeek(); c.querySelector('.cmenu [data-act="hide"]')?.click(); return; }
+      const opt = e.target.closest('.opts .opt');
+      if (opt) peekSend(c, opt, '');
+    });
+    bpeek.addEventListener('keydown', (e) => {
+      const input = e.target.closest('[data-peek-input]');
+      if (!input) return;
+      e.stopPropagation();
+      const c = bpeekKey ? cardByKey(bpeekKey) : null;
+      if (e.key === 'Enter' && !e.isComposing && input.value.trim() && c) { e.preventDefault(); const text = input.value.trim(); input.value = ''; peekSend(c, null, text); }
+      else if (e.key === 'Escape') input.blur();
+    });
+    // ⋯ opens beside its button at page level, so a column's scroll never clips it.
+    document.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d.classList || !d.classList.contains('cmore') || !d.open) return;
+      for (const o of document.querySelectorAll('.cmore[open]')) if (o !== d) o.open = false;
+      const m = d.querySelector('.cmenu'), r = d.querySelector('summary').getBoundingClientRect();
+      const w = 240, h = m.offsetHeight;
+      m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+      m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+    }, true);
+    document.addEventListener('scroll', (e) => {
+      if (e.target.classList && e.target.classList.contains('cstrip')) { chipEdges(e.target); return; }
+      for (const d of document.querySelectorAll('.cmore[open]')) d.open = false;
+    }, true);
+    main.addEventListener('wheel', (e) => {
+      const st = e.target.closest && e.target.closest('.card .cstrip');
+      if (st && st.scrollWidth > st.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); st.scrollLeft += e.deltaY; chipEdges(st); return; }
+      // Columns: the wheel over a header or a column that cannot scroll moves along the columns.
+      const items = e.target.closest && e.target.closest('.pcol .items');
+      if (boardLayout !== 'cols' || !(e.target.closest && e.target.closest('.pcol')) || (items && items.scrollHeight > items.clientHeight) || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault(); main.scrollLeft += e.deltaY;
+    }, { passive: false });
+  }
+  // The board's keys, when you are not typing: j/k move, n jumps to what needs you, Space peeks,
+  // Enter goes, r replies, / or ⌘F filters, ? shows them, Esc closes the peek.
+  function shownCards() {
+    return [...main.querySelectorAll('.card[data-session]')].filter((c) => {
+      for (let el = c; el && el !== main; el = el.parentElement) if (el.style.display === 'none' || el.hidden) return false;
+      return !c.closest('.arts') && !c.closest('.grp.closed') && !(c.closest('.lane') && document.body.classList.contains('lane-folded')) && !c.closest('.empties[hidden]');
+    });
+  }
+  let boardCur = '';
+  function curCard() {
+    const a = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.card[data-session]') : null;
+    return a || (boardCur ? cardByKey(boardCur) : null);
+  }
+  function focusCard(c) {
+    if (!c) return;
+    boardCur = c.dataset.key; c.focus();
+    c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (bpeekKey) openPeek(c);
+  }
+  function boardKey(e) {
+    if (e.metaKey || e.ctrlKey) { if (e.key.toLowerCase() === 'f') { e.preventDefault(); findBox.focus(); findBox.select(); return true; } return false; }
+    if (e.altKey) return false;
+    if (!keysheet.hidden) { if (e.key === 'Escape' || e.key === '?') { keysheet.hidden = true; return true; } return false; }
+    if (e.key === 'Escape' && bpeekKey) { closePeek(); return true; }
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return false;
+    if (e.key === '?') { keysheet.hidden = false; return true; }
+    if (e.key === '/') { e.preventDefault(); findBox.focus(); findBox.select(); return true; }
+    if (boardView !== 'sessions') return false;
+    const cards = shownCards(), cur = curCard(), i = cur ? cards.indexOf(cur) : -1;
+    if (e.key === 'j' || e.key === 'k') { e.preventDefault(); if (cards.length) focusCard(cards[i < 0 ? 0 : (i + (e.key === 'j' ? 1 : -1) + cards.length) % cards.length]); return true; }
+    if (e.key === 'n') { const need = cards.filter((c) => c.closest('.lane')); if (need.length) focusCard(need[(need.indexOf(cur) + 1) % need.length]); else note('Nothing needs you.'); return true; }
+    if (!cur) return false;
+    if (e.key === ' ') { e.preventDefault(); if (bpeekKey === cur.dataset.key) closePeek(); else openPeek(cur); return true; }
+    if (e.key === 'Enter') { e.preventDefault(); opening(cur); vscode.postMessage({ type: 'focus', sessionId: cur.dataset.session, host: cur.dataset.host }); return true; }
+    if (e.key === 'r') {
+      e.preventDefault();
+      const input = cur.querySelector('.rin input');
+      if (input) { input.focus(); return true; }
+      openPeek(cur); bpeek.querySelector('[data-peek-input]')?.focus();
+      return true;
+    }
+    return false;
+  }
   function drawPeek() {
     main.querySelectorAll('.tli').forEach((li) => {
       const on = li.querySelector('.trow').dataset.ticket === peeked;
@@ -2326,7 +2737,8 @@ ${MADE_SCRIPT}
     const el = askEl(key); if (!el) return;
     const p = pendingAnswer.get(key);
     const busy = !!p && p.state !== 'error';
-    el.querySelector('.aother').hidden = busy || !otherOpen.has(key);
+    const other = el.querySelector('.aother');
+    other.hidden = busy || !(otherOpen.has(key) || other.classList.contains('inline'));
     el.querySelectorAll('.opts, .alt, .rec, .amore-t').forEach((x) => { x.hidden = busy; });
     const send = el.querySelector('.asend');
     send.hidden = !p;
@@ -2337,6 +2749,8 @@ ${MADE_SCRIPT}
     words.textContent = p.state === 'wait' ? 'Sending ' + q + ' in ' + p.left + 's'
       : p.state === 'sending' ? 'Sending ' + q + '\u2026' : p.state === 'sent' ? 'Sent ' + q : 'Not sent: ' + p.error;
     send.replaceChildren(words);
+    if (p.state === 'sent' && BOARD) { send.classList.add('sent'); words.innerHTML = '<b>Sent</b>'; words.append(q); markReplied(el.closest('.card')); }
+    if (BOARD) syncPeekSend();
     if (p.state === 'wait') { const b = document.createElement('button'); b.className = 'lnk'; b.setAttribute('data-ask-undo', ''); b.textContent = 'Undo'; send.append(' \u00b7 ', b); }
   }
   // One answer per ask: a click (or key 1-9) posts once, at once or after the 5 s Undo
@@ -2474,6 +2888,7 @@ ${MADE_SCRIPT}
       const page = document.createElement('template'); page.innerHTML = m.html;
       const head = [...page.content.children].find((c) => c.classList.contains('shead')); if (head) head.remove();
       patchChildren(ctl, head ? head.outerHTML : EMPTY_HEAD);
+      if (BOARD) unpackColumns();
       if (same) patchChildren(main, page.innerHTML); else main.innerHTML = page.innerHTML;
       for (const [key, place, box] of keepConfirm) cardsOf('key', key).find((c) => placeOf(c) === place)?.appendChild(box);
       if (menuOpen) { const mm = anyMenu(); if (mm) { mm.hidden = false; mm.parentElement.querySelector('[data-menu]')?.setAttribute('aria-expanded', 'true'); } }
@@ -2495,6 +2910,7 @@ ${MADE_SCRIPT}
       }
       if (m.tab === 'settings') syncPreview();
       restoreLocal();
+      if (BOARD) boardAfterPatch();
       document.body.classList.remove('loading');
     }
     else if (m.type === 'project') {
@@ -2512,6 +2928,7 @@ ${MADE_SCRIPT}
       else note('Moved to ' + m.topic, m.from ? () => { vscode.postMessage({ type: 'setTopic', sessionId: m.sessionId, topic: m.from }); hideNote(); } : undefined);
     }
     else if (m.type === 'opened') { for (const b of document.querySelectorAll('[aria-busy="true"]')) b.removeAttribute('aria-busy'); }
+    else if (m.type === 'replyResult' && pendingReply.has(m.sessionId)) { const p = pendingReply.get(m.sessionId); p.state = m.ok ? 'sent' : 'error'; p.error = m.error || 'Reply failed'; drawReply(m.sessionId); }
     else if (m.type === 'replyResult') showReplyError(main.querySelector('.card.front .reply-box'), m.ok ? '' : (m.error || 'Reply failed'));
     else if (m.type === 'dictation') {
       const box = main.querySelector('.card.front .reply-box');
@@ -2714,6 +3131,13 @@ ${MADE_SCRIPT}
     if (e.target.closest('[data-reset-order]')) { vscode.postMessage({ type: 'prefs', key: 'order', value: [] }); return; }
     const os = e.target.closest('[data-open-session]');
     if (os) { vscode.postMessage({ type: 'openSession', sessionId: os.dataset.openSession, host: os.dataset.host }); return; }
+    // A turn that stopped short answers through its tab here: each answer is the words it sends.
+    const replyBox = e.target.closest('.card .ask[data-reply]');
+    if (replyBox) {
+      const opt = e.target.closest('[data-reply-text]');
+      if (opt) { e.stopPropagation(); replyTo(replyBox.closest('.card'), opt.dataset.replyText); return; }
+      if (e.target.closest('.aother, .asend')) return;
+    }
     // An ask on a card: each answer button carries what it sends (a choice id or words).
     const askBox = e.target.closest('.card .ask[data-ask]');
     if (askBox) {
@@ -2726,7 +3150,8 @@ ${MADE_SCRIPT}
       if (e.target.closest('[data-ask-undo]')) { const p = pendingAnswer.get(key); if (p) clearInterval(p.timer); pendingAnswer.delete(key); drawAsk(key); return; }
       if (e.target.closest('.aother, .asend')) return;
     }
-    const ask = e.target.closest('.card .ask [data-expand]');
+    // On the board the question is part of the card's one click to the session; the peek shows it whole.
+    const ask = !BOARD && e.target.closest('.card .ask [data-expand]');
     if (ask) { const id = ask.closest('.card').dataset.session; if (opened.has(id)) opened.delete(id); else opened.add(id); restoreLocal(); return; }
     // A link inside a menu (Issues' ⇅: Open goals in Linear) closes it.
     const goal = e.target.closest('.menu [data-url]');
@@ -2759,7 +3184,7 @@ ${MADE_SCRIPT}
     if (e.target.closest('.menu')) return;
     // The front card's reply box handles its own keys and mic; a click there selects nothing.
     if (e.target.closest('.fc-reply')) return;
-    if (e.target.closest('[data-undo]')) { const u = undo; undo = null; hideNote(); if (u) u(); return; }
+    if (e.target.closest('button[data-undo]')) { const u = undo; undo = null; hideNote(); if (u) u(); return; }
     const bulk = e.target.closest('[data-bulk]');
     if (bulk) {
       if (bulk.dataset.bulk === 'clear') { multi.clear(); syncBulk(); return; }
@@ -2784,7 +3209,8 @@ ${MADE_SCRIPT}
     const act = e.target.closest('[data-act]');
     if (act && card) {
       const kind = act.dataset.act;
-      if (kind === 'focus' || kind === 'resume') { opening(card); vscode.postMessage({ type: kind, sessionId: card.dataset.session, host: card.dataset.host }); }
+      if (kind === 'peek') { e.stopPropagation(); openPeek(card); }
+      else if (kind === 'focus' || kind === 'resume') { opening(card); vscode.postMessage({ type: kind, sessionId: card.dataset.session, host: card.dataset.host }); }
       else if (kind === 'rename') { const t = card.querySelector('.ttl[data-rename="1"]'); if (t) editTitle(t); }
       else if (kind === 'close') { if (card.dataset.busy === '1') askClose(card); else closeCards([card]); }
       else if (kind === 'hide') closeCards([card]);
@@ -2813,7 +3239,9 @@ ${MADE_SCRIPT}
       return;
     }
     const art = e.target.closest('[data-artifact]');
-    if (art && card) { e.preventDefault(); opening(art); vscode.postMessage({ type: 'artifact', sessionId: card.dataset.session, host: card.dataset.host, path: art.dataset.artifact }); return; }
+    // An Artifacts tile opens as its session's chip does.
+    const artOwner = card || (art && art.closest('[data-art-session]'));
+    if (art && artOwner) { e.preventDefault(); opening(art); vscode.postMessage({ type: 'artifact', sessionId: artOwner.dataset.session || artOwner.dataset.artSession, host: artOwner.dataset.host, path: art.dataset.artifact }); return; }
     const a = e.target.closest('a');
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
@@ -2954,15 +3382,22 @@ ${MADE_SCRIPT}
     if (input) {
       const key = input.closest('.ask').dataset.ask;
       if (e.key === 'Enter' && !e.isComposing && input.value.trim()) { e.preventDefault(); const text = input.value.trim(); input.value = ''; answerAsk(key, text.length > 40 ? text.slice(0, 40) + '\u2026' : text, { text }); }
-      else if (e.key === 'Escape') { otherOpen.delete(key); drawAsk(key); }
+      else if (e.key === 'Escape') { otherOpen.delete(key); drawAsk(key); input.blur(); }
       return;
     }
+    const rInput = e.target.closest && e.target.closest('[data-reply-input]');
+    if (rInput) {
+      if (e.key === 'Enter' && !e.isComposing && rInput.value.trim()) { e.preventDefault(); const text = rInput.value.trim(); rInput.value = ''; replyTo(rInput.closest('.card'), text); }
+      else if (e.key === 'Escape') rInput.blur();
+      return;
+    }
+    if (BOARD && boardKey(e)) return;
     // 1-9 answer the selected card's ask with that option.
     if (current === 'sessions' && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, select'))) {
       const held = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.card[data-session]') : null;
       // A focused or selected card answers its session's ask through whichever of its cards
       // carries the answers: the pinned one, or its own when a Favorites copy shows the question.
-      const opts = (c) => c && (c.classList.contains('ask-open') || !c.querySelector('.ask.hasrec')) ? c.querySelector('.ask[data-ask] .opts:not([hidden])') : null;
+      const opts = (c) => c && (c.classList.contains('ask-open') || !c.querySelector('.ask.hasrec') || c.closest('.lane')) ? c.querySelector('.ask:is([data-ask], [data-reply]) .opts:not([hidden])') : null;
       const answers = (c) => opts(c) || (c ? cardsOf('key', c.dataset.key).map(opts).find(Boolean) : null);
       const ask = held ? answers(held) : [...main.querySelectorAll('.card.sel')].map(answers).find(Boolean);
       const opt = ask ? ask.querySelectorAll('.opt')[Number(e.key) - 1] : null;
@@ -3012,7 +3447,7 @@ ${MADE_SCRIPT}
   // holds the words (its chip marked and scrolled into view), or what was said in it.
   // The line goes back to the recap when the words change.
   function kpage(r, q) {
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const words = q.trim().toLowerCase().split(/\\s+/).filter(Boolean);
     if (!words.length || words.every((w) => r.dataset.title.toLowerCase().includes(w))) return null;
     return [...r.querySelectorAll('.chip[data-page]')].find((c) => words.every((w) => c.dataset.page.toLowerCase().includes(w))) || null;
   }

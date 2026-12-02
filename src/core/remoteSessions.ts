@@ -7,7 +7,7 @@
 import { resolveProject, normalizeHost, worktreeSlugOf } from '../shared/project';
 import { isHarnessEnvelope } from './harnessEnvelope';
 import { normalizePrStatus, type RemotePrStatus } from './prStatus';
-import type { DoneVerdict, PendingItem, SessionPending } from '../shared/sessionState';
+import type { DoneVerdict, PendingItem, SessionPending, TurnVerdict } from '../shared/sessionState';
 
 export { resolveProject, normalizeHost };
 
@@ -462,6 +462,9 @@ export interface RemoteSession {
   /** The CLI's done-check (agents-cli `doneVerdict`); absent on an older CLI or before
    *  a check ran, and then a card draws no verdict. */
   doneVerdict?: DoneVerdict;
+  /** How its last turn ended (agents-cli `turnVerdict`): a question, work left undone, done or
+   *  waiting, in the agent's own sentence; absent on an older CLI. */
+  turnVerdict?: TurnVerdict;
   /** The session this one was forked from (`agents fork`), by id; absent otherwise. */
   forkOf?: string;
   /** Linear tickets the session created (CLI `createdTickets`), by id. */
@@ -557,6 +560,7 @@ export interface RawActiveSession {
   startedAs?: string;
   recap?: unknown;
   doneVerdict?: unknown;
+  turnVerdict?: unknown;
   forkOf?: string;
   createdTickets?: unknown;
   touchedPrs?: unknown;
@@ -987,6 +991,18 @@ function normalizeRecap(raw: unknown): RemoteRecap | undefined {
 
 const VERDICT_STATES = new Set(['done', 'open', 'unchecked']);
 
+const TURN_KINDS = new Set(['asks', 'not_done', 'done', 'waiting']);
+
+/** The row's `turnVerdict`, kept only with a kind this version knows. */
+function normalizeTurnVerdict(raw: unknown): TurnVerdict | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const v = raw as Record<string, unknown>;
+  const kind = asStr(v.kind);
+  if (!TURN_KINDS.has(kind)) return undefined;
+  const choices = Array.isArray(v.choices) ? v.choices.map(asStr).filter(Boolean) : [];
+  return { kind: kind as TurnVerdict['kind'], quote: asStr(v.quote), choices, atMs: asNum(v.atMs) };
+}
+
 /** The row's `doneVerdict`, kept only with a state this version draws and a time. */
 function normalizeDoneVerdict(raw: unknown): DoneVerdict | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
@@ -1305,6 +1321,7 @@ export function normalizeActiveSession(
     startedAs: asStr(raw.startedAs) || undefined,
     recap: normalizeRecap(raw.recap),
     doneVerdict: normalizeDoneVerdict(raw.doneVerdict),
+    turnVerdict: normalizeTurnVerdict(raw.turnVerdict),
     forkOf: asStr(raw.forkOf) || undefined,
     createdTickets: Array.isArray(raw.createdTickets) && raw.createdTickets.some((t) => asStr(t)) ? raw.createdTickets.map(asStr).filter(Boolean) : undefined,
     touchedPrs: normalizeTouched(raw.touchedPrs, (o) => { const url = asStr(o.url); const number = Math.round(asNum(o.number)); return url && number > 0 ? { url, number, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), action: asStr(o.action) } : undefined; }),

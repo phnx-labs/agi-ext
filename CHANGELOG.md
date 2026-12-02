@@ -4,6 +4,30 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [Unreleased]
+
+- Sessions (⌘⇧K): one toolbar with Sessions and Artifacts, the filter (/ or ⌘F), Grid or
+  Columns, and ? for the keys. The four filter views are gone.
+- Needs you comes first, gold and foldable: every ask, stall or blocked agent, then every idle
+  session whose last turn ended on a question (Asks) or left work undone (Unfinished), with the
+  agent's own sentence. Each answers in place: its choices or a reply line, sent with one
+  `agents feed answer`, or typed into its tab here; the card then says Sent.
+- Columns pins Needs you at the left and packs the topics into columns that scroll sideways.
+- A card's header holds peek, copy and ⋯; its age moved to the bottom (gold while it waits on
+  you); ⋯ opens over everything and says the folder and machine. Your steps show your picture.
+- Peek (its icon, or Space): what it asks, its last words, when it was last active, tokens,
+  running time, tool calls, subagents, files changed and its last steps, beside the board. A
+  click anywhere else on the card, its question included, still goes to the session.
+- A click on an ask's box outside its words and buttons did nothing: the answer-undo setting
+  on the box was taken for the Undo button.
+- Keys: j and k move, n goes to the next one that needs you, Enter goes, r replies, 1 to 9
+  pick an answer, Esc closes the peek.
+- Artifacts: every page, image, document and PR the sessions made, newest first.
+- Chip rows scroll under the mouse wheel and fade at the edge while more is hidden.
+- The filter splits what you type on spaces; it split on the letter "s", so a search with an
+  s found the wrong cards or none. ⌘K's "Made ·" line, which points at the matched page, had
+  the same bug.
+
 ## [0.9.453] - 2026-11-27
 
 - Sessions (⌘⇧K): one click on a card goes to its session; the drawer is gone. Each card
