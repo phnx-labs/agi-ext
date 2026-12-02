@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [Unreleased]
+## [0.9.454] - 2026-12-02
 
 - Sessions (⌘⇧K): one toolbar with Sessions and Artifacts, the filter (/ or ⌘F), Grid or
   Columns, and ? for the keys. The four filter views are gone.
