@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { BALL_WORD, STATE_TONE, ageWords, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, verdictChipHtml, verdictChipOf, urgencyOf, urgencyRank, waitFor } from './sessionState';
+import { BALL_WORD, STATE_TONE, ageWords, agoWords, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, verdictChipHtml, verdictChipOf, urgencyOf, urgencyRank, waitFor } from './sessionState';
 
 test('a waiting phase is Needs you, not Working: input_required is a question or permission pending', () => {
   expect(sessionStateOf({ phase: 'waiting', liveStatus: 'input_required' })).toBe('asks');
@@ -89,6 +89,8 @@ test('one family of time words: a card age, a sidebar time, and a wait that tick
   expect(waitFor(5 * 60_000 + 2_000)).toBe('5m 02s');
   expect(waitFor((18 * 60 + 4) * 60_000)).toBe('18h 4m');
   expect(waitFor(51 * 3_600_000)).toBe('2d 3h');
+  // A card's time is at most three characters, always (owner video, 2026-12-04 9:25 AM).
+  for (const [ms, w] of [[12_000, '12s'], [(10 * 60 + 14) * 60_000, '10h'], [47 * 3_600_000, '47h'], [99 * 86_400_000, '99d'], [140 * 86_400_000, '20w'], [800 * 86_400_000, '2y']] as const) expect(agoWords(ms)).toBe(w);
 });
 
 test('every state has one tone: your move, running (waiting on its own work included), review, or quiet', () => {
