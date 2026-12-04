@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.456] - 2026-12-03
+
+- ⌘S (Ctrl+S) over a built-in browser tab hides the AGI panel so the page gets the whole
+  window, and ⌘S again brings it back with focus still on the page, as in Arc. It works
+  wherever the panel sits, in either sidebar. A page that saves with ⌘S (Google Docs, Notion,
+  Figma) keeps it, and in a text editor ⌘S is still Save. ⌘⇧S still opens a new shell.
+
 ## [0.9.455] - 2026-12-03
 
 - Sessions (⌘⇧K) is the home page: on a wide tab, Needs you sits on the left, every session

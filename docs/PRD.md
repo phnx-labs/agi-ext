@@ -20,6 +20,10 @@ links:
 
 Agents: New Secondary remains available in the Command Palette and accepts a user-assigned keyboard shortcut. The extension supplies no default binding for it; Cmd/Ctrl+Shift+B opens Pages. Activation must not write user keybindings.
 
+## Hide the panel while browsing
+
+⌘S (Ctrl+S) while a built-in browser tab is the active editor hides the AGI panel, and ⌘S again brings it back, as Arc's ⌘S hides its sidebar (owner, 2026-12-03). It closes whichever sidebar holds the panel, primary or secondary, remembers which in the `agents.project.hiddenFor` context key (VS Code clears `activeAuxiliary` and `activeViewlet` once a bar closes), and after reopening it gives focus back to the page (`src/core/pageFocus.ts`). Outside a browser tab ⌘S is Save; a page that handles ⌘S itself keeps it, since VS Code forwards only keys the page leaves unhandled. ⌘⇧S stays New Shell.
+
 ## What this is
 
 AGI EXT is the VS Code and VSCodium extension for [agents-cli](https://github.com/phnx-labs/agi-cli). It turns an open-source editor into an integrated agents environment: every coding agent (Claude Code, Codex, OpenCode, Cursor, Antigravity, Grok, Kimi, Droid) runs as a full editor tab, the Active Session sidebar shows what the focused agent is doing, and the Project panel lists every session of the open project on every machine you own, the ones that need you pinned first, beside the project's pull requests and tickets. The editor becomes the place you steer a fleet from, the way it used to be the place you typed code.
