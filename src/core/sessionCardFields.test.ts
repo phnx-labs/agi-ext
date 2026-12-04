@@ -98,6 +98,21 @@ describe('madeShelf', () => {
     expect(shelf.touchedPrs).toEqual([{ url: 'https://github.com/acme/atlas/pull/3', number: 3, action: 'merged' }]);
     expect(shelf.touchedTickets).toBeUndefined();
   });
+
+  test('shared pages newest first; a page it made and shared is one link tile named by the page', () => {
+    const live = normalizeActiveSession(raw({ sharedLinks: [
+      { url: 'https://share.getrush.ai/me/older-notes', atMs: 1_000 },
+      { url: 'https://share.getrush.ai/me/home-one-page', atMs: 9_000 },
+    ] } as Partial<RawActiveSession>), 'this-mac', 0);
+    const card = sessionCardFields(live, { sessionId: 's-1', home: HOME, previewUri: preview });
+    const page = { path: `${HOME}/.agents/artifacts/2026-12-04/home-one-page/index.html`, basename: 'index.html', bucket: 'artifacts' as const, title: 'Home, one page', display: '~/x', editedAtMs: 500 };
+    const shelf = madeShelf(live, { ...card, artifacts: [...card.artifacts, page] });
+    expect(shelf.shared).toEqual([
+      { url: 'https://share.getrush.ai/me/home-one-page', atMs: 9_000, label: 'Home, one page' },
+      { url: 'https://share.getrush.ai/me/older-notes', atMs: 1_000, label: 'Older notes' },
+    ]);
+    expect(shelf.artifacts).toEqual(card.artifacts);
+  });
 });
 
 test('a source renders beside itself or in its .artifacts/ folder; a page is its own', () => {

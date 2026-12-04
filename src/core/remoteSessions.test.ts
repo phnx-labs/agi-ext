@@ -138,6 +138,8 @@ describe('resolveProject', () => {
     expect(at({ touchedPrs: [{ url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', action: 'merged' }, { url: '', number: 8 }] }).touchedPrs).toEqual([{ url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', action: 'merged' }]);
     expect(at({ touchedTickets: [{ id: 'PHNX-3', action: 'commented' }, { action: 'x' }] }).touchedTickets).toEqual([{ id: 'PHNX-3', action: 'commented' }]);
     expect(at({ touchedPrs: [{ url: '' }] }).touchedPrs).toBeUndefined();
+    // Shared pages keep only an https link with the time a reply linked it.
+    expect(at({ sharedLinks: [{ url: 'https://share.getrush.ai/me/a', atMs: 5 }, { url: 'javascript:alert(1)', atMs: 6 }, { url: 'https://share.getrush.ai/me/b' }] }).sharedLinks).toEqual([{ url: 'https://share.getrush.ai/me/a', atMs: 5 }]);
   });
 
   test('copies the glance fields verbatim and drops malformed entries', () => {
