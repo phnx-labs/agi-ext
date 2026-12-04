@@ -30,7 +30,8 @@ export interface PrFact {
 export type ReadState = 'new' | 'changed' | 'seen';
 
 export interface MadeItem {
-  kind: 'pr' | 'page';
+  /** A PR, a page or doc it wrote, or a shared page its reply links (share.getrush.ai, a Claude artifact). */
+  kind: 'pr' | 'page' | 'share';
   /** The PR's URL (lowercased) or the file's path: what "opened" is remembered by. */
   key: string;
   label: string;
@@ -40,6 +41,8 @@ export interface MadeItem {
   word?: string;
   tone?: 'ok' | 'bad' | '';
   merge?: { repo: string; number: number; sha?: string };
+  /** A page's shared link, when its reply links the page's own share (same slug as its folder). */
+  share?: string;
   /** Named in its latest reply: first in the row, marked “. */
   mention: boolean;
   atMs?: number;
@@ -47,6 +50,20 @@ export interface MadeItem {
 }
 
 const PR_URL = /https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/gi;
+const SHARE_URL = /https:\/\/(?:share\.getrush\.ai\/[\w.-]+\/([\w.-]+)|claude\.ai\/(?:code\/|public\/)?artifacts?\/[\w-]+)/gi;
+
+/** The shared pages a reply links: a share.getrush.ai page by its slug in words, a Claude artifact as one. */
+export function shareMentions(text: string): { url: string; slug: string | null; label: string }[] {
+  const out: { url: string; slug: string | null; label: string }[] = [];
+  for (const m of text.matchAll(SHARE_URL)) {
+    const url = m[0].replace(/[.,)]+$/, '');
+    if (out.some((x) => x.url.toLowerCase() === url.toLowerCase())) continue;
+    const slug = m[1]?.replace(/[.,)]+$/, '') ?? null;
+    const words = slug ? slug.replace(/[-_]+/g, ' ').trim() : '';
+    out.push({ url, slug, label: words ? words[0].toUpperCase() + words.slice(1) : 'Claude artifact' });
+  }
+  return out;
+}
 const PR_REF = /(?:^|[\s(])(?:([\w.-]+\/[\w.-]+))?#(\d{1,7})\b/g;
 
 /** The PRs a reply names: full links, `owner/repo#N`, and a bare `#N` only when exactly one
@@ -120,16 +137,29 @@ export function madeItems(m: MadeInput): MadeItem[] {
       mention: mentioned.includes(k), atMs: f?.atMs, read: readState(f?.atMs, m.opened(k), m.since),
     };
   });
-  const pages = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0)).map((f): MadeItem => ({
-    kind: 'page', key: f.path, path: f.path, label: f.title || f.name,
-    tip: `${f.title ? `${f.title}\n` : ''}${f.path}`, mention: false, atMs: f.editedAtMs, read: readState(f.editedAtMs, m.opened(f.path), m.since),
+  // A shared link whose slug names a page's own folder (~/.agents/artifacts/<date>/<slug>/) is that page's share.
+  const shares = shareMentions(m.said);
+  const folderOf = (p: string) => p.split('/').slice(-2, -1)[0]?.toLowerCase() ?? '';
+  const pages = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0)).map((f): MadeItem => {
+    const share = shares.find((s) => s.slug && s.slug.toLowerCase() === folderOf(f.path))?.url;
+    return {
+      kind: 'page', key: f.path, path: f.path, label: f.title || f.name,
+      tip: `${f.title ? `${f.title}\n` : ''}${f.path}${share ? `\nShared: ${share}` : ''}`, mention: false, atMs: f.editedAtMs, read: readState(f.editedAtMs, m.opened(f.path), m.since),
+      ...(share ? { share } : {}),
+    };
+  });
+  const own = new Set(pages.flatMap((p) => (p.share ? [p.share.toLowerCase()] : [])));
+  const linked = shares.filter((s) => !own.has(s.url.toLowerCase())).map((s): MadeItem => ({
+    kind: 'share', key: s.url.toLowerCase(), url: s.url, label: s.label, tip: `${s.label}\n${s.url}\nShared page named in its latest reply`,
+    mention: true, read: readState(undefined, m.opened(s.url.toLowerCase()), m.since),
   }));
   // Named in its latest reply first, then what it made, newest first.
-  return [...prItems.filter((i) => i.mention), ...prItems.filter((i) => !i.mention), ...pages];
+  return [...prItems.filter((i) => i.mention), ...linked, ...prItems.filter((i) => !i.mention), ...pages];
 }
 
 const GITHUB = serviceMark('github', 'ic mark');
 const DOC = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>';
+export const LINK_ICON = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9"/></svg>';
 const READ_WORD: Record<ReadState, string> = { new: 'Never opened', changed: 'Changed since you opened it', seen: '' };
 
 /** One chip; a ready PR's chip is followed by Review's merge ring (`ring`). */
@@ -138,11 +168,11 @@ export function madeChip(i: MadeItem, now: number, ring: (merge: NonNullable<Mad
   const changed = i.read === 'changed' ? `changed ${when}` : when;
   const tip = [i.tip, READ_WORD[i.read], i.mention ? 'Named in its latest reply' : ''].filter(Boolean).join('\n');
   const cls = `chip mi ${i.kind}${i.tone ? ` pr-${i.tone}` : ''} r-${i.read}`;
-  const head = `${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}${i.mention ? '<span class="said-q" aria-hidden="true">“</span>' : ''}${i.kind === 'pr' ? GITHUB : DOC}`;
+  const head = `${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}${i.mention ? '<span class="said-q" aria-hidden="true">“</span>' : ''}${i.kind === 'pr' ? GITHUB : i.kind === 'share' ? LINK_ICON : DOC}`;
   const body = i.kind === 'pr'
     ? `<span class="mn">${escapeHtml(i.label)}</span>${i.word ? `<span class="mw">${escapeHtml(i.word)}</span>` : ''}`
     : `<span class="mt">${escapeHtml(i.label)}</span>`;
-  const attrs = i.kind === 'pr' ? `data-url="${escapeHtml(i.url!)}"` : `data-artifact="${escapeHtml(i.path!)}"`;
+  const attrs = i.kind === 'page' ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml(i.url!)}"`;
   const chip = `<a class="${cls}" href="#" ${attrs} data-made-key="${escapeHtml(i.key)}" title="${escapeHtml(tip)}">${head}${body}${changed ? `<span class="mwhen">${escapeHtml(changed)}</span>` : ''}</a>`;
   return i.merge ? `<span class="mi-pr">${chip}${ring(i.merge)}</span>` : chip;
 }
