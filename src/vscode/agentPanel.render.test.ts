@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { vscodeDouble } from '../testing/vscodeDouble';
 import { STATE_TONE, relTime, verdictChipHtml } from '../shared/sessionState';
-import { escapeHtml, serviceMark } from '../shared/sessionCards';
+import { LINK_ICON, escapeHtml, serviceMark } from '../shared/sessionCards';
 import { replyBoxHtml } from '../shared/replyBox';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -68,7 +68,7 @@ const CONSTS = ['HEAD_ICON', 'SHARE_ICON', 'SHAREABLE', 'SECTION_FILTERS', 'IDLE
 // doubled form for exactly that reason, so the extracted source has to undergo the
 // same collapse to be what the webview actually runs.
 // What the host interpolates into the script, as the shell emits it.
-const injected = `const esc = ${escapeHtml};\n${relTime}\n${replyBoxHtml}\n${verdictChipHtml}\nconst STATE_TONE = ${JSON.stringify(STATE_TONE)};\nconst APP_ICON = ${JSON.stringify({ github: serviceMark('github', 'art-icon'), linear: serviceMark('linear', 'art-icon') })};`;
+const injected = `const esc = ${escapeHtml};\n${relTime}\n${replyBoxHtml}\n${verdictChipHtml}\nconst STATE_TONE = ${JSON.stringify(STATE_TONE)};\nconst APP_ICON = ${JSON.stringify({ github: serviceMark('github', 'art-icon'), linear: serviceMark('linear', 'art-icon') })};\nconst LINK_MARK = ${JSON.stringify(LINK_ICON)};`;
 const combined = injected + '\n' + [...CONSTS.map(extractConst), ...NAMES.map(extractFn)]
   .join('\n')
   .replace(/\\\\/g, '\\');
@@ -455,6 +455,15 @@ test('Made: one sideways row — the PR with its checks opens GitHub, then other
   expect([c('#103'), c('agi-cli #3716'), c('PHNX-4248'), c('index.html'), c('Launch hero'), c('a.png'), c('merged #9')]).toEqual([c('#103'), c('agi-cli #3716'), c('PHNX-4248'), c('index.html'), c('Launch hero'), c('a.png'), c('merged #9')].sort((x, y) => x - y));
   expect(chips).toContain('class="mk-chip mk-tch" data-url="https://github.com/x/y/pull/9"');
   expect(cards.renderMadeShelf({})).toBe('');
+  // Shared pages lead the shelf, as tiles or chips, each opening its link.
+  const shared = [{ url: 'https://share.getrush.ai/me/home-one-page', label: 'Home, one page', atMs: Date.now() - 60_000 }];
+  const withShared = cards.renderMadeShelf({ ...snap, shared });
+  expect(withShared).toContain('Made <span>7</span>');
+  expect(withShared.indexOf('data-url="https://share.getrush.ai/me/home-one-page"')).toBeLessThan(withShared.indexOf('#103'));
+  expect(withShared).toContain('<span class="mk-t">Home, one page</span>');
+  expect(withShared).toContain('shared 1 min ago');
+  const sharedChips = cards.renderMadeShelf({ chips: true, shared });
+  expect(sharedChips).toContain('class="mk-chip mk-link" data-url="https://share.getrush.ai/me/home-one-page"');
   // Every ticket it created is a tile after the one it is on; what it only acted on
   // follows as compact chips with the action word.
   const more = cards.renderMadeShelf({ ...snap, createdTickets: [{ id: 'PHNX-4248' }, { id: 'PHNX-4500', title: 'Follow-up' }], touchedPrs: [{ url: 'https://github.com/phnx-labs/agi-cli/pull/3995', number: 3995, action: 'merged' }], touchedTickets: [{ id: 'PHNX-4401', action: 'commented' }] });

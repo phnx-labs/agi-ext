@@ -1521,7 +1521,7 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
     const owner = `data-art-session="${escapeHtml(row.sessionId)}" data-host="${escapeHtml(row.host)}"`;
     const foot = (at: number) => `<div class="am"><span class="s">${escapeHtml(who)}</span>${at ? `<span class="w">${escapeHtml(ageWords(at, now))}</span>` : ''}</div>`;
     const add = (t: Omit<ArtifactTile, 'html'>, attrs: string, preview: string, name: boolean, also = '') => {
-      if (tiles.has(t.key)) return;
+      if ((tiles.get(t.key)?.at ?? -1) >= t.at) return;
       const hay = `${t.label} ${t.key} ${also} ${who}`.toLowerCase();
       tiles.set(t.key, { ...t, html: `<a class="at" href="#" ${attrs} data-hay="${escapeHtml(hay)}" title="${escapeHtml(also || t.key)}">${preview}<div class="ab">${name ? `<div class="an">${escapeHtml(t.label)}</div>` : ''}${foot(t.at)}</div></a>` });
     };

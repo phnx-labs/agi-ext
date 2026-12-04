@@ -1332,7 +1332,7 @@ export function normalizeActiveSession(
     createdTickets: Array.isArray(raw.createdTickets) && raw.createdTickets.some((t) => asStr(t)) ? raw.createdTickets.map(asStr).filter(Boolean) : undefined,
     touchedPrs: normalizeTouched(raw.touchedPrs, (o) => { const url = asStr(o.url); const number = Math.round(asNum(o.number)); return url && number > 0 ? { url, number, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), action: asStr(o.action) } : undefined; }),
     touchedTickets: normalizeTouched(raw.touchedTickets, (o) => { const id = asStr(o.id); return id ? { id, action: asStr(o.action) } : undefined; }),
-    sharedLinks: normalizeTouched(raw.sharedLinks, (o) => { const url = asStr(o.url); return url.startsWith('https://') ? { url, atMs: asNum(o.atMs) } : undefined; }),
+    sharedLinks: normalizeTouched(raw.sharedLinks, (o) => { const url = asStr(o.url); const atMs = asNum(o.atMs); return url.startsWith('https://') && atMs > 0 ? { url, atMs } : undefined; }),
     model: asStr(raw.model) || undefined,
     owner: asStr(raw.owner) || undefined,
     failures: normalizeFailures(raw.failures),

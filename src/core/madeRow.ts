@@ -51,6 +51,11 @@ export interface MadeItem {
 
 const PR_URL = /https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/gi;
 
+/** The folder a page sits in under `.agents/artifacts/`, lowercased: a shared link with that slug is its share. */
+export function artifactFolder(p: string): string {
+  return /\/\.agents\/artifacts\/(?:[^/]+\/)*([^/]+)\/[^/]+$/.exec(p)?.[1]?.toLowerCase() ?? '';
+}
+
 /** A shared page's face: a share.getrush.ai page by its slug in words, a Claude artifact as one. */
 export function sharedFace(url: string): { slug: string | null; label: string } {
   const slug = /^https:\/\/share\.getrush\.ai\/[^/]+\/([^/?#]+)/i.exec(url)?.[1] ?? null;
@@ -135,9 +140,8 @@ export function madeItems(m: MadeInput): MadeItem[] {
   // A shared link whose slug names a page's own folder (~/.agents/artifacts/<date>/<slug>/) is that page's share.
   const said = m.said.toLowerCase();
   const shares = m.shared.map((s) => ({ ...s, ...sharedFace(s.url), mention: said.includes(s.url.toLowerCase()) }));
-  const folderOf = (p: string) => /\/\.agents\/artifacts\/(?:[^/]+\/)*([^/]+)\/[^/]+$/.exec(p)?.[1]?.toLowerCase() ?? '';
   const pages = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0)).map((f): MadeItem => {
-    const share = shares.find((s) => s.slug && s.slug.toLowerCase() === folderOf(f.path));
+    const share = shares.find((s) => s.slug && s.slug.toLowerCase() === artifactFolder(f.path));
     const atMs = Math.max(f.editedAtMs ?? 0, share?.atMs ?? 0) || undefined;
     return {
       kind: 'page', key: f.path, path: f.path, label: f.title || f.name,
