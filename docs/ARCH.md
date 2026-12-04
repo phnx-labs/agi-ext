@@ -393,7 +393,7 @@ Gemini's executable integration is deleted: no CLI probes, setup commands, promp
 ## Evidence
 
 <figure class="artifact-figure artifact-figure-diagram artifact-figure-wide">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 200" role="img" aria-label="Build, test, and release pipeline: knip gate, compile, package, install locally, or release to Marketplace and Open VSX from the box holding the vs-marketplace secrets">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 200" role="img" aria-label="Build, test, and release pipeline: knip gate, compile, package, install locally, or release to Marketplace and Open VSX from GitHub Actions on a version tag">
 <title>Build, test, release</title>
 <defs><marker id="bp-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a1a1aa"/></marker></defs>
 <rect x="1" y="1" width="998" height="198" rx="16" fill="#09090b" stroke="#3f3f46"/>
@@ -403,15 +403,15 @@ Gemini's executable integration is deleted: no CLI probes, setup commands, promp
 <rect x="212" y="60" width="168" height="56" rx="6" fill="#12211a" stroke="#a3e635"/><text x="224" y="82" font-weight="600">bun run lint:dead</text><text x="224" y="100" fill="#8b938c" font-size="11">knip gate, fails the build</text>
 <rect x="400" y="60" width="168" height="56" rx="6" fill="#161a18" stroke="#3f3f46"/><text x="412" y="82" font-weight="600">bun run compile</text><text x="412" y="100" fill="#8b938c" font-size="11">tsc + vite (ui/)</text>
 <rect x="588" y="60" width="168" height="56" rx="6" fill="#161a18" stroke="#3f3f46"/><text x="600" y="82" font-weight="600">vsce package</text><text x="600" y="100" fill="#8b938c" font-size="11">dist/swarm-ext-&lt;v&gt;.vsix</text>
-<path d="M796 60L976 60L976 116L796 116L776 88Z" fill="#161a18" stroke="#3f3f46"/><text x="808" y="82" font-weight="600">install.sh / release.sh</text><text x="808" y="100" fill="#8b938c" font-size="11">local · Marketplace + Open VSX</text>
+<path d="M796 60L976 60L976 116L796 116L776 88Z" fill="#161a18" stroke="#3f3f46"/><text x="808" y="82" font-weight="600">install.sh / release.sh</text><text x="808" y="100" fill="#8b938c" font-size="11">local · tag → Actions publishes</text>
 </g>
 <path d="M192 88L210 88" stroke="#a1a1aa" stroke-width="1.4" marker-end="url(#bp-a)"/><path d="M380 88L398 88" stroke="#a1a1aa" stroke-width="1.4" marker-end="url(#bp-a)"/><path d="M568 88L586 88" stroke="#a1a1aa" stroke-width="1.4" marker-end="url(#bp-a)"/><path d="M756 88L778 88" stroke="#a1a1aa" stroke-width="1.4" marker-end="url(#bp-a)"/>
 <text x="212" y="140" fill="#8b938c" font-family="ui-monospace,monospace" font-size="10">scripts/build.sh &lt;version&gt; runs the three middle steps; the version stamp is restored on exit</text>
-<text x="24" y="162" fill="#8b938c" font-family="system-ui,sans-serif" font-size="11">release.sh &lt;x.y.z&gt; --confirm routes itself to the box holding the vs-marketplace secrets (--device pins it, --here refuses to route)</text>
+<text x="24" y="162" fill="#8b938c" font-family="system-ui,sans-serif" font-size="11">release.sh &lt;x.y.z&gt; --confirm pushes tag v&lt;x.y.z&gt; at a merged commit; .github/workflows/release.yml tests, builds and publishes</text>
 <text x="24" y="176" fill="#8b938c" font-family="system-ui,sans-serif" font-size="11">and requires a CHANGELOG section for the version. Publisher swarmify, name swarm-ext: frozen; changing either orphans the</text>
 <text x="24" y="190" fill="#8b938c" font-family="system-ui,sans-serif" font-size="11">Marketplace listing and breaks the swarm-ext:// authority the CLI emits.</text>
 </svg>
-<figcaption>Never hand-roll vsce publish or ovsx publish. release.sh owns version stamping, gates, and routing.</figcaption>
+<figcaption>Never hand-roll vsce publish or ovsx publish, and never publish from a laptop or fleet box: the marketplace tokens are repository secrets only the release workflow reads.</figcaption>
 </figure>
 
 The UI build runs `bun run typecheck` before either Vite bundle. Its TypeScript
@@ -428,6 +428,6 @@ without producing a bundle.
 | Agent integration | `EXT_AGENT_INTEGRATION=1 bun run test:agent-integration` | needs the `agents` binary on the box; hits it for real |
 | Package | `scripts/build.sh <version>` | VSIX in `dist/` |
 | Install locally | `scripts/install.sh` | installs the VSIX into the local editor |
-| Release | `scripts/release.sh <x.y.z> --confirm` | dry run without `--confirm` |
+| Release | `scripts/release.sh <x.y.z> --confirm` | pushes the tag and watches the Actions run; dry run without `--confirm` |
 
 Tests sit beside their source and exercise real command boundaries. The only sanctioned double is `src/testing/vscodeDouble.ts`; a hand-rolled partial double breaks other files in the same bun run, and `src/testing/vscodeDouble.test.ts` enforces this. Four tests assert on source text of specific files (`autoLabelHydration`, `statusBarIdentity.spawnStorm`, `agentPanel.webview-syntax`, `pollTimers.replacement`); read what invariant each protects before touching it. The proof that matters for a release is the installed extension: `Agents: New Claude` opens a tab with a live prompt, one `agents feed watch` child serves two windows, and a Project panel card click starts no process.

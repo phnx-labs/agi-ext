@@ -44,166 +44,67 @@ else
     pass "release.sh contains no raw bun test invocation"
 fi
 
-# --- RUSH-2987: the secrets re-entry must carry the original arguments -----
+# --- CI half: publishes only from its own tag, needs the tokens, installs first ---
 #
-# release.sh parses argv with a `while [ $# -gt 0 ]` loop that shifts every
-# argument away, then re-execs itself under `secrets exec` to pick up the
-# marketplace PATs. Replaying "$@" there replays an EMPTY argv: the re-entered
-# script finds no version, falls through to `usage 1`, and the release dies at
-# the token step with a usage dump. This drives the real script with stubbed
-# `secrets`/`vsce`/`ovsx` and asserts the version reaches the re-exec.
+# GitHub Actions runs this script for a v<x.y.z> tag. Drive the real script down
+# that path with stubbed `bun`/`vsce`/`ovsx`/`curl` (nothing reaches a registry)
+# in dry-run, and assert the guards and the install-before-tests order (RUSH-3114).
 RELEASE_VERSION="$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$EXT_ROOT/CHANGELOG.md" | tr -d '#[] ')"
-if [ -z "$RELEASE_VERSION" ]; then
-    fail "could not read a released version out of CHANGELOG.md"
-else
-    STUB_DIR="$(mktemp -d)"
-    STUB_HOME="$(mktemp -d)"
-    REEXEC_ARGV="$STUB_DIR/reexec-argv"
-
-    # `secrets list` makes this box look like the publish host (no ssh
-    # routing); `secrets exec ... -- true` is the resolvability probe;
-    # any other exec is the re-entry, whose argv we record instead of running.
-    cat > "$STUB_DIR/secrets" <<'STUB'
-#!/bin/bash
-if [ "${1:-}" = "list" ]; then
-    echo "vs-marketplace       2     never - no prompt"
-    exit 0
-fi
-if [ "${1:-}" = "exec" ]; then
-    shift 2                       # drop: exec <bundle>
-    [ "${1:-}" = "--" ] && shift
-    if [ "${1:-}" = "true" ]; then exit 0; fi
-    printf '%s\n' "$@" > "$REEXEC_ARGV_PATH"
-    exit 0
-fi
-exit 0
-STUB
-
-    # Enough of vsce/ovsx to clear the collision + PAT pre-flights offline.
-    cat > "$STUB_DIR/vsce" <<'STUB'
-#!/bin/bash
-case "${1:-}" in
-    show)        echo '{"versions":[]}' ;;
-    verify-pat)  exit 0 ;;
-esac
-exit 0
-STUB
-    cat > "$STUB_DIR/ovsx" <<'STUB'
-#!/bin/bash
-echo '{}'
-exit 0
-STUB
-    chmod +x "$STUB_DIR/secrets" "$STUB_DIR/vsce" "$STUB_DIR/ovsx"
-
-    # HOME is redirected because release.sh prepends "$HOME/.bun/bin" to PATH
-    # before the marketplace check — a real vsce there would shadow the stub.
-    (
-        cd "$EXT_ROOT"
-        PATH="$STUB_DIR:$PATH" HOME="$STUB_HOME" \
-            REEXEC_ARGV_PATH="$REEXEC_ARGV" VSCE_PAT="" OVSX_PAT="" \
-            bash "$RELEASE_SH" "$RELEASE_VERSION"
-    ) >/dev/null 2>&1 || true
-
-    if [ ! -f "$REEXEC_ARGV" ]; then
-        fail "release.sh never reached the secrets re-entry (stub recorded nothing)"
-    elif grep -qx -- "$RELEASE_VERSION" "$REEXEC_ARGV"; then
-        pass "secrets re-entry replays the version ($RELEASE_VERSION) instead of an empty argv"
-    else
-        fail "secrets re-entry lost the version; re-exec argv was: $(tr '\n' ' ' < "$REEXEC_ARGV")"
-    fi
-fi
-
-# --- RUSH-3114: the local publish path must install deps before the gate ---
-#
-# `bun install` (root + ui) used to live ONLY inside the ssh-routing heredoc, so
-# it ran solely when the publish routed to another box. On the local publish path
-# (this box holds the bundle, --here, or the --publish-phase re-entry) a clean
-# checkout reached the test/build gate with no node_modules and died. This drives
-# the real script down the local path with a stubbed `bun` and asserts install is
-# invoked, and that it precedes the "Running tests" gate in the output.
-if [ -z "${RELEASE_VERSION:-}" ]; then
-    fail "RUSH-3114: could not read a released version out of CHANGELOG.md"
-else
-    STUB_DIR="$(mktemp -d)"
-    STUB_HOME="$(mktemp -d)"
-    BUN_CALLS="$STUB_DIR/bun-calls"
-    RUN_OUT="$STUB_DIR/run-out"
-
-    # `secrets list` makes this box the publish host (no routing).
-    cat > "$STUB_DIR/secrets" <<'STUB'
-#!/bin/bash
-if [ "${1:-}" = "list" ]; then
-    echo "vs-marketplace       2     never - no prompt"
-    exit 0
-fi
-exit 0
-STUB
-
-    # `bun` records every invocation so we can assert `install` ran. It must not
-    # shadow the collision/PAT pre-flight: it is only present on the script's PATH.
-    cat > "$STUB_DIR/bun" <<'STUB'
+STUB_DIR="$(mktemp -d)"
+BUN_CALLS="$STUB_DIR/bun-calls"
+cat > "$STUB_DIR/bun" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >> "$BUN_CALLS_PATH"
-exit 0
 STUB
-
-    # `show`/`get` report the version as NOT yet published so a real publish is
-    # planned (PUBLISH_VSCE/OVSX=1) — the path a genuine release takes; verify-pat
-    # clears offline.
-    cat > "$STUB_DIR/vsce" <<'STUB'
+cat > "$STUB_DIR/vsce" <<'STUB'
 #!/bin/bash
-case "${1:-}" in
-    show)        echo '{"versions":[]}' ;;
-    verify-pat)  exit 0 ;;
-esac
+case "${1:-}" in show) echo '{"versions":[]}' ;; esac
 exit 0
 STUB
-    cat > "$STUB_DIR/ovsx" <<'STUB'
-#!/bin/bash
-echo '{}'
-exit 0
-STUB
-    chmod +x "$STUB_DIR/secrets" "$STUB_DIR/bun" "$STUB_DIR/vsce" "$STUB_DIR/ovsx"
+printf '#!/bin/bash\necho {}\n' > "$STUB_DIR/ovsx"
+printf '#!/bin/bash\necho {}\n' > "$STUB_DIR/curl"
+chmod +x "$STUB_DIR"/*
 
-    # PATs in env so the secrets re-exec is skipped and the script reaches the
-    # install block directly. Dry-run (no --confirm) so nothing is published; the
-    # install runs regardless of --confirm, which is exactly what we assert.
-    (
-        cd "$EXT_ROOT"
-        PATH="$STUB_DIR:$PATH" HOME="$STUB_HOME" \
-            BUN_CALLS_PATH="$BUN_CALLS" VSCE_PAT="tok" OVSX_PAT="tok" \
-            bash "$RELEASE_SH" "$RELEASE_VERSION"
-    ) > "$RUN_OUT" 2>&1 || true
+ci_run() { # <ref> <vsce_pat>
+    (cd "$EXT_ROOT" && PATH="$STUB_DIR:$PATH" GITHUB_ACTIONS=true GITHUB_REF_NAME="$1" \
+        VSCE_PAT="$2" OVSX_PAT=tok BUN_CALLS_PATH="$BUN_CALLS" bash "$RELEASE_SH" "$RELEASE_VERSION") 2>&1
+}
 
-    if [ ! -f "$BUN_CALLS" ] || ! grep -qE '^install( |$)' "$BUN_CALLS"; then
-        fail "RUSH-3114: local publish path never ran 'bun install' (calls: $( [ -f "$BUN_CALLS" ] && tr '\n' ',' < "$BUN_CALLS" || echo none ))"
-    else
-        pass "local publish path runs 'bun install' before the gate"
-    fi
-
-    # Ordering: the install must land before the test gate in the output.
-    # `|| true` so a no-match (the pre-fix path, where "Installing dependencies"
-    # never prints) reports fail() gracefully instead of aborting the whole suite
-    # under `set -e` and silently skipping the assertions below.
-    INSTALL_LINE="$(grep -nE 'Installing dependencies' "$RUN_OUT" | head -1 | cut -d: -f1 || true)"
-    TESTS_LINE="$(grep -nE 'Running tests' "$RUN_OUT" | head -1 | cut -d: -f1 || true)"
-    if [ -n "$INSTALL_LINE" ] && [ -n "$TESTS_LINE" ] && [ "$INSTALL_LINE" -lt "$TESTS_LINE" ]; then
-        pass "install precedes the Tests/Build gate on the local publish path"
-    else
-        fail "RUSH-3114: install did not precede the test gate (install line: ${INSTALL_LINE:-none}, tests line: ${TESTS_LINE:-none})"
-    fi
+if OUT="$(ci_run main tok)"; then
+    fail "CI published from a branch, not its tag"
+elif printf '%s' "$OUT" | grep -q "only from tag v$RELEASE_VERSION"; then
+    pass "CI refuses a run that is not for tag v$RELEASE_VERSION"
+else
+    fail "CI branch guard gave: $OUT"
 fi
 
-# Static guard against re-introducing the double-install: the ssh-routing
-# heredoc must NOT install deps. The --publish-phase re-entry it invokes now
-# installs at the shared block, so a `bun install` back inside the heredoc would
-# install twice on the remote path. Extract the heredoc payload (between the
-# `<<REMOTE_EOF` opener and its closing sentinel) and assert it is install-free.
-HEREDOC_BODY="$(awk '/<<REMOTE_EOF/{f=1;next} /^REMOTE_EOF$/{f=0} f' "$RELEASE_SH")"
-if printf '%s' "$HEREDOC_BODY" | grep -q 'bun install'; then
-    fail "RUSH-3114: routing heredoc still runs 'bun install' (double-install on the remote path)"
+if OUT="$(ci_run "v$RELEASE_VERSION" "")"; then
+    fail "CI went on without VSCE_PAT"
+elif printf '%s' "$OUT" | grep -q "VSCE_PAT repository secret is missing"; then
+    pass "CI stops when the VSCE_PAT secret is missing"
 else
-    pass "routing heredoc no longer installs deps (single install on the remote path)"
+    fail "CI token guard gave: $OUT"
+fi
+
+OUT="$(ci_run "v$RELEASE_VERSION" tok || true)"
+INSTALL_LINE="$(printf '%s\n' "$OUT" | grep -n 'Installing dependencies' | head -1 | cut -d: -f1 || true)"
+TESTS_LINE="$(printf '%s\n' "$OUT" | grep -n 'Running tests' | head -1 | cut -d: -f1 || true)"
+if [ -f "$BUN_CALLS" ] && grep -qE '^install( |$)' "$BUN_CALLS" && [ -n "$INSTALL_LINE" ] && [ -n "$TESTS_LINE" ] && [ "$INSTALL_LINE" -lt "$TESTS_LINE" ]; then
+    pass "CI installs dependencies before the test gate"
+else
+    fail "RUSH-3114: install did not precede the test gate: $OUT"
+fi
+if printf '%s' "$OUT" | grep -q "Would publish dist/swarm-ext-$RELEASE_VERSION.vsix to: VS Code Marketplace Open VSX"; then
+    pass "a dry run plans both registries"
+else
+    fail "dry run plan was: $OUT"
+fi
+
+# No fleet box publishes: the routing to a machine holding the tokens is gone.
+if grep -qE 'agents ssh|secrets exec|zion|mac-mini' "$RELEASE_SH"; then
+    fail "release.sh still routes or reads secrets on a fleet machine"
+else
+    pass "release.sh never publishes from a fleet machine"
 fi
 
 echo
