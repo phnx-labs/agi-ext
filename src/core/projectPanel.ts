@@ -21,7 +21,7 @@ import type { LaunchTarget } from './launchTarget';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
-import { madeChip, type MadeItem, type PrFact } from './madeRow';
+import { LINK_ICON, madeChip, type MadeItem, type PrFact } from './madeRow';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 
 export interface ProjectRef {
@@ -1503,11 +1503,12 @@ function needsYouLane(items: { row: SessionLike; place: SessionPlace }[], o: {
   return `<section class="lane" data-key="lane" aria-label="Needs you"><div class="lbox"><div class="lh"><i></i><b>Needs you</b><span class="n">${items.length}</span><button class="lfold" title="Fold" aria-label="Fold Needs you"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg></button></div><div class="li">${cards}</div><div class="lempty"${items.length ? ' hidden' : ''}>Nothing needs you.</div></div></section>`;
 }
 
-type ArtifactTile = { kind: 'Pages' | 'Images' | 'Documents' | 'Pull requests'; key: string; label: string; at: number; html: string };
+type ArtifactTile = { key: string; label: string; at: number; html: string };
 
-/** Every page, image, document and PR the listed sessions made, newest first, from what each
- *  card's Made row already holds (nothing is read). A tile opens as that session's chip does,
- *  and is found by its name, its path and the session's title. */
+/** Every page, shared page, image and document the listed sessions made, newest first, from what
+ *  each card's Made row already holds (nothing is read); PRs are Review's (owner, 2026-12-04:
+ *  "the artifact should be like the shared pages that the agents create"). A tile opens as that
+ *  session's chip does, and is found by its name, its path or link and the session's title. */
 function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf: (r: SessionLike) => SessionMade | null, now: number): ArtifactTile[] {
   const tiles = new Map<string, ArtifactTile>();
   for (const { row } of all) {
@@ -1516,19 +1517,22 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
     const who = cardTitle(row);
     const owner = `data-art-session="${escapeHtml(row.sessionId)}" data-host="${escapeHtml(row.host)}"`;
     const foot = (at: number) => `<div class="am"><span class="s">${escapeHtml(who)}</span>${at ? `<span class="w">${escapeHtml(ageWords(at, now))}</span>` : ''}</div>`;
-    const add = (t: Omit<ArtifactTile, 'html'>, attrs: string, preview: string, name: boolean) => {
+    const add = (t: Omit<ArtifactTile, 'html'>, attrs: string, preview: string, name: boolean, also = '') => {
       if (tiles.has(t.key)) return;
-      const hay = `${t.label} ${t.key} ${who}`.toLowerCase();
-      tiles.set(t.key, { ...t, html: `<a class="at" href="#" ${attrs} data-hay="${escapeHtml(hay)}" title="${escapeHtml(t.key)}">${preview}<div class="ab">${name ? `<div class="an">${escapeHtml(t.label)}</div>` : ''}${foot(t.at)}</div></a>` });
+      const hay = `${t.label} ${t.key} ${also} ${who}`.toLowerCase();
+      tiles.set(t.key, { ...t, html: `<a class="at" href="#" ${attrs} data-hay="${escapeHtml(hay)}" title="${escapeHtml(also || t.key)}">${preview}<div class="ab">${name ? `<div class="an">${escapeHtml(t.label)}</div>` : ''}${foot(t.at)}</div></a>` });
     };
+    const shared = (url: string) => `<span class="ps">${LINK_ICON}${escapeHtml(railHost(url))}</span>`;
     for (const i of made.items ?? []) {
       const at = i.atMs ?? 0;
-      if (i.kind === 'pr') add({ kind: 'Pull requests', key: i.key, label: i.label, at }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(i.label)}${i.word ? ` · ${escapeHtml(i.word)}` : ''}</div>`, true);
-      else if (/\.html?$/i.test(i.path!)) add({ kind: 'Pages', key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page"><span class="pt">${escapeHtml(i.label)}</span></div>`, false);
-      else add({ kind: 'Documents', key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(baseName(i.path!))}</div>`, true);
+      if (i.kind === 'pr') continue;
+      // A shared page its reply links: it opens at its link; when that page is its own, the tile is the page's.
+      if (i.kind === 'share') add({ key: i.key, label: i.label, at: row.lastActivityMs }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${shared(i.url!)}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.url);
+      else if (/\.html?$/i.test(i.path!)) add({ key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${i.share ? shared(i.share) : ''}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.share);
+      else add({ key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(baseName(i.path!))}</div>`, true);
     }
     for (const img of made.folders.flatMap((f) => f.images)) {
-      add({ kind: 'Images', key: img.path, label: img.name, at: row.lastActivityMs }, `${owner} data-artifact="${escapeHtml(img.path)}"`, `<div class="pv">${thumbImg(img.uri, img.path, img.name)}</div>`, true);
+      add({ key: img.path, label: img.name, at: row.lastActivityMs }, `${owner} data-artifact="${escapeHtml(img.path)}"`, `<div class="pv">${thumbImg(img.uri, img.path, img.name)}</div>`, true);
     }
   }
   return [...tiles.values()].sort((a, b) => b.at - a.at);

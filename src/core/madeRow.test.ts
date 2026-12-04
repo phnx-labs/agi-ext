@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { madeChip, madeItems, prMentions, readState, type MadeInput, type PrFact } from './madeRow';
+import { madeChip, madeItems, prMentions, readState, shareMentions, type MadeInput, type PrFact } from './madeRow';
 import { mergeRing, prFacts, parsePrs } from './projectPanel';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -83,6 +83,25 @@ test('a chip draws its word, its age and the still unread dot; a ready PR is fol
   const page = madeChip({ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, atMs: NOW - 120_000, read: 'changed' }, NOW, ring);
   expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span><span class="mwhen">changed 2m</span>');
   expect(page).toContain('data-artifact="/a/p.html" data-made-key="/a/p.html"');
+});
+
+test('a reply’s shared pages: a getrush page by its slug in words, a Claude artifact as one, each once', () => {
+  expect(shareMentions('See https://share.getrush.ai/muqsit/home-one-page. Also (https://claude.ai/public/artifacts/ab12-cd), and https://share.getrush.ai/muqsit/home-one-page again')).toEqual([
+    { url: 'https://share.getrush.ai/muqsit/home-one-page', slug: 'home-one-page', label: 'Home one page' },
+    { url: 'https://claude.ai/public/artifacts/ab12-cd', slug: null, label: 'Claude artifact' },
+  ]);
+});
+
+test('a shared link with a page’s folder name is that page’s share; any other is its own chip, named first', () => {
+  const files = [{ path: '/h/.agents/artifacts/2026-12-04/home-one-page/index.html', name: 'index.html', title: 'Home, one page', editedAtMs: NOW - 60_000 }];
+  const items = madeItems(base({ files, said: 'Review: https://share.getrush.ai/me/home-one-page and https://share.getrush.ai/me/pricing-notes' }));
+  expect(items.map((i) => [i.kind, i.label, i.share ?? i.url ?? null])).toEqual([
+    ['share', 'Pricing notes', 'https://share.getrush.ai/me/pricing-notes'],
+    ['page', 'Home, one page', 'https://share.getrush.ai/me/home-one-page'],
+  ]);
+  const chip = madeChip(items[0]!, NOW, () => '');
+  expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
+  expect(chip).toContain('<span class="mt">Pricing notes</span>');
 });
 
 test('a fact list with no URL or number is dropped', () => {

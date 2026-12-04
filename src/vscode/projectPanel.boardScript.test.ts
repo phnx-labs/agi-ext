@@ -48,7 +48,7 @@ const madeFor = (s: Row) => ({
   items: madeItems({
     prs: s.sessionId === 'b' ? [{ url: url(7), ownerRepo: 'me/x', number: 7 }] : [], touched: [],
     files: s.sessionId === 'c' ? [{ path: '/home/me/.agents/artifacts/p/index.html', name: 'index.html', title: 'A page', editedAtMs: NOW - 60_000 }] : [],
-    said: s.sessionId === 'a' ? 'Waiting on you before #7 can go in.' : '', fact: (k) => facts.find((f) => f.url.toLowerCase() === k), known: facts, opened: () => undefined, since: NOW - 86_400_000,
+    said: s.sessionId === 'a' ? 'Waiting on you before #7 can go in. Notes: https://share.getrush.ai/me/release-notes.' : s.sessionId === 'c' ? 'Shared it at https://share.getrush.ai/me/p' : '', fact: (k) => facts.find((f) => f.url.toLowerCase() === k), known: facts, opened: () => undefined, since: NOW - 86_400_000,
   }),
 });
 // The built-in browser's open tabs: a dev server nothing made, session b's PR, session c's page.
@@ -351,8 +351,16 @@ test('the rail lists the open pages, each under the session that made it, and th
   const pages = [...document.querySelectorAll('.rail .prow[data-page]')].map((r) => [r.querySelector('b')!.textContent, r.querySelector('small')!.textContent]);
   expect(pages).toEqual([['Dev build', 'localhost:5173'], ['ready one #7', 'github.com · Task b'], ['index.html', 'index.html · Task c']]);
   expect(document.querySelector('.rail .prow .pic img')!.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+  // Artifacts are what the agents shared and wrote, never a PR (Review holds those): a page its
+  // reply shares is one tile carrying its link, and a link to a page made elsewhere is its own tile.
+  const tiles = [...document.querySelectorAll('.rail .at')];
+  expect(tiles.map((t) => [t.getAttribute('data-url') ?? t.getAttribute('data-artifact'), t.querySelector('.pt')?.textContent, t.querySelector('.ps')?.textContent])).toEqual(expect.arrayContaining([
+    ['/home/me/.agents/artifacts/p/index.html', 'A page', 'share.getrush.ai'],
+    ['https://share.getrush.ai/me/release-notes', 'Release notes', 'share.getrush.ai'],
+  ]));
+  expect(tiles).toHaveLength(2);
+  expect(document.querySelector('.rail .at[data-url*="/pull/"]')).toBeNull();
   // Every artifact fits, so there is no All, and there is no separate Artifacts view.
-  expect(document.querySelectorAll('.rail .at')).toHaveLength(2);
   expect(document.querySelector('.rail [data-rall]')).toBeNull();
   expect(document.querySelector('.arts')).toBeNull();
   expect(document.querySelectorAll('.rail .card')).toHaveLength(0);

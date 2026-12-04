@@ -156,7 +156,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   Grid its right rail (`renderRail`) holds Pages: the built-in browser's open tabs from
   `vscode.window.browserTabs` (`openBrowserPages`, `src/vscode/pages.vscode.ts`; null, with a
   hint, where the `browser` proposal is off), then Pinned and Recent (`HomePages`); the newest
-  six artifact tiles, All showing the rest in place; Review, the open PRs `warmPrs` last read
+  six artifact tiles (pages, shared pages its reply links, images and documents; never a PR,
+  owner 2026-12-04), All showing the rest in place; Review, the open PRs `warmPrs` last read
   (`prFacts`), a Ready one with its merge ring; and Issues, the tickets the Issues read holds.
   Review and Issues draw nothing until their read returns, and their All opens the panel's tab.
   An open page's click fronts that tab through `workbench.action.browser.open`

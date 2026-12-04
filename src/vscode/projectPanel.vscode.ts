@@ -1879,6 +1879,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .rail .pv { height: 132px; display: grid; place-items: center; background: color-mix(in srgb, var(--r-text) 4%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--r-text) 6%, transparent); overflow: hidden; }
   .rail .pv img { width: 100%; height: 100%; object-fit: cover; }
   .rail .pv.page { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 18px; box-sizing: border-box; background: linear-gradient(160deg, color-mix(in srgb, var(--r-info) 22%, transparent), color-mix(in srgb, var(--r-text) 3%, transparent) 70%); }
+  .rail .pv.page .ps { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--r-caption); } .rail .pv.page .ps .ic { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; }
   .rail .pv.page .pt { margin-top: auto; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .rail .pv.doc { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
   .rail .ab { padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }

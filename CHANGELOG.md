@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.460] - 2026-12-04
+
+- Home's Artifacts shows what your agents shared and wrote, not PR numbers: PRs stay in Review.
+  A page an agent shared on share.getrush.ai shows that link above its headline, and a shared
+  page or Claude artifact its latest reply links is a tile of its own that opens the link.
+- A card's Made row names the shared pages its latest reply links, first, with a link mark.
+
 ## [0.9.459] - 2026-12-04
 
 - One page instead of two: Agents: Sessions (⌘⇧K) is now Agents: Home, an editor tab named
