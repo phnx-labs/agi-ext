@@ -6,7 +6,7 @@ import { runAgentsArgs, runCliArgs } from '../core/agentsBin';
 import { AvatarCache, gravatarUrl } from '../core/avatarCache';
 import { issuesMenu, nextMilestone, openMilestones, parseGoals, type Goals } from '../core/goals';
 import { resolveLaunchTarget, type LaunchTarget } from '../core/launchTarget';
-import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands, type PanelBar } from '../core/pageFocus';
+import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands } from '../core/pageFocus';
 import { mergeNow } from './prMerge.vscode';
 import { blockedSessions } from '../core/sessionUpdates';
 import { sessionPresentationStore } from '../core/sessionPresentationStore';
@@ -242,7 +242,11 @@ class ProjectView implements vscode.WebviewViewProvider {
     });
     const onVisible = view.onDidChangeVisibility(() => {
       this.syncDemand();
-      if (view.visible) { void this.load(this.active, false); void this.loadGoals(false); }
+      if (view.visible) {
+        // Shown any other way than ⌘S: ⌘S hides it again rather than restoring a stale bar.
+        if (!this.board) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
+        void this.load(this.active, false); void this.loadGoals(false);
+      }
       else if (this.board) this.controller.peek(undefined);
     });
     this.syncDemand();
@@ -1429,8 +1433,6 @@ class ProjectPanelController {
 }
 
 let activeController: ProjectPanelController | undefined;
-/** The bar ⌘S hid the panel from, until ⌘S brings it back. */
-let hiddenFor: PanelBar | undefined;
 
 /** Called by extension.ts when a session-stream fact changed the store; the
  *  Sessions tab redraws from memory (no subprocess).
@@ -1473,14 +1475,11 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     // ⌘S over a browser tab (src/core/pageFocus.ts); the keybindings pick the bar.
     vscode.commands.registerCommand('agents.project.hideForPage', async (bar: unknown) => {
       if (!isPanelBar(bar)) return;
-      hiddenFor = bar;
       await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, bar);
       await vscode.commands.executeCommand(hideCommand(bar));
     }),
-    vscode.commands.registerCommand('agents.project.showForPage', async () => {
-      const bar = hiddenFor;
-      if (!bar) return;
-      hiddenFor = undefined;
+    vscode.commands.registerCommand('agents.project.showForPage', async (bar: unknown) => {
+      if (!isPanelBar(bar)) return;
       await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
       for (const id of showCommands(bar)) await vscode.commands.executeCommand(id);
     }),

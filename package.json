@@ -1362,9 +1362,17 @@
       },
       {
         "command": "agents.project.showForPage",
+        "args": "auxiliary",
         "key": "ctrl+s",
         "mac": "cmd+s",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'auxiliary' && !auxiliaryBarVisible || activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'primary' && !sideBarVisible"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'auxiliary' && !auxiliaryBarVisible"
+      },
+      {
+        "command": "agents.project.showForPage",
+        "args": "primary",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'primary' && !sideBarVisible"
       },
       {
         "command": "agents.openAgent",
