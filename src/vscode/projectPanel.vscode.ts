@@ -1978,7 +1978,7 @@ ${MADE_CSS}
   .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
   /* The icons that show on hover sit inside the bottom row, and ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
-  .card .top:has(> .age) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
+  .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
   .hst .cw { margin-left: 5px; } .hst.conn-dropped { opacity: 1; color: var(--r-caption); }

@@ -7,7 +7,7 @@
 
 import * as os from 'os';
 import { extractLinearTicketId, isHostFallbackLabel } from './utils';
-import { isDerivedSessionName } from './remoteSessions';
+import { isDerivedSessionName, normalizeHost } from './remoteSessions';
 import { ticketFace } from './ticketFaces';
 import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
@@ -632,10 +632,11 @@ export interface SessionHere {
  *  the reconnect loop is waiting for the host, or the tab died with the agent still running. */
 export interface TabConnection { state: 'reconnecting' | 'dropped'; sinceMs?: number }
 
-/** How this machine's tab onto a live session stands, from agents-cli's observer entry; null when attached or ended. */
+/** How this machine's tab onto a live session stands, from agents-cli's observer entry; null when attached, ended
+ *  or not known running, the same rows `droppedHere` rejoins, so a card never offers what the click cannot do. */
 export function tabConnectionOf(s: SessionLike, here: Pick<SessionHere, 'device'>): TabConnection | null {
-  if (sessionStateOf(s) === 'ended') return null;
-  return (s.observers ?? []).find((o) => o.connection && o.device.toLowerCase() === here.device.toLowerCase())?.connection ?? null;
+  if (sessionStateOf(s) === 'ended' || s.pidAlive === false || s.state === 'inactive') return null;
+  return (s.observers ?? []).find((o) => o.connection && normalizeHost(o.device) === normalizeHost(here.device))?.connection ?? null;
 }
 
 type PlaceKind = 'here' | 'window' | 'ghostty' | 'terminal' | 'background' | 'leftover' | 'ended';
@@ -1411,7 +1412,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
     const kept = empties.length ? g.items.filter((x) => !empties.includes(x)) : g.items;
     const emptyRow = empties.length ? `<div class="emptyrow">${empties.length} empty session${empties.length === 1 ? '' : 's'} hidden (Untitled, no messages) · <button class="lnk" data-show-empty>Show</button></div><div class="empties" hidden>${ordered(empties).map((x) => card(x)).join('')}</div>` : '';
     return `<section class="grp${closed ? ' closed' : ''}" data-group="${escapeHtml(g.key)}"${g.key.startsWith('topic:') ? ` data-topic="${escapeHtml(g.name)}"` : ''}>
-      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${prefs.sections === 'needs' && need(g) ? '' : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
+      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 && !closed ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${prefs.sections === 'needs' && need(g) ? '' : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
       <div class="items">${closed ? '' : ordered(kept).map((x) => card(x, false, g.copy)).join('')}${emptyRow}${!closed && g.more ? `<div class="emptyrow">${g.more} older ended session${g.more === 1 ? '' : 's'} not shown · ${escapeHtml(opts.searchKey ?? '⌘K')} finds them</div>` : ''}</div>
     </section>`;
   };

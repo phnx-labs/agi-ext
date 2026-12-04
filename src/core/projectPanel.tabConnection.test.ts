@@ -51,3 +51,19 @@ test('a section counts the tabs it lost, and offers Reopen all only for more tha
   expect(one).not.toContain('reopen-all')
   expect(draw(ROWS)).not.toContain('without a tab')
 })
+
+test('a row agents-cli no longer sees running offers no reopen, matching what the click can do', () => {
+  const sec = byTitle('Secrets CLI as macOS app')
+  expect(tabConnectionOf({ ...withTab(sec, { state: 'dropped' }), pidAlive: false }, HERE)).toBeNull()
+  expect(tabConnectionOf(withTab(sec, { state: 'dropped' }, 'Zion.local'), HERE)).toEqual({ state: 'dropped' })
+})
+
+test('a folded section still counts its lost tabs but offers no Reopen all, since it draws no cards to reopen', () => {
+  const rows = ['Fix - Google SEO', 'Secrets CLI as macOS app'].map((t) => withTab(byTitle(t), { state: 'dropped' }))
+  const open = draw(rows)
+  const key = open.match(/data-group="([^"]+)"/)![1]
+  const folded = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, group: 'none', folded: [key] } })
+  expect(folded).toContain('2 without a tab</span>')
+  expect(folded).not.toContain('reopen-all')
+})
+
