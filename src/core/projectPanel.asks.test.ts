@@ -63,7 +63,9 @@ test('a compact ask with no label (the card is red for an urgent ask): the quest
   expect(html).toContain(`data-ask-text="I can&#39;t answer this right now. Try a different approach that doesn&#39;t need me; if there is none, park this and move to the next task." data-label="Try another way"`)
   // The wait ticks in the age slot; the red card is the state.
   expect(html).toContain('<span class="age wait" data-since="1791939060000" title="Waiting on you: Blocks a release (npm publish)\nHost: yosemite-m5')
-  expect(html).toContain('>46m 00s</span>')
+  // At most three characters on the card; the exact wait is on the card's hover (owner video, 2026-12-04 9:25 AM).
+  expect(html).toContain('>46m</span>')
+  expect(html).toContain('title="Asks · waiting 46m 00s"')
 })
 
 test('a permission ask shows its command line and Approve, Approve for session and Deny from the CLI choices', () => {

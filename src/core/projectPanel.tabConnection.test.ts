@@ -24,12 +24,13 @@ test('only this machine\'s own entry counts, and an ended session has no tab sta
   expect(tabConnectionOf({ ...withTab(seo, { state: 'dropped' }), phase: 'done', liveStatus: 'closed' } as SessionLike, HERE)).toBeNull()
 })
 
-test('a reconnecting tab is a turning arc and how long before the machine; nothing to click', () => {
+test('a reconnecting tab is a turning arc before the machine, how long on its hover; nothing to click', () => {
   const seo = byTitle('Fix - Google SEO')
   const card = cardOf(draw([withTab(seo, { state: 'reconnecting', sinceMs: NOW - 15 * 60_000 })]), seo.sessionId)
   expect(card).toContain('class="hst conn-reconnecting" title="Reconnecting to yosemite-s1 for 15m. The tab reattaches by itself."')
   expect(card).toContain('class="ic cn spin"')
-  expect(card).toContain('s1<span class="cw">15m</span>')
+  // The card's one time is its age, at the end of the row (owner video, 2026-12-04 9:25 AM).
+  expect(card).not.toContain('class="cw"')
   expect(card).not.toContain('data-gone')
 })
 

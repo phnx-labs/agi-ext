@@ -304,11 +304,13 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   const made = sessionMade({ artifacts: [{ path: '/h/.agents/artifacts/2026-10-10/covers/a.png', basename: 'a.png', bucket: 'artifacts', display: '~/.agents/artifacts/2026-10-10/covers/a.png', uri: 'vscode-resource:/a.png' }], pullRequests: [{ ownerRepo: 'phnx-labs/agi-cli', number: 3886, url: 'https://github.com/phnx-labs/agi-cli/pull/3886' }] })
   const html = card(s, { made, thumbs: [{ uri: 'vscode-resource:/in.png', path: '/h/.agents/.history/attachments/in.png', label: 'in.png' }], selected: true })
   expect(html).toContain('class="ttl" title="Health">Health<')
-  // The tint says the state and ⌘K's pill sits before the age (owner, 2026-10-22 12:30 PM); Settings > State off leaves the word to screen readers.
+  // The tint says the state; Settings > State off leaves the word to screen readers. The title row
+  // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
-  expect(html).toContain('<span class="pill st-idle"><i></i>Idle</span><span class="age" title="Idle\nHost: yosemite-m6')
-  // ⧉ sits right after the age and takes its place on hover, top right (owner video, 2026-11-07 7:05 AM).
-  expect(html).toMatch(/<span class="age"[^>]*>22m<\/span><button class="act cpy"/)
+  expect(html).toContain('<div class="top"><span class="ttl" title="Health">Health</span><span class="pill st-idle"><i></i>Idle</span></div>')
+  // The age ends the last row, after the machine, and ⧉ joins ⋯ in its hover icons.
+  expect(html).toContain('<span class="hst" title="yosemite-m6">m6</span><span class="age" title="Idle\nHost: yosemite-m6')
+  expect(html).toMatch(/<span class="acts"><button class="act" data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')
   expect(quiet).not.toContain('class="pill')
@@ -319,9 +321,9 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // Close is in ⋯, out of a stray click's way.
   expect(html).not.toContain('class="act x"')
   expect(html).toContain('<button class="danger" data-act="close">Close the tab</button></div></details>')
-  // The tab and machine moved: the machine sits dimmed at the bottom right, the tab on the age's hover.
+  // The tab and machine moved: the machine sits dimmed at the bottom right before the age, the tab on the age's hover.
   expect(html).not.toContain('class="where"')
-  expect(html).toContain('<span class="hst" title="yosemite-m6">m6</span></div>')
+  expect(html).toMatch(/<span class="hst" title="yosemite-m6">m6<\/span><span class="age"[^>]*>22m<\/span><\/div>/)
   expect(html).toContain('\nTab: tab 3 in this window')
   expect(html).toContain('class="line said">Your trusted publisher is set up correctly.<')
   expect(html).not.toContain('stale reply')
@@ -667,12 +669,13 @@ test('the pinned card: an ask from its own agent comes first, then Claude\'s rec
   expect(plain).toContain('<div class="line said">Done with the docs.</div>')
 })
 
-test('a finished turn shows the CLI done verdict on the title row (before the age; right after the title on the pinned card), never a new row; nothing while it works or asks, or with no verdict', () => {
+test('a finished turn shows the CLI done verdict on the title row (last on the title row; right after the title on the pinned card), never a new row; nothing while it works or asks, or with no verdict', () => {
   const at = new Date(NOW - 5 * 60_000).toISOString()
   const open = { state: 'open' as const, gaps: ['open-pr', 'keep-moving'], at }
   const idle = row({ sessionId: 'i', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5 * 60_000, doneVerdict: open })
   const html = card(idle)
-  expect(html).toContain('<span class="sr">Not done</span><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
+  expect(html).toContain('<span class="sr">Not done</span><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span></div>')
+  expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
   // The verdict stands in for the Idle pill: no second label.

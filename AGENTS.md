@@ -284,16 +284,18 @@ going on, where, and what came out of it" in one look; text explains only what a
   harness logo and title, its state as the card's tint (amber asks, red blocked or stuck or an
   ask agents-cli ranks high or urgent (owner video, 2026-11-07 6:49 AM), green
   working or waiting on its own work, a plain card when idle or ready for review; owner video,
-  2026-10-22 8:50 AM; a question's wait ticks where the age sits), where it runs,
+  2026-10-22 8:50 AM; a question's wait ticks where the age sits), where it runs and its age,
   the question or the agent's latest words in two lines, previews of images, and one row of
   chips with each service's own mark that scrolls sideways. Settings > A card shows turns each
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
-  Hover only reveals icons, so the title never shortens: ⧉ takes the age's place, top right,
-  and ↗ or ▶ and ⋯ sit on the card's last row beside the machine, ⋯ last (a card shrunk to its
-  title row keeps them there, over its age); they sit inside that row and ⧉ takes exactly the
-  age's slot, so a card never grows or shifts under the pointer (owner video,
+  The title row is the title and its state; the age ends the last row after the machine
+  ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
+  owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never shortens:
+  ↗ or ▶, ⧉ and ⋯ sit on the card's last row before the machine, ⋯ last (a card shrunk to its
+  title row keeps the age and icons there, ⧉ over its age); they sit inside that row, so a
+  card never grows or shifts under the pointer (owner video,
   2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM; owner, 2026-12-03). The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
   project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). A click on the agent's logo
@@ -307,7 +309,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   shows your prompt as "You: …", never as its words. Settings > Session list turns the
   Favorites group and the whole list off (only the pinned card; ⌘K finds the rest).
   A finished turn the CLI's done-check judged carries ✓ Done or Not done on its
-  title row (before the age; right after the title on the pinned card) in place of Idle
+  title row (last on it; right after the title on the pinned card) in place of Idle
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`.
   An ask has no label and no reason row (the tint says it; owner video, 2026-11-07 0:42): the

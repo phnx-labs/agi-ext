@@ -74,14 +74,19 @@ export function pendingLines(p: SessionPending | null | undefined, now: number):
   return lines;
 }
 
-/** "45s", "6m", "2h", "3d": how long ago, in the fewest characters. */
-function agoWords(ms: number): string {
+/** "45s", "6m", "10h", "3d", "15w", "2y": a span in at most three characters, as a card shows
+ *  every time (owner video, 2026-12-04 9:25 AM: "maximum three characters in total, always"). */
+export function agoWords(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
   const m = Math.round(s / 60);
   if (m < 60) return `${m}m`;
   const h = Math.round(m / 60);
-  return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`;
+  if (h < 48) return `${h}h`;
+  const d = Math.round(h / 24);
+  if (d < 100) return `${d}d`;
+  const w = Math.round(d / 7);
+  return w < 100 ? `${w}w` : `${Math.round(d / 365)}y`;
 }
 
 /** "now", "6m", "2h", "3d": how long ago `atMs` was, on a card; '' when unknown. */

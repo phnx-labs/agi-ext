@@ -61,7 +61,7 @@ import {
   prFacts,
 } from '../core/projectPanel';
 import type { PrFact } from '../core/madeRow';
-import { SESSION_STATE_WORD, relTime, sessionStateOf, waitFor } from '../shared/sessionState';
+import { SESSION_STATE_WORD, agoWords, relTime, sessionStateOf } from '../shared/sessionState';
 import { readRegistry, registrySnapshot } from './projectRegistry.vscode';
 import { currentAgentPanelSubject, followFrontTerminal, revealAgentPanel, setAgentPanelSubjectFromProject } from './agentPanel.vscode';
 import { deliverReply, renameSession } from './sessionReply';
@@ -1978,10 +1978,12 @@ ${MADE_CSS}
   .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
   /* The icons that show on hover sit inside the bottom row, and ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
+  /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
+  .cbot > .age { margin-left: auto; } .cbot > .hst + .age { margin-left: 0; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .age { margin-left: 0; }
   .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-  .hst .cw { margin-left: 5px; } .hst.conn-dropped { opacity: 1; color: var(--r-caption); }
+  .hst.conn-dropped { opacity: 1; color: var(--r-caption); }
   .hst .spin { animation: tabspin 2.4s linear infinite; transform-origin: 50% 50%; } @keyframes tabspin { to { transform: rotate(360deg); } }
   .glost { margin-left: 6px; font-size: 10.5px; color: var(--r-caption); }
   .gh .gact.lnk { border: none; padding: 0; color: var(--vscode-textLink-foreground); font-weight: 600; opacity: 0; } .gh:is(:hover, :focus-within) .gact.lnk { opacity: 1; }
@@ -2480,9 +2482,9 @@ ${MADE_SCRIPT}
     const st = Object.assign({}, vscode.getState() || {}); delete st.fcH; vscode.setState(st); applyFrontHeight();
   });
   let shownProject;
-  ${waitFor}
+  ${agoWords}
   // The wait on a question ticks every second; only these numbers change.
-  function tickWaits() { main.querySelectorAll('[data-since]').forEach((el) => { const t = Number(el.dataset.since); if (t) el.textContent = waitFor(Date.now() - t); }); }
+  function tickWaits() { main.querySelectorAll('[data-since]').forEach((el) => { const t = Number(el.dataset.since); if (t) el.textContent = agoWords(Date.now() - t); }); }
   setInterval(tickWaits, 1000);
   // The one ticket whose peek is open in Issues; it survives redraws of the list.
   let peeked = null;
