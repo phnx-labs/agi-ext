@@ -1895,8 +1895,15 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
     body.board:not(.cols) main > .rail { float: right; width: 320px; margin: 0 0 22px 20px; }
     body.board:not(.cols) main > .grp { margin-left: 380px; margin-right: 340px; }
     body.board:not(.cols) main > .lane .li { grid-template-columns: minmax(0, 1fr); }
+    /* Each column scrolls on its own (owner, 2026-12-04): Needs you and the rail stay in view, each
+       scrolling inside itself to its end without moving the sessions, which scroll the page. */
+    body.board:not(.cols) main > :is(.lane, .rail) { position: sticky; top: 0; max-height: calc(100vh - 48px - 14px - 24px); overscroll-behavior: contain; }
+    body.board:not(.cols) main > .rail { overflow-y: auto; scrollbar-width: thin; }
+    body.board:not(.cols) main > .lane { display: flex; flex-direction: column; }
+    body.board:not(.cols) main > .lane .lbox { display: flex; flex-direction: column; min-height: 0; }
+    body.board:not(.cols) main > .lane .li { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
     /* Folded, Needs you is its header across the top and the topics take its column. */
-    body.board.lane-folded:not(.cols) main > .lane { float: none; width: auto; margin-right: 0; }
+    body.board.lane-folded:not(.cols) main > .lane { float: none; width: auto; margin-right: 0; position: static; max-height: none; }
     body.board.lane-folded:not(.cols) main > .grp { margin-left: 0; }
   }
   @media (max-width: 1179px) { body.board .rail { flex-direction: row; flex-wrap: wrap; align-items: flex-start; } body.board .rail .rbox { flex: 1 1 260px; min-width: 0; } }
