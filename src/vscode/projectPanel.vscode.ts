@@ -1278,7 +1278,7 @@ class ProjectPanelController {
       const files = [...f.card.artifacts, ...plan].filter((a) => !IMAGE_FILE.test(a.basename)).map((a) => ({ path: a.path, name: a.basename, title: a.title, editedAtMs: a.editedAtMs }));
       const steps = s.timeline?.steps ?? [];
       const said = [s.lastResponse, steps[steps.length - 1]?.text ?? '', s.recap?.text ?? ''].join('\n');
-      made.items = madeItems({ prs: f.card.pullRequests ?? [], main: f.live.prStatus, touched: f.live.touchedPrs ?? [], files, said, fact: (k) => facts.get(k), known, opened: openedAt, since });
+      made.items = madeItems({ prs: f.card.pullRequests ?? [], main: f.live.prStatus, touched: f.live.touchedPrs ?? [], files, said, shared: f.live.sharedLinks ?? [], fact: (k) => facts.get(k), known, opened: openedAt, since });
       return made;
     };
     const cards = cardSettings(getSettings(this.context).cards);

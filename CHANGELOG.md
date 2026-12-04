@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.464] - 2026-12-04
+
+- Shared pages lead what a session made. Every share.getrush.ai page and Claude artifact an
+  agent linked, in any reply and not only its last, shows first in the card's Made row, the most
+  recently shared first, and on Home's Artifacts in the order they were shared. A shared page you
+  have not opened carries the unread dot. Needs agents-cli with `sharedLinks` on the session row.
+- The Active Session sidebar's Made shelf shows those shared pages too, first, each opening its
+  link.
+
 ## [0.9.463] - 2026-12-04
 
 - Fold any panel on Home: − at the top right of Needs you, Pages, Artifacts, Review and Issues

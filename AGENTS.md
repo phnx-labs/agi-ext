@@ -160,7 +160,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   requests, pages and more brings it back). Its right rail (`renderRail`) holds Pages: the built-in
   browser's open tabs from `vscode.window.browserTabs` (`openBrowserPages`, `src/vscode/pages.vscode.ts`; null, with a
   hint, where the `browser` proposal is off), then Pinned and Recent (`HomePages`); the newest
-  six artifact tiles (pages, shared pages its reply links, images and documents; never a PR,
+  six artifact tiles (pages, the shared pages on the row's `sharedLinks`, images and documents; never a PR,
   owner 2026-12-04), All showing the rest in place; Review, the open PRs `warmPrs` last read
   (`prFacts`), a Ready one with its merge ring; and Issues, the tickets the Issues read holds.
   Review and Issues draw nothing until their read returns, and their All opens the panel's tab.
@@ -347,7 +347,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is one row of chips or the
   preview tiles, by Settings > What it made, in both panels; no chip row ever wraps. A listed
   card's row (`madeChip`, the approved prototype of 2026-11-26) names every PR with its word and
-  every page by its headline, the PRs its latest reply names first, when each changed, and a
+  every page by its headline, shared pages first (the row's `sharedLinks`, newest first), then the PRs its latest reply names, when each changed, and a
   still dot and bold for what you have not opened; the old folder count is gone, and images
   stay the card's previews.
   Everything else a session made lives in the Active Session sidebar.

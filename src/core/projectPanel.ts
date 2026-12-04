@@ -14,14 +14,14 @@ import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
 import { resolveProject } from '../shared/project';
-import { escapeHtml, serviceMark } from '../shared/sessionCards';
+import { LINK_ICON, escapeHtml, serviceMark } from '../shared/sessionCards';
 import { BUILT_IN_AGENTS } from './agents';
 import { PICKABLE_AGENTS } from './panelSettings';
 import type { LaunchTarget } from './launchTarget';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
-import { LINK_ICON, madeChip, type MadeItem, type PrFact } from './madeRow';
+import { madeChip, type MadeItem, type PrFact } from './madeRow';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 
 export interface ProjectRef {
@@ -1529,8 +1529,8 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
     for (const i of made.items ?? []) {
       const at = i.atMs ?? 0;
       if (i.kind === 'pr') continue;
-      // A shared page opens at its link: one its reply links, or its own page once shared (one tile, never two).
-      if (i.kind === 'share') add({ key: i.key, label: i.label, at: row.lastActivityMs }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${shared(i.url!)}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.url);
+      // A shared page opens at its link: one its replies link, or its own page once shared (one tile, never two).
+      if (i.kind === 'share') add({ key: i.key, label: i.label, at }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${shared(i.url!)}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.url);
       else if (/\.html?$/i.test(i.path!)) add({ key: i.key, label: i.label, at }, `${i.share ? `data-url="${escapeHtml(i.share)}"` : `${owner} data-artifact="${escapeHtml(i.path!)}"`} data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${i.share ? shared(i.share) : ''}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.share);
       else add({ key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(baseName(i.path!))}</div>`, true);
     }

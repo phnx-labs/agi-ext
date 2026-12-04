@@ -295,6 +295,7 @@ export interface RemoteActivity {
 export interface RemoteTouchedPr { url: string; number: number; repo?: string; action: string }
 /** A ticket the session acted on without creating it. */
 export interface RemoteTouchedTicket { id: string; action: string }
+interface RemoteSharedLink { url: string; atMs: number }
 
 /** A list of touched PRs or tickets, keeping only entries the CLI filled in; absent when none. */
 function normalizeTouched<T>(raw: unknown, one: (o: Record<string, unknown>) => T | undefined): T[] | undefined {
@@ -475,6 +476,8 @@ export interface RemoteSession {
    *  commented, updated); absent until agents-cli sends them. */
   touchedPrs?: RemoteTouchedPr[];
   touchedTickets?: RemoteTouchedTicket[];
+  /** Shared pages its replies linked (share.getrush.ai, Claude artifacts), newest first. */
+  sharedLinks?: RemoteSharedLink[];
   /** Model id of the latest assistant reply (e.g. `claude-opus-5-5`). Absent when unknown. */
   model?: string;
   /** Who the session runs for (the CLI's `owner`, an email); the sidebar shows their avatar on the request. */
@@ -567,6 +570,7 @@ export interface RawActiveSession {
   createdTickets?: unknown;
   touchedPrs?: unknown;
   touchedTickets?: unknown;
+  sharedLinks?: unknown;
   model?: string;
   owner?: string;
   failures?: unknown;
@@ -1328,6 +1332,7 @@ export function normalizeActiveSession(
     createdTickets: Array.isArray(raw.createdTickets) && raw.createdTickets.some((t) => asStr(t)) ? raw.createdTickets.map(asStr).filter(Boolean) : undefined,
     touchedPrs: normalizeTouched(raw.touchedPrs, (o) => { const url = asStr(o.url); const number = Math.round(asNum(o.number)); return url && number > 0 ? { url, number, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), action: asStr(o.action) } : undefined; }),
     touchedTickets: normalizeTouched(raw.touchedTickets, (o) => { const id = asStr(o.id); return id ? { id, action: asStr(o.action) } : undefined; }),
+    sharedLinks: normalizeTouched(raw.sharedLinks, (o) => { const url = asStr(o.url); return url.startsWith('https://') ? { url, atMs: asNum(o.atMs) } : undefined; }),
     model: asStr(raw.model) || undefined,
     owner: asStr(raw.owner) || undefined,
     failures: normalizeFailures(raw.failures),
