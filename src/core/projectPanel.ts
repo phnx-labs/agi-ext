@@ -299,7 +299,7 @@ export interface SessionLike {
   /** The CLI's step list, newest last: each step's words, ISO time, whose (`user` for
    *  you), and on the live step what runs now. */
   timeline?: { steps: { text: string; at?: string; source?: string; live?: boolean; now?: string }[]; earlier?: { steps: number } };
-  /** The session this one was forked from; the card marks a fork with ⑂, never words. */
+  /** The session this one was forked from; the card marks a fork with a fork icon, never words. */
   forkOf?: string;
   /** Claude's own newest recap (agents-cli `recap`), `at` ISO; absent for other harnesses. */
   recap?: { text: string; at: string };
@@ -774,6 +774,7 @@ const ACT_ICON = {
   state: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
   peek: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M9.6 3.2v9.6M11.2 6h1.2M11.2 8h1.2"/>',
+  fork: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="11.5" cy="3.5" r="1.5"/><circle cx="8" cy="12.5" r="1.5"/><path d="M4.5 5v1a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2V5M8 8v3"/>',
   merge: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 3 3 5.5 3"/>',
   reconnecting: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13.2 2.6v2.3h-2.3"/>',
   noTab: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2.5 13.5 13.5 2.5"/>',
@@ -1160,7 +1161,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : `No tab here${conn.sinceMs ? `: it closed ${ageWords(conn.sinceMs, now)} ago` : ''}. The agent is still running on ${place.device}; click to reopen its tab.`;
   const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
   const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}</span>` : '';
-  const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">⑂</span>` : '';
+  const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '';
   // Copy: what another agent or a message needs to pick this session up. It shows on hover,
   // before the state on a card with a last row, in the age's place on a title-row-only card.
   const brief = [title, `Session ${s.sessionId} on ${place.device}${s.cwd ? ` in ${displayHome(s.cwd)}` : ''}`, plain(s.recap?.text ?? '') || said].filter(Boolean).join('\n');

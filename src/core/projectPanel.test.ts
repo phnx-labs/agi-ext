@@ -708,9 +708,11 @@ test('a card\'s title is the row\'s title as the CLI made it, never a prompt or 
   expect(none).toContain('<span class="ttl" title="Untitled">Untitled</span>')
 })
 
-test('a fork is marked with ⑂ beside its title, never with words', () => {
+test('a fork is marked with a fork icon beside its title, never with words', () => {
   const html = card(row({ title: 'Process - Podcasts', forkOf: '4aa3c855-eb2e-417c-8067-c7f079a5963f' }))
-  expect(html).toContain('<span class="fork" title="Forked from 4aa3c855" aria-label="Fork">⑂</span><span class="ttl" title="Process - Podcasts">')
+  expect(html).toContain('<span class="fork" title="Forked from 4aa3c855" aria-label="Fork"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"/>')
+  expect(html).toContain('</svg></span><span class="ttl" title="Process - Podcasts">')
+  expect(html).not.toContain('⑂')
   expect(html).not.toContain('fork of')
   expect(card(row({ title: 'Solo' }))).not.toContain('class="fork"')
 })
