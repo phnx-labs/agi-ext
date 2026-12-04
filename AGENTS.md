@@ -85,7 +85,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   (`src/vscode/prMerge.vscode.ts`). A Review row's Merge is a click on its ready ring with the Settings
   method after the ring drains for 5 s in the page (`mergeNow`; a PR row ends in one ring that carries its verdict, with no state word on the row, owner 2026-10-27 12:07 PM), and only at the head commit the list read; the sidebar's Merge ▾ reads again after its
   dialog (`mergeWithMenu`); `--admin` only after its own warning dialog. Review's per-repository
-  read also runs when Sessions shows, in the panel or the Sessions tab, at most once a minute
+  read also runs when Sessions shows, in the panel or on Home, at most once a minute
   (`warmPrs`), so a card's PR chips carry their word and a Ready one Review's own ring
   (`mergeRing`, `prFacts`, the Made row in `src/core/madeRow.ts`); after a merge it reads again.
   A sixth: ticket tiles show the title and state a Linear read in this window already returned
@@ -112,11 +112,12 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   A ninth: Close Terminal With Recap finds the transcript with one `sessions <id> --json` read
   when the command runs (`transcriptPathOf`, `src/vscode/recap.vscode.ts`), so it works while
   no view demands the stream; the extension reads no transcript itself.
-  A tenth: Pages (⌘⇧B, `src/vscode/pages.vscode.ts`) is not about sessions and calls no CLI. It
-  reads the built-in browser's history read-only from VSCodium's own `state.vscdb` beside this
-  extension's global storage, with the runtime's `node:sqlite`, when the tab shows; it fetches a
-  pinned page and its icon once, when the page is pinned (`resolvePageIcon`); and it opens
-  pages only through `workbench.action.browser.open` (`browserOpenArgs`, `src/core/pages.ts`).
+  A tenth: Home's Pinned and Recent pages (`HomePages`, `src/vscode/pages.vscode.ts`) call no
+  CLI. Recent is the built-in browser's history, read-only from VSCodium's own `state.vscdb` beside
+  this extension's global storage with the runtime's `node:sqlite`, at most once a minute when
+  Home draws; a pin without an icon fetches the page and its icon once, when it is pinned
+  (`resolvePageIcon`); and a page opens only through `workbench.action.browser.open`
+  (`browserOpenArgs`, `src/core/pages.ts`). There is no separate Pages tab (owner, 2026-12-04).
   An eleventh: the built-in browser served to agents (`src/vscode/editorBrowser.vscode.ts`) calls
   no CLI. Once `argv.json` enables the `browser` API proposal (Agents: Let Agents Use the
   Built-in Browser, the one command that writes it), each window serves a loopback CDP
@@ -138,9 +139,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   not patched); every thumbnail is `<img data-thumb>` filled from `THUMB_SCRIPT`'s 480 px
   cache, never a full-size `src` (the flicker in the 2026-10-13 video;
   `sessionCards.patch.test.ts` runs the real patch in happy-dom).
-- The Sessions tab (⌘⇧K, `ProjectPanelController.openBoard`) is a second `ProjectView` in board
-  mode drawing into an editor tab: the same `renderSessions` cards as a grid with no pinned
-  card, the same page script and message handler, Sessions only; a card there carries its last
+- Home (⌘⇧K, Agents: Home, `ProjectPanelController.openBoard`; owner, 2026-12-04: "one page that
+  shows the things") is a second `ProjectView` in board mode drawing into an editor tab named
+  Home: the same `renderSessions` cards as a grid with no pinned card, the same page script and
+  message handler, one page with no view switch; a card there carries its last
   three steps under its question (`lastSteps`). One click on a live card goes to the session as
   ↗ does (`goToSession`; owner, 2026-11-27 9:46 AM: "I have to click twice"); the card the
   pointer rests on is the Project panel's pinned card in place of the front tab's
@@ -150,12 +152,15 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   short (`stoppedShortOf`, `src/shared/sessionState.ts`); a lane card answers with the ask's one
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
   other send path. Its peek (the header icon, or Space) draws only the card's `data-peek`
-  (`peekFacts`), never a read; Columns, the lane's fold and the Artifacts view live in the
-  webview's own state. In Grid its right rail (`renderRail`) lists the built-in browser's open
-  tabs from `vscode.window.browserTabs` (`openBrowserPages`, `src/vscode/pages.vscode.ts`;
-  null, with a hint, where the `browser` proposal is off) and the newest artifact tiles; a
-  page click fronts that tab through `workbench.action.browser.open` (`frontOpenPage`), and
-  the browser's tab events redraw the tab. It reads nothing else. Its stream demand is its own
+  (`peekFacts`), never a read; Columns and the lane's fold live in the webview's own state. In
+  Grid its right rail (`renderRail`) holds Pages: the built-in browser's open tabs from
+  `vscode.window.browserTabs` (`openBrowserPages`, `src/vscode/pages.vscode.ts`; null, with a
+  hint, where the `browser` proposal is off), then Pinned and Recent (`HomePages`); the newest
+  six artifact tiles, All showing the rest in place; Review, the open PRs `warmPrs` last read
+  (`prFacts`), a Ready one with its merge ring; and Issues, the tickets the Issues read holds.
+  Review and Issues draw nothing until their read returns, and their All opens the panel's tab.
+  An open page's click fronts that tab through `workbench.action.browser.open`
+  (`frontOpenPage`), and the browser's tab events redraw the tab. It reads nothing else. Its stream demand is its own
   (`setProjectSessionsVisible(…, 'board')`). When the viewer opened each PR and page from a
   Made row lives in `globalState` (`agents.made.opened`, newest 3000), with the first run's
   time as the line before which nothing counts as new (`agents.made.since`).

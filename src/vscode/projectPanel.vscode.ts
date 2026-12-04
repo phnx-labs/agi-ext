@@ -70,7 +70,7 @@ import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions
 import * as terminals from './terminals.vscode';
 import { openListedArtifact } from './sessionCardActions';
 import { openLink, openWebviewUrl } from './webviewSecurity';
-import { frontOpenPage, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
+import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
 import { LEAD_TAB_CSS, renderLeadTab } from '../core/leadView';
@@ -125,7 +125,7 @@ const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attach
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
 }
 
 interface TabState {
@@ -179,6 +179,12 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true));
       // The Sessions tab's rail: an open page comes forward in the built-in browser.
       else if (msg.type === 'page' && typeof msg.url === 'string') opened(frontOpenPage(msg.url));
+      // Home's pinned and recent pages open in the built-in browser; ☆ pins one, ✕ unpins it.
+      else if (msg.type === 'openPage' && typeof msg.url === 'string') opened(this.controller.pages.open(msg.url, msg.external === true));
+      else if (msg.type === 'pinPage' && typeof msg.url === 'string') void this.controller.pages.pin(msg.url, typeof msg.title === 'string' ? msg.title : '');
+      else if (msg.type === 'unpinPage' && typeof msg.url === 'string') void this.controller.pages.unpin(msg.url);
+      // Home's Review and Issues All: the panel's own tab.
+      else if (msg.type === 'panelTab' && (msg.tab === 'prs' || msg.tab === 'tickets')) void this.controller.showPanelTab(msg.tab);
       // The Lead tab: each gesture is one bridge call, which is one `agents lead …` verb.
       else if (msg.type === 'leadAsk' && typeof msg.text === 'string' && msg.text.trim()) void leadPanel()?.ask(msg.text.trim());
       else if (msg.type === 'leadTalk') void leadPanel()?.talk();
@@ -301,6 +307,11 @@ class ProjectView implements vscode.WebviewViewProvider {
   private syncTabContext(): void {
     if (this.board) return;
     void vscode.commands.executeCommand('setContext', 'agents.project.tab', this.active);
+  }
+
+  /** Home's Review or Issues All. */
+  showTab(tab: 'prs' | 'tickets'): Promise<void> {
+    return this.show(tab);
   }
 
   private async show(tab: TabId): Promise<void> {
@@ -619,9 +630,12 @@ class ProjectPanelController {
   private tickets: { project: string; at: number; groups: Promise<TicketGroup[]> } | undefined;
   /** The last Issues read that answered: Start and a ticket's page find a ticket in it. */
   private ticketsSeen: TicketGroup[] = [];
+  /** The project `ticketsSeen` was read for; Home's Issues waits for it. */
+  private ticketsRead: string | undefined;
   readonly view: ProjectView;
   /** The Sessions editor tab (⌘⇧K): the same cards for every session in the project, as a grid. */
   readonly board: ProjectView;
+  readonly pages: HomePages;
   private boardTab: vscode.WebviewPanel | undefined;
   /** The Sessions tab's card under the pointer, which the panel pins in place of the front tab's. */
   peeked: { sessionId: string; host: string } | undefined;
@@ -633,6 +647,7 @@ class ProjectPanelController {
   constructor(private readonly context: vscode.ExtensionContext) {
     this.view = new ProjectView(this, context);
     this.board = new ProjectView(this, context, true);
+    this.pages = new HomePages(context, () => { void this.board.redrawSessions(); });
     // Before the first run everything counts as seen, so nothing starts out marked new (C5).
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
     // A picture that arrives redraws Issues or Review, and the Sessions tab, whose steps show yours.
@@ -806,7 +821,7 @@ class ProjectPanelController {
       const { stdout } = await runLinear(['tasks', '--project', p.linearId, '--json'], p.linearProfile, 60_000);
       const parsed = parseTickets(stdout);
       // A read that lands after a project switch is not the shown project's.
-      if (this.tickets?.project === p.name) this.ticketsSeen = parsed;
+      if (this.tickets?.project === p.name) { this.ticketsSeen = parsed; this.ticketsRead = p.name; }
       if (rememberTicketGroups(parsed)) { void this.redrawSessions(); notifyAgentPanelSessionUpdate(); }
       return parsed;
     })();
@@ -1044,7 +1059,6 @@ class ProjectPanelController {
     if (!next) return;
     await saveSettings(this.context, next);
     if (key.startsWith('display.')) await maybeUpdateTerminalTitles(previous, next);
-    if (key.startsWith('pages.')) await vscode.commands.executeCommand('agents.pages.refresh');
   }
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
@@ -1211,7 +1225,11 @@ class ProjectPanelController {
   sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board' | 'peek'> = {}): { html: string; count: { shown: number; asks: number } } {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
     const { rows, opts } = this.listOptions(p, webview);
-    Object.assign(opts, extra, extra.board ? { openPages: openBrowserPages(webview) } : {});
+    Object.assign(opts, extra, extra.board ? {
+      openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(),
+      review: this.prsAt ? prFacts([...this.prsSettled.values()]) : null,
+      issues: p.linearId && this.ticketsRead === p.name ? this.ticketsSeen : null,
+    } : {});
     const count = sessionCount(rows, opts.here, opts.prefs, opts.frontId);
     return { html: renderSessions(rows, Date.now(), opts), count: { shown: count.shown, asks: count.asks } };
   }
@@ -1350,21 +1368,28 @@ class ProjectPanelController {
     return Promise.all([this.view.redrawSessions(), this.board.redrawSessions()]).then(() => undefined);
   }
 
-  /** Agents: Sessions (⌘⇧K): every session in this project as the sidebar's own cards, in a
-   *  grid, in an editor tab (owner video, 2026-11-26 1:19: "a page like this that can enable us
-   *  to see all of our sessions"). One tab per window; pressing it again brings it forward. */
+  /** Agents: Home (⌘⇧K): every session in this project as the sidebar's own cards, in a grid,
+   *  in an editor tab, beside your pages, artifacts, PRs and tickets (owner video, 2026-11-26
+   *  1:19; owner, 2026-12-04: "one page that shows the things"). One tab per window; pressing
+   *  it again brings it forward. */
   openBoard(): void {
     if (this.boardTab) { this.boardTab.reveal(); return; }
-    this.adoptBoard(vscode.window.createWebviewPanel(BOARD_VIEW, 'Sessions', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true }));
+    this.adoptBoard(vscode.window.createWebviewPanel(BOARD_VIEW, 'Home', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true }));
+  }
+
+  /** Home's Review or Issues All: the panel opens on that tab. */
+  async showPanelTab(tab: 'prs' | 'tickets'): Promise<void> {
+    await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    await this.view.showTab(tab);
   }
 
   adoptBoard(tab: vscode.WebviewPanel): void {
     const previous = this.boardTab;
     this.boardTab = tab;
     previous?.dispose();
-    tab.title = 'Sessions';
+    tab.title = 'Home';
     tab.iconPath = { light: vscode.Uri.joinPath(this.context.extensionUri, 'assets', 'sessions-light.svg'), dark: vscode.Uri.joinPath(this.context.extensionUri, 'assets', 'sessions-dark.svg') };
-    const drawing = this.board.attach(tabHost(tab, 'Sessions'));
+    const drawing = this.board.attach(tabHost(tab, 'Home'));
     tab.onDidDispose(() => { drawing.dispose(); if (this.boardTab === tab) this.boardTab = undefined; });
   }
 
@@ -1425,7 +1450,7 @@ class ProjectPanelController {
     this.tickets = undefined;
     this.detected = undefined;
     // Tickets and pull requests read are the shown project's; a switch must not keep the last one's.
-    if (projectChanged) { this.ticketsSeen = []; this.reviewSeen = undefined; this.prsFor = undefined; this.prsSettled.clear(); }
+    if (projectChanged) { this.ticketsSeen = []; this.ticketsRead = undefined; this.prsAt = 0; this.reviewSeen = undefined; this.prsFor = undefined; this.prsSettled.clear(); }
     this.prsAt = 0;
     this.view.refresh();
     this.board.refresh();
@@ -1499,8 +1524,8 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
 }
 
 /** The panel's webview document; exported for the script syntax test. */
-/** The Sessions tab's two views: its sessions, and everything they made. */
-const BOARD_VIEWS = '<div class="vtabs" role="tablist" aria-label="Show"><button data-view="sessions" aria-pressed="true">Sessions<span class="n"></span></button><button data-view="artifacts" aria-pressed="false">Artifacts<span class="n"></span></button></div>';
+/** Home's name, where the Sessions | Artifacts switch was: one page (owner, 2026-12-04). */
+const BOARD_TITLE = '<span class="htitle"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 3l5.5 4.5V13a.5.5 0 0 1-.5.5H9.5V10h-3v3.5H3a.5.5 0 0 1-.5-.5z"/></svg>Home</span>';
 /** Grid or Columns, and the keyboard sheet. */
 const BOARD_TOOLS = '<span class="bview" role="group" aria-label="Layout">'
   + '<button data-layout="grid" aria-pressed="true" title="Grid" aria-label="Grid"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg></button>'
@@ -1737,11 +1762,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board main { padding: 14px 20px 24px; }
   body.board .sctl { display: none; }
   body.board .frow, body.board .frow[hidden] { display: flex; height: 48px; box-sizing: border-box; padding: 0 20px; gap: 18px; align-items: center; flex-wrap: nowrap; border-bottom: 1px solid color-mix(in srgb, var(--r-text) 8%, transparent); }
-  body.board .vtabs { display: flex; align-self: stretch; gap: 4px; }
-  body.board .vtabs button { position: relative; height: 100%; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--r-faint); cursor: pointer; }
-  body.board .vtabs button:hover, body.board .vtabs button[aria-pressed="true"] { color: var(--r-text); }
-  body.board .vtabs button[aria-pressed="true"]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--r-gold-line); }
-  body.board .vtabs .n { margin-left: 6px; font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  body.board .htitle { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--r-text); }
+  body.board .htitle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
   body.board .hfind { flex: 0 1 230px; margin-left: auto; transition: flex-basis .18s ease; }
   body.board .hfind:focus-within { flex-basis: 340px; }
   body.board .hfind input { height: 28px; padding: 0 44px 0 28px; border-radius: 7px; border: 1px solid transparent; background: color-mix(in srgb, var(--r-text) 5%, transparent); }
@@ -1755,7 +1777,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .bview button[aria-pressed="true"] { background: color-mix(in srgb, var(--r-text) 11%, transparent); color: var(--r-text); }
   body.board .bview svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
   body.board .bkeys { width: auto; padding: 0 8px; font: 11px var(--vscode-editor-font-family, monospace); border: 1px solid var(--r-edge); }
-  body.board.arts .bview { visibility: hidden; }
   /* Grid: every topic a grid of cards. */
   body.board .grp .items { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; align-items: stretch; }
   body.board :is(.grp .items, .lane .lw) > .card { display: flex; flex-direction: column; min-height: 132px; box-sizing: border-box; }
@@ -1845,28 +1866,21 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board.cols.lane-folded .lane .lh b { writing-mode: vertical-rl; }
   body.board.cols.lane-folded .lane .lfold { margin: 0; order: -1; transform: rotate(180deg); }
   /* Artifacts: everything the agents made, newest first, by kind. */
-  body.board:not(.arts) main > .arts { display: none; }
-  body.board.arts main { display: block; overflow-y: auto; }
-  body.board.arts main > :not(.arts) { display: none !important; }
-  .arts { border: 0; padding: 4px 0 40px; }
-  .arts h3 { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 10px; font-size: 12px; font-weight: 600; color: var(--r-text); }
-  .arts h3 .n { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
-  .arts .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; margin-bottom: 26px; }
-  :is(.arts, .rail) .at { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; color: inherit; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); transition: box-shadow .12s; }
-  :is(.arts, .rail) .at:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 70%, transparent); }
-  :is(.arts, .rail) .pv { height: 132px; display: grid; place-items: center; background: color-mix(in srgb, var(--r-text) 4%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--r-text) 6%, transparent); overflow: hidden; }
-  :is(.arts, .rail) .pv img { width: 100%; height: 100%; object-fit: cover; }
-  :is(.arts, .rail) .pv.page { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 18px; box-sizing: border-box; background: linear-gradient(160deg, color-mix(in srgb, var(--r-info) 22%, transparent), color-mix(in srgb, var(--r-text) 3%, transparent) 70%); }
-  :is(.arts, .rail) .pv.page .pt { margin-top: auto; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  :is(.arts, .rail) .pv.doc { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
-  :is(.arts, .rail) .ab { padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  :is(.arts, .rail) .an { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  :is(.arts, .rail) .am { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--r-faint); min-width: 0; }
-  :is(.arts, .rail) .am .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  :is(.arts, .rail) .am .w { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family, monospace); }
+  .rail .at { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; color: inherit; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); transition: box-shadow .12s; }
+  .rail .at:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 70%, transparent); }
+  .rail .pv { height: 132px; display: grid; place-items: center; background: color-mix(in srgb, var(--r-text) 4%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--r-text) 6%, transparent); overflow: hidden; }
+  .rail .pv img { width: 100%; height: 100%; object-fit: cover; }
+  .rail .pv.page { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 18px; box-sizing: border-box; background: linear-gradient(160deg, color-mix(in srgb, var(--r-info) 22%, transparent), color-mix(in srgb, var(--r-text) 3%, transparent) 70%); }
+  .rail .pv.page .pt { margin-top: auto; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .rail .pv.doc { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
+  .rail .ab { padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .rail .an { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rail .am { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--r-faint); min-width: 0; }
+  .rail .am .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .rail .am .w { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family, monospace); }
   /* Grid: Needs you on the left, every session in the middle, open pages and the newest artifacts on the right. */
   body.board .rail { display: flex; flex-direction: column; gap: 14px; margin: 0 0 22px; }
-  body.board:is(.cols, .arts) main > .rail { display: none; }
+  body.board.cols main > .rail { display: none; }
   @media (min-width: 1180px) {
     body.board:not(.cols) main > .lane { float: left; width: 360px; margin: 0 20px 22px 0; }
     body.board:not(.cols) main > .rail { float: right; width: 320px; margin: 0 0 22px 20px; }
@@ -1876,7 +1890,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
     body.board.lane-folded:not(.cols) main > .lane { float: none; width: auto; margin-right: 0; }
     body.board.lane-folded:not(.cols) main > .grp { margin-left: 0; }
   }
-  @media (max-width: 1179px) { body.board .rail { flex-direction: row; align-items: flex-start; } body.board .rail .rbox { flex: 1 1 0; min-width: 0; } }
+  @media (max-width: 1179px) { body.board .rail { flex-direction: row; flex-wrap: wrap; align-items: flex-start; } body.board .rail .rbox { flex: 1 1 260px; min-width: 0; } }
   .rail .rbox { border-radius: 12px; padding: 2px 8px 10px; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); }
   .rail .rh { display: flex; align-items: center; gap: 8px; padding: 9px 6px 7px; font-size: 12px; }
   .rail .rh b { font-weight: 600; }
@@ -1884,6 +1898,19 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .rail .rall { margin-left: auto; height: 20px; padding: 0 8px; border: 1px solid var(--r-edge); border-radius: 6px; background: none; font: inherit; font-size: 11px; color: var(--r-faint); cursor: pointer; }
   .rail .rall:hover { color: var(--r-text); }
   .rail .rlist { display: flex; flex-direction: column; gap: 1px; }
+  .rail .rsub { padding: 8px 6px 3px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--r-faint); }
+  .rail .prow[data-open-page] { cursor: pointer; }
+  .rail .pact { flex: none; margin-left: auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--r-faint); cursor: pointer; opacity: 0; }
+  .rail .prow:hover .pact, .rail .prow:focus-within .pact { opacity: 1; } .rail .pact:hover { color: var(--r-text); background: color-mix(in srgb, var(--r-text) 8%, transparent); }
+  .rail .ragrid .at.more { display: none; } :is(.rail .rbox.all, .rail.finding) .ragrid .at.more { display: flex; }
+  .rail .xrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; min-width: 0; }
+  .rail .xrow:hover { background: color-mix(in srgb, var(--r-text) 6%, transparent); }
+  .rail .xb { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+  .rail .xb b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail .xb small { font: 10.5px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  .rail .wd { flex: none; font-size: 10.5px; padding: 1px 7px; border-radius: 9px; color: var(--r-text-2); background: color-mix(in srgb, var(--r-text) 7%, transparent); }
+  .rail .wd.ok { color: var(--r-ok); background: var(--r-ok-tint); }
+  .rail .wd.bad { color: var(--r-bad); background: var(--r-bad-tint); }
   .rail .prow { display: flex; align-items: center; gap: 9px; padding: 6px; border-radius: 8px; color: inherit; text-decoration: none; min-width: 0; }
   .rail .prow:hover { background: color-mix(in srgb, var(--r-text) 6%, transparent); }
   .rail .pic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; overflow: hidden; font-size: 10px; font-weight: 600; color: var(--r-text-2); background: color-mix(in srgb, var(--r-text) 9%, transparent); }
@@ -2225,7 +2252,7 @@ ${MADE_CSS}
 </head>
 <body${board ? ' class="board"' : ''}>
 <div class="frow" hidden>
-  ${board ? BOARD_VIEWS : ''}<label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter sessions' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off">${board ? '<kbd>⌘F</kbd>' : ''}</label>${board ? BOARD_TOOLS : ''}
+  ${board ? BOARD_TITLE : ''}<label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter everything' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off">${board ? '<kbd>⌘F</kbd>' : ''}</label>${board ? BOARD_TOOLS : ''}
 </div>
 <div class="sctl">${tabHead(null)}</div>
 <span class="hnote" role="status" aria-live="polite" hidden></span>
@@ -2291,20 +2318,18 @@ ${MADE_SCRIPT}
     const none = main.querySelector('.nofind');
     if (none) none.hidden = !words.length || shown > 0;
   }
-  // The Sessions tab: Needs you counts what the words leave; Artifacts filters its tiles; Columns repacks.
+  // Home: Needs you counts what the words leave; the rail narrows with it; Columns repacks.
   function boardFind(words, hit) {
     let left = 0;
     for (const w of main.querySelectorAll('.lane .lw')) { const c = w.querySelector('.card'); const on = !!c && hit(c); w.style.display = on ? '' : 'none'; if (on) left++; }
     const lane = main.querySelector('.lane');
     if (lane) { lane.querySelector('.lh .n').textContent = String(left); lane.querySelector('.lempty').hidden = left > 0; }
-    let tiles = 0;
-    for (const t of main.querySelectorAll('.arts .at')) { const on = words.every((w) => t.dataset.hay.includes(w)); t.style.display = on ? '' : 'none'; if (on) tiles++; }
     // The rail narrows with the board: its tiles by the same words, a page by its title, address and session.
     for (const t of main.querySelectorAll('.rail .at')) t.style.display = words.every((w) => t.dataset.hay.includes(w)) ? '' : 'none';
-    for (const r of main.querySelectorAll('.rail .prow')) r.style.display = words.every((w) => (r.textContent + ' ' + r.dataset.page).toLowerCase().includes(w)) ? '' : 'none';
-    for (const h of main.querySelectorAll('.arts h3')) { const grid = h.nextElementSibling; const n = [...grid.children].filter((t) => t.style.display !== 'none').length; h.style.display = grid.style.display = n ? '' : 'none'; }
-    const counts = { sessions: main.querySelectorAll('.lane .lw > .card, .grp:not([data-group="favorites"]) .items > .card').length, artifacts: main.querySelectorAll('.arts .at').length };
-    for (const b of document.querySelectorAll('.vtabs [data-view]')) b.querySelector('.n').textContent = String(counts[b.dataset.view]);
+    for (const r of main.querySelectorAll('.rail .prow')) r.style.display = words.every((w) => (r.textContent + ' ' + (r.dataset.page || r.dataset.openPage)).toLowerCase().includes(w)) ? '' : 'none';
+    for (const r of main.querySelectorAll('.rail .xrow')) r.style.display = words.every((w) => r.textContent.toLowerCase().includes(w)) ? '' : 'none';
+    // While words filter, every artifact the words leave shows, not only the newest six.
+    main.querySelector('.rail')?.classList.toggle('finding', words.length > 0);
     if (boardLayout === 'cols') packColumns();
     return left;
   }
@@ -2319,6 +2344,11 @@ ${MADE_SCRIPT}
   }
   findBox.addEventListener('blur', () => { if (!findBox.value && !BOARD) frow.hidden = true; });
   findBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') { findBox.value = ''; applyFind(); findBox.blur(); e.stopPropagation(); } });
+  // Home: Enter on a typed address opens it in the built-in browser, as the Pages tab's search box did.
+  if (BOARD) findBox.addEventListener('keydown', (e) => {
+    const typed = findBox.value.trim();
+    if (e.key === 'Enter' && /^(https?:[/][/]|file:[/][/])[^\\s]+$|^[a-z0-9-]+([.][a-z0-9-]+)+(:[0-9]+)?([/][^\\s]*)?$/i.test(typed)) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
+  });
   // The ⇅ menu sits in the tab row (Review) or on the list's first group header (Sessions).
   function anyMenu() { return ctl.querySelector('.menu') || main.querySelector('.menu'); }
   function openMenu() { return document.querySelector('.menu:not([hidden])'); }
@@ -2526,9 +2556,8 @@ ${MADE_SCRIPT}
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
   }
-  // The Sessions tab's own page state, kept in the webview's state across reloads: Grid or
-  // Columns, Needs you folded, Sessions or Artifacts.
-  let boardLayout = 'grid', boardView = 'sessions';
+  // Home's own page state, kept in the webview's state across reloads: Grid or Columns, Needs you folded.
+  let boardLayout = 'grid';
   function boardSave(patch) { vscode.setState(Object.assign({}, vscode.getState() || {}, patch)); }
   function setLayout(v) {
     boardLayout = v === 'cols' ? 'cols' : 'grid';
@@ -2536,14 +2565,6 @@ ${MADE_SCRIPT}
     for (const b of document.querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === boardLayout));
     boardSave({ boardLayout });
     if (boardLayout === 'cols') packColumns(); else unpackColumns();
-  }
-  function setView(v) {
-    boardView = v === 'artifacts' ? 'artifacts' : 'sessions';
-    document.body.classList.toggle('arts', boardView === 'artifacts');
-    for (const b of document.querySelectorAll('.vtabs [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === boardView));
-    findBox.placeholder = boardView === 'artifacts' ? 'Filter artifacts' : 'Filter sessions';
-    boardSave({ boardView });
-    if (boardView === 'artifacts') closePeek();
   }
   function setLaneFolded(on) { document.body.classList.toggle('lane-folded', on); boardSave({ laneFolded: on }); if (boardLayout === 'cols') packColumns(); }
   // Columns: topics fill a column top to bottom, then the next; a topic taller than the room gets
@@ -2559,7 +2580,7 @@ ${MADE_SCRIPT}
   }
   function packColumns() {
     unpackColumns();
-    if (boardLayout !== 'cols' || boardView !== 'sessions') return;
+    if (boardLayout !== 'cols') return;
     [...main.children].forEach((c, i) => { c.__i = i; });
     const cs = getComputedStyle(main);
     const room = main.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - 2;
@@ -2711,10 +2732,17 @@ ${MADE_SCRIPT}
   }
   if (BOARD) {
     const st = vscode.getState() || {};
-    setView(st.boardView); setLayout(st.boardLayout); document.body.classList.toggle('lane-folded', !!st.laneFolded);
+    setLayout(st.boardLayout); document.body.classList.toggle('lane-folded', !!st.laneFolded);
     document.addEventListener('click', (e) => {
-      const v = e.target.closest && e.target.closest('.vtabs [data-view], .rail [data-view]');
-      if (v) { setView(v.dataset.view); applyFind(); return; }
+      // Artifacts' All shows every tile in place; Review's and Issues' All open the panel's tab.
+      const all = e.target.closest && e.target.closest('[data-rall]');
+      if (all) { const box = all.closest('.rbox'); const on = box.classList.toggle('all'); all.setAttribute('aria-expanded', String(on)); all.textContent = on ? 'Fewer' : 'All'; return; }
+      const ptab = e.target.closest && e.target.closest('[data-panel-tab]');
+      if (ptab) { vscode.postMessage({ type: 'panelTab', tab: ptab.dataset.panelTab }); return; }
+      const pin = e.target.closest && e.target.closest('[data-pin], [data-unpin]');
+      if (pin) { e.preventDefault(); e.stopPropagation(); const row = pin.closest('[data-open-page]'); vscode.postMessage(pin.dataset.pin ? { type: 'pinPage', url: pin.dataset.pin, title: row ? row.dataset.title : '' } : { type: 'unpinPage', url: pin.dataset.unpin }); return; }
+      const saved = e.target.closest && e.target.closest('[data-open-page]');
+      if (saved) { e.preventDefault(); opening(saved); vscode.postMessage({ type: 'openPage', url: saved.dataset.openPage, external: e.metaKey || e.ctrlKey }); return; }
       const l = e.target.closest && e.target.closest('[data-layout]');
       if (l) { setLayout(l.dataset.layout); return; }
       if (e.target.closest && e.target.closest('[data-keys]')) { keysheet.hidden = !keysheet.hidden; return; }
@@ -2773,7 +2801,7 @@ ${MADE_SCRIPT}
     return [...main.querySelectorAll('.card[data-session]')].filter((c) => {
       if (seen.has(c.dataset.key)) return false;
       for (let el = c; el && el !== main; el = el.parentElement) if (el.style.display === 'none' || el.hidden) return false;
-      const on = !c.closest('.arts') && !c.closest('.grp.closed') && !(c.closest('.lane') && document.body.classList.contains('lane-folded')) && !c.closest('.empties[hidden]');
+      const on = !c.closest('.grp.closed') && !(c.closest('.lane') && document.body.classList.contains('lane-folded')) && !c.closest('.empties[hidden]');
       if (on) seen.add(c.dataset.key);
       return on;
     });
@@ -2799,7 +2827,6 @@ ${MADE_SCRIPT}
     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"]')) return false;
     if (e.key === '?') { keysheet.hidden = false; return true; }
     if (e.key === '/') { e.preventDefault(); findBox.focus(); findBox.select(); return true; }
-    if (boardView !== 'sessions') return false;
     const cards = shownCards(), cur = curCard(), i = cur ? cards.indexOf(cur) : -1;
     if (e.key === 'j' || e.key === 'k') { e.preventDefault(); if (cards.length) focusCard(cards[i < 0 ? 0 : (i + (e.key === 'j' ? 1 : -1) + cards.length) % cards.length]); return true; }
     if (e.key === 'n') { const need = cards.filter((c) => c.closest('.lane')); if (need.length) focusCard(need[(need.indexOf(cur) + 1) % need.length]); else note('Nothing needs you.'); return true; }

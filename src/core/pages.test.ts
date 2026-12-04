@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserHistory, pinPage, readPins, renamePin, shareIcons, unpinPage } from './pages';
+import { browserOpenArgs, findIconHref, normalizePageUrl, parseBrowserHistory, pinPage, readPins, unpinPage } from './pages';
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'testdata', 'pages', name), 'utf8');
 
@@ -23,26 +23,10 @@ describe('pins', () => {
     expect(pins).toEqual([{ url: 'https://github.com/acme/app', name: 'acme/app', title: 'acme/app', icon: 'data:image/png;base64,AA' }]);
     expect(pinPage(pins, { url: 'https://github.com/acme/app', title: 'again' })).toBe(pins);
   });
-  test("the owner's name replaces the title; an empty name brings the title back", () => {
-    const renamed = renamePin(pins, 'https://github.com/acme/app', ' RUSH ');
-    expect(renamed[0].name).toBe('RUSH');
-    expect(renamePin(renamed, 'https://github.com/acme/app', '   ')[0].name).toBe('acme/app');
-  });
   test('unpin removes only that page', () => {
     const two = pinPage(pins, { url: 'https://x.com/', title: '' });
     expect(two[1].name).toBe('x.com');
     expect(unpinPage(two, 'https://github.com/acme/app').map((p) => p.url)).toEqual(['https://x.com/']);
-  });
-  test('a pin moves before another, or to the end; an unknown pin or a move onto itself changes nothing', () => {
-    const three = ['https://a.com/', 'https://b.com/', 'https://c.com/'].reduce((ps, url) => pinPage(ps, { url, title: url }), [] as ReturnType<typeof pinPage>);
-    const order = (ps: typeof three) => ps.map((p) => p.url[8]);
-    expect(order(movePin(three, 'https://c.com/', 'https://a.com/'))).toEqual(['c', 'a', 'b']);
-    expect(order(movePin(three, 'https://a.com/', null))).toEqual(['b', 'c', 'a']);
-    expect(order(movePin(three, 'https://a.com/', 'https://c.com/'))).toEqual(['b', 'a', 'c']);
-    expect(movePin(three, 'https://x.com/', null)).toBe(three);
-    expect(movePin(three, 'https://b.com/', 'https://b.com/')).toBe(three);
-    expect(movePin(three, 'https://a.com/', 'https://b.com/')).toBe(three);
-    expect(movePin(three, 'https://c.com/', null)).toBe(three);
   });
   test('stored pins drop malformed entries and icons that are not data URIs', () => {
     expect(readPins([{ url: 'https://a.com/', name: 'A', icon: 'https://a.com/i.png' }, { name: 'no url' }, 'x'])).toEqual([{ url: 'https://a.com/', name: 'A', title: 'A' }]);
@@ -71,14 +55,8 @@ describe('parseBrowserHistory', () => {
   });
 });
 
-test('shareIcons sends each icon once; a page names its place', () => {
-  const a = 'data:image/png;base64,AA', b = 'data:image/png;base64,BB';
-  const out = shareIcons([{ url: 'https://x/1', title: '1', time: 3, icon: a }, { url: 'https://x/2', title: '2', time: 2 }, { url: 'https://y/', title: '3', time: 1, icon: b }, { url: 'https://x/3', title: '4', time: 0, icon: a }]);
-  expect(out.icons).toEqual([a, b]);
-  expect(out.recent.map((p) => p.icon)).toEqual([0, undefined, 1, 0]);
-});
 
-test('browserOpenArgs: same tab reuses the last URL Pages opened; a new tab or a first open passes only the URL', () => {
+test('browserOpenArgs: same tab reuses the last URL Home opened; a new tab or a first open passes only the URL', () => {
   expect(browserOpenArgs('https://b.com/', false, 'https://a.com/')).toEqual({ url: 'https://b.com/', reuseUrlFilter: 'https://a.com/' });
   expect(browserOpenArgs('https://b.com/', true, 'https://a.com/')).toEqual({ url: 'https://b.com/' });
   expect(browserOpenArgs('https://b.com/', false, null)).toEqual({ url: 'https://b.com/' });
