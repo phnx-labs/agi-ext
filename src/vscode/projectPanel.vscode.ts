@@ -775,7 +775,7 @@ class ProjectPanelController {
     if (repos.length < 2) return this.render('prs', p, force);
     const done = new Map<string, PrsModel['repos'][number]>();
     const slugs = repos.map((r) => r.slug);
-    this.reviewSeen = { slugs, done };
+    if (epoch === this.prsEpoch) this.reviewSeen = { slugs, done };
     const draw = () => renderPrsProgress(slugs, done, Date.now(), this.reviewOptions());
     partial(draw());
     await Promise.all(repos.map(async (r) => {
@@ -850,8 +850,10 @@ class ProjectPanelController {
       stdout = out;
     }
     const model = parsePrs(stdout);
-    this.reviewSeen = { slugs: model.repos.map((r) => r.slug), done: new Map(model.repos.map((r) => [r.slug, r])) };
-    if (epoch === this.prsEpoch) this.settlePrs(model.repos);
+    if (epoch === this.prsEpoch) {
+      this.reviewSeen = { slugs: model.repos.map((r) => r.slug), done: new Map(model.repos.map((r) => [r.slug, r])) };
+      this.settlePrs(model.repos);
+    }
     return renderPrs(model, Date.now(), this.reviewOptions());
   }
 
@@ -2361,7 +2363,10 @@ ${MADE_SCRIPT}
   // Home: Enter on a typed address opens it in the built-in browser, as the Pages tab's search box did.
   if (BOARD) findBox.addEventListener('keydown', (e) => {
     const typed = findBox.value.trim();
-    if (e.key === 'Enter' && /^(https?:[/][/]|file:[/][/])[^\\s]+$|^localhost(:[0-9]+)?([/][^\\s]*)?$|^([a-z0-9-]+[.])+[a-z]{2,24}(:[0-9]+)?([/][^\\s]*)?$/i.test(typed) && !/[.](json|jsonc|ts|tsx|js|jsx|mjs|cjs|md|html?|css|py|sh|txt|ya?ml|toml|lock|log|png|jpe?g|gif|svg|pdf|zip|go|rs|java|rb|swift|kt|c|h|cpp|vsix)$/i.test(typed)) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
+    // A scheme opens as typed; a bare host must not end like a file name (package.json, index.ts).
+    const address = /^(https?:[/][/]|file:[/][/])[^\\s]+$/i.test(typed)
+      || (/^localhost(:[0-9]+)?([/][^\\s]*)?$|^([a-z0-9-]+[.])+[a-z]{2,24}(:[0-9]+)?([/][^\\s]*)?$/i.test(typed) && !/[.](json|jsonc|ts|tsx|js|jsx|mjs|cjs|md|html?|css|py|sh|txt|ya?ml|toml|lock|log|png|jpe?g|gif|svg|pdf|zip|go|rs|java|rb|swift|kt|c|h|cpp|vsix)$/i.test(typed));
+    if (e.key === 'Enter' && address) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
   });
   // The ⇅ menu sits in the tab row (Review) or on the list's first group header (Sessions).
   function anyMenu() { return ctl.querySelector('.menu') || main.querySelector('.menu'); }

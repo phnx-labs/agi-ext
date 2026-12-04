@@ -455,11 +455,11 @@ test('where the editor cannot list its browser tabs, the rail says how to turn i
 test('Enter on a typed address in the filter opens it as a page; a word does not', () => {
   const find = $('[data-find]') as unknown as HTMLInputElement;
   sent.length = 0;
-  for (const typed of ['github.com/me/x', 'ship it', 'package.json', 'v1.2', 'localhost:5173']) {
+  for (const typed of ['github.com/me/x', 'ship it', 'package.json', 'v1.2', 'localhost:5173', 'https://a.com/b.html', 'file:///x/report.html']) {
     find.value = typed;
     find.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
   }
-  expect(sent.filter((m) => m.type === 'openPage').map((m) => m.url)).toEqual(['github.com/me/x', 'localhost:5173']);
+  expect(sent.filter((m) => m.type === 'openPage').map((m) => m.url)).toEqual(['github.com/me/x', 'localhost:5173', 'https://a.com/b.html', 'file:///x/report.html']);
   find.value = '';
   find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });
