@@ -4,6 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.455] - 2026-12-03
+
+- Sessions (⌘⇧K) is the home page: on a wide tab, Needs you sits on the left, every session
+  grouped by topic in the middle, and a rail on the right lists the pages open in the
+  built-in browser and the six newest artifacts. A page says which session made it; a click
+  brings its browser tab forward. All opens Artifacts. On a narrow tab the rail sits above
+  the topics. Open pages need Agents: Let Agents Use the Built-in Browser.
+- ⌘⇧H (Ctrl+Shift+H) no longer opens a new agent split below, so the editor's Replace in
+  Files has its shortcut back. Agents: New Split (Below) stays in the command palette.
+
 ## [0.9.454] - 2026-12-02
 
 - Sessions (⌘⇧K): one toolbar with Sessions and Artifacts, the filter (/ or ⌘F), Grid or

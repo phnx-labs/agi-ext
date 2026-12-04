@@ -12,6 +12,13 @@ export interface PagePin {
   icon?: string;
 }
 
+/** A tab open in the built-in browser, as the Sessions tab's rail lists it; `icon` is a source the webview may load. */
+export interface OpenPage {
+  url: string;
+  title: string;
+  icon?: string;
+}
+
 /** A page from the built-in browser's history. */
 export interface RecentPage {
   url: string;

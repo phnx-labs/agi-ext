@@ -151,7 +151,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
   other send path. Its peek (the header icon, or Space) draws only the card's `data-peek`
   (`peekFacts`), never a read; Columns, the lane's fold and the Artifacts view live in the
-  webview's own state. Its stream demand is its own
+  webview's own state. In Grid its right rail (`renderRail`) lists the built-in browser's open
+  tabs from `vscode.window.browserTabs` (`openBrowserPages`, `src/vscode/pages.vscode.ts`;
+  null, with a hint, where the `browser` proposal is off) and the newest artifact tiles; a
+  page click fronts that tab through `workbench.action.browser.open` (`frontOpenPage`), and
+  the browser's tab events redraw the tab. It reads nothing else. Its stream demand is its own
   (`setProjectSessionsVisible(…, 'board')`). When the viewer opened each PR and page from a
   Made row lives in `globalState` (`agents.made.opened`, newest 3000), with the first run's
   time as the line before which nothing counts as new (`agents.made.since`).

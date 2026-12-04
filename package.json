@@ -1334,11 +1334,6 @@
         "mac": "cmd+shift+i"
       },
       {
-        "command": "agents.newAgentHSplit",
-        "key": "ctrl+shift+h",
-        "mac": "cmd+shift+h"
-      },
-      {
         "command": "agents.newAgentVSplit",
         "key": "ctrl+shift+v",
         "mac": "cmd+shift+v"
