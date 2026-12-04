@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { madeChip, madeItems, prMentions, readState, shareMentions, type MadeInput, type PrFact } from './madeRow';
+import { madeChip, madeItems, prMentions, readState, sharedFace, type MadeInput, type PrFact } from './madeRow';
 import { mergeRing, prFacts, parsePrs } from './projectPanel';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -18,7 +18,7 @@ const facts = prFacts(parsePrs(JSON.stringify({ repositories: [
 const byUrl = new Map(facts.map((f) => [f.url.toLowerCase(), f]));
 
 const base = (over: Partial<MadeInput> = {}): MadeInput => ({
-  prs: [], touched: [], files: [], said: '', fact: (k) => byUrl.get(k), known: facts, opened: () => undefined, since: SINCE, ...over,
+  prs: [], touched: [], files: [], said: '', shared: [], fact: (k) => byUrl.get(k), known: facts, opened: () => undefined, since: SINCE, ...over,
 });
 
 test('a PR from Review says its state in words: green only for Ready, red for what blocks it, plain otherwise (C6, C7)', () => {
@@ -85,27 +85,37 @@ test('a chip draws its word, its age and the still unread dot; a ready PR is fol
   expect(page).toContain('data-artifact="/a/p.html" data-made-key="/a/p.html"');
 });
 
-test('a reply’s shared pages: a getrush page by its slug in words, a Claude artifact as one, each once', () => {
-  expect(shareMentions('See https://share.getrush.ai/muqsit/home-one-page. Also (https://claude.ai/public/artifacts/ab12-cd), and https://share.getrush.ai/muqsit/home-one-page again')).toEqual([
-    { url: 'https://share.getrush.ai/muqsit/home-one-page', slug: 'home-one-page', label: 'Home one page' },
-    { url: 'https://claude.ai/public/artifacts/ab12-cd', slug: null, label: 'Claude artifact' },
-  ]);
+test('a shared page by its slug in words, a Claude artifact as one', () => {
+  expect(sharedFace('https://share.getrush.ai/muqsit/home-one-page')).toEqual({ slug: 'home-one-page', label: 'Home one page' });
+  expect(sharedFace('https://claude.ai/public/artifacts/ab12-cd')).toEqual({ slug: null, label: 'Claude artifact' });
 });
 
-test('a shared link with a page’s folder name is that page’s share; any other is its own chip, named first', () => {
-  const files = [{ path: '/h/.agents/artifacts/2026-12-04/home-one-page/index.html', name: 'index.html', title: 'Home, one page', editedAtMs: NOW - 60_000 }];
-  const items = madeItems(base({ files, said: 'Review: https://share.getrush.ai/me/home-one-page and https://share.getrush.ai/me/pricing-notes' }));
-  expect(items.map((i) => [i.kind, i.label, i.share ?? i.url ?? null])).toEqual([
-    ['share', 'Pricing notes', 'https://share.getrush.ai/me/pricing-notes'],
-    ['page', 'Home, one page', 'https://share.getrush.ai/me/home-one-page'],
+test('shared pages lead the row, newest share first; a link with a page’s folder name is that page’s share', () => {
+  const files = [{ path: '/h/.agents/artifacts/2026-12-04/home-one-page/index.html', name: 'index.html', title: 'Home, one page', editedAtMs: NOW - 3_600_000 }];
+  const shared = [
+    { url: 'https://share.getrush.ai/me/home-one-page', atMs: NOW - 60_000 },
+    { url: 'https://share.getrush.ai/me/pricing-notes', atMs: NOW - 600_000 },
+  ];
+  const items = madeItems(base({
+    files, shared,
+    prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }],
+    said: 'Done: https://share.getrush.ai/me/home-one-page',
+  }));
+  expect(items.map((i) => [i.kind, i.label, i.share ?? i.url ?? null, i.mention])).toEqual([
+    ['page', 'Home, one page', 'https://share.getrush.ai/me/home-one-page', true],
+    ['share', 'Pricing notes', 'https://share.getrush.ai/me/pricing-notes', false],
+    ['pr', '#6779', url('phnx-labs/rush', 6779), false],
   ]);
-  // A shared page opens at its link; a page outside .agents/artifacts never takes a share by its folder name.
-  expect(madeChip(items[1]!, NOW, () => '')).toContain('data-url="https://share.getrush.ai/me/home-one-page"');
-  const loose = madeItems(base({ files: [{ path: '/repo/notes/index.html', name: 'index.html', editedAtMs: NOW }], said: 'https://share.getrush.ai/me/notes' }));
-  expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);
-  const chip = madeChip(items[0]!, NOW, () => '');
+  // A share carries the time its reply linked it, so one you have not opened is marked new.
+  expect(items[1]!.atMs).toBe(NOW - 600_000);
+  expect(items[1]!.read).toBe('new');
+  expect(madeChip(items[0]!, NOW, () => '')).toContain('data-url="https://share.getrush.ai/me/home-one-page"');
+  const chip = madeChip(items[1]!, NOW, () => '');
   expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
   expect(chip).toContain('<span class="mt">Pricing notes</span>');
+  // A page outside .agents/artifacts never takes a share by its folder name.
+  const loose = madeItems(base({ files: [{ path: '/repo/notes/index.html', name: 'index.html', editedAtMs: NOW }], shared: [{ url: 'https://share.getrush.ai/me/notes', atMs: NOW }] }));
+  expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);
 });
 
 test('a fact list with no URL or number is dropped', () => {

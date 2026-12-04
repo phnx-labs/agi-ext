@@ -572,6 +572,9 @@ function bindSessionCards() {
 }
 `;
 
+/** A shared page's mark: the Made row's chips, Home's tiles and the Made shelf. */
+export const LINK_ICON = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9"/></svg>';
+
 // The Made shelf as both panels draw it (the Active Session sidebar under its card,
 // the Project panel inside the pinned front card) from one MadeShelf
 // (src/core/sessionCardFields.ts). Plain webview JavaScript; it needs esc and
@@ -586,6 +589,7 @@ function inRange(range, ms) {
 // artifact files grouped into folders, its PRs and its ticket. The Made shelf in
 // the sidebar draws them; these are the shared pieces (icons, kinds, thumbnails).
 const APP_ICON = ${JSON.stringify({ github: serviceMark('github', 'art-icon'), linear: serviceMark('linear', 'art-icon') })};
+const LINK_MARK = ${JSON.stringify(LINK_ICON.replace('class="ic"', 'class="art-icon art-link"'))};
 function artifactItems(s) {
   const files = (s.artifacts || []).slice();
   if (s.plan && !files.some((a) => a.path === s.plan.path)) {
@@ -669,6 +673,7 @@ function prChecksBar(pr) {
 function madeChips(s, pr, others, tickets, files, touched) {
   const chip = (attrs, icon, label, title, tone) => '<button type="button" class="mk-chip' + (tone ? ' ' + tone : '') + '" ' + attrs + ' title="' + esc(title) + '">' + icon + '<span>' + esc(label) + '</span></button>';
   const out = [];
+  for (const l of s.shared || []) out.push(chip('data-url="' + esc(l.url) + '"', LINK_MARK, l.label, 'Open ' + l.url + ' · shared ' + relTime(l.atMs), 'mk-link'));
   if (pr) out.push(chip('data-url="' + esc(pr.url) + '"', APP_ICON.github, '#' + pr.number + ' ' + s.prVerdict.word, 'Open #' + pr.number + (pr.title ? ' ' + pr.title : '') + ' on GitHub', 'pr-tone-' + s.prVerdict.tone));
   for (const p of others) out.push(chip('data-url="' + esc(p.url) + '"', APP_ICON.github, p.ownerRepo.split('/').pop() + ' #' + p.number, 'Open ' + p.url));
   for (const t of tickets) out.push(chip('data-ticket="' + esc(t.id) + '"', APP_ICON.linear, t.id, 'Read ' + t.id + (t.title ? ' ' + t.title : '')));
@@ -690,9 +695,18 @@ function renderMadeShelf(s, range) {
   const created = (s.createdTickets || []).filter((t) => !tk || t.id !== tk.id);
   const touched = (s.touchedPrs || []).map((p) => ({ url: p.url, label: (p.action || 'touched') + ' #' + p.number, title: (p.action || 'Touched') + ' ' + (p.repo ? p.repo + '#' : '#') + p.number, icon: APP_ICON.github }))
     .concat((s.touchedTickets || []).map((t) => ({ ticket: t.id, label: (t.action || 'touched') + ' ' + t.id, title: (t.action || 'Touched') + ' ' + t.id, icon: APP_ICON.linear })));
-  if (!pr && !others.length && !tk && !created.length && !files.length && !touched.length) return '';
+  const shared = s.shared || [];
+  if (!shared.length && !pr && !others.length && !tk && !created.length && !files.length && !touched.length) return '';
   if (s.chips) return madeChips(s, pr, others, tk ? [tk].concat(created) : created, files, touched);
   const tiles = [];
+  // Shared pages first, newest first, as the row carries them (owner, 2026-12-04).
+  for (const l of shared) {
+    let host = l.url;
+    try { host = new URL(l.url).host; } catch (e) {}
+    tiles.push('<button type="button" class="mk mk-pr mk-link" data-url="' + esc(l.url) + '" title="' + esc('Open ' + l.url) + '">' +
+      '<span class="mk-h">' + LINK_MARK + '<b>' + esc(host) + '</b></span><span class="mk-t">' + esc(l.label) + '</span>' +
+      '<span class="mk-f"><span class="mk-read">shared ' + esc(relTime(l.atMs)) + '</span><span class="mk-go" aria-hidden="true">↗</span></span></button>');
+  }
   if (pr) {
     const v = s.prVerdict;
     tiles.push('<button type="button" class="mk mk-pr" data-url="' + esc(pr.url) + '" title="' + esc('Open #' + pr.number + (pr.title ? ' ' + pr.title : '') + ' on GitHub') + '">' +
@@ -890,6 +904,7 @@ export const RUSH_THEME_CSS = `  /* ── Rush register tokens (rush/DESIGN.md,
 /** What a session made (the Made shelf) and the PR checks bar, as both panels draw them. */
 export const MADE_CSS = `
   .art-icon { width: 14px; height: 14px; flex: none; }
+  .art-link { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
   /* Made: one row of previews, scrolled sideways. */
   .made { margin: 9px -11px 0; }
   .made-l { padding: 0 11px; font-family: var(--r-display); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--r-caption); }
