@@ -337,8 +337,9 @@ export interface SessionLike {
   tabIndex?: number;
   /** The terminal app the process runs under ("ghostty"); never the machine. */
   terminalApp?: string;
-  /** Tabs on any machine showing the session, with the workspace their window has open. */
-  observers?: { device: string; viewingIn: string; workspaceDir: string }[];
+  /** Tabs on any machine showing the session, with the workspace their window has open, and
+   *  for this machine's own tab whether agents-cli sees it reconnecting or gone (`connection`). */
+  observers?: { device: string; viewingIn: string; workspaceDir: string; connection?: TabConnection }[];
   startedAtMs?: number;
   resumable?: boolean;
   lastActivityMs: number;
@@ -627,6 +628,16 @@ export interface SessionHere {
   icons: Partial<Record<'vscodium' | 'vscode' | 'cursor' | 'ghostty', string>>;
 }
 
+/** This machine's tab onto a session running elsewhere, when it is not simply attached:
+ *  the reconnect loop is waiting for the host, or the tab died with the agent still running. */
+export interface TabConnection { state: 'reconnecting' | 'dropped'; sinceMs?: number }
+
+/** How this machine's tab onto a live session stands, from agents-cli's observer entry; null when attached or ended. */
+export function tabConnectionOf(s: SessionLike, here: Pick<SessionHere, 'device'>): TabConnection | null {
+  if (sessionStateOf(s) === 'ended') return null;
+  return (s.observers ?? []).find((o) => o.connection && o.device.toLowerCase() === here.device.toLowerCase())?.connection ?? null;
+}
+
 type PlaceKind = 'here' | 'window' | 'ghostty' | 'terminal' | 'background' | 'leftover' | 'ended';
 
 /** Where a session lives, said the way the list groups it. */
@@ -754,6 +765,8 @@ const ACT_ICON = {
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
   peek: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M9.6 3.2v9.6M11.2 6h1.2M11.2 8h1.2"/>',
   merge: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 3 3 5.5 3"/>',
+  reconnecting: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13.2 2.6v2.3h-2.3"/>',
+  noTab: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2.5 13.5 13.5 2.5"/>',
 };
 function glyph(name: keyof typeof ACT_ICON, cls = 'ic'): string {
   return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true">${ACT_ICON[name]}</svg>`;
@@ -1058,10 +1071,13 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const made = opts.made;
   const busy = state === 'working' || state === 'waiting' || state === 'asks';
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
+  const conn = tabConnectionOf(s, opts.here);
+  const gone = conn?.state === 'dropped';
   // A tab here is fronted by the card's own click, so it has no ↗ (owner video, 2026-10-18 8:59 PM).
   // On the Sessions tab a click on the card goes to the session, so its header's icon peeks instead (owner, 2026-12-02).
   const go = state === 'ended'
     ? (s.resumable === false ? '' : `<button class="act" data-act="resume" title="Resume the agent${hasTab ? ' in its tab' : ''}">${glyph('resume')}</button>`)
+    : gone ? `<button class="act" data-act="focus" title="Reopen its tab here; it joins the agent still running on ${escapeHtml(place.device)}" aria-label="Reopen the tab for ${escapeHtml(title)}">${glyph('resume')}</button>`
     : board ? `<button class="act" data-act="peek" title="Peek (Space)" aria-label="Peek at ${escapeHtml(title)}">${glyph('peek')}</button>`
     : place.kind === 'here' ? '' : `<button class="act" data-act="focus" title="Focus ${escapeHtml(place.kind === 'window' ? `its tab in ${place.name}` : place.kind === 'ghostty' ? 'its Ghostty window' : 'it')}">${glyph('focus')}</button>`;
   const ticketId = made?.ticket ?? s.ticket ?? '';
@@ -1127,7 +1143,14 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       ? `${started}${preview}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}`
       : ask;
   // The repository and the machine share the card's last line; a colored dot there is only ever a state (owner video, 2026-10-27 9:24 AM).
-  const host = cards.machine ? `<span class="hst" title="${escapeHtml(place.device)}">${repoTag}${escapeHtml(shortDevice(place.device))}</span>` : '';
+  // This machine's tab onto it, when not simply attached, is a glyph before the machine: a turning arc
+  // and how long while it reconnects, a crossed-out tab once it is gone (approved prototype, 2026-12-03).
+  const connTip = !conn ? place.device
+    : conn.state === 'reconnecting' ? `Reconnecting to ${place.device}${conn.sinceMs ? ` for ${ageWords(conn.sinceMs, now)}` : ''}. The tab reattaches by itself.`
+    : `No tab here${conn.sinceMs ? `: it closed ${ageWords(conn.sinceMs, now)} ago` : ''}. The agent is still running on ${place.device}; click to reopen its tab.`;
+  const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
+  const connFor = conn?.state === 'reconnecting' && conn.sinceMs ? `<span class="cw">${escapeHtml(ageWords(conn.sinceMs, now))}</span>` : '';
+  const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}${connFor}</span>` : '';
   const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">⑂</span>` : '';
   // Copy: what another agent or a message needs to pick this session up. It sits where the
   // age is and takes its place on hover, top right (owner video, 2026-11-07 7:05 AM).
@@ -1195,7 +1218,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const cls = `card st-${opts.blocked ? 'blocked' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
   // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
   const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said)))}"` : '';
-  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}" data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;
+  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;
   // data-key pairs the card with its node across a redraw; data-h skips one whose markup is unchanged.
   return `<div class="${cls}" ${attrs} data-key="${escapeHtml(`${s.sessionId}@${s.host}`)}" data-h="${fieldsHash(cls + attrs + body)}">${body}</div>`;
 }
@@ -1377,6 +1400,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   type Group = { key: string; name: string; sub: string; icon: string; items: typeof rest; action?: string; copy?: boolean; more?: number };
   const folded = new Set(prefs.folded);
   const need = (g: Group) => (g.copy ? 0 : g.items.filter((x) => ball(x.row) === 'move').length);
+  const tabless = (g: Group) => (g.copy ? 0 : g.items.filter((x) => tabConnectionOf(x.row, opts.here)?.state === 'dropped').length);
   const section = (g: Group) => {
     // A click on the header folds it, even over the front tab's session: the pinned card shows
     // that one (owner, 2026-11-16 2:44 AM: a one-session group would not fold).
@@ -1387,7 +1411,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
     const kept = empties.length ? g.items.filter((x) => !empties.includes(x)) : g.items;
     const emptyRow = empties.length ? `<div class="emptyrow">${empties.length} empty session${empties.length === 1 ? '' : 's'} hidden (Untitled, no messages) · <button class="lnk" data-show-empty>Show</button></div><div class="empties" hidden>${ordered(empties).map((x) => card(x)).join('')}</div>` : '';
     return `<section class="grp${closed ? ' closed' : ''}" data-group="${escapeHtml(g.key)}"${g.key.startsWith('topic:') ? ` data-topic="${escapeHtml(g.name)}"` : ''}>
-      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}</span>${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${prefs.sections === 'needs' && need(g) ? '' : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
+      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${prefs.sections === 'needs' && need(g) ? '' : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
       <div class="items">${closed ? '' : ordered(kept).map((x) => card(x, false, g.copy)).join('')}${emptyRow}${!closed && g.more ? `<div class="emptyrow">${g.more} older ended session${g.more === 1 ? '' : 's'} not shown · ${escapeHtml(opts.searchKey ?? '⌘K')} finds them</div>` : ''}</div>
     </section>`;
   };

@@ -4,6 +4,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.457] - 2026-12-04
+
+- A card says when this machine's tab onto a remote session is reconnecting or gone, with no
+  new row and no button: a small turning arc and how long before the machine (`⟳ s1 15m`)
+  while the tab waits for the host, a crossed-out tab before it (`⌧ s1`) once the tab died
+  with the agent still running. A click on a gone card, or its ▶ on hover, opens a tab that
+  joins that agent (`agents ps focus`), never a second copy. A section that lost tabs says
+  "N without a tab" beside its count, and Reopen all shows on the header's hover. Needs
+  agents-cli with `connection` on the observer entry (PHNX-4685).
+- A card no longer grows or shifts under the pointer: the hover icons sit inside the card's
+  last row and the copy icon takes exactly the age's slot.
+
 ## [0.9.456] - 2026-12-03
 
 - ⌘S (Ctrl+S) over a built-in browser tab hides the AGI panel so the page gets the whole

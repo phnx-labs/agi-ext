@@ -4,7 +4,7 @@ import { PagesPanel } from './pages.vscode';
 import { BUILT_IN_AGENTS, getBuiltInByKey, getBuiltInDefByTitle, getBuiltInByPrefix, isAgentRunner, RunStrategy, buildAgentLaunchCommand, wrapNativeAgentCommand, isDeprecatedAgentKey } from '../core/agents';
 import { shellQuote } from '../core/shellQuote';
 import { readManagedProjects } from '../core/managedProjects';
-import { decideSpawn, projectWindowResume, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, SpawnAck, SpawnRequest, writeSpawnAck } from '../core/spawn';
+import { decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, SpawnAck, SpawnRequest, writeSpawnAck } from '../core/spawn';
 import {
   buildNewAgentLaunchCommand,
   buildTabLaunchCommand,
@@ -1313,6 +1313,15 @@ export async function activate(context: vscode.ExtensionContext) {
         return live && { terminalId: live.id, focus: () => live.terminal.show() };
       },
       runningUnshown: (id) => sessionPresentationStore.runningUnshown(id, os.hostname()),
+      droppedHere: (id) => sessionPresentationStore.droppedHere(id, os.hostname()),
+      rejoin: async (id) => {
+        const live = sessionPresentationStore.liveSession(id);
+        const { resolveAgentsBin } = await import('../core/agentsBin');
+        const req = rejoinSpawnRequest({ id, agent: live?.agent ?? '', cwd: live?.cwd ?? '', title: live?.title || live?.label || undefined }, await resolveAgentsBin(), terminals.windowFolders());
+        if ('error' in req) return { status: 'failed', terminalId: null, reason: req.error };
+        const placed = await placeSpawnRequest(context, req);
+        return { status: placed.status, terminalId: placed.terminalId, reason: placed.reason };
+      },
       runResume: (id) => {
         const live = sessionPresentationStore.liveSession(id);
         return resumeInProjectWindow({ id, agent: live?.agent ?? '', cwd: live?.cwd ?? '', remote: !!remoteDeviceArg(live?.machine) });

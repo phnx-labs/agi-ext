@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import { homedir } from 'os';
 import * as path from 'path';
 import { isHostFallbackLabel, parseTerminalName } from './utils';
+import { shellQuote } from './shellQuote';
 
 type SpawnSplit = 'right' | 'down';
 
@@ -180,16 +181,41 @@ export function projectWindowResume(
   if (!session.agent) return { error: `the session stream has not named the harness of ${session.id.slice(0, 8)} yet` };
   if (!session.cwd) return { error: `the session stream has not named the folder of ${session.id.slice(0, 8)} yet` };
   const args = ['run', session.agent, '--resume', session.id, '--terminal', 'vscodium-agent'];
-  if (fs.statSync(session.cwd, { throwIfNoEntry: false })?.isDirectory()) return { args, cwd: session.cwd };
-  // A session from another machine records that machine's path. `--resume` still
-  // recovers it on its own device; the tab opens here, in the open folder named
-  // like its project, else this window's first folder.
-  if (session.remote) {
-    const name = path.basename(session.cwd);
-    const anchor = windowFolders.find((folder) => path.basename(folder) === name) ?? windowFolders[0];
-    if (anchor) return { args, cwd: anchor };
-  }
-  return { error: `${session.cwd} is not on this machine, so no window here holds it` };
+  const cwd = tabFolder(session, windowFolders);
+  return cwd ? { args, cwd } : { error: `${session.cwd} is not on this machine, so no window here holds it` };
+}
+
+// The folder a tab for the session opens in: its own when it is on this machine. A session from
+// another machine records that machine's path; the tab opens here, in the open folder named like
+// its project, else this window's first folder.
+function tabFolder(session: { cwd: string; remote?: boolean }, windowFolders: readonly string[]): string | null {
+  if (fs.statSync(session.cwd, { throwIfNoEntry: false })?.isDirectory()) return session.cwd;
+  if (!session.remote) return null;
+  const name = path.basename(session.cwd);
+  return windowFolders.find((folder) => path.basename(folder) === name) ?? windowFolders[0] ?? null;
+}
+
+/**
+ * The tab that reopens a session whose tab here died while its agent kept running:
+ * `agents ps focus <id>` joins that agent's pane on the machine it runs on (and still
+ * recovers it if the pane has died since), where `agents run --resume` would start a
+ * second agent on the same conversation. Opened in this window like a /spawn.
+ */
+export function rejoinSpawnRequest(
+  session: { id: string; agent: string; cwd: string; title?: string },
+  agentsBin: string,
+  windowFolders: readonly string[],
+): SpawnRequest | { error: string } {
+  const folder = tabFolder({ cwd: session.cwd, remote: true }, windowFolders);
+  if (!folder) return { error: 'this window has no folder to open the tab in' };
+  return {
+    command: [agentsBin, 'ps', 'focus', session.id].map(shellQuote).join(' '),
+    cwd: folder,
+    project: folder,
+    sessionId: session.id,
+    ...(session.agent ? { agent: session.agent } : {}),
+    ...(session.title ? { title: session.title } : {}),
+  };
 }
 
 /**
@@ -213,11 +239,12 @@ export function cliResumeOutcome(exitOk: boolean, output: string): { status: Spa
 
 /**
  * `agents.resumeSession`: show this session. A tab already showing it in this
- * window is focused; otherwise `projectWindowResume` opens it in the window that
- * owns its project, which runs decideSpawn there. A session whose agent is still
- * running and that no tab on this machine shows is left alone: `agents run
- * --resume` would start a second agent on the same conversation (owner video,
- * 2026-10-19).
+ * window is focused; a tab agents-cli reports gone (it died while the agent kept
+ * running) is reopened with `agents ps focus`, which joins that agent; otherwise
+ * `projectWindowResume` opens it in the window that owns its project, which runs
+ * decideSpawn there. Any other session whose agent is still running and that no
+ * tab on this machine shows is left alone: `agents run --resume` would start a
+ * second agent on the same conversation (owner video, 2026-10-19).
  */
 export async function resumeSessionTab(
   sessionId: string,
@@ -225,6 +252,10 @@ export async function resumeSessionTab(
     liveTab(sessionId: string): Promise<{ terminalId: string; focus(): void } | undefined>;
     /** The machine its agent is running on, when no tab on this machine shows it. */
     runningUnshown(sessionId: string): string | null;
+    /** agents-cli reports this machine's tab onto it gone while its agent still runs. */
+    droppedHere(sessionId: string): boolean;
+    /** Opens a tab here running `agents ps focus <id>`, which joins the running agent. */
+    rejoin(sessionId: string): Promise<{ status: SpawnAckStatus; terminalId: string | null; reason: string | null }>;
     runResume(sessionId: string): Promise<{ ok: boolean; output: string }>;
   },
 ): Promise<{ status: SpawnAckStatus; terminalId: string | null; reason: string | null }> {
@@ -234,6 +265,7 @@ export async function resumeSessionTab(
     live.focus();
     return { status: 'focused-existing', terminalId: live.terminalId, reason: null };
   }
+  if (deps.droppedHere(sessionId)) return deps.rejoin(sessionId);
   const machine = deps.runningUnshown(sessionId);
   if (machine) return { status: 'failed', terminalId: null, reason: `it is still running on ${machine} and no tab here shows it, so nothing was started` };
   const { ok, output } = await deps.runResume(sessionId);

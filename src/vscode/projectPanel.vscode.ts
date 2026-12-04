@@ -1976,6 +1976,14 @@ ${MADE_CSS}
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
   .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
+  /* The icons that show on hover sit inside the bottom row and share the age's slot, so a card never grows or shifts under the pointer (owner, 2026-12-03). */
+  .cbot .acts { align-self: center; margin-block: -8px; } .top .age { min-width: 22px; text-align: right; }
+  /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
+  .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  .hst .cw { margin-left: 5px; } .hst.conn-dropped { opacity: 1; color: var(--r-caption); }
+  .hst .spin { animation: tabspin 2.4s linear infinite; transform-origin: 50% 50%; } @keyframes tabspin { to { transform: rotate(360deg); } }
+  .glost { margin-left: 6px; font-size: 10.5px; color: var(--r-caption); }
+  .gh .gact.lnk { border: none; padding: 0; color: var(--vscode-textLink-foreground); font-weight: 600; opacity: 0; } .gh:is(:hover, :focus-within) .gact.lnk { opacity: 1; }
   .cbot .hst .repo { margin-right: 6px; } .cbot .hst .repo::after { content: '·'; margin-left: 6px; }
   .cmore { position: relative; } .cmore > summary { list-style: none; font-size: 13px; line-height: 18px; text-align: center; } .cmore > summary::-webkit-details-marker { display: none; }
   .card:has(.cmore[open]) .acts { display: flex; }
@@ -2206,7 +2214,7 @@ ${MADE_CSS}
   .kql { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
   .kql figure { margin: 0; text-align: center; max-width: 94vw; } .kql img { max-width: 94vw; max-height: 82vh; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .kql figcaption { color: #fff; font-size: 11.5px; margin-top: 6px; }
-  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span { animation: none; } .gh .car { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
 </style>
 </head>
 <body${board ? ' class="board"' : ''}>
@@ -3297,6 +3305,9 @@ ${MADE_SCRIPT}
       closeCards(cards); return;
     }
     if (e.target.closest('[data-act="close-all"]')) { e.stopPropagation(); vscode.postMessage({ type: 'closeAll' }); return; }
+    // Reopen all: every card in the section whose tab here is gone joins its running agent again.
+    const all = e.target.closest('[data-act="reopen-all"]');
+    if (all) { e.stopPropagation(); const gone = [...all.closest('section.grp').querySelectorAll('.card[data-gone="1"]')]; gone.forEach(opening); vscode.postMessage({ type: 'reopen', targets: gone.map(target) }); return; }
     const mv = e.target.closest('.gh [data-move]');
     if (mv) {
       const shown = [...main.querySelectorAll(':scope section.grp[data-group]')].map((g) => g.dataset.group);
@@ -3350,7 +3361,8 @@ ${MADE_SCRIPT}
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
-    if (card && BOARD && !(e.metaKey || e.ctrlKey || e.shiftKey) && !card.classList.contains('st-ended')) {
+    // A card whose tab here is gone, anywhere, reopens it the same way: the tab joins the agent still running.
+    if (card && (BOARD || card.dataset.gone === '1') && !(e.metaKey || e.ctrlKey || e.shiftKey) && !card.classList.contains('st-ended')) {
       opening(card);
       vscode.postMessage({ type: 'focus', sessionId: card.dataset.session, host: card.dataset.host });
       return;

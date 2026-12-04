@@ -327,10 +327,11 @@ export class SessionPresentationStore {
   }
 
   /** The machine where this session's agent runs (`pidAlive`) when no tab on `device`
-   *  shows it (`observerTerminals`), else null. */
+   *  shows it (`observerTerminals`), else null. A tab agents-cli reports gone does not show it. */
   runningUnshown(sessionId: string, device: string): string | null {
     const wanted = sessionId.trim();
-    const mine = (o: unknown) => !!o && typeof o === 'object' && normalizeHost(String((o as { device?: unknown }).device ?? '')) === normalizeHost(device);
+    const mine = (o: unknown) => !!o && typeof o === 'object' && normalizeHost(String((o as { device?: unknown }).device ?? '')) === normalizeHost(device)
+      && (o as { connection?: { state?: unknown } }).connection?.state !== 'dropped';
     for (const value of this.sessions()) {
       if (!value || typeof value !== 'object') continue;
       const row = value as { sessionId?: unknown; pidAlive?: unknown; machine?: unknown; host?: unknown; observerTerminals?: unknown };
@@ -339,6 +340,21 @@ export class SessionPresentationStore {
       return String(row.machine || row.host || 'another machine');
     }
     return null;
+  }
+
+  /** True when agents-cli reports this machine's tab onto the session gone while its agent still runs
+   *  (`observerTerminals[].connection.state === 'dropped'`): a tab opened here rejoins that agent. */
+  droppedHere(sessionId: string, device: string): boolean {
+    const wanted = sessionId.trim();
+    for (const value of this.sessions()) {
+      if (!value || typeof value !== 'object') continue;
+      const row = value as { sessionId?: unknown; pidAlive?: unknown; previous?: unknown; observerTerminals?: unknown };
+      if (row.sessionId !== wanted || row.previous === true || row.pidAlive === false) continue;
+      if (Array.isArray(row.observerTerminals) && row.observerTerminals.some((o) => !!o && typeof o === 'object'
+        && normalizeHost(String((o as { device?: unknown }).device ?? '')) === normalizeHost(device)
+        && (o as { connection?: { state?: unknown } }).connection?.state === 'dropped')) return true;
+    }
+    return false;
   }
 
   private rowKeyOf(value: unknown): string | undefined {
