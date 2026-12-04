@@ -327,6 +327,16 @@ test('a redraw in Columns keeps the reply being typed in Needs you and where the
   after.blur();
 });
 
+test('a redraw in Grid keeps where Needs you and the rail were each scrolled', () => {
+  ($('[data-layout="grid"]')).click();
+  const lane = $('.lane .li'), rail = $('main > .rail');
+  lane.scrollTop = 140; rail.scrollTop = 90;
+  const [ly, ry] = [lane.scrollTop, rail.scrollTop];
+  expect([ly, ry]).toEqual([140, 90]);
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  expect([$('.lane .li').scrollTop, $('main > .rail').scrollTop]).toEqual([ly, ry]);
+});
+
 test('Enter or Space on a button is that button’s, never a session’s', () => {
   key('j');
   sent.length = 0;

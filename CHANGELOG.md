@@ -9,6 +9,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - A forked session's card marks the fork with a drawn fork icon, the shape GitHub uses, in place
   of the ⑂ character; its tooltip still names the session it came from.
 - On hover, a card's title highlight ends before ⧉ instead of running under it.
+- Home's columns scroll on their own: Needs you and the right column stay in view while you
+  scroll the sessions, and each scrolls inside itself when it holds more than fits.
 
 ## [0.9.460] - 2026-12-04
 

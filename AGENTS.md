@@ -153,7 +153,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
   other send path. Its peek (the header icon, or Space) draws only the card's `data-peek`
   (`peekFacts`), never a read; Columns and the lane's fold live in the webview's own state. In
-  Grid its right rail (`renderRail`) holds Pages: the built-in browser's open tabs from
+  Grid each column scrolls on its own (Needs you and the rail are sticky and scroll inside
+  themselves; owner, 2026-12-04), and its right rail (`renderRail`) holds Pages: the built-in browser's open tabs from
   `vscode.window.browserTabs` (`openBrowserPages`, `src/vscode/pages.vscode.ts`; null, with a
   hint, where the `browser` proposal is off), then Pinned and Recent (`HomePages`); the newest
   six artifact tiles (pages, shared pages its reply links, images and documents; never a PR,
