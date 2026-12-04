@@ -281,7 +281,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${SLOTS.map(slot).join('')}`)}
   ${part('Pull requests, pages and more', 'set-more', `
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}
-  <label class="srow"><span><b>A page opens in</b><small>${kbd('B')} opens your pages; ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
+  <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
   ${toggle('editor.markdownViewerEnabled', 'Open .md and .html in Reader', 'The Reader editor for Markdown and HTML', s.editor?.markdownViewerEnabled ?? true)}
   ${toggle('lead.speak', 'Lead reads answers aloud', 'The Lead speaks each answer on this machine as it arrives', m.leadSpeak)}`)}
   <section class="sset" id="set-devices">${renderDevicesSection(m.devices)}</section>

@@ -1,4 +1,4 @@
-// Pages: the pages the owner opens every day, as two rows of icons in an editor tab (⌘⇧B).
+// Home's Pages: the pages the owner pinned and the built-in browser's history.
 // A click opens the page in VSCodium's own browser. Pure: no vscode import.
 
 /** A page the owner pinned: their own name for it, and the icon saved when it was pinned. */
@@ -12,7 +12,7 @@ export interface PagePin {
   icon?: string;
 }
 
-/** A tab open in the built-in browser, as the Sessions tab's rail lists it; `icon` is a source the webview may load. */
+/** A tab open in the built-in browser, as Home's rail lists it; `icon` is a source the webview may load. */
 export interface OpenPage {
   url: string;
   title: string;
@@ -54,24 +54,6 @@ export function pinPage(pins: PagePin[], page: { url: string; title: string; ico
 
 export function unpinPage(pins: PagePin[], url: string): PagePin[] {
   return pins.filter((p) => p.url !== url);
-}
-
-/** An empty name gives the page its own title back. */
-export function renamePin(pins: PagePin[], url: string, name: string): PagePin[] {
-  return pins.map((p) => (p.url === url ? { ...p, name: name.trim() || p.title } : p));
-}
-
-/**
- * Moves a pin to just before `before`, or to the end when `before` is null or not pinned.
- * The same array comes back when nothing would move, so a caller can skip saving it.
- */
-export function movePin(pins: PagePin[], url: string, before: string | null): PagePin[] {
-  const from = pins.findIndex((p) => p.url === url);
-  if (from < 0 || url === before) return pins;
-  const rest = pins.filter((_, i) => i !== from);
-  const found = before === null ? -1 : rest.findIndex((p) => p.url === before);
-  const to = found < 0 ? rest.length : found;
-  return to === from ? pins : [...rest.slice(0, to), pins[from], ...rest.slice(to)];
 }
 
 export function setPinIcon(pins: PagePin[], url: string, icon: string): PagePin[] {
@@ -132,25 +114,8 @@ export function parseBrowserHistory(entriesJson: string | null, faviconsJson: st
 }
 
 /**
- * Recent for the webview, each icon sent once: a page carries its icon's place in `icons`. The
- * history repeats a site's icon on every visit (133 pages, 33 icons: 747 KB sent whole).
- */
-export function shareIcons(recent: RecentPage[]): { recent: (Omit<RecentPage, 'icon'> & { icon?: number })[]; icons: string[] } {
-  const icons: string[] = [];
-  const at = new Map<string, number>();
-  return {
-    icons,
-    recent: recent.map(({ icon, ...p }) => {
-      if (!icon) return p;
-      if (!at.has(icon)) { at.set(icon, icons.length); icons.push(icon); }
-      return { ...p, icon: at.get(icon) };
-    }),
-  };
-}
-
-/**
  * Arguments for `workbench.action.browser.open` (VSCodium 1.117). "Same tab" passes the URL
- * Pages last opened as `reuseUrlFilter`, which navigates the browser tab still showing it;
+ * Home last opened as `reuseUrlFilter`, which navigates the browser tab still showing it;
  * when no tab shows it any more the browser opens a new one.
  */
 export function browserOpenArgs(url: string, newTab: boolean, lastUrl: string | null): { url: string; reuseUrlFilter?: string } {

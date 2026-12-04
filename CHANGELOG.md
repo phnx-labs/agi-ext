@@ -4,6 +4,19 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.459] - 2026-12-04
+
+- One page instead of two: Agents: Sessions (⌘⇧K) is now Agents: Home, an editor tab named
+  Home with no Sessions | Artifacts switch. Its filter narrows everything on it, and Enter on a
+  typed address opens that page.
+- Home's right column holds what the Pages tab and the Artifacts view held. Pages lists your open
+  browser tabs, then Pinned and Recent (☆ pins a recent page, ✕ unpins); Artifacts shows the six
+  newest, and All shows the rest in place.
+- Home's right column adds Review and Issues: the open PRs Review last read, Ready first with
+  their merge ring, and the tickets the Issues read holds, five each; All opens the panel's tab.
+- The Pages tab and ⌘⇧B are gone; ⌘⇧B is the editor's own again. Pins keep their names, but
+  renaming and reordering pins went with the tab.
+
 ## [0.9.458] - 2026-12-04
 
 - A card's title row is its title and its state, nothing else. The time moved to the end of

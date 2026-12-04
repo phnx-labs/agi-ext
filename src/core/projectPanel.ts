@@ -22,7 +22,7 @@ import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
 import { madeChip, type MadeItem, type PrFact } from './madeRow';
-import type { OpenPage } from './pages';
+import type { OpenPage, PagePin, RecentPage } from './pages';
 
 export interface ProjectRef {
   name: string;
@@ -747,8 +747,15 @@ export interface SessionListOptions {
   peek?: { sessionId: string; host: string };
   /** The Sessions tab's "You" on a step: the owner's picture from the avatar cache, null (the word) until it is there. */
   youAvatar?: (owner: string) => string | null;
-  /** The Sessions tab's rail: the built-in browser's open tabs, null while the editor does not let the extension list them. */
+  /** Home's rail: the built-in browser's open tabs, null while the editor does not let the extension list them. */
   openPages?: OpenPage[] | null;
+  /** Home's Pages: the pages you pinned, and the built-in browser's history, newest first. */
+  pinnedPages?: PagePin[];
+  recentPages?: RecentPage[];
+  /** Home's Review: every PR Review's last read holds (`prFacts`), null until it is read. */
+  review?: PrFact[] | null;
+  /** Home's Issues: the Issues read's groups as Linear orders them, null until it is read. */
+  issues?: TicketGroup[] | null;
 }
 
 const ACT_ICON = {
@@ -1472,8 +1479,8 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
     : arranged;
   if (!opts.board) return head + pinned + sections.map(section).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
-  return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts.openPages ?? null, tiles, all, madeOf)
-    + sections.map(section).join('') + renderArtifacts(tiles) + tail;
+  return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
+    + sections.map(section).join('') + tail;
 }
 
 /** The Sessions tab's Needs you lane, pinned first: what holds your move by urgency and wait,
@@ -1525,17 +1532,10 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
   return [...tiles.values()].sort((a, b) => b.at - a.at);
 }
 
-/** The Sessions tab's Artifacts view: every tile, by kind. */
-function renderArtifacts(made: ArtifactTile[]): string {
-  const kinds = (['Pages', 'Images', 'Documents', 'Pull requests'] as const).map((k) => {
-    const xs = made.filter((t) => t.kind === k);
-    return xs.length ? `<h3>${k}<span class="n">${xs.length}</span></h3><div class="agrid">${xs.map((t) => t.html).join('')}</div>` : '';
-  }).join('');
-  return `<section class="arts" data-key="arts" data-n="${made.length}">${kinds || '<div class="empty">Nothing made yet: pages, images and PRs the agents make show here.</div>'}</section>`;
-}
-
-/** How many of the newest artifacts the rail shows; All → opens the rest. */
+/** How many of the newest artifacts the rail shows; All shows the rest in place. */
 const RAIL_ARTIFACTS = 6;
+/** How many rows Recent, Review and Issues each show on Home. */
+const RAIL_ROWS = 5;
 
 /** A page's address as two pages compare: no fragment, no trailing slash, a PR's lowercased as its Made key is. */
 function pageKey(url: string): string {
@@ -1551,9 +1551,12 @@ function railHost(url: string): string {
   }
 }
 
-/** The Sessions tab's right rail, beside every session: the built-in browser's open tabs, each
- *  under the session whose Made row names that page, and the newest artifacts. */
-function renderRail(pages: OpenPage[] | null, tiles: ArtifactTile[], all: { row: SessionLike }[], madeOf: (r: SessionLike) => SessionMade | null): string {
+/** Home's right rail, beside every session: Pages (the built-in browser's open tabs, each
+ *  under the session whose Made row names that page, then your pinned pages and the browser's
+ *  recent ones), the newest artifacts (All shows the rest in place), and the PRs and tickets
+ *  Review and Issues last read. It reads nothing itself. */
+function renderRail(opts: SessionListOptions, tiles: ArtifactTile[], all: { row: SessionLike }[], madeOf: (r: SessionLike) => SessionMade | null, now: number): string {
+  const pages = opts.openPages ?? null;
   // The session that made a page names it before one whose reply only mentions it.
   const madeBy = new Map<string, string>();
   const made = all.flatMap(({ row }) => (madeOf(row)?.items ?? []).map((i) => ({ i, row })));
@@ -1566,21 +1569,56 @@ function renderRail(pages: OpenPage[] | null, tiles: ArtifactTile[], all: { row:
     try { if (key.startsWith('file:')) key = `file://${decodeURIComponent(new URL(key).pathname)}`; } catch { /* the address as it came */ }
     return madeBy.get(key.toLowerCase());
   };
+  const face = (title: string, icon?: string) => (icon ? `<img src="${escapeHtml(icon)}" alt="">` : escapeHtml(title.slice(0, 1).toUpperCase()));
   const row = (p: OpenPage) => {
     const owner = ownerOf(p.url);
     const title = p.title.trim() || railHost(p.url);
-    const icon = p.icon ? `<img src="${escapeHtml(p.icon)}" alt="">` : escapeHtml(title.slice(0, 1).toUpperCase());
-    return `<a class="prow" href="#" data-page="${escapeHtml(p.url)}" title="${escapeHtml(p.url)}"><span class="pic">${icon}</span><span class="pb"><b>${escapeHtml(title)}</b><small>${escapeHtml(railHost(p.url))}${owner ? ` · <em>${escapeHtml(owner)}</em>` : ''}</small></span></a>`;
+    return `<a class="prow" href="#" data-page="${escapeHtml(p.url)}" title="${escapeHtml(p.url)}"><span class="pic">${face(title, p.icon)}</span><span class="pb"><b>${escapeHtml(title)}</b><small>${escapeHtml(railHost(p.url))}${owner ? ` · <em>${escapeHtml(owner)}</em>` : ''}</small></span></a>`;
   };
-  const list = pages === null
-    ? '<div class="rempty">Open pages lists the built-in browser\'s tabs once Agents: Let Agents Use the Built-in Browser is on.</div>'
+  // A pinned or recent page opens in the built-in browser (Settings > A page opens in); ☆ pins a recent one, ✕ unpins.
+  const saved = (url: string, title: string, icon: string | undefined, sub: string, act: string) =>
+    `<div class="prow" data-open-page="${escapeHtml(url)}" data-title="${escapeHtml(title)}" title="${escapeHtml(url)}" role="link" tabindex="0"><span class="pic">${face(title, icon)}</span><span class="pb"><b>${escapeHtml(title)}</b><small>${sub}</small></span>${act}</div>`;
+  const openKeys = new Set((pages ?? []).map((p) => pageKey(p.url).toLowerCase()));
+  const pins = opts.pinnedPages ?? [];
+  const pinKeys = new Set(pins.map((p) => pageKey(p.url).toLowerCase()));
+  const pinned = pins.map((p) => saved(p.url, p.name.trim() || p.title.trim() || railHost(p.url), p.icon, escapeHtml(railHost(p.url)), `<button class="pact" data-unpin="${escapeHtml(p.url)}" title="Unpin" aria-label="Unpin ${escapeHtml(p.name || p.url)}">✕</button>`));
+  const recent = (opts.recentPages ?? []).filter((p) => !openKeys.has(pageKey(p.url).toLowerCase()) && !pinKeys.has(pageKey(p.url).toLowerCase())).slice(0, RAIL_ROWS)
+    .map((p) => { const title = p.title.trim() || railHost(p.url); return saved(p.url, title, p.icon, `${escapeHtml(railHost(p.url))} · ${escapeHtml(agoWords(Math.max(0, now - p.time)))}`, `<button class="pact" data-pin="${escapeHtml(p.url)}" title="Pin" aria-label="Pin ${escapeHtml(title)}">☆</button>`); });
+  const open = pages === null
+    ? '<div class="rempty">Your open tabs show here once Agents: Let Agents Use the Built-in Browser is on.</div>'
     : pages.length ? `<div class="rlist">${pages.map(row).join('')}</div>` : '<div class="rempty">No pages open in the built-in browser.</div>';
-  const newest = tiles.slice(0, RAIL_ARTIFACTS);
-  const arts = newest.length ? `<div class="ragrid">${newest.map((t) => t.html).join('')}</div>` : '<div class="rempty">Nothing made yet.</div>';
-  return `<aside class="rail" data-key="rail" aria-label="Open pages and artifacts">`
-    + `<section class="rbox"><div class="rh"><b>Open pages</b><span class="n">${pages?.length ?? ''}</span></div>${list}</section>`
-    + `<section class="rbox"><div class="rh"><b>Artifacts</b><span class="n">${tiles.length}</span>${tiles.length > newest.length ? '<button class="rall" data-view="artifacts">All</button>' : ''}</div>${arts}</section>`
+  const sub = (name: string, rows: string[]) => (rows.length ? `<div class="rsub">${name}</div><div class="rlist">${rows.join('')}</div>` : '');
+  const arts = tiles.length
+    ? `<div class="ragrid">${tiles.map((t, i) => (i < RAIL_ARTIFACTS ? t.html : t.html.replace('<a class="at"', '<a class="at more"'))).join('')}</div>`
+    : '<div class="rempty">Nothing made yet.</div>';
+  const box = (key: string, name: string, n: number | string, body: string, extra = '') => `<section class="rbox" data-box="${key}"><div class="rh"><b>${name}</b><span class="n">${n}</span>${extra}</div>${body}</section>`;
+  return `<aside class="rail" data-key="rail" aria-label="Pages, artifacts, review and issues">`
+    + box('pages', 'Pages', pages?.length ?? '', open + sub('Pinned', pinned) + sub('Recent', recent))
+    + box('arts', 'Artifacts', tiles.length, arts, tiles.length > RAIL_ARTIFACTS ? '<button class="rall" data-rall aria-expanded="false">All</button>' : '')
+    + railReview(opts.review ?? null, opts.mergeWith ?? 'squash')
+    + railIssues(opts.issues ?? null)
     + '</aside>';
+}
+
+const RAIL_REVIEW_ORDER: Record<string, number> = { Ready: 0, Conflicts: 1, Failing: 1, 'Checks running': 2 };
+
+/** Home's Review: the open PRs Review last read, ready first, then what blocks one, then what runs;
+ *  each word as a card's chip says it, a ready one with Review's own merge ring. */
+function railReview(facts: PrFact[] | null, mergeWith: string): string {
+  if (facts === null) return '';
+  const open = facts.filter((f) => f.word in RAIL_REVIEW_ORDER).sort((a, b) => RAIL_REVIEW_ORDER[a.word] - RAIL_REVIEW_ORDER[b.word] || (b.atMs ?? 0) - (a.atMs ?? 0));
+  const row = (f: PrFact) => `<div class="xrow"><a class="xb" href="#" data-url="${escapeHtml(f.url)}" title="${escapeHtml(f.title)}"><b>${escapeHtml(f.title)}</b><small>#${f.number} · ${escapeHtml(f.slug.split('/')[1] ?? f.slug)}</small></a><span class="wd${f.tone ? ` ${f.tone}` : ''}">${escapeHtml(f.word)}</span>${f.ready ? mergeRing({ repo: f.slug, number: f.number, sha: f.headSha ?? undefined }, mergeWith) : ''}</div>`;
+  const body = open.length ? `<div class="rlist">${open.slice(0, RAIL_ROWS).map(row).join('')}</div>` : '<div class="rempty">No open pull requests.</div>';
+  return `<section class="rbox" data-box="review"><div class="rh"><b>Review</b><span class="n">${open.length}</span>${open.length > RAIL_ROWS ? '<button class="rall" data-panel-tab="prs">All</button>' : ''}</div>${body}</section>`;
+}
+
+/** Home's Issues: the tickets the Issues read returned, in Linear's state order; a click peeks at it in Issues. */
+function railIssues(groups: TicketGroup[] | null): string {
+  if (groups === null) return '';
+  const all = groups.flatMap((g) => g.tickets.map((t) => ({ t, state: g.state })));
+  const row = ({ t, state }: { t: Ticket; state: string }) => `<div class="xrow"><a class="xb" href="#" data-open-ticket="${escapeHtml(t.identifier)}" title="${escapeHtml(t.title)}"><b>${escapeHtml(t.title)}</b><small>${escapeHtml(t.identifier)}</small></a><span class="wd">${escapeHtml(state)}</span></div>`;
+  const body = all.length ? `<div class="rlist">${all.slice(0, RAIL_ROWS).map(row).join('')}</div>` : '<div class="rempty">No open tickets.</div>';
+  return `<section class="rbox" data-box="issues"><div class="rh"><b>Issues</b><span class="n">${all.length}</span>${all.length > RAIL_ROWS ? '<button class="rall" data-panel-tab="tickets">All</button>' : ''}</div>${body}</section>`;
 }
 
 /** An ended session with no title, no words from its agent and no prompt of yours. */

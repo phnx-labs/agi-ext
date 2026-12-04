@@ -1,4 +1,4 @@
-// The Sessions tab (⌘⇧K, the approved prototypes of 2026-11-26 and 2026-12-02): the panel's real
+// Home (⌘⇧K, the approved prototypes of 2026-11-26, 2026-12-02 and 2026-12-04): the panel's real
 // script and patch in happy-dom, drawn in board mode. One click on a card goes to its session, its
 // peek icon opens the peek beside the board, the pointer on a card shows it in the panel's pinned
 // card; each card carries its last three steps and its age at the bottom; what needs you, a turn
@@ -57,7 +57,19 @@ const openPages = [
   { url: url(7), title: 'ready one #7', icon: 'data:image/png;base64,AAAA' },
   { url: 'file:///home/me/.agents/artifacts/p/index.html#top', title: '' },
 ];
-const draw = () => renderSessions(rows, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, mergeWith: 'squash', openPages });
+// Pages you pinned, and the browser's history: an open page and a pinned one never repeat under Recent.
+const pinnedPages = [{ url: 'https://linear.app/me/my-issues', name: 'My issues', title: 'Linear' }];
+const recentPages = [
+  { url: 'http://localhost:5173/', title: 'Dev build', time: NOW - 60_000 },
+  { url: 'https://linear.app/me/my-issues', title: 'Linear', time: NOW - 120_000 },
+  { url: 'https://open-vsx.org/extension/swarmify/swarm-ext', title: 'swarm-ext', time: NOW - 3 * 86_400_000 },
+];
+// Review's last read with a failing PR beside the ready one, and the Issues read.
+const reviewFacts = [...facts, ...prFacts(parsePrs(JSON.stringify({ repositories: [{ slug: 'me/x', pullRequests: [
+  { number: 8, title: 'red one', url: url(8), ciState: 'FAILURE', createdAt: new Date(NOW - 30_000).toISOString() },
+] }] })).repos)];
+const issues = [{ state: 'In Progress', tickets: [{ identifier: 'ACM-12', title: 'Doing it', url: null, description: '', priority: 2, milestone: null, assignee: null, assigneeAvatar: null, delegate: null }] }];
+const draw = () => renderSessions(rows, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, mergeWith: 'squash', openPages, pinnedPages, recentPages, review: reviewFacts, issues });
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -85,11 +97,12 @@ deliver({ type: 'html', tab: 'sessions', html: draw() });
 const key = (k: string) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }) as unknown as Event);
 const lane = () => $$('.lane .lw > .card').map((c) => c.dataset.session);
 
-test('the Sessions tab pins nothing and always shows its filter, Sessions and Artifacts counted', () => {
+test('Home pins nothing, has one name and no view switch, and always shows its filter', () => {
   expect($$('.front-pin')).toHaveLength(0);
   expect(($('.frow') as unknown as { hidden: boolean }).hidden).toBe(false);
-  expect([...document.querySelectorAll('.vtabs [data-view]')].map((b) => `${b.getAttribute('data-view')} ${b.querySelector('.n')!.textContent}`))
-    .toEqual(['sessions 6', 'artifacts 2']);
+  expect($('.htitle').textContent).toBe('Home');
+  expect(document.querySelector('[data-view]')).toBeNull();
+  expect(($('[data-find]') as unknown as HTMLInputElement).placeholder).toBe('Filter everything');
   expect(document.querySelector('.bseg')).toBeNull();
 });
 
@@ -285,10 +298,10 @@ test('a ready PR’s ring arms Review’s merge (Undo first) and goes nowhere', 
   expect(sent).toEqual([{ type: 'seen', key: url(7) }, { type: 'open', url: url(7), external: false }]);
 });
 
-test('one PR’s ring on two cards counts down, stops and lands as one (review on #229)', () => {
+test('one PR’s ring on two cards and in Review counts down, stops and lands as one (review on #229)', () => {
   deliver({ type: 'html', tab: 'sessions', html: draw() });
   const rings = () => $$('.pring[data-merge-number="7"]');
-  expect(rings()).toHaveLength(2);
+  expect(rings()).toHaveLength(3);
   rings()[1]!.click();
   expect(rings().every((r) => r.classList.contains('armed'))).toBe(true);
   rings()[0]!.click();
@@ -335,14 +348,70 @@ test('a reply that was not sent comes back to its line', () => {
 });
 
 test('the rail lists the open pages, each under the session that made it, and the newest artifacts', () => {
-  const pages = [...document.querySelectorAll('.rail .prow')].map((r) => [r.querySelector('b')!.textContent, r.querySelector('small')!.textContent]);
+  const pages = [...document.querySelectorAll('.rail .prow[data-page]')].map((r) => [r.querySelector('b')!.textContent, r.querySelector('small')!.textContent]);
   expect(pages).toEqual([['Dev build', 'localhost:5173'], ['ready one #7', 'github.com · Task b'], ['index.html', 'index.html · Task c']]);
   expect(document.querySelector('.rail .prow .pic img')!.getAttribute('src')).toBe('data:image/png;base64,AAAA');
-  // Every artifact fits, so there is no All; the Artifacts view keeps its own tiles and count.
+  // Every artifact fits, so there is no All, and there is no separate Artifacts view.
   expect(document.querySelectorAll('.rail .at')).toHaveLength(2);
-  expect(document.querySelector('.rail .rall')).toBeNull();
-  expect(document.querySelectorAll('.arts .at')).toHaveLength(2);
+  expect(document.querySelector('.rail [data-rall]')).toBeNull();
+  expect(document.querySelector('.arts')).toBeNull();
   expect(document.querySelectorAll('.rail .card')).toHaveLength(0);
+});
+
+test('Pages folds in the Pages tab: your pinned pages, then Recent without what is open or pinned', () => {
+  const sub = (name: string) => { const h = [...document.querySelectorAll('.rail .rsub')].find((x) => x.textContent === name)!; return [...h.nextElementSibling!.querySelectorAll('.prow')].map((r) => (r as unknown as HTMLElement).dataset.openPage); };
+  expect(sub('Pinned')).toEqual(['https://linear.app/me/my-issues']);
+  expect(sub('Recent')).toEqual(['https://open-vsx.org/extension/swarmify/swarm-ext']);
+  expect($('.rail [data-open-page="https://linear.app/me/my-issues"] b').textContent).toBe('My issues');
+  sent.length = 0;
+  $('.rail [data-open-page="https://linear.app/me/my-issues"]').click();
+  $('.rail [data-pin="https://open-vsx.org/extension/swarmify/swarm-ext"]').click();
+  $('.rail [data-unpin="https://linear.app/me/my-issues"]').click();
+  expect(sent).toEqual([
+    { type: 'openPage', url: 'https://linear.app/me/my-issues', external: false },
+    { type: 'pinPage', url: 'https://open-vsx.org/extension/swarmify/swarm-ext', title: 'swarm-ext' },
+    { type: 'unpinPage', url: 'https://linear.app/me/my-issues' },
+  ]);
+});
+
+test('Review lists the open PRs ready first with their words, a ready one with its merge ring; Issues the tickets the read holds', () => {
+  const words = $$('.rail [data-box="review"] .xrow').map((r) => `${r.querySelector('b')!.textContent} ${r.querySelector('.wd')!.textContent}`);
+  expect(words).toEqual(['ready one Ready', 'red one Failing']);
+  expect($$('.rail [data-box="review"] .xrow')[0].querySelector('[data-merge-repo="me/x"][data-merge-number="7"]')).not.toBeNull();
+  expect($$('.rail [data-box="review"] .xrow')[1].querySelector('[data-merge-repo]')).toBeNull();
+  expect($$('.rail [data-box="issues"] .xrow').map((r) => `${r.querySelector('small')!.textContent} ${r.querySelector('.wd')!.textContent}`)).toEqual(['ACM-12 In Progress']);
+  sent.length = 0;
+  $('.rail [data-box="review"] [data-url]').click();
+  $('.rail [data-box="issues"] [data-open-ticket]').click();
+  expect(sent.map((m) => (m.type === 'open' ? `open ${m.url}` : `${m.type} ${(m as { id?: string }).id}`))).toEqual([`open ${url(7)}`, 'ticketTab ACM-12']);
+  // Not read yet, neither box draws; read and empty, each says so.
+  const unread = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages });
+  expect(unread).not.toContain('data-box="review"');
+  expect(unread).not.toContain('data-box="issues"');
+  const empty = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: [], issues: [] });
+  expect(empty).toContain('No open pull requests.');
+  expect(empty).toContain('No open tickets.');
+});
+
+test("past six artifacts, All shows the rest in place; past five PRs, Review's All opens the panel's tab", () => {
+  const many = Array.from({ length: 8 }, (_, i) => ({ path: `/home/me/.agents/artifacts/p${i}/index.html`, name: 'index.html', title: `Page ${i}`, editedAtMs: NOW - i * 1000 }));
+  const lots = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({ prs: [], touched: [], files: s.sessionId === 'c' ? many : [], said: '', fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000 }) });
+  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages });
+  const at = (html.match(/<a class="at( more)?"/g) ?? []);
+  expect(at).toHaveLength(8);
+  expect(at.filter((x) => x.includes('more'))).toHaveLength(2);
+  expect(html).toContain('<button class="rall" data-rall aria-expanded="false">All</button>');
+  const six = Array.from({ length: 6 }, (_, i) => ({ ...facts[0], url: url(20 + i), number: 20 + i }));
+  expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: six })).toContain('data-panel-tab="prs"');
+  sent.length = 0;
+  main.insertAdjacentHTML('beforeend', '<aside class="rail" id="t-rail"><section class="rbox"><div class="rh"><button class="rall" data-rall aria-expanded="false">All</button><button class="rall" data-panel-tab="tickets">All</button></div></section></aside>');
+  const all = $('#t-rail [data-rall]');
+  all.click();
+  expect($('#t-rail .rbox').classList.contains('all')).toBe(true);
+  expect(all.textContent).toBe('Fewer');
+  $('#t-rail [data-panel-tab]').click();
+  expect(sent).toEqual([{ type: 'panelTab', tab: 'tickets' } as never]);
+  $('#t-rail').remove();
 });
 
 test('a click on an open page brings that tab forward, and nothing else', () => {
@@ -353,11 +422,23 @@ test('a click on an open page brings that tab forward, and nothing else', () => 
 
 test('where the editor cannot list its browser tabs, the rail says how to turn it on', () => {
   const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: null });
-  expect(html).toContain("Open pages lists the built-in browser's tabs once Agents: Let Agents Use the Built-in Browser is on.");
+  expect(html).toContain('Your open tabs show here once Agents: Let Agents Use the Built-in Browser is on.');
   const none = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: [] });
   expect(none).toContain('No pages open in the built-in browser.');
   // The panel's own list has no rail.
   expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, openPages })).not.toContain('class="rail"');
+});
+
+test('Enter on a typed address in the filter opens it as a page; a word does not', () => {
+  const find = $('[data-find]') as unknown as HTMLInputElement;
+  sent.length = 0;
+  for (const typed of ['github.com/me/x', 'ship it']) {
+    find.value = typed;
+    find.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  }
+  expect(sent.filter((m) => m.type === 'openPage')).toEqual([{ type: 'openPage', url: 'github.com/me/x', external: false } as never]);
+  find.value = '';
+  find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });
 
 test('the filter narrows the rail too', () => {
@@ -365,7 +446,8 @@ test('the filter narrows the rail too', () => {
   find.value = 'localhost';
   find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
   const rows = [...document.querySelectorAll('.rail .prow')] as unknown as HTMLElement[];
-  expect(rows.filter((r) => r.style.display !== 'none').map((r) => r.dataset.page)).toEqual(['http://localhost:5173/']);
+  expect(rows.filter((r) => r.style.display !== 'none').map((r) => r.dataset.page || r.dataset.openPage)).toEqual(['http://localhost:5173/']);
+  expect(([...document.querySelectorAll('.rail .xrow')] as unknown as HTMLElement[]).filter((r) => r.style.display !== 'none')).toHaveLength(0);
   expect(([...document.querySelectorAll('.rail .at')] as unknown as HTMLElement[]).filter((t) => t.style.display !== 'none')).toHaveLength(0);
   find.value = '';
   find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);

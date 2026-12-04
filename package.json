@@ -320,16 +320,8 @@
         "title": "Agents: New Split (Side)"
       },
       {
-        "command": "agents.pages.open",
-        "title": "Agents: Pages"
-      },
-      {
         "command": "agents.sessions.open",
-        "title": "Agents: Sessions"
-      },
-      {
-        "command": "agents.pages.refresh",
-        "title": "Agents: Refresh Pages"
+        "title": "Agents: Home"
       },
       {
         "command": "agents.prompts",
@@ -1072,10 +1064,6 @@
           "when": "false"
         },
         {
-          "command": "agents.pages.refresh",
-          "when": "false"
-        },
-        {
           "command": "agents.setSessionId",
           "when": "agents.activeIsAgent"
         },
@@ -1383,11 +1371,6 @@
         "command": "agents.newAgentVSplit",
         "key": "ctrl+shift+v",
         "mac": "cmd+shift+v"
-      },
-      {
-        "command": "agents.pages.open",
-        "key": "ctrl+shift+b",
-        "mac": "cmd+shift+b"
       },
       {
         "command": "agents.prompts",
