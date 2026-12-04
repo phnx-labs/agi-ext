@@ -1976,8 +1976,9 @@ ${MADE_CSS}
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
   .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
-  /* The icons that show on hover sit inside the bottom row and share the age's slot, so a card never grows or shifts under the pointer (owner, 2026-12-03). */
-  .cbot .acts { align-self: center; margin-block: -8px; } .top .age { min-width: 22px; text-align: right; }
+  /* The icons that show on hover sit inside the bottom row, and ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
+  .cbot .acts { align-self: center; margin-block: -8px; }
+  .card .top:has(> .age) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
   .hst .cw { margin-left: 5px; } .hst.conn-dropped { opacity: 1; color: var(--r-caption); }
