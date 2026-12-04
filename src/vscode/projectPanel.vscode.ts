@@ -1931,9 +1931,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   :is(.rfold, .lfold) .pm .pl { display: none; }
   .rail .rbox.folded .rfold .pm .pl, body.board.lane-folded .lane .lfold .pm .pl { display: inline; }
   .rail .rbox.folded { padding-bottom: 2px; }
-  .rail .rbox.folded > :not(.rh), .rail .rbox.folded .rall { display: none; }
+  .rail:not(.finding) .rbox.folded > :not(.rh), .rail .rbox.folded .rall { display: none; }
   /* The filter looks through a fold: a folded box shows what matches while you type. */
-  .rail.finding .rbox.folded > :not(.rh) { display: revert; }
   .rail .rbox.folded .rh { cursor: pointer; }
   .rail .rbox.folded .rh .rhide { margin-left: auto; }
   .rail .rall { margin-left: auto; height: 20px; padding: 0 8px; border: 1px solid var(--r-edge); border-radius: 6px; background: none; font: inherit; font-size: 11px; color: var(--r-faint); cursor: pointer; }

@@ -370,7 +370,11 @@ test('the filter looks through a folded box', () => {
   const find = $('.hfind input') as unknown as HTMLInputElement;
   find.value = 'dev build'; find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
   expect($('.rail').classList.contains('finding')).toBe(true);
+  expect($('.rail .rbox[data-box="pages"]').classList.contains('folded')).toBe(true);
   find.value = ''; find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect($('.rail').classList.contains('finding')).toBe(false);
+  expect($('.rail .rbox[data-box="pages"]').classList.contains('folded')).toBe(true);
+  // happy-dom has no layout: that a folded body shows while finding is verified in Chrome only.
   $('[data-rfold="pages"]').click();
 });
 
