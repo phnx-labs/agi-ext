@@ -22,7 +22,7 @@ Agents: New Secondary remains available in the Command Palette and accepts a use
 
 ## Hide the panel while browsing
 
-⌘S (Ctrl+S) while a built-in browser tab is the active editor hides the AGI panel, and ⌘S again brings it back, as Arc's ⌘S hides its sidebar (owner, 2026-12-03). It closes whichever sidebar holds the panel, primary or secondary, remembers which in the `agents.project.hiddenFor` context key (VS Code clears `activeAuxiliary` and `activeViewlet` once a bar closes), and after reopening it gives focus back to the page (`src/core/pageFocus.ts`). Outside a browser tab ⌘S is Save; a page that handles ⌘S itself keeps it, since VS Code forwards only keys the page leaves unhandled. ⌘⇧S stays New Shell.
+⌘S (Ctrl+S) while a built-in browser tab is the active editor hides the AGI panel, and ⌘S again brings it back, as Arc's ⌘S hides its sidebar (owner, 2026-12-03). It closes whichever sidebar holds the panel, primary or secondary, remembers which in the `agents.project.hiddenFor` context key (VS Code clears `activeAuxiliary` and `activeViewlet` once a bar closes), and after reopening it gives focus back to the page (`src/core/pageFocus.ts`); the key clears whenever the panel shows any other way, so ⌘S never restores a stale bar. Outside a browser tab ⌘S is Save; a page that handles ⌘S itself keeps it, since VS Code forwards only keys the page leaves unhandled. ⌘⇧S stays New Shell.
 
 ## What this is
 

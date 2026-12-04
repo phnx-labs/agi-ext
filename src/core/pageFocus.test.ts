@@ -10,13 +10,16 @@ test('⌘S hides and restores the AGI panel only over a browser tab; ⌘⇧S sta
   expect(cmdS.map((k) => `${k.command} ${k.args ?? ''}`.trim())).toEqual([
     'agents.project.hideForPage auxiliary',
     'agents.project.hideForPage primary',
-    'agents.project.showForPage',
+    'agents.project.showForPage auxiliary',
+    'agents.project.showForPage primary',
   ])
   // Every ⌘S is scoped to the browser tab, so Save keeps ⌘S in a text editor.
   for (const k of cmdS) expect(k.key).toBe('ctrl+s')
-  for (const k of cmdS) for (const part of k.when!.split('||')) expect(part).toContain("activeEditor == 'workbench.editor.browser'")
+  for (const k of cmdS) expect(k.when).toStartWith("activeEditor == 'workbench.editor.browser' && ")
+  for (const k of cmdS) expect(k.when).not.toContain('||')
   // Restore never depends on activeAuxiliary/activeViewlet: VS Code clears them once the bar closes.
-  expect(cmdS[2].when).not.toMatch(/activeAuxiliary|activeViewlet/)
+  // Each restore carries its bar, so it needs no state the extension host could lose.
+  for (const k of cmdS.slice(2)) expect(k.when).not.toMatch(/activeAuxiliary|activeViewlet/)
   expect(bindings.filter((k) => k.mac === 'cmd+shift+s').map((k) => k.command)).toEqual(['agents.newShell'])
 })
 

@@ -5,7 +5,7 @@
   "counts": {
     "commands": 142,
     "settings": 11,
-    "keybindings": 53,
+    "keybindings": 54,
     "menuItems": 63,
     "views": 2,
     "viewContainers": 2,
@@ -985,9 +985,17 @@
       },
       {
         "command": "agents.project.showForPage",
+        "args": "auxiliary",
         "key": "ctrl+s",
         "mac": "cmd+s",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'auxiliary' && !auxiliaryBarVisible || activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'primary' && !sideBarVisible"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'auxiliary' && !auxiliaryBarVisible"
+      },
+      {
+        "command": "agents.project.showForPage",
+        "args": "primary",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'primary' && !sideBarVisible"
       },
       {
         "command": "agents.openAgent",
