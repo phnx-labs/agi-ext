@@ -307,10 +307,9 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // The tint says the state; Settings > State off leaves the word to screen readers. The title row
   // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
-  expect(html).toContain('<div class="top"><span class="ttl" title="Health">Health</span><span class="pill st-idle"><i></i>Idle</span></div>')
-  // The age ends the last row, after the machine, and ⧉ joins ⋯ in its hover icons.
-  expect(html).toContain('<span class="hst" title="yosemite-m6">m6</span><span class="age" title="Idle\nHost: yosemite-m6')
-  expect(html).toMatch(/<span class="acts"><button class="act" data-copy="Health/)
+  // The age ends the last row, after the machine; ⧉ shows on hover just before the state (owner, 2026-12-04 9:44 AM).
+  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="pill st-idle"><i><\/i>Idle<\/span><\/div>/)
+  expect(html).not.toMatch(/<span class="acts">[^]*?data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')
   expect(quiet).not.toContain('class="pill')
@@ -674,7 +673,8 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   const open = { state: 'open' as const, gaps: ['open-pr', 'keep-moving'], at }
   const idle = row({ sessionId: 'i', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5 * 60_000, doneVerdict: open })
   const html = card(idle)
-  expect(html).toContain('<span class="sr">Not done</span><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span></div>')
+  expect(html).toContain('<span class="sr">Not done</span><span class="cpw"><button class="act cpy"')
+  expect(html).toMatch(/<\/button><\/span><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done<\/span><\/div>/)
   expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
