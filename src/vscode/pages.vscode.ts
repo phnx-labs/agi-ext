@@ -132,7 +132,7 @@ export function openBrowserPages(webview: Pick<vscode.Webview, 'asWebviewUri'>):
   if (!Array.isArray(tabs)) return null;
   const src = (icon: vscode.BrowserTab['icon']): string | undefined => {
     if (!icon || typeof icon !== 'object' || !('scheme' in icon)) return undefined;
-    if (icon.scheme === 'data') return icon.toString(true);
+    if (icon.scheme === 'data') return icon.toString();
     return icon.scheme === 'file' ? webview.asWebviewUri(icon).toString() : undefined;
   };
   return tabs.filter((t) => /^(https?|file):/i.test(t.url)).map((t) => {

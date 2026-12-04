@@ -1856,6 +1856,9 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
     body.board:not(.cols) main > .rail { float: right; width: 320px; margin: 0 0 22px 20px; }
     body.board:not(.cols) main > .grp { margin-left: 380px; margin-right: 340px; }
     body.board:not(.cols) main > .lane .li { grid-template-columns: minmax(0, 1fr); }
+    /* Folded, Needs you is its header across the top and the topics take its column. */
+    body.board.lane-folded:not(.cols) main > .lane { float: none; width: auto; margin-right: 0; }
+    body.board.lane-folded:not(.cols) main > .grp { margin-left: 0; }
   }
   @media (max-width: 1179px) { body.board .rail { flex-direction: row; align-items: flex-start; } body.board .rail .rbox { flex: 1 1 0; min-width: 0; } }
   .rail .rbox { border-radius: 12px; padding: 2px 8px 10px; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); }
@@ -2266,6 +2269,9 @@ ${MADE_SCRIPT}
     if (lane) { lane.querySelector('.lh .n').textContent = String(left); lane.querySelector('.lempty').hidden = left > 0; }
     let tiles = 0;
     for (const t of main.querySelectorAll('.arts .at')) { const on = words.every((w) => t.dataset.hay.includes(w)); t.style.display = on ? '' : 'none'; if (on) tiles++; }
+    // The rail narrows with the board: its tiles by the same words, a page by its title, address and session.
+    for (const t of main.querySelectorAll('.rail .at')) t.style.display = words.every((w) => t.dataset.hay.includes(w)) ? '' : 'none';
+    for (const r of main.querySelectorAll('.rail .prow')) r.style.display = words.every((w) => (r.textContent + ' ' + r.dataset.page).toLowerCase().includes(w)) ? '' : 'none';
     for (const h of main.querySelectorAll('.arts h3')) { const grid = h.nextElementSibling; const n = [...grid.children].filter((t) => t.style.display !== 'none').length; h.style.display = grid.style.display = n ? '' : 'none'; }
     const counts = { sessions: main.querySelectorAll('.lane .lw > .card, .grp:not([data-group="favorites"]) .items > .card').length, artifacts: main.querySelectorAll('.arts .at').length };
     for (const b of document.querySelectorAll('.vtabs [data-view]')) b.querySelector('.n').textContent = String(counts[b.dataset.view]);
