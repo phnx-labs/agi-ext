@@ -121,7 +121,7 @@ export interface AgentSettings {
   mergeMethod?: MergeMethod;
   /** Which icons VS Code's row above the Project panel shows (`panelHeader`). */
   header?: Partial<PanelHeader>;
-  /** Pages (⌘⇧B): what a plain click on a page does; the same browser tab when unset. */
+  /** Home's pinned and recent pages: what a plain click does; the same browser tab when unset. */
   pages?: { click: PagesClick };
 }
 

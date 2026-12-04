@@ -403,15 +403,38 @@ test("past six artifacts, All shows the rest in place; past five PRs, Review's A
   expect(html).toContain('<button class="rall" data-rall aria-expanded="false">All</button>');
   const six = Array.from({ length: 6 }, (_, i) => ({ ...facts[0], url: url(20 + i), number: 20 + i }));
   expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: six })).toContain('data-panel-tab="prs"');
+  // All holds across redraws: the page patches the rail as drawn, then sets All again.
+  const lotsHtml = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages, review: six, issues });
+  deliver({ type: 'html', tab: 'sessions', html: lotsHtml });
+  $('.rail [data-rall]').click();
+  deliver({ type: 'html', tab: 'sessions', html: lotsHtml });
+  deliver({ type: 'html', tab: 'sessions', html: lotsHtml });
+  expect($('.rail').classList.contains('arts-all')).toBe(true);
+  expect($('.rail [data-rall]').textContent).toBe('Fewer');
+  expect($('.rail [data-rall]').getAttribute('aria-expanded')).toBe('true');
+  $('.rail [data-rall]').click();
+  expect($('.rail').classList.contains('arts-all')).toBe(false);
   sent.length = 0;
-  main.insertAdjacentHTML('beforeend', '<aside class="rail" id="t-rail"><section class="rbox"><div class="rh"><button class="rall" data-rall aria-expanded="false">All</button><button class="rall" data-panel-tab="tickets">All</button></div></section></aside>');
-  const all = $('#t-rail [data-rall]');
-  all.click();
-  expect($('#t-rail .rbox').classList.contains('all')).toBe(true);
-  expect(all.textContent).toBe('Fewer');
-  $('#t-rail [data-panel-tab]').click();
-  expect(sent).toEqual([{ type: 'panelTab', tab: 'tickets' } as never]);
-  $('#t-rail').remove();
+  $('.rail [data-panel-tab="prs"]').click();
+  expect(sent).toEqual([{ type: 'panelTab', tab: 'prs' } as never]);
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+});
+
+test('Enter on a focused pinned page opens it, never the card last focused', () => {
+  key('j');
+  sent.length = 0;
+  const link = $('.rail [data-open-page="https://linear.app/me/my-issues"] .pmain');
+  link.focus();
+  link.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  expect(sent.filter((m) => m.type === 'focus' || m.type === 'select')).toEqual([]);
+  link.click();
+  expect(sent.filter((m) => m.type === 'openPage')).toEqual([{ type: 'openPage', url: 'https://linear.app/me/my-issues', external: false } as never]);
+  link.blur();
+});
+
+test('Recent says why it is empty when the history could not be read', () => {
+  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, recentPages: [], recentNote: 'Recent shows the built-in browser\'s history in a local window; this window runs on ssh-remote.' });
+  expect(html).toContain('<div class="rsub">Recent</div><div class="rempty">Recent shows the built-in browser&#39;s history in a local window; this window runs on ssh-remote.</div>');
 });
 
 test('a click on an open page brings that tab forward, and nothing else', () => {
@@ -432,11 +455,11 @@ test('where the editor cannot list its browser tabs, the rail says how to turn i
 test('Enter on a typed address in the filter opens it as a page; a word does not', () => {
   const find = $('[data-find]') as unknown as HTMLInputElement;
   sent.length = 0;
-  for (const typed of ['github.com/me/x', 'ship it']) {
+  for (const typed of ['github.com/me/x', 'ship it', 'package.json', 'v1.2', 'localhost:5173']) {
     find.value = typed;
     find.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
   }
-  expect(sent.filter((m) => m.type === 'openPage')).toEqual([{ type: 'openPage', url: 'github.com/me/x', external: false } as never]);
+  expect(sent.filter((m) => m.type === 'openPage').map((m) => m.url)).toEqual(['github.com/me/x', 'localhost:5173']);
   find.value = '';
   find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });

@@ -158,7 +158,7 @@ export async function frontOpenPage(url: string): Promise<void> {
 export class HomePages {
   /** The URL Home last opened; "same tab" navigates the browser tab still showing it. */
   private lastUrl: string | null = null;
-  private history: { recent: RecentPage[]; at: number } = { recent: [], at: 0 };
+  private history: { recent: RecentPage[]; reason?: string; at: number } = { recent: [], at: 0 };
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly changed: () => void) {}
 
@@ -167,8 +167,13 @@ export class HomePages {
   }
 
   recent(): RecentPage[] {
-    if (Date.now() - this.history.at >= HISTORY_FRESH_MS) this.history = { recent: readBrowserHistory(this.context.globalStorageUri, vscode.env.remoteName).recent, at: Date.now() };
+    if (Date.now() - this.history.at >= HISTORY_FRESH_MS) this.history = { ...readBrowserHistory(this.context.globalStorageUri, vscode.env.remoteName), at: Date.now() };
     return this.history.recent;
+  }
+
+  /** Why Recent is empty, from the last read. */
+  recentNote(): string | undefined {
+    return this.history.reason;
   }
 
   /** Settings > A page opens in decides the tab; ⌘- or Ctrl-click does the other. */

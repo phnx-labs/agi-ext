@@ -752,6 +752,8 @@ export interface SessionListOptions {
   /** Home's Pages: the pages you pinned, and the built-in browser's history, newest first. */
   pinnedPages?: PagePin[];
   recentPages?: RecentPage[];
+  /** Why Recent is empty when the history could not be read (a remote window, no SQLite, a read error). */
+  recentNote?: string;
   /** Home's Review: every PR Review's last read holds (`prFacts`), null until it is read. */
   review?: PrFact[] | null;
   /** Home's Issues: the Issues read's groups as Linear orders them, null until it is read. */
@@ -1577,7 +1579,7 @@ function renderRail(opts: SessionListOptions, tiles: ArtifactTile[], all: { row:
   };
   // A pinned or recent page opens in the built-in browser (Settings > A page opens in); ☆ pins a recent one, ✕ unpins.
   const saved = (url: string, title: string, icon: string | undefined, sub: string, act: string) =>
-    `<div class="prow" data-open-page="${escapeHtml(url)}" data-title="${escapeHtml(title)}" title="${escapeHtml(url)}" role="link" tabindex="0"><span class="pic">${face(title, icon)}</span><span class="pb"><b>${escapeHtml(title)}</b><small>${sub}</small></span>${act}</div>`;
+    `<div class="prow" data-open-page="${escapeHtml(url)}" data-title="${escapeHtml(title)}" title="${escapeHtml(url)}"><a class="pmain" href="#"><span class="pic">${face(title, icon)}</span><span class="pb"><b>${escapeHtml(title)}</b><small>${sub}</small></span></a>${act}</div>`;
   const openKeys = new Set((pages ?? []).map((p) => pageKey(p.url).toLowerCase()));
   const pins = opts.pinnedPages ?? [];
   const pinKeys = new Set(pins.map((p) => pageKey(p.url).toLowerCase()));
@@ -1593,7 +1595,7 @@ function renderRail(opts: SessionListOptions, tiles: ArtifactTile[], all: { row:
     : '<div class="rempty">Nothing made yet.</div>';
   const box = (key: string, name: string, n: number | string, body: string, extra = '') => `<section class="rbox" data-box="${key}"><div class="rh"><b>${name}</b><span class="n">${n}</span>${extra}</div>${body}</section>`;
   return `<aside class="rail" data-key="rail" aria-label="Pages, artifacts, review and issues">`
-    + box('pages', 'Pages', pages?.length ?? '', open + sub('Pinned', pinned) + sub('Recent', recent))
+    + box('pages', 'Pages', pages?.length ?? '', open + sub('Pinned', pinned) + (recent.length || !opts.recentNote ? sub('Recent', recent) : `<div class="rsub">Recent</div><div class="rempty">${escapeHtml(opts.recentNote)}</div>`))
     + box('arts', 'Artifacts', tiles.length, arts, tiles.length > RAIL_ARTIFACTS ? '<button class="rall" data-rall aria-expanded="false">All</button>' : '')
     + railReview(opts.review ?? null, opts.mergeWith ?? 'squash')
     + railIssues(opts.issues ?? null)
