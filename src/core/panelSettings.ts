@@ -6,7 +6,7 @@
 import { escapeHtml } from '../shared/sessionCards';
 import { BUILT_IN_AGENTS } from './agents';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
-import { CARD_PARTS, cardSettings, LIST_PARTS, getQuickLaunchSlot, MERGE_METHODS, PANEL_HEADER, panelHeader, type AgentSettings, type CardSettings, type DisplayPreferences, type QuickLaunchSlotKey } from './settings';
+import { CARD_PARTS, cardSettings, LIST_PARTS, getQuickLaunchSlot, HOME_PANELS, homePanels, MERGE_METHODS, PANEL_HEADER, panelHeader, type AgentSettings, type CardSettings, type DisplayPreferences, type QuickLaunchSlotKey } from './settings';
 
 const HEADER_ROWS: { key: (typeof PANEL_HEADER)[number]; label: string; sub: string }[] = [
   { key: 'lead', label: 'Lead', sub: 'Ask or tell this project\u2019s Lead' },
@@ -15,6 +15,13 @@ const HEADER_ROWS: { key: (typeof PANEL_HEADER)[number]; label: string; sub: str
   { key: 'search', label: 'Search', sub: '\u2318K opens it either way' },
   { key: 'sort', label: 'View, filter and sort', sub: 'Also in \u22ef' },
   { key: 'pick', label: 'Switch Project', sub: 'Also in \u22ef' },
+];
+
+const HOME_ROWS: { key: (typeof HOME_PANELS)[number]; label: string; sub: string }[] = [
+  { key: 'pages', label: 'Pages', sub: 'Your open browser tabs, then pinned and recent pages' },
+  { key: 'arts', label: 'Artifacts', sub: 'The pages, shared pages, images and documents your sessions made' },
+  { key: 'review', label: 'Review', sub: 'Open pull requests, a ready one with its merge ring' },
+  { key: 'issues', label: 'Issues', sub: 'The project\u2019s Linear tickets' },
 ];
 
 const DISPLAY_ROWS: { key: keyof DisplayPreferences; label: string; sub: string }[] = [
@@ -206,6 +213,9 @@ export function applyPanelSetting(settings: AgentSettings, key: string, value: u
   if (group === 'header' && (PANEL_HEADER as readonly string[]).includes(field) && typeof value === 'boolean') {
     return { ...settings, header: { ...panelHeader(settings.header), [field]: value } };
   }
+  if (group === 'home' && (HOME_PANELS as readonly string[]).includes(field) && typeof value === 'boolean') {
+    return { ...settings, home: { ...homePanels(settings.home), [field]: value } };
+  }
   if (key === 'pages.click' && (value === 'same' || value === 'new')) {
     return { ...settings, pages: { click: value } };
   }
@@ -282,6 +292,9 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${part('Pull requests, pages and more', 'set-more', `
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}
   <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
+  <div class="sh">Home shows <span class="shsub">its right column; \u2212 on a box folds it there</span></div>
+  ${HOME_ROWS.map((r) => toggle(`home.${r.key}`, r.label, r.sub, homePanels(s.home)[r.key])).join('')}
+  <div class="sh">More</div>
   ${toggle('editor.markdownViewerEnabled', 'Open .md and .html in Reader', 'The Reader editor for Markdown and HTML', s.editor?.markdownViewerEnabled ?? true)}
   ${toggle('lead.speak', 'Lead reads answers aloud', 'The Lead speaks each answer on this machine as it arrives', m.leadSpeak)}`)}
   <section class="sset" id="set-devices">${renderDevicesSection(m.devices)}</section>

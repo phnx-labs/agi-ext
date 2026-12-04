@@ -1066,6 +1066,7 @@ class ProjectPanelController {
     if (!next) return;
     await saveSettings(this.context, next);
     if (key.startsWith('display.')) await maybeUpdateTerminalTitles(previous, next);
+    if (key.startsWith('home.')) void this.redrawSessions();
   }
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
@@ -1233,7 +1234,7 @@ class ProjectPanelController {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
     const { rows, opts } = this.listOptions(p, webview);
     Object.assign(opts, extra, extra.board ? {
-      openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(),
+      openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(), homePanels: getSettings(this.context).home,
       review: this.prsSettled.size ? prFacts([...this.prsSettled.values()]) : null,
       recentNote: this.pages.recentNote(),
       issues: p.linearId && this.ticketsRead === p.name ? this.ticketsSeen : null,
@@ -1858,6 +1859,10 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .lane .lfold { margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--r-faint); cursor: pointer; transform: rotate(90deg); }
   body.board .lane .lfold:hover { color: var(--r-text); background: color-mix(in srgb, var(--r-text) 8%, transparent); }
   body.board .lane .lfold svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+  /* Grid: Needs you folds with the same − and + as the right column's boxes; Columns keeps its arrow. */
+  body.board:not(.cols) .lane .lfold, body.board.lane-folded:not(.cols) .lane .lfold { transform: none; }
+  body.board:not(.cols) .lane .lfold .chev, body.board.cols .lane .lfold .pm { display: none; }
+  body.board.lane-folded:not(.cols) .lane .lh { cursor: pointer; }
   body.board .lane .li { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; padding: 2px 10px; }
   body.board .lane .ltopic { display: flex; align-items: center; gap: 6px; margin: 4px 0 4px 6px; font-size: 11px; color: var(--r-faint); }
   body.board .lane .ltopic em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1894,6 +1899,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
     body.board:not(.cols) main > .lane { float: left; width: 360px; margin: 0 20px 22px 0; }
     body.board:not(.cols) main > .rail { float: right; width: 320px; margin: 0 0 22px 20px; }
     body.board:not(.cols) main > .grp { margin-left: 380px; margin-right: 340px; }
+    body.board:not(.cols) main:not(:has(> .rail)) > .grp { margin-right: 0; }
     body.board:not(.cols) main > .lane .li { grid-template-columns: minmax(0, 1fr); }
     /* Each column scrolls on its own (owner, 2026-12-04): Needs you and the rail stay in view, each
        scrolling inside itself to its end without moving the sessions, which scroll the page. */
@@ -1911,6 +1917,23 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .rail .rh { display: flex; align-items: center; gap: 8px; padding: 9px 6px 7px; font-size: 12px; }
   .rail .rh b { font-weight: 600; }
   .rail .rh .n { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  /* − folds a box to its header line, ⊘ (on the header's hover) hides it from Home (owner, 2026-12-04). */
+  .rail .rh .rsum { display: none; gap: 5px; min-width: 0; overflow: hidden; }
+  .rail .rbox.folded .rh .rsum { display: inline-flex; }
+  .rail .rh :is(.rfold, .rhide) { width: 22px; height: 22px; display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--r-faint); cursor: pointer; }
+  .rail .rh :is(.rfold, .rhide):hover { color: var(--r-text); background: color-mix(in srgb, var(--r-text) 8%, transparent); }
+  .rail .rh :is(.rfold, .rhide):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .rail .rh .rhide { margin-left: auto; opacity: 0; }
+  .rail .rh:is(:hover, :focus-within) .rhide { opacity: 1; }
+  .rail .rh .rall + .rhide { margin-left: 2px; }
+  .rail .rh svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  .rail .rh .rhide svg { width: 14px; height: 14px; stroke-width: 1.3; }
+  :is(.rfold, .lfold) .pm .pl { display: none; }
+  .rail .rbox.folded .rfold .pm .pl, body.board.lane-folded .lane .lfold .pm .pl { display: inline; }
+  .rail .rbox.folded { padding-bottom: 2px; }
+  .rail .rbox.folded > :not(.rh), .rail .rbox.folded .rall { display: none; }
+  .rail .rbox.folded .rh { cursor: pointer; }
+  .rail .rbox.folded .rh .rhide { margin-left: auto; }
   .rail .rall { margin-left: auto; height: 20px; padding: 0 8px; border: 1px solid var(--r-edge); border-radius: 6px; background: none; font: inherit; font-size: 11px; color: var(--r-faint); cursor: pointer; }
   .rail .rall:hover { color: var(--r-text); }
   .rail .rlist { display: flex; flex-direction: column; gap: 1px; }
@@ -2598,7 +2621,28 @@ ${MADE_SCRIPT}
     boardSave({ boardLayout });
     if (boardLayout === 'cols') packColumns(); else unpackColumns();
   }
-  function setLaneFolded(on) { document.body.classList.toggle('lane-folded', on); boardSave({ laneFolded: on }); if (boardLayout === 'cols') packColumns(); }
+  function setLaneFolded(on) {
+    document.body.classList.toggle('lane-folded', on); boardSave({ laneFolded: on }); if (boardLayout === 'cols') packColumns();
+    laneFoldLabel();
+  }
+  function laneFoldLabel() {
+    const b = main.querySelector('.lane .lfold'), on = document.body.classList.contains('lane-folded');
+    if (b) { b.title = (on ? 'Show' : 'Fold') + ' Needs you'; b.setAttribute('aria-label', b.title); }
+  }
+  // A box in the right column folds to its header line; which ones is this tab's own, kept across
+  // redraws (a patch rewrites the box's class, so it is put back after every one).
+  let railFolded = new Set();
+  function applyRailFold() {
+    for (const box of main.querySelectorAll('.rail .rbox[data-box]')) {
+      const on = railFolded.has(box.dataset.box), b = box.querySelector('[data-rfold]'), name = box.querySelector('.rh b').textContent;
+      box.classList.toggle('folded', on);
+      if (b) { b.title = (on ? 'Show ' : 'Fold ') + name; b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!on)); }
+    }
+  }
+  function toggleRailFold(key) {
+    railFolded.has(key) ? railFolded.delete(key) : railFolded.add(key);
+    boardSave({ railFolded: [...railFolded] }); applyRailFold();
+  }
   // Columns: topics fill a column top to bottom, then the next; a topic taller than the room gets
   // its own, which scrolls. The page's own order comes back before every patch (unpackColumns).
   function unpackColumns() {
@@ -2658,6 +2702,7 @@ ${MADE_SCRIPT}
     try { el.setSelectionRange(t.at[0], t.at[1]); } catch {}
   }
   function boardAfterPatch() {
+    applyRailFold(); laneFoldLabel();
     for (const st of main.querySelectorAll('.card .cstrip')) chipEdges(st);
     if (bpeekKey) { const c = cardByKey(bpeekKey); if (c) fillPeek(c); else closePeek(); }
     for (const [id] of pendingReply) drawReply(id);
@@ -2765,10 +2810,22 @@ ${MADE_SCRIPT}
   if (BOARD) {
     const st = vscode.getState() || {};
     setLayout(st.boardLayout); document.body.classList.toggle('lane-folded', !!st.laneFolded);
+    railFolded = new Set(Array.isArray(st.railFolded) ? st.railFolded : []);
     document.addEventListener('click', (e) => {
       // Artifacts' All shows every tile in place; Review's and Issues' All open the panel's tab.
       const all = e.target.closest && e.target.closest('[data-rall]');
       if (all) { artsAll = !artsAll; boardSave({ artsAll }); applyFind(); return; }
+      // ⊘ hides a box from Home until Settings shows it again; Undo brings it straight back.
+      const hide = e.target.closest && e.target.closest('[data-rhide]');
+      if (hide) {
+        const key = hide.dataset.rhide, name = hide.closest('.rh').querySelector('b').textContent;
+        vscode.postMessage({ type: 'setting', key: 'home.' + key, value: false });
+        note(name + ' is hidden. Settings shows it again', () => vscode.postMessage({ type: 'setting', key: 'home.' + key, value: true }));
+        return;
+      }
+      // − folds a box to its header line; a folded one opens from anywhere on that line.
+      const fold = e.target.closest && (e.target.closest('[data-rfold]') || e.target.closest('.rbox.folded .rh'));
+      if (fold) { e.preventDefault(); toggleRailFold(fold.closest('.rbox').dataset.box); return; }
       const ptab = e.target.closest && e.target.closest('[data-panel-tab]');
       if (ptab) { vscode.postMessage({ type: 'panelTab', tab: ptab.dataset.panelTab }); return; }
       const pin = e.target.closest && e.target.closest('[data-pin], [data-unpin]');
@@ -2783,7 +2840,7 @@ ${MADE_SCRIPT}
     // Needs you folds from its header (in Columns, the folded rail opens it again).
     main.addEventListener('click', (e) => {
       const lane = e.target.closest('.lane');
-      if (!lane || !(e.target.closest('.lfold') || (document.body.classList.contains('lane-folded') && boardLayout === 'cols' && !e.target.closest('.card')))) return;
+      if (!lane || !(e.target.closest('.lfold') || (document.body.classList.contains('lane-folded') && !e.target.closest('.card')))) return;
       e.stopPropagation(); setLaneFolded(!document.body.classList.contains('lane-folded'));
     }, true);
     bpeek.addEventListener('click', (e) => {

@@ -11,7 +11,7 @@ import { isDerivedSessionName, normalizeHost } from './remoteSessions';
 import { ticketFace } from './ticketFaces';
 import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
-import { DEFAULT_CARD_SETTINGS, type CardSettings } from './settings';
+import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
 import { resolveProject } from '../shared/project';
 import { escapeHtml, serviceMark } from '../shared/sessionCards';
@@ -714,6 +714,8 @@ export function sessionMade(card: Pick<SessionCardFields, 'artifacts' | 'plan' |
 
 export interface SessionListOptions {
   selectedId: string | null;
+  /** Which boxes Home's right column shows (Settings); every one when unset. */
+  homePanels?: Partial<HomePanels>;
   /** The session in this window's front tab; its card says "This tab". */
   frontId?: string | null;
   here: SessionHere;
@@ -1501,7 +1503,7 @@ function needsYouLane(items: { row: SessionLike; place: SessionPlace }[], o: {
     const icon = topic ? topicIcon(topic) : placeIcon(x.place, o.here);
     return `<div class="lw" data-key="lw:${escapeHtml(`${x.row.sessionId}@${x.row.host}`)}"><div class="ltopic">${icon}<em>${escapeHtml(name)}</em></div>${o.card(x, false, false, true)}</div>`;
   }).join('');
-  return `<section class="lane" data-key="lane" aria-label="Needs you"><div class="lbox"><div class="lh"><i></i><b>Needs you</b><span class="n">${items.length}</span><button class="lfold" title="Fold" aria-label="Fold Needs you"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg></button></div><div class="li">${cards}</div><div class="lempty"${items.length ? ' hidden' : ''}>Nothing needs you.</div></div></section>`;
+  return `<section class="lane" data-key="lane" aria-label="Needs you"><div class="lbox"><div class="lh"><i></i><b>Needs you</b><span class="n">${items.length}</span><button class="lfold" title="Fold Needs you" aria-label="Fold Needs you"><svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>${FOLD_GLYPH}</button></div><div class="li">${cards}</div><div class="lempty"${items.length ? ' hidden' : ''}>Nothing needs you.</div></div></section>`;
 }
 
 type ArtifactTile = { key: string; label: string; at: number; html: string };
@@ -1599,13 +1601,25 @@ function renderRail(opts: SessionListOptions, tiles: ArtifactTile[], all: { row:
   const arts = tiles.length
     ? `<div class="ragrid">${tiles.map((t, i) => (i < RAIL_ARTIFACTS ? t.html : t.html.replace('<a class="at"', '<a class="at more"'))).join('')}</div>`
     : '<div class="rempty">Nothing made yet.</div>';
-  const box = (key: string, name: string, n: number | string, body: string, extra = '') => `<section class="rbox" data-box="${key}"><div class="rh"><b>${name}</b><span class="n">${n}</span>${extra}</div>${body}</section>`;
-  return `<aside class="rail" data-key="rail" aria-label="Pages, artifacts, review and issues">`
-    + box('pages', 'Pages', pages?.length ?? '', open + sub('Pinned', pinned) + (recent.length || !opts.recentNote ? sub('Recent', recent) : `<div class="rsub">Recent</div><div class="rempty">${escapeHtml(opts.recentNote)}</div>`))
-    + box('arts', 'Artifacts', tiles.length, arts, tiles.length > RAIL_ARTIFACTS ? '<button class="rall" data-rall aria-expanded="false">All</button>' : '')
-    + railReview(opts.review ?? null, opts.mergeWith ?? 'squash')
-    + railIssues(opts.issues ?? null)
-    + '</aside>';
+  const shown = homePanels(opts.homePanels);
+  const boxes = (shown.pages ? railBox('pages', 'Pages', pages?.length ?? '', open + sub('Pinned', pinned) + (recent.length || !opts.recentNote ? sub('Recent', recent) : `<div class="rsub">Recent</div><div class="rempty">${escapeHtml(opts.recentNote)}</div>`)) : '')
+    + (shown.arts ? railBox('arts', 'Artifacts', tiles.length, arts, tiles.length > RAIL_ARTIFACTS ? '<button class="rall" data-rall aria-expanded="false">All</button>' : '') : '')
+    + (shown.review ? railReview(opts.review ?? null, opts.mergeWith ?? 'squash') : '')
+    + (shown.issues ? railIssues(opts.issues ?? null) : '');
+  // Every box hidden: no column at all, and the sessions take its room.
+  return boxes ? `<aside class="rail" data-key="rail" aria-label="Pages, artifacts, review and issues">${boxes}</aside>` : '';
+}
+
+/** The − and + of a box on Home; the page draws whichever its folded state asks for. */
+const FOLD_GLYPH = '<svg class="pm" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7"/><path class="pl" d="M6 2.5v7"/></svg>';
+const HIDE_GLYPH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z"/><circle cx="8" cy="8" r="1.8"/><path d="M3 13 13 3"/></svg>';
+
+/** One box in Home's right column: its name and count, what a folded box still says (`summary`),
+ *  then ⊘ to hide it from Home (Settings brings it back) and − to fold it to this line. */
+function railBox(key: string, name: string, n: number | string, body: string, extra = '', summary = ''): string {
+  return `<section class="rbox" data-box="${key}"><div class="rh"><b>${name}</b><span class="n">${n}</span>${summary ? `<span class="rsum">${summary}</span>` : ''}${extra}`
+    + `<button class="rhide" data-rhide="${key}" title="Hide ${name} from Home" aria-label="Hide ${name} from Home">${HIDE_GLYPH}</button>`
+    + `<button class="rfold" data-rfold="${key}" title="Fold ${name}" aria-label="Fold ${name}" aria-expanded="true">${FOLD_GLYPH}</button></div>${body}</section>`;
 }
 
 const RAIL_REVIEW_ORDER: Record<string, number> = { Ready: 0, Conflicts: 1, Failing: 1, 'Checks running': 2 };
@@ -1617,7 +1631,11 @@ function railReview(facts: PrFact[] | null, mergeWith: string): string {
   const open = facts.filter((f) => f.word in RAIL_REVIEW_ORDER).sort((a, b) => RAIL_REVIEW_ORDER[a.word] - RAIL_REVIEW_ORDER[b.word] || (b.atMs ?? 0) - (a.atMs ?? 0));
   const row = (f: PrFact) => `<div class="xrow"><a class="xb" href="#" data-url="${escapeHtml(f.url)}" title="${escapeHtml(f.title)}"><b>${escapeHtml(f.title)}</b><small>#${f.number} · ${escapeHtml(f.slug.split('/')[1] ?? f.slug)}</small></a><span class="wd${f.tone ? ` ${f.tone}` : ''}">${escapeHtml(f.word)}</span>${f.ready ? mergeRing({ repo: f.slug, number: f.number, sha: f.headSha ?? undefined }, mergeWith) : ''}</div>`;
   const body = open.length ? `<div class="rlist">${open.slice(0, RAIL_ROWS).map(row).join('')}</div>` : '<div class="rempty">No open pull requests.</div>';
-  return `<section class="rbox" data-box="review"><div class="rh"><b>Review</b><span class="n">${open.length}</span>${open.length > RAIL_ROWS ? '<button class="rall" data-panel-tab="prs">All</button>' : ''}</div>${body}</section>`;
+  // Folded, Review still says what waits on you: how many are ready and how many are blocked, by word.
+  const counts = new Map<string, { tone: string; n: number }>();
+  for (const f of open) if (f.tone) counts.set(f.word, { tone: f.tone, n: (counts.get(f.word)?.n ?? 0) + 1 });
+  const summary = [...counts].map(([word, c]) => `<span class="wd ${c.tone}">${c.n} ${escapeHtml(word)}</span>`).join('');
+  return railBox('review', 'Review', open.length, body, open.length > RAIL_ROWS ? '<button class="rall" data-panel-tab="prs">All</button>' : '', summary);
 }
 
 /** Home's Issues: the tickets the Issues read returned, in Linear's state order; a click peeks at it in Issues. */
@@ -1626,7 +1644,7 @@ function railIssues(groups: TicketGroup[] | null): string {
   const all = groups.flatMap((g) => g.tickets.map((t) => ({ t, state: g.state })));
   const row = ({ t, state }: { t: Ticket; state: string }) => `<div class="xrow"><a class="xb" href="#" data-open-ticket="${escapeHtml(t.identifier)}" title="${escapeHtml(t.title)}"><b>${escapeHtml(t.title)}</b><small>${escapeHtml(t.identifier)}</small></a><span class="wd">${escapeHtml(state)}</span></div>`;
   const body = all.length ? `<div class="rlist">${all.slice(0, RAIL_ROWS).map(row).join('')}</div>` : '<div class="rempty">No open tickets.</div>';
-  return `<section class="rbox" data-box="issues"><div class="rh"><b>Issues</b><span class="n">${all.length}</span>${all.length > RAIL_ROWS ? '<button class="rall" data-panel-tab="tickets">All</button>' : ''}</div>${body}</section>`;
+  return railBox('issues', 'Issues', all.length, body, all.length > RAIL_ROWS ? '<button class="rall" data-panel-tab="tickets">All</button>' : '');
 }
 
 /** An ended session with no title, no words from its agent and no prompt of yours. */

@@ -337,6 +337,33 @@ test('a redraw in Grid keeps where Needs you and the rail were each scrolled', (
   expect([$('.lane .li').scrollTop, $('main > .rail').scrollTop]).toEqual([ly, ry]);
 });
 
+test('− folds a right-column box to its header line, which a redraw keeps; a folded Review still says what fails', () => {
+  ($('[data-layout="grid"]')).click();
+  const box = (k: string) => $(`.rail .rbox[data-box="${k}"]`);
+  $('[data-rfold="review"]').click();
+  expect(box('review').classList.contains('folded')).toBe(true);
+  expect($('[data-rfold="review"]').getAttribute('aria-expanded')).toBe('false');
+  expect(box('review').querySelector('.rsum')!.textContent).toContain('1 Failing');
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  expect(box('review').classList.contains('folded')).toBe(true);
+  expect(box('pages').classList.contains('folded')).toBe(false);
+  // A folded box opens from anywhere on its line.
+  (box('review').querySelector('.rh b') as unknown as HTMLElement).click();
+  expect(box('review').classList.contains('folded')).toBe(false);
+});
+
+test('⊘ hides a box from Home with one setting, Undo puts it back, and Settings decides what Home draws', () => {
+  sent.length = 0;
+  $('[data-rhide="issues"]').click();
+  expect(sent.filter((m) => m.type === 'setting')).toEqual([{ type: 'setting', key: 'home.issues', value: false } as never]);
+  ($('.hnote [data-undo]')).click();
+  expect(sent.filter((m) => m.type === 'setting').at(-1)).toEqual({ type: 'setting', key: 'home.issues', value: true } as never);
+  const without = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: reviewFacts, issues, homePanels: { pages: false, issues: false } });
+  expect([...without.matchAll(/data-box="(\w+)"/g)].map((m) => m[1])).toEqual(['arts', 'review']);
+  const none = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: reviewFacts, issues, homePanels: { pages: false, arts: false, review: false, issues: false } });
+  expect(none).not.toContain('class="rail"');
+});
+
 test('Enter or Space on a button is that button’s, never a session’s', () => {
   key('j');
   sent.length = 0;

@@ -123,6 +123,24 @@ export interface AgentSettings {
   header?: Partial<PanelHeader>;
   /** Home's pinned and recent pages: what a plain click does; the same browser tab when unset. */
   pages?: { click: PagesClick };
+  /** Which boxes Home's right column shows (`homePanels`); every one when unset. */
+  home?: Partial<HomePanels>;
+}
+
+/** The boxes in Home's right column. One hidden from its header comes back from Settings >
+ *  Pull requests, pages and more (owner, 2026-12-04: "an icon to hide them ... you have to go to
+ *  settings ... to enable them"). */
+export interface HomePanels {
+  pages: boolean;
+  arts: boolean;
+  review: boolean;
+  issues: boolean;
+}
+
+export const HOME_PANELS = ['pages', 'arts', 'review', 'issues'] as const;
+
+export function homePanels(v: Partial<HomePanels> | undefined): HomePanels {
+  return { pages: v?.pages !== false, arts: v?.arts !== false, review: v?.review !== false, issues: v?.issues !== false };
 }
 
 /** What VS Code's row above the Project panel shows besides Sessions, ⚙ and ⋯ (owner, 2026-11-05

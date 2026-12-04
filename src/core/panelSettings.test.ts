@@ -16,6 +16,13 @@ test('each Settings control writes its own key and nothing else', () => {
   expect(applyPanelSetting(base, 'quickLaunch.1', 'codex')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'codex' })
   expect(applyPanelSetting(base, 'quickLaunch.1', '')?.quickLaunch?.slots).toEqual({})
   expect(applyPanelSetting(base, 'display.prompts', true)).toBeNull()
+  // A box hidden from Home's header is one key under home; Settings > Home shows brings it back.
+  expect(applyPanelSetting(base, 'home.review', false)?.home).toEqual({ pages: true, arts: true, review: false, issues: true })
+  expect(applyPanelSetting(base, 'home.lane', false)).toBeNull()
+  expect(applyPanelSetting(base, 'home.pages', 'no')).toBeNull()
+  const hidden = renderPanelSettings({ settings: { ...base, home: { review: false } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
+  expect(hidden).toMatch(/data-setting="home\.review"(?![^>]*checked)/)
+  expect(hidden).toMatch(/data-setting="home\.pages"[^>]*checked/)
   expect(applyPanelSetting(base, 'quickLaunch.1', 'gemini')).toBeNull()
   const html = renderPanelSettings({ settings: base, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
   expect(manifest.contributes.commands.some((c) => c.command === 'agents.newSecondaryAgent')).toBe(true)
