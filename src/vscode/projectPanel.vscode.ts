@@ -769,6 +769,7 @@ class ProjectPanelController {
 
   /** Open PRs per repository, drawn as each repository answers. */
   async reviewByRepo(p: ProjectRef, force: boolean, partial: (html: string) => void): Promise<string> {
+    const epoch = this.prsEpoch;
     // The list as last read: Review's first draw waited on a fresh `agents projects list` before any PR read.
     const repos = (await readRegistry()).find((x) => x.name === p.name)?.repos ?? [];
     if (repos.length < 2) return this.render('prs', p, force);
@@ -794,7 +795,7 @@ class ProjectPanelController {
       if (!done.has(r.slug)) done.set(r.slug, { slug: r.slug, error: null, branch: null, release: null, open: [], merged: [] });
       partial(draw());
     }));
-    this.settlePrs(done.values());
+    if (epoch === this.prsEpoch) this.settlePrs(done.values());
     return draw();
   }
 
@@ -802,6 +803,9 @@ class ProjectPanelController {
    *  it, so a read in progress (which starts empty) never takes them away, and a repository that
    *  failed this time keeps what it had. */
   private prsSettled = new Map<string, PrsModel['repos'][number]>();
+  /** Bumped by a project switch: a PR read that started before it settles nothing. */
+  private prsEpoch = 0;
+
   private settlePrs(repos: Iterable<PrsModel['repos'][number]>): void {
     for (const r of repos) if (!r.error || !this.prsSettled.has(r.slug)) this.prsSettled.set(r.slug, r);
   }
@@ -831,6 +835,7 @@ class ProjectPanelController {
   }
 
   async render(id: Exclude<TabId, 'sessions' | 'settings'>, p: ProjectRef, force: boolean): Promise<string> {
+    const epoch = this.prsEpoch;
     if (id === 'tickets') {
       return this.drawTickets(p, await this.ticketGroups(p, force));
     }
@@ -846,7 +851,7 @@ class ProjectPanelController {
     }
     const model = parsePrs(stdout);
     this.reviewSeen = { slugs: model.repos.map((r) => r.slug), done: new Map(model.repos.map((r) => [r.slug, r])) };
-    this.settlePrs(model.repos);
+    if (epoch === this.prsEpoch) this.settlePrs(model.repos);
     return renderPrs(model, Date.now(), this.reviewOptions());
   }
 
@@ -1227,7 +1232,8 @@ class ProjectPanelController {
     const { rows, opts } = this.listOptions(p, webview);
     Object.assign(opts, extra, extra.board ? {
       openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(),
-      review: this.prsAt ? prFacts([...this.prsSettled.values()]) : null,
+      review: this.prsSettled.size ? prFacts([...this.prsSettled.values()]) : null,
+      recentNote: this.pages.recentNote(),
       issues: p.linearId && this.ticketsRead === p.name ? this.ticketsSeen : null,
     } : {});
     const count = sessionCount(rows, opts.here, opts.prefs, opts.frontId);
@@ -1450,7 +1456,7 @@ class ProjectPanelController {
     this.tickets = undefined;
     this.detected = undefined;
     // Tickets and pull requests read are the shown project's; a switch must not keep the last one's.
-    if (projectChanged) { this.ticketsSeen = []; this.ticketsRead = undefined; this.prsAt = 0; this.reviewSeen = undefined; this.prsFor = undefined; this.prsSettled.clear(); }
+    if (projectChanged) { this.ticketsSeen = []; this.ticketsRead = undefined; this.prsEpoch++; this.reviewSeen = undefined; this.prsFor = undefined; this.prsSettled.clear(); }
     this.prsAt = 0;
     this.view.refresh();
     this.board.refresh();
@@ -1756,8 +1762,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .said-q { flex: none; color: var(--r-gold); font-weight: 700; }
   .mi-pr { display: inline-flex; align-items: center; gap: 2px; flex: none; }
   .mi-pr .pring { width: 20px; height: 20px; } .mi-pr .pring svg { width: 16px; height: 16px; }
-  /* The Sessions tab (⌘⇧K, the approved prototype of 2026-12-02): one toolbar (Sessions | Artifacts,
-     the filter, Grid | Columns, ?), a Needs you lane pinned first, then the topics as a grid or packed columns. */
+  /* Home (⌘⇧K, the approved prototypes of 2026-12-02 and 2026-12-04): one toolbar (Home, the filter,
+     Grid | Columns, ?), a Needs you lane pinned first, then the topics as a grid or packed columns. */
   body.board { background: var(--vscode-editor-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }
   body.board main { padding: 14px 20px 24px; }
   body.board .sctl { display: none; }
@@ -1899,10 +1905,10 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .rail .rall:hover { color: var(--r-text); }
   .rail .rlist { display: flex; flex-direction: column; gap: 1px; }
   .rail .rsub { padding: 8px 6px 3px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--r-faint); }
-  .rail .prow[data-open-page] { cursor: pointer; }
+  .rail .prow .pmain { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
   .rail .pact { flex: none; margin-left: auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--r-faint); cursor: pointer; opacity: 0; }
   .rail .prow:hover .pact, .rail .prow:focus-within .pact { opacity: 1; } .rail .pact:hover { color: var(--r-text); background: color-mix(in srgb, var(--r-text) 8%, transparent); }
-  .rail .ragrid .at.more { display: none; } :is(.rail .rbox.all, .rail.finding) .ragrid .at.more { display: flex; }
+  .rail .ragrid .at.more { display: none; } .rail:is(.arts-all, .finding) .ragrid .at.more { display: flex; }
   .rail .xrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; min-width: 0; }
   .rail .xrow:hover { background: color-mix(in srgb, var(--r-text) 6%, transparent); }
   .rail .xb { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
@@ -2319,6 +2325,8 @@ ${MADE_SCRIPT}
     if (none) none.hidden = !words.length || shown > 0;
   }
   // Home: Needs you counts what the words leave; the rail narrows with it; Columns repacks.
+  // Artifacts' All is the page's own state, set again after every patch (a patch redraws the rail as drawn).
+  let artsAll = !!(vscode.getState() || {}).artsAll;
   function boardFind(words, hit) {
     let left = 0;
     for (const w of main.querySelectorAll('.lane .lw')) { const c = w.querySelector('.card'); const on = !!c && hit(c); w.style.display = on ? '' : 'none'; if (on) left++; }
@@ -2329,7 +2337,13 @@ ${MADE_SCRIPT}
     for (const r of main.querySelectorAll('.rail .prow')) r.style.display = words.every((w) => (r.textContent + ' ' + (r.dataset.page || r.dataset.openPage)).toLowerCase().includes(w)) ? '' : 'none';
     for (const r of main.querySelectorAll('.rail .xrow')) r.style.display = words.every((w) => r.textContent.toLowerCase().includes(w)) ? '' : 'none';
     // While words filter, every artifact the words leave shows, not only the newest six.
-    main.querySelector('.rail')?.classList.toggle('finding', words.length > 0);
+    const rail = main.querySelector('.rail');
+    if (rail) {
+      rail.classList.toggle('finding', words.length > 0);
+      rail.classList.toggle('arts-all', artsAll);
+      const all = rail.querySelector('[data-rall]');
+      if (all) { all.setAttribute('aria-expanded', String(artsAll)); all.textContent = artsAll ? 'Fewer' : 'All'; }
+    }
     if (boardLayout === 'cols') packColumns();
     return left;
   }
@@ -2347,7 +2361,7 @@ ${MADE_SCRIPT}
   // Home: Enter on a typed address opens it in the built-in browser, as the Pages tab's search box did.
   if (BOARD) findBox.addEventListener('keydown', (e) => {
     const typed = findBox.value.trim();
-    if (e.key === 'Enter' && /^(https?:[/][/]|file:[/][/])[^\\s]+$|^[a-z0-9-]+([.][a-z0-9-]+)+(:[0-9]+)?([/][^\\s]*)?$/i.test(typed)) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
+    if (e.key === 'Enter' && /^(https?:[/][/]|file:[/][/])[^\\s]+$|^localhost(:[0-9]+)?([/][^\\s]*)?$|^([a-z0-9-]+[.])+[a-z]{2,24}(:[0-9]+)?([/][^\\s]*)?$/i.test(typed) && !/[.](json|jsonc|ts|tsx|js|jsx|mjs|cjs|md|html?|css|py|sh|txt|ya?ml|toml|lock|log|png|jpe?g|gif|svg|pdf|zip|go|rs|java|rb|swift|kt|c|h|cpp|vsix)$/i.test(typed)) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
   });
   // The ⇅ menu sits in the tab row (Review) or on the list's first group header (Sessions).
   function anyMenu() { return ctl.querySelector('.menu') || main.querySelector('.menu'); }
@@ -2736,7 +2750,7 @@ ${MADE_SCRIPT}
     document.addEventListener('click', (e) => {
       // Artifacts' All shows every tile in place; Review's and Issues' All open the panel's tab.
       const all = e.target.closest && e.target.closest('[data-rall]');
-      if (all) { const box = all.closest('.rbox'); const on = box.classList.toggle('all'); all.setAttribute('aria-expanded', String(on)); all.textContent = on ? 'Fewer' : 'All'; return; }
+      if (all) { artsAll = !artsAll; boardSave({ artsAll }); applyFind(); return; }
       const ptab = e.target.closest && e.target.closest('[data-panel-tab]');
       if (ptab) { vscode.postMessage({ type: 'panelTab', tab: ptab.dataset.panelTab }); return; }
       const pin = e.target.closest && e.target.closest('[data-pin], [data-unpin]');

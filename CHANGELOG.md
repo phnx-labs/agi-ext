@@ -11,7 +11,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   typed address opens that page.
 - Home's right column holds what the Pages tab and the Artifacts view held. Pages lists your open
   browser tabs, then Pinned and Recent (☆ pins a recent page, ✕ unpins); Artifacts shows the six
-  newest, and All shows the rest in place.
+  newest, and All shows the rest in place. The right column shows in Grid; Columns keeps the
+  whole width for sessions.
 - Home's right column adds Review and Issues: the open PRs Review last read, Ready first with
   their merge ring, and the tickets the Issues read holds, five each; All opens the panel's tab.
 - The Pages tab and ⌘⇧B are gone; ⌘⇧B is the editor's own again. Pins keep their names, but
