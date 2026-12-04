@@ -7,8 +7,9 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 ## [0.9.463] - 2026-12-04
 
 - Fold any panel on Home: − at the top right of Needs you, Pages, Artifacts, Review and Issues
-  folds it to its header line, and + opens it again. A folded Review still shows how many PRs
-  are Ready and how many are Failing. Home remembers what you folded.
+  folds it to its header line, and + opens it again. A folded Review still counts its PRs that
+  are Ready, Failing or in conflict. Home remembers what you folded, and the filter still finds
+  what a folded box holds.
 - Hide a right-column box from Home with the eye on its header (it shows on hover); Undo brings
   it straight back, and Settings > Pull requests, pages and more > Home shows turns it on again.
 
