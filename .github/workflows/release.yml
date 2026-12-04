@@ -1,0 +1,33 @@
+# Publishes swarmify.swarm-ext when a v<x.y.z> tag is pushed (scripts/release.sh
+# pushes it). The marketplace tokens live only in this repository's secrets.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g @vscode/vsce ovsx
+      - run: bash scripts/release.sh "${GITHUB_REF_NAME#v}" --confirm
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          GH_TOKEN: ${{ github.token }}
