@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import {
   browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserHistory, pinPage, readPins, renamePin,
-  setPinIcon, shareIcons, unpinPage, type PagePin, type PagesClick, type RecentPage,
+  setPinIcon, shareIcons, unpinPage, type OpenPage, type PagePin, type PagesClick, type RecentPage,
 } from '../core/pages';
 import { escapeHtml, RUSH_THEME_CSS } from '../shared/sessionCards';
 import { getSettings } from './agentSettings.vscode';
@@ -117,6 +117,50 @@ export async function resolvePageIcon(pageUrl: string): Promise<string | undefin
     if (icon) return icon;
   }
   return undefined;
+}
+
+/** The built-in browser's open tabs, for the Sessions tab's rail: web and file pages, each
+ *  icon only when the webview can load it. Null while the editor does not let the extension
+ *  list them (the `browser` API proposal; Agents: Let Agents Use the Built-in Browser). */
+export function openBrowserPages(webview: Pick<vscode.Webview, 'asWebviewUri'>): OpenPage[] | null {
+  let tabs: readonly vscode.BrowserTab[] | undefined;
+  try {
+    tabs = vscode.window.browserTabs;
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(tabs)) return null;
+  const src = (icon: vscode.BrowserTab['icon']): string | undefined => {
+    if (!icon || typeof icon !== 'object' || !('scheme' in icon)) return undefined;
+    if (icon.scheme === 'data') return icon.toString(true);
+    return icon.scheme === 'file' ? webview.asWebviewUri(icon).toString() : undefined;
+  };
+  return tabs.filter((t) => /^(https?|file):/i.test(t.url)).map((t) => {
+    const icon = src(t.icon);
+    return { url: t.url, title: t.title, ...(icon ? { icon } : {}) };
+  });
+}
+
+/** Fires when a browser tab opens, closes, or changes its page, title or icon; nothing where the tabs cannot be listed. */
+export function onOpenBrowserPagesChange(listener: () => void): vscode.Disposable {
+  const subs: vscode.Disposable[] = [];
+  try {
+    subs.push(vscode.window.onDidOpenBrowserTab(listener), vscode.window.onDidCloseBrowserTab(listener), vscode.window.onDidChangeBrowserTabState(listener));
+  } catch {
+    // The editor does not let the extension list its browser tabs.
+  }
+  return { dispose: () => { for (const d of subs) d.dispose(); } };
+}
+
+/** Brings forward the open browser tab showing `url`; only a page the browser lists as open. */
+export async function frontOpenPage(url: string): Promise<void> {
+  let open = false;
+  try {
+    open = vscode.window.browserTabs.some((t) => t.url === url);
+  } catch {
+    return;
+  }
+  if (open) await vscode.commands.executeCommand('workbench.action.browser.open', browserOpenArgs(url, false, url));
 }
 
 export class PagesPanel {

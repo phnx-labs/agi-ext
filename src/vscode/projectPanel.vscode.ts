@@ -69,6 +69,7 @@ import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions
 import * as terminals from './terminals.vscode';
 import { openListedArtifact } from './sessionCardActions';
 import { openLink, openWebviewUrl } from './webviewSecurity';
+import { frontOpenPage, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
 import { LEAD_TAB_CSS, renderLeadTab } from '../core/leadView';
@@ -175,6 +176,8 @@ class ProjectView implements vscode.WebviewViewProvider {
       // The Sessions tab: the card under the pointer is the panel's pinned card until the pointer leaves.
       else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined);
       else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true));
+      // The Sessions tab's rail: an open page comes forward in the built-in browser.
+      else if (msg.type === 'page' && typeof msg.url === 'string') opened(frontOpenPage(msg.url));
       // The Lead tab: each gesture is one bridge call, which is one `agents lead …` verb.
       else if (msg.type === 'leadAsk' && typeof msg.text === 'string' && msg.text.trim()) void leadPanel()?.ask(msg.text.trim());
       else if (msg.type === 'leadTalk') void leadPanel()?.talk();
@@ -629,6 +632,8 @@ class ProjectPanelController {
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
     // A picture that arrives redraws Issues or Review, and the Sessions tab, whose steps show yours.
     this.avatars = new AvatarCache(path.join(os.homedir(), '.agents', '.cache', 'avatars'), () => { this.view.avatarsArrived(); void this.board.redrawSessions(); });
+    // The Sessions tab's rail lists the browser's open tabs.
+    context.subscriptions.push(onOpenBrowserPagesChange(() => { void this.board.redrawSessions(); }));
   }
 
   /** A person's picture from the avatar cache as the webview loads it; null (initials) until it is there. */
@@ -1201,7 +1206,7 @@ class ProjectPanelController {
   sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board' | 'peek'> = {}): { html: string; count: { shown: number; asks: number } } {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
     const { rows, opts } = this.listOptions(p, webview);
-    Object.assign(opts, extra);
+    Object.assign(opts, extra, extra.board ? { openPages: openBrowserPages(webview) } : {});
     const count = sessionCount(rows, opts.here, opts.prefs, opts.frontId);
     return { html: renderSessions(rows, Date.now(), opts), count: { shown: count.shown, asks: count.asks } };
   }
@@ -1831,18 +1836,52 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .arts h3 { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 10px; font-size: 12px; font-weight: 600; color: var(--r-text); }
   .arts h3 .n { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
   .arts .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; margin-bottom: 26px; }
-  .arts .at { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; color: inherit; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); transition: box-shadow .12s; }
-  .arts .at:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 70%, transparent); }
-  .arts .pv { height: 132px; display: grid; place-items: center; background: color-mix(in srgb, var(--r-text) 4%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--r-text) 6%, transparent); overflow: hidden; }
-  .arts .pv img { width: 100%; height: 100%; object-fit: cover; }
-  .arts .pv.page { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 18px; box-sizing: border-box; background: linear-gradient(160deg, color-mix(in srgb, var(--r-info) 22%, transparent), color-mix(in srgb, var(--r-text) 3%, transparent) 70%); }
-  .arts .pv.page .pt { margin-top: auto; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .arts .pv.doc { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
-  .arts .ab { padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .arts .an { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .arts .am { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--r-faint); min-width: 0; }
-  .arts .am .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .arts .am .w { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family, monospace); }
+  :is(.arts, .rail) .at { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; color: inherit; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); transition: box-shadow .12s; }
+  :is(.arts, .rail) .at:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 70%, transparent); }
+  :is(.arts, .rail) .pv { height: 132px; display: grid; place-items: center; background: color-mix(in srgb, var(--r-text) 4%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--r-text) 6%, transparent); overflow: hidden; }
+  :is(.arts, .rail) .pv img { width: 100%; height: 100%; object-fit: cover; }
+  :is(.arts, .rail) .pv.page { display: flex; flex-direction: column; align-items: flex-start; padding: 16px 18px; box-sizing: border-box; background: linear-gradient(160deg, color-mix(in srgb, var(--r-info) 22%, transparent), color-mix(in srgb, var(--r-text) 3%, transparent) 70%); }
+  :is(.arts, .rail) .pv.page .pt { margin-top: auto; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  :is(.arts, .rail) .pv.doc { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
+  :is(.arts, .rail) .ab { padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  :is(.arts, .rail) .an { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  :is(.arts, .rail) .am { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--r-faint); min-width: 0; }
+  :is(.arts, .rail) .am .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  :is(.arts, .rail) .am .w { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family, monospace); }
+  /* Grid: Needs you on the left, every session in the middle, open pages and the newest artifacts on the right. */
+  body.board .rail { display: flex; flex-direction: column; gap: 14px; margin: 0 0 22px; }
+  body.board:is(.cols, .arts) main > .rail { display: none; }
+  @media (min-width: 1180px) {
+    body.board:not(.cols) main > .lane { float: left; width: 360px; margin: 0 20px 22px 0; }
+    body.board:not(.cols) main > .rail { float: right; width: 320px; margin: 0 0 22px 20px; }
+    body.board:not(.cols) main > .grp { margin-left: 380px; margin-right: 340px; }
+    body.board:not(.cols) main > .lane .li { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 1179px) { body.board .rail { flex-direction: row; align-items: flex-start; } body.board .rail .rbox { flex: 1 1 0; min-width: 0; } }
+  .rail .rbox { border-radius: 12px; padding: 2px 8px 10px; background: color-mix(in srgb, var(--r-text) 3.2%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-text) 6%, transparent); }
+  .rail .rh { display: flex; align-items: center; gap: 8px; padding: 9px 6px 7px; font-size: 12px; }
+  .rail .rh b { font-weight: 600; }
+  .rail .rh .n { font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); }
+  .rail .rall { margin-left: auto; height: 20px; padding: 0 8px; border: 1px solid var(--r-edge); border-radius: 6px; background: none; font: inherit; font-size: 11px; color: var(--r-faint); cursor: pointer; }
+  .rail .rall:hover { color: var(--r-text); }
+  .rail .rlist { display: flex; flex-direction: column; gap: 1px; }
+  .rail .prow { display: flex; align-items: center; gap: 9px; padding: 6px; border-radius: 8px; color: inherit; text-decoration: none; min-width: 0; }
+  .rail .prow:hover { background: color-mix(in srgb, var(--r-text) 6%, transparent); }
+  .rail .pic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; overflow: hidden; font-size: 10px; font-weight: 600; color: var(--r-text-2); background: color-mix(in srgb, var(--r-text) 9%, transparent); }
+  .rail .pic img { width: 16px; height: 16px; object-fit: contain; }
+  .rail .pb { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .rail .pb :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rail .pb b { font-size: 12px; font-weight: 500; color: var(--r-text); }
+  .rail .pb small { font-size: 11px; color: var(--r-faint); }
+  .rail .pb em { font-style: normal; color: var(--r-text-2); }
+  .rail .rempty { padding: 2px 6px 4px; font-size: 12px; color: var(--r-faint); }
+  .rail .ragrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .rail .at { border-radius: 9px; }
+  .rail .pv { height: 76px; }
+  .rail .pv.page { padding: 8px 10px; }
+  .rail .pv.page .pt { font-size: 12px; -webkit-line-clamp: 2; }
+  .rail .ab { padding: 6px 8px 7px; gap: 3px; }
+  .rail .an { font-size: 11.5px; -webkit-line-clamp: 1; }
   /* Peek: one session in full, from its row, without leaving the board. */
   .bpeek { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 800; transform: translateX(105%); transition: transform .18s ease; background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background)); border-left: 1px solid var(--r-edge); box-shadow: -20px 0 40px rgba(0,0,0,.45); display: flex; flex-direction: column; visibility: hidden; }
   .bpeek.on { transform: none; visibility: visible; }
@@ -2638,7 +2677,7 @@ ${MADE_SCRIPT}
     const st = vscode.getState() || {};
     setView(st.boardView); setLayout(st.boardLayout); document.body.classList.toggle('lane-folded', !!st.laneFolded);
     document.addEventListener('click', (e) => {
-      const v = e.target.closest && e.target.closest('.vtabs [data-view]');
+      const v = e.target.closest && e.target.closest('.vtabs [data-view], .rail [data-view]');
       if (v) { setView(v.dataset.view); applyFind(); return; }
       const l = e.target.closest && e.target.closest('[data-layout]');
       if (l) { setLayout(l.dataset.layout); return; }
@@ -3283,6 +3322,8 @@ ${MADE_SCRIPT}
     // An Artifacts tile opens as its session's chip does.
     const artOwner = card || (art && art.closest('[data-art-session]'));
     if (art && artOwner) { e.preventDefault(); opening(art); vscode.postMessage({ type: 'artifact', sessionId: artOwner.dataset.session || artOwner.dataset.artSession, host: artOwner.dataset.host, path: art.dataset.artifact }); return; }
+    const page = e.target.closest('[data-page]');
+    if (page) { e.preventDefault(); opening(page); vscode.postMessage({ type: 'page', url: page.dataset.page }); return; }
     const a = e.target.closest('a');
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it

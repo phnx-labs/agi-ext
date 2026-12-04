@@ -51,7 +51,13 @@ const madeFor = (s: Row) => ({
     said: s.sessionId === 'a' ? 'Waiting on you before #7 can go in.' : '', fact: (k) => facts.find((f) => f.url.toLowerCase() === k), known: facts, opened: () => undefined, since: NOW - 86_400_000,
   }),
 });
-const draw = () => renderSessions(rows, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, mergeWith: 'squash' });
+// The built-in browser's open tabs: a dev server nothing made, session b's PR, session c's page.
+const openPages = [
+  { url: 'http://localhost:5173/', title: 'Dev build' },
+  { url: url(7), title: 'ready one #7', icon: 'data:image/png;base64,AAAA' },
+  { url: 'file:///home/me/.agents/artifacts/p/index.html#top', title: '' },
+];
+const draw = () => renderSessions(rows, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, mergeWith: 'squash', openPages });
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -326,4 +332,30 @@ test('a reply that was not sent comes back to its line', () => {
   deliver({ type: 'replyResult', sessionId: 'd', ok: false, error: 'No tab here' });
   expect(($('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement).value).toBe('try again');
   expect($('.lane .card[data-session="d"] .asend').textContent).toBe('Not sent: No tab here');
+});
+
+test('the rail lists the open pages, each under the session that made it, and the newest artifacts', () => {
+  const pages = [...document.querySelectorAll('.rail .prow')].map((r) => [r.querySelector('b')!.textContent, r.querySelector('small')!.textContent]);
+  expect(pages).toEqual([['Dev build', 'localhost:5173'], ['ready one #7', 'github.com · Task b'], ['index.html', 'index.html · Task c']]);
+  expect(document.querySelector('.rail .prow .pic img')!.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+  // Every artifact fits, so there is no All; the Artifacts view keeps its own tiles and count.
+  expect(document.querySelectorAll('.rail .at')).toHaveLength(2);
+  expect(document.querySelector('.rail .rall')).toBeNull();
+  expect(document.querySelectorAll('.arts .at')).toHaveLength(2);
+  expect(document.querySelectorAll('.rail .card')).toHaveLength(0);
+});
+
+test('a click on an open page brings that tab forward, and nothing else', () => {
+  sent.length = 0;
+  $('.rail .prow[data-page="http://localhost:5173/"]').click();
+  expect(sent).toEqual([{ type: 'page', url: 'http://localhost:5173/' }]);
+});
+
+test('where the editor cannot list its browser tabs, the rail says how to turn it on', () => {
+  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: null });
+  expect(html).toContain("Open pages lists the built-in browser's tabs once Agents: Let Agents Use the Built-in Browser is on.");
+  const none = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: [] });
+  expect(none).toContain('No pages open in the built-in browser.');
+  // The panel's own list has no rail.
+  expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, openPages })).not.toContain('class="rail"');
 });

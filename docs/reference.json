@@ -5,7 +5,7 @@
   "counts": {
     "commands": 140,
     "settings": 11,
-    "keybindings": 51,
+    "keybindings": 50,
     "menuItems": 61,
     "views": 2,
     "viewContainers": 2,
@@ -963,11 +963,6 @@
         "command": "agents.openAgent",
         "key": "ctrl+shift+i",
         "mac": "cmd+shift+i"
-      },
-      {
-        "command": "agents.newAgentHSplit",
-        "key": "ctrl+shift+h",
-        "mac": "cmd+shift+h"
       },
       {
         "command": "agents.newAgentVSplit",

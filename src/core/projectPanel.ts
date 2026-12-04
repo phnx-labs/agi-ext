@@ -22,6 +22,7 @@ import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
 import { madeChip, type MadeItem, type PrFact } from './madeRow';
+import type { OpenPage } from './pages';
 
 export interface ProjectRef {
   name: string;
@@ -734,6 +735,8 @@ export interface SessionListOptions {
   peek?: { sessionId: string; host: string };
   /** The Sessions tab's "You" on a step: the owner's picture from the avatar cache, null (the word) until it is there. */
   youAvatar?: (owner: string) => string | null;
+  /** The Sessions tab's rail: the built-in browser's open tabs, null while the editor does not let the extension list them. */
+  openPages?: OpenPage[] | null;
 }
 
 const ACT_ICON = {
@@ -1439,7 +1442,10 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  return head + pinned + (opts.board ? needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + sections.map(section).join('') + renderArtifacts(all, madeOf, now) : sections.map(section).join('')) + tail;
+  if (!opts.board) return head + pinned + sections.map(section).join('') + tail;
+  const tiles = artifactTiles(all, madeOf, now);
+  return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts.openPages ?? null, tiles, all, madeOf)
+    + sections.map(section).join('') + renderArtifacts(tiles) + tail;
 }
 
 /** The Sessions tab's Needs you lane, pinned first: what holds your move by urgency and wait,
@@ -1460,19 +1466,20 @@ function needsYouLane(items: { row: SessionLike; place: SessionPlace }[], o: {
   return `<section class="lane" data-key="lane" aria-label="Needs you"><div class="lbox"><div class="lh"><i></i><b>Needs you</b><span class="n">${items.length}</span><button class="lfold" title="Fold" aria-label="Fold Needs you"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg></button></div><div class="li">${cards}</div><div class="lempty"${items.length ? ' hidden' : ''}>Nothing needs you.</div></div></section>`;
 }
 
-/** The Sessions tab's Artifacts: every page, image, document and PR the listed sessions made,
- *  newest first by kind, from what each card's Made row already holds (nothing is read). A tile
- *  opens as that session's chip does, and is found by its name, its path and the session's title. */
-function renderArtifacts(all: { row: SessionLike; place: SessionPlace }[], madeOf: (r: SessionLike) => SessionMade | null, now: number): string {
-  type Tile = { kind: 'Pages' | 'Images' | 'Documents' | 'Pull requests'; key: string; label: string; at: number; html: string };
-  const tiles = new Map<string, Tile>();
+type ArtifactTile = { kind: 'Pages' | 'Images' | 'Documents' | 'Pull requests'; key: string; label: string; at: number; html: string };
+
+/** Every page, image, document and PR the listed sessions made, newest first, from what each
+ *  card's Made row already holds (nothing is read). A tile opens as that session's chip does,
+ *  and is found by its name, its path and the session's title. */
+function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf: (r: SessionLike) => SessionMade | null, now: number): ArtifactTile[] {
+  const tiles = new Map<string, ArtifactTile>();
   for (const { row } of all) {
     const made = madeOf(row);
     if (!made) continue;
     const who = cardTitle(row);
     const owner = `data-art-session="${escapeHtml(row.sessionId)}" data-host="${escapeHtml(row.host)}"`;
     const foot = (at: number) => `<div class="am"><span class="s">${escapeHtml(who)}</span>${at ? `<span class="w">${escapeHtml(ageWords(at, now))}</span>` : ''}</div>`;
-    const add = (t: Omit<Tile, 'html'>, attrs: string, preview: string, name: boolean) => {
+    const add = (t: Omit<ArtifactTile, 'html'>, attrs: string, preview: string, name: boolean) => {
       if (tiles.has(t.key)) return;
       const hay = `${t.label} ${t.key} ${who}`.toLowerCase();
       tiles.set(t.key, { ...t, html: `<a class="at" href="#" ${attrs} data-hay="${escapeHtml(hay)}" title="${escapeHtml(t.key)}">${preview}<div class="ab">${name ? `<div class="an">${escapeHtml(t.label)}</div>` : ''}${foot(t.at)}</div></a>` });
@@ -1487,12 +1494,65 @@ function renderArtifacts(all: { row: SessionLike; place: SessionPlace }[], madeO
       add({ kind: 'Images', key: img.path, label: img.name, at: row.lastActivityMs }, `${owner} data-artifact="${escapeHtml(img.path)}"`, `<div class="pv">${thumbImg(img.uri, img.path, img.name)}</div>`, true);
     }
   }
-  const made = [...tiles.values()];
+  return [...tiles.values()].sort((a, b) => b.at - a.at);
+}
+
+/** The Sessions tab's Artifacts view: every tile, by kind. */
+function renderArtifacts(made: ArtifactTile[]): string {
   const kinds = (['Pages', 'Images', 'Documents', 'Pull requests'] as const).map((k) => {
-    const xs = made.filter((t) => t.kind === k).sort((a, b) => b.at - a.at);
+    const xs = made.filter((t) => t.kind === k);
     return xs.length ? `<h3>${k}<span class="n">${xs.length}</span></h3><div class="agrid">${xs.map((t) => t.html).join('')}</div>` : '';
   }).join('');
   return `<section class="arts" data-key="arts" data-n="${made.length}">${kinds || '<div class="empty">Nothing made yet: pages, images and PRs the agents make show here.</div>'}</section>`;
+}
+
+/** How many of the newest artifacts the rail shows; All → opens the rest. */
+const RAIL_ARTIFACTS = 6;
+
+/** A page's address as two pages compare: no fragment, no trailing slash, a PR's lowercased as its Made key is. */
+function pageKey(url: string): string {
+  return url.replace(/#.*$/, '').replace(/\/+$/, '');
+}
+
+function railHost(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'file:' ? baseName(decodeURIComponent(u.pathname)) : u.host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/** The Sessions tab's right rail, beside every session: the built-in browser's open tabs, each
+ *  under the session whose Made row names that page, and the newest artifacts. */
+function renderRail(pages: OpenPage[] | null, tiles: ArtifactTile[], all: { row: SessionLike }[], madeOf: (r: SessionLike) => SessionMade | null): string {
+  // The session that made a page names it before one whose reply only mentions it.
+  const madeBy = new Map<string, string>();
+  const made = all.flatMap(({ row }) => (madeOf(row)?.items ?? []).map((i) => ({ i, row })));
+  for (const { i, row } of [...made.filter((m) => !m.i.mention), ...made.filter((m) => m.i.mention)]) {
+    const at = i.kind === 'pr' ? i.url : i.path ? `file://${i.path}` : undefined;
+    if (at && !madeBy.has(pageKey(at).toLowerCase())) madeBy.set(pageKey(at).toLowerCase(), cardTitle(row));
+  }
+  const ownerOf = (url: string) => {
+    let key = pageKey(url);
+    try { if (key.startsWith('file:')) key = `file://${decodeURIComponent(new URL(key).pathname)}`; } catch { /* the address as it came */ }
+    return madeBy.get(key.toLowerCase());
+  };
+  const row = (p: OpenPage) => {
+    const owner = ownerOf(p.url);
+    const title = p.title.trim() || railHost(p.url);
+    const icon = p.icon ? `<img src="${escapeHtml(p.icon)}" alt="">` : escapeHtml(title.slice(0, 1).toUpperCase());
+    return `<a class="prow" href="#" data-page="${escapeHtml(p.url)}" title="${escapeHtml(p.url)}"><span class="pic">${icon}</span><span class="pb"><b>${escapeHtml(title)}</b><small>${escapeHtml(railHost(p.url))}${owner ? ` · <em>${escapeHtml(owner)}</em>` : ''}</small></span></a>`;
+  };
+  const list = pages === null
+    ? '<div class="rempty">Open pages lists the built-in browser\'s tabs once Agents: Let Agents Use the Built-in Browser is on.</div>'
+    : pages.length ? `<div class="rlist">${pages.map(row).join('')}</div>` : '<div class="rempty">No pages open in the built-in browser.</div>';
+  const newest = tiles.slice(0, RAIL_ARTIFACTS);
+  const arts = newest.length ? `<div class="ragrid">${newest.map((t) => t.html).join('')}</div>` : '<div class="rempty">Nothing made yet.</div>';
+  return `<aside class="rail" data-key="rail" aria-label="Open pages and artifacts">`
+    + `<section class="rbox"><div class="rh"><b>Open pages</b><span class="n">${pages?.length ?? ''}</span></div>${list}</section>`
+    + `<section class="rbox"><div class="rh"><b>Artifacts</b><span class="n">${tiles.length}</span>${tiles.length > newest.length ? '<button class="rall" data-view="artifacts">All</button>' : ''}</div>${arts}</section>`
+    + '</aside>';
 }
 
 /** An ended session with no title, no words from its agent and no prompt of yours. */
