@@ -1978,6 +1978,9 @@ ${MADE_CSS}
   .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
   /* The icons that show on hover sit inside the bottom row, and ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
+  /* ⧉ sits in a slot of no width before the state; on hover the title ends early to make room, so the pill and the card never move (owner, 2026-12-04 9:44 AM). */
+  .top .cpw { position: relative; flex: none; width: 0; align-self: stretch; margin-left: -6px; } .top .cpw > .cpy { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+  .card:is(:hover, :focus-within) .top:has(> .cpw) > .ttl { padding-right: 26px; }
   /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
   .cbot > .age { margin-left: auto; } .cbot > .hst + .age { margin-left: 0; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .age { margin-left: 0; }
   .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }

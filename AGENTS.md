@@ -293,8 +293,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   The title row is the title and its state; the age ends the last row after the machine
   ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
   owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never shortens:
-  ↗ or ▶, ⧉ and ⋯ sit on the card's last row before the machine, ⋯ last (a card shrunk to its
-  title row keeps the age and icons there, ⧉ over its age); they sit inside that row, so a
+  ⧉ shows just before the state in a slot of no width, the title ending early for it while
+  hovered (owner, 2026-12-04 9:44 AM: "to the left of asks"), and ↗ or ▶ and ⋯ sit on the
+  card's last row before the machine, ⋯ last (a card shrunk to its title row keeps the age and
+  icons there, ⧉ over its age); they sit inside that row, so a
   card never grows or shifts under the pointer (owner video,
   2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM; owner, 2026-12-03). The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the

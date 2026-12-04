@@ -8,8 +8,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 - A card's title row is its title and its state, nothing else. The time moved to the end of
   the card's last row, after the machine (`s1 10h`), and is never more than three characters
-  (`12s`, `7m`, `10h`, `3d`); the exact wait is on the card's hover. ⧉ shows beside ⋯ on that
-  row on hover, so hovering never hides the time or touches the title. A reconnecting tab's
+  (`12s`, `7m`, `10h`, `3d`); the exact wait is on the card's hover. ⧉ shows on hover just left of
+  the state, so hovering never hides the time or moves the pill. A reconnecting tab's
   own duration moved to the machine's hover.
 
 ## [0.9.457] - 2026-12-04
