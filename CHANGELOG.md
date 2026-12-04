@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.458] - 2026-12-04
+
+- A card's title row is its title and its state, nothing else. The time moved to the end of
+  the card's last row, after the machine (`s1 10h`), and is never more than three characters
+  (`12s`, `7m`, `10h`, `3d`); the exact wait is on the card's hover. ⧉ shows beside ⋯ on that
+  row on hover, so hovering never hides the time or touches the title. A reconnecting tab's
+  own duration moved to the machine's hover.
+
 ## [0.9.457] - 2026-12-04
 
 - A card says when this machine's tab onto a remote session is reconnecting or gone, with no
