@@ -6,6 +6,7 @@ import { runAgentsArgs, runCliArgs } from '../core/agentsBin';
 import { AvatarCache, gravatarUrl } from '../core/avatarCache';
 import { issuesMenu, nextMilestone, openMilestones, parseGoals, type Goals } from '../core/goals';
 import { resolveLaunchTarget, type LaunchTarget } from '../core/launchTarget';
+import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands, type PanelBar } from '../core/pageFocus';
 import { mergeNow } from './prMerge.vscode';
 import { blockedSessions } from '../core/sessionUpdates';
 import { sessionPresentationStore } from '../core/sessionPresentationStore';
@@ -1428,6 +1429,8 @@ class ProjectPanelController {
 }
 
 let activeController: ProjectPanelController | undefined;
+/** The bar ⌘S hid the panel from, until ⌘S brings it back. */
+let hiddenFor: PanelBar | undefined;
 
 /** Called by extension.ts when a session-stream fact changed the store; the
  *  Sessions tab redraws from memory (no subprocess).
@@ -1467,6 +1470,20 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     // Internal: the session panel's ticket tile opens the ticket here.
     vscode.commands.registerCommand('agents.searchSessions', () => controller.view.openPalette()),
     vscode.commands.registerCommand('agents.nextNeedsYou', () => controller.nextNeedsYou()),
+    // ⌘S over a browser tab (src/core/pageFocus.ts); the keybindings pick the bar.
+    vscode.commands.registerCommand('agents.project.hideForPage', async (bar: unknown) => {
+      if (!isPanelBar(bar)) return;
+      hiddenFor = bar;
+      await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, bar);
+      await vscode.commands.executeCommand(hideCommand(bar));
+    }),
+    vscode.commands.registerCommand('agents.project.showForPage', async () => {
+      const bar = hiddenFor;
+      if (!bar) return;
+      hiddenFor = undefined;
+      await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
+      for (const id of showCommands(bar)) await vscode.commands.executeCommand(id);
+    }),
     // The list follows the tab in front: switching tabs moves its selection (owner video,
     // 2026-10-12), on either tab event, never with a flash (PHNX-4387).
     // A tab with no session yet (a new agent, a shell) still moves THIS TAB and the sidebar.

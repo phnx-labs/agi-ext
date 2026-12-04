@@ -687,6 +687,16 @@
         "category": "Agents: Project"
       },
       {
+        "command": "agents.project.hideForPage",
+        "title": "Hide the Panel While Browsing",
+        "category": "Agents: Project"
+      },
+      {
+        "command": "agents.project.showForPage",
+        "title": "Bring the Panel Back",
+        "category": "Agents: Project"
+      },
+      {
         "command": "agents.project.tab.lead",
         "title": "Lead",
         "category": "Agents: Project",
@@ -1050,6 +1060,14 @@
       ],
       "commandPalette": [
         {
+          "command": "agents.project.hideForPage",
+          "when": "false"
+        },
+        {
+          "command": "agents.project.showForPage",
+          "when": "false"
+        },
+        {
           "command": "agents.project.tab",
           "when": "false"
         },
@@ -1327,6 +1345,26 @@
         "command": "agents.newShell",
         "key": "ctrl+shift+s",
         "mac": "cmd+shift+s"
+      },
+      {
+        "command": "agents.project.hideForPage",
+        "args": "auxiliary",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeEditor == 'workbench.editor.browser' && auxiliaryBarVisible && activeAuxiliary == 'workbench.view.extension.agentsProject'"
+      },
+      {
+        "command": "agents.project.hideForPage",
+        "args": "primary",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeEditor == 'workbench.editor.browser' && sideBarVisible && activeViewlet == 'workbench.view.extension.agentsProject'"
+      },
+      {
+        "command": "agents.project.showForPage",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'auxiliary' && !auxiliaryBarVisible || activeEditor == 'workbench.editor.browser' && agents.project.hiddenFor == 'primary' && !sideBarVisible"
       },
       {
         "command": "agents.openAgent",
