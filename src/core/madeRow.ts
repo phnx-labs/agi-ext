@@ -139,7 +139,7 @@ export function madeItems(m: MadeInput): MadeItem[] {
   });
   // A shared link whose slug names a page's own folder (~/.agents/artifacts/<date>/<slug>/) is that page's share.
   const shares = shareMentions(m.said);
-  const folderOf = (p: string) => p.split('/').slice(-2, -1)[0]?.toLowerCase() ?? '';
+  const folderOf = (p: string) => /\/\.agents\/artifacts\/(?:[^/]+\/)*([^/]+)\/[^/]+$/.exec(p)?.[1]?.toLowerCase() ?? '';
   const pages = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0)).map((f): MadeItem => {
     const share = shares.find((s) => s.slug && s.slug.toLowerCase() === folderOf(f.path))?.url;
     return {
@@ -151,7 +151,8 @@ export function madeItems(m: MadeInput): MadeItem[] {
   const own = new Set(pages.flatMap((p) => (p.share ? [p.share.toLowerCase()] : [])));
   const linked = shares.filter((s) => !own.has(s.url.toLowerCase())).map((s): MadeItem => ({
     kind: 'share', key: s.url.toLowerCase(), url: s.url, label: s.label, tip: `${s.label}\n${s.url}\nShared page named in its latest reply`,
-    mention: true, read: readState(undefined, m.opened(s.url.toLowerCase()), m.since),
+    // A link carries no time, so it is never marked new.
+    mention: true, read: 'seen',
   }));
   // Named in its latest reply first, then what it made, newest first.
   return [...prItems.filter((i) => i.mention), ...linked, ...prItems.filter((i) => !i.mention), ...pages];
@@ -172,7 +173,7 @@ export function madeChip(i: MadeItem, now: number, ring: (merge: NonNullable<Mad
   const body = i.kind === 'pr'
     ? `<span class="mn">${escapeHtml(i.label)}</span>${i.word ? `<span class="mw">${escapeHtml(i.word)}</span>` : ''}`
     : `<span class="mt">${escapeHtml(i.label)}</span>`;
-  const attrs = i.kind === 'page' ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml(i.url!)}"`;
+  const attrs = i.kind === 'page' && !i.share ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml((i.url ?? i.share)!)}"`;
   const chip = `<a class="${cls}" href="#" ${attrs} data-made-key="${escapeHtml(i.key)}" title="${escapeHtml(tip)}">${head}${body}${changed ? `<span class="mwhen">${escapeHtml(changed)}</span>` : ''}</a>`;
   return i.merge ? `<span class="mi-pr">${chip}${ring(i.merge)}</span>` : chip;
 }

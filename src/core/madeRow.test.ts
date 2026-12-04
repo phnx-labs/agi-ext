@@ -99,6 +99,10 @@ test('a shared link with a page’s folder name is that page’s share; any othe
     ['share', 'Pricing notes', 'https://share.getrush.ai/me/pricing-notes'],
     ['page', 'Home, one page', 'https://share.getrush.ai/me/home-one-page'],
   ]);
+  // A shared page opens at its link; a page outside .agents/artifacts never takes a share by its folder name.
+  expect(madeChip(items[1]!, NOW, () => '')).toContain('data-url="https://share.getrush.ai/me/home-one-page"');
+  const loose = madeItems(base({ files: [{ path: '/repo/notes/index.html', name: 'index.html', editedAtMs: NOW }], said: 'https://share.getrush.ai/me/notes' }));
+  expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);
   const chip = madeChip(items[0]!, NOW, () => '');
   expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
   expect(chip).toContain('<span class="mt">Pricing notes</span>');

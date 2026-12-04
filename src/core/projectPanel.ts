@@ -1526,9 +1526,9 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
     for (const i of made.items ?? []) {
       const at = i.atMs ?? 0;
       if (i.kind === 'pr') continue;
-      // A shared page its reply links: it opens at its link; when that page is its own, the tile is the page's.
+      // A shared page opens at its link: one its reply links, or its own page once shared (one tile, never two).
       if (i.kind === 'share') add({ key: i.key, label: i.label, at: row.lastActivityMs }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${shared(i.url!)}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.url);
-      else if (/\.html?$/i.test(i.path!)) add({ key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${i.share ? shared(i.share) : ''}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.share);
+      else if (/\.html?$/i.test(i.path!)) add({ key: i.key, label: i.label, at }, `${i.share ? `data-url="${escapeHtml(i.share)}"` : `${owner} data-artifact="${escapeHtml(i.path!)}"`} data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${i.share ? shared(i.share) : ''}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.share);
       else add({ key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(baseName(i.path!))}</div>`, true);
     }
     for (const img of made.folders.flatMap((f) => f.images)) {
@@ -1567,8 +1567,9 @@ function renderRail(opts: SessionListOptions, tiles: ArtifactTile[], all: { row:
   const madeBy = new Map<string, string>();
   const made = all.flatMap(({ row }) => (madeOf(row)?.items ?? []).map((i) => ({ i, row })));
   for (const { i, row } of [...made.filter((m) => !m.i.mention), ...made.filter((m) => m.i.mention)]) {
-    const at = i.kind === 'pr' ? i.url : i.path ? `file://${i.path}` : undefined;
-    if (at && !madeBy.has(pageKey(at).toLowerCase())) madeBy.set(pageKey(at).toLowerCase(), cardTitle(row));
+    for (const at of [i.url, i.share, i.path && `file://${i.path}`]) {
+      if (at && !madeBy.has(pageKey(at).toLowerCase())) madeBy.set(pageKey(at).toLowerCase(), cardTitle(row));
+    }
   }
   const ownerOf = (url: string) => {
     let key = pageKey(url);
