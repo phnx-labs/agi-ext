@@ -209,7 +209,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   pinned card's ⋯ > Rename type Claude's own `/rename` (`renameSession`, `src/vscode/sessionReply.ts`); no other
   harness's title is editable.
   A card draws the row's `title` as it comes (`cardTitle`; final since agents-cli 1.23.31),
-  never a prompt or request headline, ⑂ for a `forkOf` row; an editor tab shows at most 34
+  never a prompt or request headline, a fork icon for a `forkOf` row; an editor tab shows at most 34
   characters of the name (`capTabName`).
 - What a card says is computed once and both sidebars read it: a PR's word is `prVerdict`
   (`src/core/prStatus.ts`), except a PR Review's list holds, which says what its ring says
