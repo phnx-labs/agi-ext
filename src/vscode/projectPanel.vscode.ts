@@ -1952,7 +1952,7 @@ ${MADE_CSS}
   .card .ttl { flex: 1; min-width: 0; font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .age { font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); flex: none; }
   .acts { display: none; gap: 2px; flex: none; }
-  /* ⧉ takes the age's place, top right, on hover (owner video, 2026-11-07 7:05 AM), so the title never shortens. */
+  /* On a card shrunk to its title row ⧉ takes the age's place, top right, on hover (owner video, 2026-11-07 7:05 AM). */
   .top .cpy { display: none; flex: none; } .card:is(:hover, :focus-within) .top .cpy { display: grid; } .card:is(:hover, :focus-within) .top .age { display: none; }
   /* The agent's logo stars the session (owner video, 2026-11-07 7:19 AM). */
   .lg { position: relative; flex: none; display: inline-grid; place-items: center; padding: 1px; margin: -1px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
@@ -1976,7 +1976,7 @@ ${MADE_CSS}
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
   .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
-  /* The icons that show on hover sit inside the bottom row, and ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
+  /* The icons that show on hover sit inside the bottom row, and on a title-row-only card ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
   /* ⧉ sits in a slot of no width before the state; on hover the title ends early to make room, so the pill and the card never move (owner, 2026-12-04 9:44 AM). */
   .top .cpw { position: relative; flex: none; width: 0; align-self: stretch; margin-left: -6px; } .top .cpw > .cpy { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }

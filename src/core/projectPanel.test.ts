@@ -887,6 +887,14 @@ test('a card can shrink to its logo and title: every part turns off on its own (
   expect(line).not.toContain('class="cbot"')
   expect(line).not.toContain('class="age')
   expect(line).toContain('class="ttl" title="Linear">Linear<')
+  // With no last row the age, ⧉ and the icons stay on the title row: no row is added for them.
+  const top = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, chips: false, machine: false } })
+  expect(top).not.toContain('class="cbot"')
+  expect(top).not.toContain('class="cpw"')
+  const at = (k: string) => top.indexOf(k)
+  expect(at('<div class="top">')).toBeLessThan(at('class="age"'))
+  expect(at('class="age"')).toBeLessThan(at('class="act cpy"'))
+  expect(at('class="act cpy"')).toBeLessThan(at('<span class="acts">'))
   // An ask still shows its question and answers with the description off: that is what it needs from you.
   const ask = card(row({ phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }] } }), { cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers', description: false } })
   expect(ask).toContain('data-ask="k" data-undo="0"')
