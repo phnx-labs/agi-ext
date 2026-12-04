@@ -350,3 +350,21 @@ test('runningUnshown: a live agent no tab on this machine shows, and nothing els
   expect(store.runningUnshown('1a54d491', 'pinnacles')).toBe('yosemite-s0');
   expect(store.runningUnshown('72ef0a21', 'zion')).toBeNull();
 });
+
+// PHNX-4685: agents-cli reports this machine's tab gone while its agent still runs. That tab
+// does not show the session, and a tab opened here rejoins the agent rather than resuming it.
+test('droppedHere: a tab agents-cli reports gone on this machine, for a live agent only', () => {
+  const store = new SessionPresentationStore();
+  store.apply({ v: 1, type: 'reset', streamId: 's', sequence: 1, capturedAt: 1, scope: 'yosemite-s1', attention: [], agents: [
+    { rowKey: 'gone', sessionId: 'c8c8391f', machine: 'yosemite-s1', pidAlive: true, observerTerminals: [{ device: 'zion', viewingIn: null, connection: { state: 'dropped' } }] },
+    { rowKey: 'down', sessionId: 'f8a54f0b', machine: 'yosemite-s1', pidAlive: true, observerTerminals: [{ device: 'zion', terminalId: 'cl-1', viewingIn: null, connection: { state: 'reconnecting', sinceMs: 1 } }] },
+    { rowKey: 'ended', sessionId: '72ef0a21', machine: 'yosemite-s1', pidAlive: false, observerTerminals: [{ device: 'zion', viewingIn: null, connection: { state: 'dropped' } }] },
+  ] });
+  expect(store.droppedHere('c8c8391f', 'Zion.local')).toBe(true);
+  expect(store.droppedHere('c8c8391f', 'pinnacles')).toBe(false);
+  expect(store.droppedHere('f8a54f0b', 'zion')).toBe(false);
+  expect(store.droppedHere('72ef0a21', 'zion')).toBe(false);
+  expect(store.runningUnshown('c8c8391f', 'zion')).toBe('yosemite-s1');
+  expect(store.runningUnshown('f8a54f0b', 'zion')).toBeNull();
+});
+

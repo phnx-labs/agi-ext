@@ -179,7 +179,12 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   one edit away matches only after every direct match, under "Close matches" (`PALETTE_FUZZY`). A session
   whose agent the CLI sees running (`pidAlive`) with no tab on this machine is never resumed:
   `resumeSessionTab` says where it runs and starts nothing (`runningUnshown`), since `agents run
-  --resume` would start a second agent on it (owner video, 2026-10-19). No per-selection fetch. A plain shell in
+  --resume` would start a second agent on it (owner video, 2026-10-19). The one exception is a
+  tab agents-cli reports gone (`observerTerminals[].connection.state === 'dropped'` on this
+  machine's entry, `droppedHere`): its card's click, ▶ and a section's Reopen all open a tab
+  running `agents ps focus <id>` (`rejoinSpawnRequest`, `src/core/spawn.ts`), which joins that
+  agent. A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
+  row or a button (owner, 2026-12-03). No per-selection fetch. A plain shell in
   front clears the subject, so the sidebar names the shell (`followFrontTerminal`).
 - Launch composition lives in `buildAgentLaunchCommand` (`src/core/agents.ts`),
   `harnessLaunchRegistrations` and `buildTabLaunchCommand` (`src/core/launchTarget.ts`); no
@@ -287,8 +292,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   2026-11-04 6:01 PM).
   Hover only reveals icons, so the title never shortens: ⧉ takes the age's place, top right,
   and ↗ or ▶ and ⋯ sit on the card's last row beside the machine, ⋯ last (a card shrunk to its
-  title row keeps them there, over its age); a card never grows under the pointer (owner video,
-  2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM). The age's hover holds the
+  title row keeps them there, over its age); they sit inside that row and ⧉ takes exactly the
+  age's slot, so a card never grows or shifts under the pointer (owner video,
+  2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM; owner, 2026-12-03). The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
   project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). A click on the agent's logo
   stars it (owner video, 2026-11-07 7:19 AM; ⋯ > Add to Favorites says it in words, and ⌘K's

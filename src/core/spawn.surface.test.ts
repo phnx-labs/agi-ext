@@ -3,7 +3,7 @@ import { spawnSync } from 'child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { cliResumeOutcome, decideSpawn, projectWindowResume, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, spawnAckPath, type SpawnAck } from './spawn';
+import { cliResumeOutcome, decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, spawnAckPath, type SpawnAck } from './spawn';
 
 // The `…/spawn` URI verb reopens a session as an editor tab. AGI EXT no longer
 // spawns tmux-backed terminals at the extension level, so every request lands on
@@ -80,6 +80,8 @@ test('attach titles hide only complete host placeholders, preserving task text',
 });
 
 describe('agents.resumeSession', () => {
+  const droppedHere = () => false;
+  const rejoin = async (): Promise<never> => { throw new Error('rejoin must not run'); };
   const runCli = (script: string) => async () => {
     const res = spawnSync('sh', ['-c', script], { encoding: 'utf8' });
     return { ok: res.status === 0, output: `${res.stdout}\n${res.stderr}` };
@@ -91,6 +93,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('s1', {
       liveTab: async (id) => (id === 's1' ? { terminalId: 'cl-1', focus: () => { focused++; } } : undefined),
       runningUnshown: () => 'yosemite-s0',
+      droppedHere, rejoin,
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
     expect({ result, focused, ran }).toEqual({ result: { status: 'focused-existing', terminalId: 'cl-1', reason: null }, focused: 1, ran: 0 });
@@ -99,10 +102,10 @@ describe('agents.resumeSession', () => {
   test('otherwise the CLI decides the window, and its exit code is the answer', async () => {
     const liveTab = async () => undefined;
     const runningUnshown = () => null;
-    expect(await resumeSessionTab('s2', { liveTab, runningUnshown, runResume: runCli('echo "Already open → focused tab \\"CC - x\\" in window \\"projB\\""') }))
+    expect(await resumeSessionTab('s2', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('echo "Already open → focused tab \\"CC - x\\" in window \\"projB\\""') }))
       .toEqual({ status: 'focused-existing', terminalId: null, reason: 'Already open → focused tab "CC - x" in window "projB"' });
-    expect((await resumeSessionTab('s2', { liveTab, runningUnshown, runResume: runCli('echo "no ack" >&2; exit 1') })).status).toBe('failed');
-    expect((await resumeSessionTab('', { liveTab, runningUnshown, runResume: runCli('exit 0') })).reason).toBe('no session id');
+    expect((await resumeSessionTab('s2', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('echo "no ack" >&2; exit 1') })).status).toBe('failed');
+    expect((await resumeSessionTab('', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('exit 0') })).reason).toBe('no session id');
   });
 
   // Owner video, 2026-10-19: ⌘K on a running session whose reconnect lost its tab ran
@@ -112,12 +115,32 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('880c8e40', {
       liveTab: async () => undefined,
       runningUnshown: () => 'yosemite-s0',
+      droppedHere, rejoin,
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
     expect({ result, ran }).toEqual({
       result: { status: 'failed', terminalId: null, reason: 'it is still running on yosemite-s0 and no tab here shows it, so nothing was started' },
       ran: 0,
     });
+  });
+
+  // PHNX-4685: a tab that died while its agent kept running reopens by joining that agent.
+  test('a tab agents-cli reports gone here rejoins its running agent and never resumes it', async () => {
+    let ran = 0;
+    const result = await resumeSessionTab('c8c8391f', {
+      liveTab: async () => undefined,
+      runningUnshown: () => 'yosemite-s1',
+      droppedHere: (id) => id === 'c8c8391f',
+      rejoin: async (id) => ({ status: 'opened', terminalId: `cl-${id}`, reason: null }),
+      runResume: async () => { ran++; return { ok: true, output: '' }; },
+    });
+    expect({ result, ran }).toEqual({ result: { status: 'opened', terminalId: 'cl-c8c8391f', reason: null }, ran: 0 });
+  });
+
+  test('the rejoining tab runs ps focus, opening in the window folder named like the remote project', () => {
+    expect(rejoinSpawnRequest({ id: 'c8c8391f', agent: 'claude', cwd: '/srv/elsewhere/muqsitnawaz', title: 'Secrets CLI as macOS app' }, '/opt/bin/agents', ['/Users/me/src/agi-ext', '/Users/me/src/github.com/muqsitnawaz']))
+      .toEqual({ command: "'/opt/bin/agents' 'ps' 'focus' 'c8c8391f'", cwd: '/Users/me/src/github.com/muqsitnawaz', project: '/Users/me/src/github.com/muqsitnawaz', sessionId: 'c8c8391f', agent: 'claude', title: 'Secrets CLI as macOS app' });
+    expect(rejoinSpawnRequest({ id: 'x', agent: '', cwd: '/nowhere' }, 'agents', [])).toEqual({ error: 'this window has no folder to open the tab in' });
   });
 
 });

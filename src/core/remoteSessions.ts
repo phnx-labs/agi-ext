@@ -338,6 +338,8 @@ interface RemoteObserver {
   device: string;
   viewingIn: string;
   workspaceDir: string;
+  /** Set by agents-cli on this machine's own entry while its tab reconnects, or once it died with the agent running. */
+  connection?: { state: 'reconnecting' | 'dropped'; sinceMs?: number };
 }
 
 export interface RemoteSession {
@@ -1359,7 +1361,10 @@ function normalizeObservers(value: unknown): RemoteObserver[] {
     const e = entry as Record<string, unknown>;
     const device = asStr(e.device);
     if (!device) return [];
-    return [{ device, viewingIn: asStr(e.viewingIn), workspaceDir: asStr(e.workspaceDir) }];
+    const c = e.connection && typeof e.connection === 'object' ? e.connection as Record<string, unknown> : null;
+    const state: 'reconnecting' | 'dropped' | null = c?.state === 'reconnecting' || c?.state === 'dropped' ? c.state : null;
+    const connection = state ? { state, ...(typeof c!.sinceMs === 'number' ? { sinceMs: c!.sinceMs } : {}) } : null;
+    return [{ device, viewingIn: asStr(e.viewingIn), workspaceDir: asStr(e.workspaceDir), ...(connection ? { connection } : {}) }];
   });
 }
 
