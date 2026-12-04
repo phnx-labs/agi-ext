@@ -8,7 +8,8 @@ import { join } from 'path';
 import { vscodeDouble } from '../testing/vscodeDouble';
 
 mock.module('vscode', () => vscodeDouble());
-const { pagesShell, readBrowserHistory, resolvePageIcon } = await import('./pages.vscode');
+const { frontOpenPage, onOpenBrowserPagesChange, openBrowserPages, pagesShell, readBrowserHistory, resolvePageIcon } = await import('./pages.vscode');
+const vscode = (await import('vscode')) as unknown as { window: Record<string, unknown>; commands: { executeCommand: (...a: unknown[]) => Promise<unknown> } };
 const { Database } = await import('bun:sqlite');
 // The editor's runtime reads with node:sqlite; an older bun has none and gets the reason instead.
 const hasNodeSqlite = await import('node:sqlite').then(() => true, () => false);
@@ -344,5 +345,59 @@ describe('the Pages webview', () => {
     deliver({ type: 'opened', error: 'Could not open it' });
     expect($('#toast')).toBeNull();
     expect($('#hint').textContent).toBe('Could not open it');
+  });
+});
+
+describe("the built-in browser's open tabs (the Sessions tab's rail)", () => {
+  const webview = { asWebviewUri: (u: { path: string }) => ({ toString: () => `vscode-webview://res${u.path}` }) } as never;
+  const uri = (scheme: string, text: string, path = '') => ({ scheme, path, toString: () => text });
+  afterAll(() => { for (const k of ['browserTabs', 'onDidOpenBrowserTab', 'onDidCloseBrowserTab', 'onDidChangeBrowserTabState']) delete vscode.window[k]; });
+
+  test('is null where the editor does not let the extension list them, and nothing subscribes', () => {
+    expect(openBrowserPages(webview)).toBeNull();
+    Object.defineProperty(vscode.window, 'browserTabs', { configurable: true, get: () => { throw new Error('proposal browser not enabled'); } });
+    expect(openBrowserPages(webview)).toBeNull();
+    expect(() => onOpenBrowserPagesChange(() => undefined).dispose()).not.toThrow();
+    delete vscode.window.browserTabs;
+  });
+
+  test('lists web and file pages, with an icon only the webview may load', () => {
+    vscode.window.browserTabs = [
+      { url: 'about:blank', title: '', icon: undefined },
+      { url: 'https://github.com/me/x/pull/7', title: 'PR', icon: uri('data', "data:image/svg+xml,%3Csvg fill='%23fff'/%3E") },
+      { url: 'http://localhost:5173/', title: 'Dev', icon: uri('https', 'https://localhost:5173/favicon.ico') },
+      { url: 'file:///home/me/a.html', title: 'A', icon: uri('file', 'file:///home/me/a.png', '/home/me/a.png') },
+    ];
+    expect(openBrowserPages(webview)).toEqual([
+      { url: 'https://github.com/me/x/pull/7', title: 'PR', icon: "data:image/svg+xml,%3Csvg fill='%23fff'/%3E" },
+      { url: 'http://localhost:5173/', title: 'Dev' },
+      { url: 'file:///home/me/a.html', title: 'A', icon: 'vscode-webview://res/home/me/a.png' },
+    ]);
+  });
+
+  test('a click brings forward only a page the browser lists as open', async () => {
+    const calls: unknown[][] = [];
+    const before = vscode.commands.executeCommand;
+    vscode.commands.executeCommand = async (...a: unknown[]) => { calls.push(a); };
+    try {
+      await frontOpenPage('http://localhost:5173/');
+      await frontOpenPage('https://elsewhere.dev/');
+    } finally {
+      vscode.commands.executeCommand = before;
+    }
+    expect(calls).toEqual([['workbench.action.browser.open', { url: 'http://localhost:5173/', reuseUrlFilter: 'http://localhost:5173/' }]]);
+  });
+
+  test('every open, close and change redraws, and disposing stops it', () => {
+    const fired: string[] = [];
+    const subs: (() => void)[] = [];
+    for (const k of ['onDidOpenBrowserTab', 'onDidCloseBrowserTab', 'onDidChangeBrowserTabState']) {
+      vscode.window[k] = (l: () => void) => { subs.push(l); return { dispose: () => subs.splice(subs.indexOf(l), 1) }; };
+    }
+    const d = onOpenBrowserPagesChange(() => fired.push('redraw'));
+    for (const l of [...subs]) l();
+    expect(fired).toHaveLength(3);
+    d.dispose();
+    expect(subs).toHaveLength(0);
   });
 });

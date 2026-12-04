@@ -359,3 +359,15 @@ test('where the editor cannot list its browser tabs, the rail says how to turn i
   // The panel's own list has no rail.
   expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, openPages })).not.toContain('class="rail"');
 });
+
+test('the filter narrows the rail too', () => {
+  const find = $('[data-find]') as unknown as HTMLInputElement;
+  find.value = 'localhost';
+  find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  const rows = [...document.querySelectorAll('.rail .prow')] as unknown as HTMLElement[];
+  expect(rows.filter((r) => r.style.display !== 'none').map((r) => r.dataset.page)).toEqual(['http://localhost:5173/']);
+  expect(([...document.querySelectorAll('.rail .at')] as unknown as HTMLElement[]).filter((t) => t.style.display !== 'none')).toHaveLength(0);
+  find.value = '';
+  find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect(rows.every((r) => r.style.display !== 'none')).toBe(true);
+});
