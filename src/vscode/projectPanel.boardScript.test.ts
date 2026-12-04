@@ -352,6 +352,28 @@ test('− folds a right-column box to its header line, which a redraw keeps; a f
   expect(box('review').classList.contains('folded')).toBe(false);
 });
 
+test('in Grid, − folds Needs you to its line, the label says Show through a redraw, and the line opens it', () => {
+  ($('[data-layout="grid"]')).click();
+  $('.lane .lfold').click();
+  expect(document.body.classList.contains('lane-folded')).toBe(true);
+  expect($('.lane .lfold').title).toBe('Show Needs you');
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  expect($('.lane .lfold').title).toBe('Show Needs you');
+  $('.lane .lh b').click();
+  expect(document.body.classList.contains('lane-folded')).toBe(false);
+  expect($('.lane .lfold').title).toBe('Fold Needs you');
+});
+
+test('the filter looks through a folded box', () => {
+  $('[data-rfold="pages"]').click();
+  expect($('.rail .rbox[data-box="pages"]').classList.contains('folded')).toBe(true);
+  const find = $('.hfind input') as unknown as HTMLInputElement;
+  find.value = 'dev build'; find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect($('.rail').classList.contains('finding')).toBe(true);
+  find.value = ''; find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  $('[data-rfold="pages"]').click();
+});
+
 test('⊘ hides a box from Home with one setting, Undo puts it back, and Settings decides what Home draws', () => {
   sent.length = 0;
   $('[data-rhide="issues"]').click();
