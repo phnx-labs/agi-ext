@@ -2384,7 +2384,8 @@ ${MADE_SCRIPT}
   // A session can show three times: pinned, in Favorites and in its own group.
   function placeOf(c) { return c.closest('.front-pin') ? 'pin' : c.closest('.grp[data-group="favorites"]') ? 'fav' : 'list'; }
   // On screen: at least a title row's height of it shows.
-  function onScreen(el) { const r = el.getBoundingClientRect(), v = main.getBoundingClientRect(); return Math.min(r.bottom, v.bottom) - Math.max(r.top, v.top) >= 24; }
+  // Measured against the box that scrolls it: Needs you's list and the rail scroll on their own in Grid.
+  function onScreen(el) { const r = el.getBoundingClientRect(), v = (el.closest('.lane .li, main > .rail') || main).getBoundingClientRect(); return Math.min(r.bottom, v.bottom) - Math.max(r.top, v.top) >= 24; }
   // Scrolling yourself ends it: a later redraw never undoes your scroll.
   for (const ev of ['wheel', 'touchmove', 'keydown']) main.addEventListener(ev, () => { anchor = null; }, { passive: true });
   function holdAnchor() {
