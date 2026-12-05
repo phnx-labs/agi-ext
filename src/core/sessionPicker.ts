@@ -93,19 +93,22 @@ export interface ResumeAnswer {
   reason: string | null;
 }
 
-/** The one notification for a resume, whichever surface asked. A window is named
- *  only when something proves it: a tab in this window (`terminalId`, named `here`
- *  when this window has a name) or the window the CLI's last line names
- *  (`→ VSCodium window "agents", new tab …`). */
+/** The notification for a resume, or null when the click's result is already on screen.
+ *  Focusing a tab, or opening one in this window (`terminalId`), shows itself, so it stays
+ *  quiet. An open elsewhere names the window the CLI's last line names
+ *  (`→ VSCodium window "agents", new tab …`), or the click would look like it did nothing.
+ *  A failure is always an error. */
 export function resumeNotice(
   answer: ResumeAnswer,
   session: { title: string; machine: string },
-  here: string | undefined,
-): { level: 'info' | 'error'; text: string } {
+): { level: 'info' | 'error'; text: string } | null {
   const name = `"${session.title}"${session.machine ? ` (${session.machine})` : ''}`;
-  const where = answer.terminalId ? here : windowIn(answer.reason);
-  if (answer.status === 'focused-existing') return { level: 'info', text: `Focused ${name}${where ? ` in ${where}` : ''}.` };
-  if (answer.status === 'opened') return { level: 'info', text: `Opened ${name}${where ? ` in ${where}` : ''}.` };
+  if (answer.status === 'focused-existing') return null;
+  if (answer.status === 'opened') {
+    if (answer.terminalId) return null;
+    const where = windowIn(answer.reason);
+    return { level: 'info', text: `Opened ${name}${where ? ` in ${where}` : ''}.` };
+  }
   if (answer.status === 'wrong-window') {
     return { level: 'error', text: `Could not resume ${name}: ${answer.reason || 'the request reached a window that does not hold its project'}` };
   }

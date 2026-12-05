@@ -81,26 +81,23 @@ describe('pickRow', () => {
 
 describe('resumeNotice', () => {
   const s = { title: 'SV Atlas proof-of-value signals', machine: 'yosemite-m2' };
-  test("opened: names the window from the CLI's last line", () => {
-    expect(resumeNotice({ status: 'opened', terminalId: null, reason: '→ VSCodium window "svatlas", new tab "CC - SV Atlas"' }, s, 'agents'))
+  test("opened elsewhere: names the window from the CLI's last line, or none", () => {
+    expect(resumeNotice({ status: 'opened', terminalId: null, reason: '→ VSCodium window "svatlas", new tab "CC - SV Atlas"' }, s))
       .toEqual({ level: 'info', text: 'Opened "SV Atlas proof-of-value signals" (yosemite-m2) in svatlas.' });
-  });
-  test('focused: this window only when its tab proves it, the CLI-named window, or no window at all', () => {
-    expect(resumeNotice({ status: 'focused-existing', terminalId: 'CL-1', reason: null }, s, 'svatlas').text)
-      .toBe('Focused "SV Atlas proof-of-value signals" (yosemite-m2) in svatlas.');
-    expect(resumeNotice({ status: 'focused-existing', terminalId: 'CL-1', reason: null }, s, undefined).text)
-      .toBe('Focused "SV Atlas proof-of-value signals" (yosemite-m2).');
-    expect(resumeNotice({ status: 'focused-existing', terminalId: null, reason: 'Already open → focused tab "CC - SV" in window "agents"' }, s, 'svatlas').text)
-      .toBe('Focused "SV Atlas proof-of-value signals" (yosemite-m2) in agents.');
-    expect(resumeNotice({ status: 'opened', terminalId: null, reason: null }, s, 'svatlas').text)
+    expect(resumeNotice({ status: 'opened', terminalId: null, reason: null }, s)?.text)
       .toBe('Opened "SV Atlas proof-of-value signals" (yosemite-m2).');
   });
+  test('focused, or opened in this window: no notification, the tab shows itself', () => {
+    expect(resumeNotice({ status: 'focused-existing', terminalId: 'CL-1', reason: null }, s)).toBeNull();
+    expect(resumeNotice({ status: 'focused-existing', terminalId: null, reason: 'Already open → focused tab "CC - SV" in window "agents"' }, s)).toBeNull();
+    expect(resumeNotice({ status: 'opened', terminalId: 'CL-2', reason: null }, s)).toBeNull();
+  });
   test("failed and wrong-window: the CLI's reason, as an error; never \"Opened\"", () => {
-    const n = resumeNotice({ status: 'failed', terminalId: null, reason: "Can't open 0db3f95b: VSCodium didn't confirm a tab within 10s." }, s, 'svatlas');
+    const n = resumeNotice({ status: 'failed', terminalId: null, reason: "Can't open 0db3f95b: VSCodium didn't confirm a tab within 10s." }, s);
     expect(n).toEqual({ level: 'error', text: `Could not resume "SV Atlas proof-of-value signals" (yosemite-m2): Can't open 0db3f95b: VSCodium didn't confirm a tab within 10s.` });
-    const w = resumeNotice({ status: 'wrong-window', terminalId: null, reason: 'the request reached window "agents", which does not hold svatlas; nothing was opened' }, s, 'svatlas');
-    expect(w.level).toBe('error');
-    expect(w.text).toContain('which does not hold svatlas; nothing was opened');
+    const w = resumeNotice({ status: 'wrong-window', terminalId: null, reason: 'the request reached window "agents", which does not hold svatlas; nothing was opened' }, s);
+    expect(w?.level).toBe('error');
+    expect(w?.text).toContain('which does not hold svatlas; nothing was opened');
   });
 });
 
