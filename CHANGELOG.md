@@ -7,8 +7,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 ## [0.9.465] - 2026-12-04
 
 - Clicking a session card, its focus or resume icon, or a row in Resume Session no longer pops
-  a "Focused …" or "Opened …" notification when the tab comes up in this window: the tab is the
-  answer. An open that lands in another window still says which, and a failure still shows its
+  a "Focused …" or "Opened …" notification when the tab is in this window: the tab is the
+  answer. A focus or open in another window still says which, and a failure still shows its
   reason as an error.
 
 ## [0.9.464] - 2026-12-04
