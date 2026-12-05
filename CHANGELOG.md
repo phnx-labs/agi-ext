@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.465] - 2026-12-04
+
+- Clicking a session card, its focus or resume icon, or a row in Resume Session no longer pops
+  a "Focused …" or "Opened …" notification when the tab comes up in this window: the tab is the
+  answer. An open that lands in another window still says which, and a failure still shows its
+  reason as an error.
+
 ## [0.9.464] - 2026-12-04
 
 - Shared pages lead what a session made. Every share.getrush.ai page and Claude artifact an
