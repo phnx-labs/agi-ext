@@ -690,6 +690,14 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   expect(card(row({ phase: 'running', liveStatus: 'running', doneVerdict: open }))).not.toContain('vchip')
   expect(card(row({ phase: 'waiting', liveStatus: 'input_required', doneVerdict: open, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Ship?' } } }))).not.toContain('vchip')
   expect(card(row({ phase: 'idle', liveStatus: 'idle' }))).not.toContain('vchip')
+  // The goal chip: on an idle card in place of Idle; beside an ask, whose pill and word stay.
+  const goal = { state: 'partly' as const, statement: 'Fix the dashboards', left: ['merge #7041', 'release'], proof: [] }
+  const idleGoal = card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: open, turnVerdict: { kind: 'done', quote: '', choices: [], atMs: NOW - 60_000, goal } }))
+  expect(idleGoal).toContain('<span class="vchip v-warn" title="Goal: Fix the dashboards\nLeft: merge #7041; release">2 left</span>')
+  expect(idleGoal).not.toContain('Not done')
+  const asking = card(row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Approve the merge?', choices: [], atMs: NOW - 60_000, goal }, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Approve the merge?' } } }))
+  expect(asking).toContain('>2 left</span>')
+  expect(asking).toContain('class="pill st-asks"')
   // Settings > A card shows > Done verdict off: Idle again.
   const off = card(idle, { cards: { ...DEFAULT_CARD_SETTINGS, verdict: false } })
   expect(off).not.toContain('vchip')

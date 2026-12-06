@@ -9,7 +9,7 @@ import * as os from 'os';
 import { extractLinearTicketId, isHostFallbackLabel } from './utils';
 import { isDerivedSessionName, normalizeHost } from './remoteSessions';
 import { ticketFace } from './ticketFaces';
-import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
+import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, goalChipOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
@@ -1130,16 +1130,18 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // word stays in its tooltip and for screen readers, and on the card when Settings asks.
   // A finished turn the CLI's done-check judged says ✓ Done or Not done on the
   // title row, instead of Idle (owner video, 2026-10-18 8:59 PM: no second idle label, no new row).
-  const verdict = opts.blocked || short || !cards.verdict ? null : verdictChipOf(state, s.doneVerdict);
-  const word = opts.blocked ? 'Blocked' : short ? short.word : verdict ? verdict.word : SESSION_STATE_WORD[state];
-  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : verdict ? verdict.why : word;
+  // A stopped-short or asking card keeps its own word and pill; only the goal chip rides beside it.
+  const verdict = opts.blocked || !cards.verdict ? null : short ? goalChipOf(s.turnVerdict?.goal) : verdictChipOf(state, s.doneVerdict, s.turnVerdict);
+  const replaces = !!verdict && !short && state === 'idle';
+  const word = opts.blocked ? 'Blocked' : short ? short.word : replaces ? verdict!.word : SESSION_STATE_WORD[state];
+  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : word;
   const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
   const vchip = verdictChipHtml(verdict);
   // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
   const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting');
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
   const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
-    : !verdict && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
+    : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
   // rest of what ⋯ used to list; the card's color already says it needs you (owner video,

@@ -323,7 +323,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   A finished turn the CLI's done-check judged carries ✓ Done or Not done on its
   title row (last on it; right after the title on the pinned card) in place of Idle
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
-  waits or asks, nothing without `doneVerdict`.
+  waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
+  takes that chip's place when it names one: "✓ Goal met" or "N left", also beside an ask,
+  whose pill stays (`goalChipOf`).
   The agent's newest `agents feed post` (the row's `latestUpdate`) is one line above its latest
   words, which then take one line: a colored word (Update gold, Important amber, Blocked red until
   you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,

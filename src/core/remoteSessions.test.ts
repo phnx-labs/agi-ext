@@ -134,6 +134,11 @@ describe('resolveProject', () => {
       .toEqual({ kind: 'asks', quote: 'Do you want task pages to get their own cards?', choices: ['Extend cards', 'Leave as is'], atMs: 1796134062678 });
     expect(at({ turnVerdict: { kind: 'not_done', quote: 'I still haven\'t run Neon.', choices: [], atMs: 1 } }).turnVerdict?.kind).toBe('not_done');
     expect(at({ turnVerdict: { kind: 'maybe', quote: 'x', choices: [], atMs: 1 } }).turnVerdict).toBeUndefined();
+    // The judge's goal read: bounded to three, nothing left once met, dropped when its state is unknown.
+    expect(at({ turnVerdict: { kind: 'done', quote: '', choices: [], atMs: 1, goal: { state: 'partly', statement: 'Fix it', left: ['a', '', 'b', 'c', 'd'], proof: ['CI green'] } } }).turnVerdict?.goal)
+      .toEqual({ state: 'partly', statement: 'Fix it', left: ['a', 'b', 'c'], proof: ['CI green'] });
+    expect(at({ turnVerdict: { kind: 'done', quote: '', choices: [], atMs: 1, goal: { state: 'met', statement: 'x', left: ['stale'], proof: [] } } }).turnVerdict?.goal?.left).toEqual([]);
+    expect(at({ turnVerdict: { kind: 'done', quote: '', choices: [], atMs: 1, goal: { state: 'finished' } } }).turnVerdict).toEqual({ kind: 'done', quote: '', choices: [], atMs: 1 });
     expect(at({}).turnVerdict).toBeUndefined();
     expect(at({ forkOf: '4aa3c855-eb2e' }).forkOf).toBe('4aa3c855-eb2e');
     expect(at({}).forkOf).toBeUndefined();

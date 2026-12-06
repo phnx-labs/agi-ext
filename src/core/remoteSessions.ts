@@ -7,7 +7,7 @@
 import { resolveProject, normalizeHost, worktreeSlugOf } from '../shared/project';
 import { isHarnessEnvelope } from './harnessEnvelope';
 import { normalizePrStatus, type RemotePrStatus } from './prStatus';
-import type { DoneVerdict, PendingItem, SessionPending, TurnVerdict } from '../shared/sessionState';
+import type { DoneVerdict, PendingItem, SessionPending, TurnGoal, TurnVerdict } from '../shared/sessionState';
 import type { LatestUpdate } from './sessionUpdates';
 
 export { resolveProject, normalizeHost };
@@ -1010,7 +1010,19 @@ function normalizeTurnVerdict(raw: unknown): TurnVerdict | undefined {
   const kind = asStr(v.kind);
   if (!TURN_KINDS.has(kind)) return undefined;
   const choices = Array.isArray(v.choices) ? v.choices.map(asStr).filter(Boolean) : [];
-  return { kind: kind as TurnVerdict['kind'], quote: asStr(v.quote), choices, atMs: asNum(v.atMs) };
+  const goal = normalizeTurnGoal(v.goal);
+  return { kind: kind as TurnVerdict['kind'], quote: asStr(v.quote), choices, atMs: asNum(v.atMs), ...(goal ? { goal } : {}) };
+}
+
+const GOAL_STATES = new Set(['met', 'partly', 'not_met', 'unclear']);
+
+function normalizeTurnGoal(raw: unknown): TurnGoal | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const g = raw as Record<string, unknown>;
+  const state = asStr(g.state);
+  if (!GOAL_STATES.has(state)) return undefined;
+  const list = (xs: unknown) => (Array.isArray(xs) ? xs.map(asStr).filter(Boolean).slice(0, 3) : []);
+  return { state: state as TurnGoal['state'], statement: asStr(g.statement), left: state === 'met' ? [] : list(g.left), proof: list(g.proof) };
 }
 
 /** The row's `doneVerdict`, kept only with a state this version draws and a time. */

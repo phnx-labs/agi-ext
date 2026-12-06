@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.467] - 2026-12-06
+
+- A session card says how far the agent is from its goal: "✓ Goal met" in green, or "3 left"
+  in amber, on the title row of an idle card and beside a question. Hover it for the goal,
+  what is left and what the agent showed as proof. The goal is the session's latest `/goal`,
+  else its first request, judged at every stop by the same hook that decides whose move it is.
+  Needs agents-cli 1.23.71 or later and the `.agents` stop judge that writes it; without them
+  cards read as before.
+
 ## [0.9.466] - 2026-12-06
 
 - A session card shows the agent's latest update for you, the last thing it posted with

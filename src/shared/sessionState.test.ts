@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { BALL_WORD, STATE_TONE, ageWords, agoWords, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, verdictChipHtml, verdictChipOf, urgencyOf, urgencyRank, waitFor } from './sessionState';
+import { BALL_WORD, STATE_TONE, ageWords, agoWords, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, goalChipOf, verdictChipHtml, verdictChipOf, urgencyOf, urgencyRank, waitFor } from './sessionState';
 
 test('a waiting phase is Needs you, not Working: input_required is a question or permission pending', () => {
   expect(sessionStateOf({ phase: 'waiting', liveStatus: 'input_required' })).toBe('asks');
@@ -109,6 +109,25 @@ test('the done verdict takes an idle session\'s state word: ✓ Done, Not done w
   for (const st of ['working', 'waiting', 'unknown', 'asks', 'stuck', 'review', 'ended'] as const) expect(verdictChipOf(st, done)).toBeNull();
   expect(verdictChipOf('idle', undefined)).toBeNull();
   expect(verdictChipOf('idle', null)).toBeNull();
+});
+
+test('the goal read wins over the done-check on an idle card and rides beside an ask: ✓ Goal met, or N left; nothing while it works, or for a goal it could not check', () => {
+  const at = '2026-12-06T04:00:00Z';
+  const done = { state: 'done' as const, gaps: [], at };
+  const turn = (goal: object) => ({ kind: 'asks' as const, quote: 'Approve?', choices: [], atMs: 1, goal: goal as never });
+  const partly = turn({ state: 'partly', statement: 'Fix the dashboards', left: ['merge #7041', 'release rush/api', 'verify live'], proof: ['CI green'] });
+  expect(verdictChipOf('idle', done, partly)).toEqual({ tone: 'warn', word: '3 left', why: 'Goal: Fix the dashboards\nLeft: merge #7041; release rush/api; verify live\nShown: CI green' });
+  expect(verdictChipOf('asks', null, partly)?.word).toBe('3 left');
+  expect(verdictChipOf('idle', null, turn({ state: 'met', statement: 'Ship 1.2', left: [], proof: ['1.2 on npm'] }))).toEqual({ tone: 'ok', word: '✓ Goal met', why: 'Goal: Ship 1.2\nShown: 1.2 on npm' });
+  for (const st of ['working', 'waiting', 'ended'] as const) expect(verdictChipOf(st, done, partly)).toBeNull();
+  // Unclear, or partly with nothing named as left: the done-check speaks as before.
+  expect(verdictChipOf('idle', done, turn({ state: 'unclear', statement: '', left: [], proof: [] }))?.word).toBe('✓ Done');
+  // A failed done-check outranks a judged "met"; "N left" still shows over it.
+  const met = turn({ state: 'met', statement: 'Ship 1.2', left: [], proof: [] });
+  const open = { state: 'open' as const, gaps: ['open-pr'], at };
+  expect(verdictChipOf('idle', open, met)?.word).toBe('Not done');
+  expect(verdictChipOf('idle', open, partly)?.word).toBe('3 left');
+  expect(goalChipOf(undefined)).toBeNull();
 });
 
 test('the verdict escapes what the CLI wrote and carries no outside name, so a webview script can carry it', () => {
