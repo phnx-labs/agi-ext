@@ -10,7 +10,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   in amber, on the title row of an idle card and beside a question. Hover it for the goal,
   what is left and what the agent showed as proof. The goal is the session's latest `/goal`,
   else its first request, judged at every stop by the same hook that decides whose move it is.
-  Needs agents-cli 1.23.71 or later and the `.agents` stop judge that writes it; without them
+  Needs agents-cli 1.23.72 or later and the `.agents` stop judge that writes it; without them
   cards read as before.
 
 ## [0.9.466] - 2026-12-06
