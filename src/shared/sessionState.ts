@@ -243,6 +243,16 @@ export interface TurnVerdict {
   quote: string;
   choices: string[];
   atMs: number;
+  goal?: TurnGoal;
+}
+
+/** The same judge's read of the whole session against its goal (the latest /goal condition,
+ *  else the first request): what is left and what was shown. Absent on an older CLI or hook. */
+export interface TurnGoal {
+  state: 'met' | 'partly' | 'not_met' | 'unclear';
+  statement: string;
+  left: string[];
+  proof: string[];
 }
 
 /** A turn that stopped short: an idle card whose last turn ended on a question or with work
@@ -282,18 +292,31 @@ function doneGapWords(gaps: readonly string[]): string[] {
  *  idle label). An `unchecked` verdict reads plain Idle (owner, 2026-10-19 2:23 AM: 8 of
  *  14 idle cards said "Unverified", which read as an alarm). */
 export interface VerdictChip {
-  tone: 'ok' | 'bad';
+  tone: 'ok' | 'warn' | 'bad';
   word: string;
   why: string;
 }
 
-export function verdictChipOf(state: SessionStateKey, v: DoneVerdict | null | undefined): VerdictChip | null {
+/** The goal read wins over the done-check on an idle card, and also rides beside an ask
+ *  (its pill stays): "✓ Goal met", or how many steps are left. Nothing while it works or
+ *  waits, nor for a goal the judge could not check. */
+export function verdictChipOf(state: SessionStateKey, v: DoneVerdict | null | undefined, t?: TurnVerdict | null): VerdictChip | null {
+  const goal = state === 'idle' || state === 'asks' ? goalChipOf(t?.goal) : null;
+  if (goal) return goal;
   if (!v || state !== 'idle') return null;
   if (v.state === 'done') return { tone: 'ok', word: '✓ Done', why: 'Idle · its done-check passed' };
   if (v.state === 'open') {
     const gaps = doneGapWords(v.gaps);
     return { tone: 'bad', word: 'Not done', why: gaps.length ? `Idle · not done: ${gaps.join('; ')}` : 'Idle · its done-check did not pass' };
   }
+  return null;
+}
+
+export function goalChipOf(g: TurnGoal | null | undefined): VerdictChip | null {
+  if (!g) return null;
+  const lines = [g.statement && `Goal: ${g.statement}`, g.left.length ? `Left: ${g.left.join('; ')}` : '', g.proof.length ? `Shown: ${g.proof.join('; ')}` : ''].filter(Boolean);
+  if (g.state === 'met') return { tone: 'ok', word: '✓ Goal met', why: lines.join('\n') };
+  if (g.left.length) return { tone: 'warn', word: `${g.left.length} left`, why: lines.join('\n') };
   return null;
 }
 

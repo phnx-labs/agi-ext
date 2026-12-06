@@ -894,6 +894,7 @@ export const RUSH_THEME_CSS = `  /* ── Rush register tokens (rush/DESIGN.md,
   .vchip { display: inline-flex; align-items: center; flex: none; font-size: 10px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--r-edge-hi); color: var(--r-caption); white-space: nowrap; }
   .vchip.v-ok { color: var(--r-ok); border-color: var(--r-ok); background: var(--r-ok-tint); }
   .vchip.v-bad { color: var(--r-bad); border-color: var(--r-bad); background: var(--r-bad-tint); }
+  .vchip.v-warn { color: var(--r-warn); border-color: var(--r-warn); background: var(--r-warn-tint); }
   /* A harness logo: its .hx-<key> class (harnessLogoCss) sets the image. */
   .hx { display: inline-block; flex: none; background-position: center; background-size: contain; background-repeat: no-repeat; }
 `;

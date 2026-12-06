@@ -994,7 +994,7 @@ class AgentPanelProvider implements vscode.WebviewViewProvider {
         snapshot.blocked = blockedUpdate(snapshot.updates, live.userTurns?.length ? live.userTurns[live.userTurns.length - 1]!.atMs : undefined);
         // Settings › A card shows › Done verdict covers this state line too.
         const showVerdict = !this.context || cardSettings(getSettings(this.context).cards).verdict;
-        snapshot.verdict = snapshot.blocked || !showVerdict ? null : verdictChipOf(stateKey, live.doneVerdict);
+        snapshot.verdict = snapshot.blocked || !showVerdict ? null : verdictChipOf(stateKey, live.doneVerdict, live.turnVerdict);
         snapshot.subagents = live.subagents;
         snapshot.pending = live.pending;
         if (live.subagents) snapshot.subAgentCount = live.subagents.length;
@@ -1255,7 +1255,9 @@ function renderSessionStats(s) {
   // time is its tooltip. The account lives in the ⋯ menu.
   const live = st.cls === 'running' && s.lastActivityMs && Date.now() - s.lastActivityMs < 90000;
   const when = s.lastActivityMs ? 'Active ' + relTime(s.lastActivityMs) : '';
-  return '<div class="session-stats state-' + st.cls + (live ? ' live' : '') + '" title="' + esc(when) + '">' + (s.verdict ? '' : '<span class="state-dot"></span>') + '<span class="stats-text">' + (s.verdict ? verdictChipHtml(s.verdict) : esc(st.word)) + ran + '</span></div>' +
+  // On an idle session the chip is its state; beside an ask it follows the word.
+  const idleChip = s.verdict && s.state && s.state.key === 'idle';
+  return '<div class="session-stats state-' + st.cls + (live ? ' live' : '') + '" title="' + esc(when) + '">' + (idleChip ? '' : '<span class="state-dot"></span>') + '<span class="stats-text">' + (idleChip ? verdictChipHtml(s.verdict) : esc(st.word) + (s.verdict ? ' ' + verdictChipHtml(s.verdict) : '')) + ran + '</span></div>' +
     renderIdleWarning(s);
 }
 
