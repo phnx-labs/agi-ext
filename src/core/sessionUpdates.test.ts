@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { blockedSessions, blockedUpdate, sessionUpdates } from './sessionUpdates';
+import { blockedUpdate, cardUpdateOf, sessionUpdates } from './sessionUpdates';
 
 // Shapes as `agents feed watch --json` appends them (activity.append), from real logs.
 const ev = (o: Record<string, unknown>) => ({ v: 1, tier: 'milestone', host: 'yosemite-m6', mailboxId: 'x', ...o });
@@ -24,5 +24,13 @@ test('blocked: the agent says so in its latest post, and it stands until you wri
   expect(blockedUpdate(u, Date.parse('2026-10-12T10:30:00Z'))?.title).toBe('1.22.48 publish blocked');
   expect(blockedUpdate(u, Date.parse('2026-10-12T11:30:00Z'))).toBeUndefined();
   expect(blockedUpdate(sessionUpdates(EVENTS, 'bbb'), undefined)).toBeUndefined();
-  expect([...blockedSessions(EVENTS, () => undefined).keys()]).toEqual(['aaa']);
+});
+
+test("a card's update: the row's latestUpdate as agents-cli sends it; blocked reads as a plain update once you write after it", () => {
+  const latestUpdate = { title: 'Need npm login', detail: 'token 401', atMs: Date.parse('2026-10-12T11:00:00Z'), level: 'blocked' as const };
+  expect(cardUpdateOf({ latestUpdate })?.level).toBe('blocked');
+  expect(cardUpdateOf({ latestUpdate, userTurns: [{ atMs: Date.parse('2026-10-12T10:00:00Z') }] })?.level).toBe('blocked');
+  expect(cardUpdateOf({ latestUpdate, userTurns: [{ atMs: Date.parse('2026-10-12T12:00:00Z') }] })?.level).toBe('milestone');
+  expect(cardUpdateOf({ latestUpdate: { ...latestUpdate, level: 'important' }, userTurns: [{ atMs: Date.parse('2026-10-12T12:00:00Z') }] })?.level).toBe('important');
+  expect(cardUpdateOf({})).toBeUndefined();
 });
