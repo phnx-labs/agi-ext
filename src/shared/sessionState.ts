@@ -297,12 +297,13 @@ export interface VerdictChip {
   why: string;
 }
 
-/** The goal read wins over the done-check on an idle card, and also rides beside an ask
- *  (its pill stays): "✓ Goal met", or how many steps are left. Nothing while it works or
- *  waits, nor for a goal the judge could not check. */
+/** The goal read wins over the done-check on an idle card, unless it says met while the
+ *  done-check failed, and also rides beside an ask (its pill stays): "✓ Goal met", or how many
+ *  steps are left. Nothing while it works or waits, nor for a goal the judge could not check. */
 export function verdictChipOf(state: SessionStateKey, v: DoneVerdict | null | undefined, t?: TurnVerdict | null): VerdictChip | null {
   const goal = state === 'idle' || state === 'asks' ? goalChipOf(t?.goal) : null;
-  if (goal) return goal;
+  // A failed done-check is a fact (an open PR, an unverified release); it outranks a judged "met".
+  if (goal && !(goal.tone === 'ok' && state === 'idle' && v?.state === 'open')) return goal;
   if (!v || state !== 'idle') return null;
   if (v.state === 'done') return { tone: 'ok', word: '✓ Done', why: 'Idle · its done-check passed' };
   if (v.state === 'open') {

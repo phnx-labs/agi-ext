@@ -122,6 +122,11 @@ test('the goal read wins over the done-check on an idle card and rides beside an
   for (const st of ['working', 'waiting', 'ended'] as const) expect(verdictChipOf(st, done, partly)).toBeNull();
   // Unclear, or partly with nothing named as left: the done-check speaks as before.
   expect(verdictChipOf('idle', done, turn({ state: 'unclear', statement: '', left: [], proof: [] }))?.word).toBe('✓ Done');
+  // A failed done-check outranks a judged "met"; "N left" still shows over it.
+  const met = turn({ state: 'met', statement: 'Ship 1.2', left: [], proof: [] });
+  const open = { state: 'open' as const, gaps: ['open-pr'], at };
+  expect(verdictChipOf('idle', open, met)?.word).toBe('Not done');
+  expect(verdictChipOf('idle', open, partly)?.word).toBe('3 left');
   expect(goalChipOf(undefined)).toBeNull();
 });
 
