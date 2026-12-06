@@ -12,7 +12,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   "Blocked" red until you write to the agent. Settings > A card shows > Agent's latest update
   turns it off. Needs agents-cli 1.23.71 or later, which puts `latestUpdate` on the session row.
 - A session whose agent posted that it is blocked now stays Blocked across reloads and on every
-  machine, read from the session row rather than the last day of the activity stream.
+  machine, read from the session row rather than the last day of the activity stream. With an
+  agents-cli older than 1.23.71 no card reads Blocked; agents-cli updates itself within a day.
 
 ## [0.9.465] - 2026-12-04
 
