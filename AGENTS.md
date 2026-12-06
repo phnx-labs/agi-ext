@@ -324,6 +324,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   title row (last on it; right after the title on the pinned card) in place of Idle
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`.
+  The agent's newest `agents feed post` (the row's `latestUpdate`) is one line above its latest
+  words, which then take one line: a colored word (Update gold, Important amber, Blocked red until
+  you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,
+  owner 2026-12-06). The panel's Blocked state reads the same field, never activity events.
   An ask has no label and no reason row (the tint says it; owner video, 2026-11-07 0:42): the
   question in two lines, which opens to its full text on a click, and the Lead's draft as one
   ★ button on its line; ▾ opens every choice, Other… and Edit the draft (owner video, 2026-11-07

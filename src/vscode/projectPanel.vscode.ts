@@ -8,7 +8,6 @@ import { issuesMenu, nextMilestone, openMilestones, parseGoals, type Goals } fro
 import { resolveLaunchTarget, type LaunchTarget } from '../core/launchTarget';
 import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands } from '../core/pageFocus';
 import { mergeNow } from './prMerge.vscode';
-import { blockedSessions } from '../core/sessionUpdates';
 import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
 import { madeShelf, requestImageThumbs, sessionCardFields } from '../core/sessionCardFields';
@@ -1221,13 +1220,11 @@ class ProjectPanelController {
         return { ...r, tabHere: !!tab, tabIndex: tab ? tabNumbers.get(tab.terminal) : undefined, account: who?.account ?? who?.accountLabel ?? undefined };
       });
     const byId = new Map(this.presented().map((r) => [r.sessionId, r]));
-    const lastUserAt = (id: string) => { const live = byId.get(id) ?? byId.get('session_' + id); const turns = live?.userTurns ?? []; return turns.length ? turns[turns.length - 1]!.atMs : undefined; };
-    const blockedIds = new Set(blockedSessions(sessionPresentationStore.activityEvents(), lastUserAt).keys());
     const front = frontTerminal();
     const frontId = front ? terminals.getByTerminal(front)?.sessionId || null : null;
     // A tab whose session the stream bound after it came forward enters the history here.
     this.history.front(frontId || undefined, Date.now());
-    return { rows, byId, blockedIds, frontId, prefs: this.prefs() };
+    return { rows, byId, frontId, prefs: this.prefs() };
   }
 
   sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board' | 'peek'> = {}): { html: string; count: { shown: number; asks: number } } {
@@ -1252,7 +1249,7 @@ class ProjectPanelController {
 
   /** What the Sessions list and Settings' preview draw from: the rows, and how to draw each one. */
   private listOptions(p: ProjectRef, webview: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
-    const { rows, byId, blockedIds, frontId, prefs } = this.sessionFacts(p);
+    const { rows, byId, frontId, prefs } = this.sessionFacts(p);
     const previewUri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f)).toString();
     const thumbsFor = (s: SessionLike) => {
       const live = byId.get(s.sessionId);
@@ -1287,7 +1284,7 @@ class ProjectPanelController {
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
     const subject = currentAgentPanelSubject();
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, todayId: this.todayId, blockedIds, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
       youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
@@ -1297,8 +1294,8 @@ class ProjectPanelController {
   async nextNeedsYou(): Promise<void> {
     const p = await this.project().catch(() => null);
     const next = p && sessionPresentationStore.hasSeenReset() ? (() => {
-      const { rows, blockedIds, frontId, prefs } = this.sessionFacts(p);
-      return nextThatNeedsYou(rows, { selectedId: null, frontId, here: this.here(), prefs, todayId: this.todayId, blockedIds, memory: this.history });
+      const { rows, frontId, prefs } = this.sessionFacts(p);
+      return nextThatNeedsYou(rows, { selectedId: null, frontId, here: this.here(), prefs, todayId: this.todayId, memory: this.history });
     })() : undefined;
     if (!next) { vscode.window.setStatusBarMessage(p ? 'Nothing needs you: every other agent is working' : 'No project in this window', 4000); return; }
     this.select(next.row.sessionId, next.row.host, 'always');
@@ -2099,6 +2096,14 @@ ${MADE_CSS}
   .ic.mark { width: 11px; height: 11px; }
   .card .line { color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .card .line.said { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .card .line.said.one { -webkit-line-clamp: 1; margin-top: 2px; }
+  /* The agent's latest update: its level as a colored word, the title, the age (approved prototype, owner 2026-12-06). */
+  .card .line.upd { margin-top: 5px; display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--r-text); }
+  .card .line.upd .upd-k { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--r-gold-line); }
+  .card .line.upd b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .card .line.upd .upd-age { flex: none; margin-left: auto; color: var(--r-caption); font-size: 11px; }
+  .card .line.upd.lv-important .upd-k { color: var(--r-warn); }
+  .card .line.upd.lv-blocked .upd-k, .card .line.upd.lv-blocked b { color: var(--r-bad); }
   .card.compact .line.said { -webkit-line-clamp: 1; } .card.compact .ask, .card.compact .line.said { margin-top: 3px; }
   .card .line.live { color: var(--r-caption); margin-top: 3px; } .card .line .cmd { font-family: var(--vscode-editor-font-family); font-size: 11px; } .card .line .tool { font-weight: 600; font-size: 11px; }
   .card .ask { display: block; padding: 6px 8px; border-radius: 6px; background: var(--r-warn-tint); color: var(--r-text); font-size: 12px; line-height: 1.4; cursor: default; }
@@ -3513,7 +3518,7 @@ ${MADE_SCRIPT}
   // just turned on rings once where it appeared.
   const PIN_ONLY = new Set(['activity']);
   const ASK_PARTS = new Set(['asks', 'options', 'question', 'answerUndo']);
-  const PART_SEL = { description: '.said, .line:not(.live), .started, .fc-latest', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
+  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-latest > :not(.upd)', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
   const cpv = { mode: 'list', i: 0, hl: null, rang: null };
   function partOf(el) { const k = el && el.dataset && el.dataset.setting; return k && k.startsWith('cards.') ? k.slice(6) : null; }
   function cpvPane(box) { return box.querySelector('[data-cpv-pane="' + cpv.mode + '"]'); }

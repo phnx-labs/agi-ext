@@ -4,6 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.466] - 2026-12-06
+
+- A session card shows the agent's latest update for you, the last thing it posted with
+  `agents feed post`, as one line above its latest words: a small colored word, the update's
+  title and its age, with the full update on hover. "Update" is gold, "Important" amber, and
+  "Blocked" red until you write to the agent. Settings > A card shows > Agent's latest update
+  turns it off. Needs agents-cli 1.23.71 or later, which puts `latestUpdate` on the session row.
+- A session whose agent posted that it is blocked now stays Blocked across reloads and on every
+  machine, read from the session row rather than the last day of the activity stream.
+
 ## [0.9.465] - 2026-12-04
 
 - Clicking a session card, its focus or resume icon, or a row in Resume Session no longer pops

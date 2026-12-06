@@ -22,6 +22,7 @@ import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
 import { madeChip, type MadeItem, type PrFact } from './madeRow';
+import { cardUpdateOf, type LatestUpdate } from './sessionUpdates';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 
 export interface ProjectRef {
@@ -305,6 +306,8 @@ export interface SessionLike {
   recap?: { text: string; at: string };
   /** The CLI's done-check (agents-cli `doneVerdict`); absent draws no verdict. */
   doneVerdict?: DoneVerdict;
+  /** The agent's newest `agents feed post` (agents-cli `latestUpdate`); absent draws no update line. */
+  latestUpdate?: LatestUpdate;
   /** How its last turn ended (agents-cli `turnVerdict`): the Sessions tab files an idle card that
    *  stopped on a question or with work undone under Needs you (`stoppedShortOf`). */
   turnVerdict?: TurnVerdict;
@@ -488,10 +491,22 @@ function plain(text: string): string {
 
 /** The card's preview line: the agent's latest words, else (it has not spoken yet) your
  *  own prompt, marked "You:" so it never reads as the agent's (owner video, 2026-10-19 12:58 AM). */
-function saidLine(s: SessionLike, said: string): string {
-  if (said) return `<div class="line said">${escapeHtml(said)}</div>`;
+function saidLine(s: SessionLike, said: string, one = false): string {
+  const cls = one ? 'line said one' : 'line said';
+  if (said) return `<div class="${cls}">${escapeHtml(said)}</div>`;
   const yours = plain(s.request?.headline ?? '');
-  return yours ? `<div class="line said you"><b>You:</b> ${escapeHtml(yours)}</div>` : '';
+  return yours ? `<div class="${cls} you"><b>You:</b> ${escapeHtml(yours)}</div>` : '';
+}
+
+const UPDATE_WORD: Record<LatestUpdate['level'], string> = { milestone: 'Update', important: 'Important', blocked: 'Blocked' };
+
+/** The agent's newest post for you, one line above its latest words: its level as a colored
+ *  word, its title and its age; the body on hover (approved prototype, owner 2026-12-06). */
+function updateLine(u: LatestUpdate | undefined, now: number): string {
+  if (!u) return '';
+  const word = UPDATE_WORD[u.level];
+  const tip = `${word} from the agent, ${ageWords(u.atMs, now)} ago\n${u.title}${u.detail ? `\n\n${u.detail}` : ''}`;
+  return `<div class="line upd lv-${u.level}" title="${escapeHtml(tip)}"><span class="upd-k">${word}</span><b>${escapeHtml(u.title)}</b><span class="upd-age">${ageWords(u.atMs, now)}</span></div>`;
 }
 
 /** Whether the pinned card's title renames the session, and why not when it cannot:
@@ -724,9 +739,6 @@ export interface SessionListOptions {
   madeFor?: (s: SessionLike) => SessionMade | null;
   /** Today's goal ticket (`linear goals`), so its sessions carry ☀ and can be filtered. */
   todayId?: string;
-  /** Sessions whose agent posted that it is blocked and you have not written since
-   *  (status.blocked on the stream, `blockedSessions`); ids without a `session_` prefix. */
-  blockedIds?: ReadonlySet<string>;
   /** The shortcut the search icon names ("⌘K", "Ctrl+K"). */
   searchKey?: string;
   /** The project shown, so a card filed under another name says so in its ⋯ menu. */
@@ -1142,7 +1154,10 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const ours = new Set([opts.here.workspace, ...(opts.here.folders ?? [])].map((f) => f.toLowerCase()));
   const repoTag = repo && !ours.has(repo.toLowerCase()) ? `<span class="repo" title="${escapeHtml(displayHome(s.cwd!))}">${escapeHtml(repo)}</span>` : '';
   const fx = `${s.fast ? '<span class="fast" title="Fast mode">⚡</span>' : ''}${s.effort === 'high' || s.effort === 'xhigh' || s.effort === 'max' ? `<span class="hi" title="${escapeHtml(s.effort)} reasoning effort">◆</span>` : ''}`;
-  const preview = ask || saidLine(s, said);
+  // A blocked post is also the open ask agents-cli raised from it, so a card showing that ask draws no second line for it.
+  const cardUpd = cards.update ? cardUpdateOf(s) : undefined;
+  const upd = cardUpd && !(ask && cardUpd.level === 'blocked') ? updateLine(cardUpd, now) : '';
+  const preview = `${upd}${ask || saidLine(s, said, !!upd)}`;
   // What it was started with: a card part, off by default, its words only (owner video, 2026-10-19 1:32 AM).
   const started = cards.firstMessage && s.startedAs && cleanTitle(s.startedAs) !== title ? `<div class="started" title="${escapeHtml(`Started with: ${s.startedAs}`)}">${escapeHtml(plain(s.startedAs))}</div>` : '';
   const strip = cards.chips && chips ? `<div class="cstrip">${chips}</div>` : '';
@@ -1151,7 +1166,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // The Sessions tab: its question, then its last steps in place of the latest line, which is the newest step.
   const steps = opts.steps && !opts.compact ? lastSteps(s, opts.avatar, board && !strip ? age : '') : '';
   const text = opts.compact ? (cards.description ? preview : '') : steps
-    ? `${started}${ask}${steps}`
+    ? `${started}${upd}${ask}${steps}`
     : cards.description
       ? `${started}${preview}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}`
       : ask;
@@ -1213,7 +1228,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // follows the front tab and nothing else (owner video, 2026-11-07 0:04). Its children never
   // change in number, and the reply box (data-keep) is never patched, so typing survives every update.
   function frontBody(): string {
-    const latest = recapBlock(s, now) || saidLine(s, said);
+    const latest = `${upd}${recapBlock(s, now) || saidLine(s, said, !!upd)}`;
     // The Made shelf the Active Session sidebar draws (renderMadeShelf), drawn by the page
     // from the shelf's fields; data-keep keeps a scrolled shelf through every update.
     const madeBlock = opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
@@ -1293,7 +1308,7 @@ function listedSessions(rows: SessionLike[], opts: SessionListOptions): { row: S
   return opts.prefs.todayOnly && opts.todayId ? visible.filter(({ row }) => onTicket(row, opts.todayId)) : visible;
 }
 
-const blockedBy = (opts: SessionListOptions) => (r: SessionLike) => !!opts.blockedIds?.has(r.sessionId.replace(/^session_/, ''));
+const isBlocked = (r: SessionLike) => cardUpdateOf(r)?.level === 'blocked';
 
 /** This window's session tabs, in tab order: what the arrows walk. */
 function sessionTabs(all: { row: SessionLike; place: SessionPlace }[]): SessionLike[] {
@@ -1303,7 +1318,7 @@ function sessionTabs(all: { row: SessionLike; place: SessionPlace }[]): SessionL
 /** Agents: Next Agent That Needs You: the session tab › would front in
  *  Next-that-needs-you, from whatever is in front (a shell or an editor included). */
 export function nextThatNeedsYou(rows: SessionLike[], opts: SessionListOptions & { memory: FrontMemory }): { row: SessionLike; why: string } | undefined {
-  return nextNeedsYou(sessionTabs(listedSessions(rows, opts)), opts.frontId, opts.memory, blockedBy(opts));
+  return nextNeedsYou(sessionTabs(listedSessions(rows, opts)), opts.frontId, opts.memory, isBlocked);
 }
 
 /** The Sessions tab: a header with its controls, the front tab's card pinned on top,
@@ -1319,7 +1334,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const { here, prefs } = opts;
   const today = (r: SessionLike) => onTicket(r, opts.todayId);
   const all = listedSessions(rows, opts);
-  const blocked = blockedBy(opts);
+  const blocked = isBlocked;
   const tabHere = (x: { place: SessionPlace }) => x.place.kind === 'here';
   // The front tab's session is pinned on top and keeps its own place in the list too; while
   // the pointer rests on a card in the Sessions tab, that session is (owner, 2026-11-27 9:46 AM).
@@ -1329,7 +1344,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
   // The listed copy of the front session asks with its question only: its answers are on the pinned card.
   // Compact: the title row, the agent's latest line and what it made; no ask box, no previews.
-  const shown: CardSettings = prefs.view === 'compact' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false } : cards;
+  const shown: CardSettings = prefs.view === 'compact' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false, update: false } : cards;
   const listedCards: CardSettings = { ...shown, asks: shown.asks === 'off' ? 'off' : 'question' };
   // A Favorites copy also asks with its question only: the answers stay on its own card.
   // `inline`: a card in the Sessions tab's Needs you, which answers in place.

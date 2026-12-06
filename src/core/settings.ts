@@ -200,6 +200,8 @@ export interface CardSettings {
   /** ⌘K's state pill on the title row: Asks and Blocked ring, Running breathes (owner, 2026-10-22 12:30 PM). */
   state: boolean;
   verdict: boolean;
+  /** The agent's newest update for you (`agents feed post`), one line above its latest words. */
+  update: boolean;
   /** What the session was started with, under the title; off by default (owner video, 2026-10-19 1:32 AM). */
   firstMessage: boolean;
   /** The shell command a working agent runs, under its words; off by default (owner video, 2026-10-22 6:42 AM). */
@@ -216,14 +218,14 @@ export interface CardSettings {
 }
 
 /** The parts a card can leave out, as Settings lists them. */
-export const CARD_PARTS = ['description', 'command', 'chips', 'previews', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity'] as const;
+export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity'] as const;
 
 /** What Sessions lists under the pinned card, as Settings > Session list toggles it. */
 export const LIST_PARTS = ['list', 'favorites', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
   asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips',
-  description: true, chips: true, previews: true, machine: true, age: true, state: true, verdict: true, firstMessage: false,
+  description: true, chips: true, previews: true, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
   command: false, activity: true, favorites: true, list: true, finishedGroups: false,
 };
 
@@ -238,7 +240,7 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     click: v?.click === 'show' ? 'show' : d.click,
     answerUndo: v?.answerUndo === 'five' ? 'five' : d.answerUndo,
     made: v?.made === 'previews' ? 'previews' : d.made,
-    description: part('description'), chips: part('chips'), previews: part('previews'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), firstMessage: part('firstMessage'),
+    description: part('description'), chips: part('chips'), previews: part('previews'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
     command: part('command'), activity: part('activity'),
     favorites: part('favorites'), list: part('list'), finishedGroups: part('finishedGroups'),
   };

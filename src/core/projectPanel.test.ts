@@ -786,13 +786,23 @@ test('prs: the author shows as their cached GitHub avatar, only one from avatars
 test('a session whose agent posted blocked leads its urgency, as Blocked', () => {
   const rows = [
     row({ sessionId: 'ask', phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open' }, tabHere: true }),
-    row({ sessionId: 'session_stuck', phase: 'idle', liveStatus: 'idle', tabHere: true }),
+    row({ sessionId: 'session_stuck', phase: 'idle', liveStatus: 'idle', tabHere: true, latestUpdate: { title: 'Need npm login', detail: '', atMs: NOW - 60_000, level: 'blocked' } }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), blockedIds: new Set(['stuck']) })
+  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
   expect(html.indexOf('data-session="session_stuck"')).toBeLessThan(html.indexOf('data-session="ask"'))
   expect(html).toMatch(/class="card st-blocked"[^>]*data-session="session_stuck"/)
   expect(html).toContain('<span class="pill st-blocked"><i></i>Blocked</span>')
-  expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('st-blocked')
+  const answered = rows.map((r) => (r.sessionId === 'session_stuck' ? { ...r, userTurns: [{ atMs: NOW - 1000 }] } : r))
+  expect(renderSessions(answered, NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('st-blocked')
+})
+
+test("a card shows the agent's latest update above its latest words, its level as a colored word (owner, 2026-12-06)", () => {
+  const upd = (level: 'milestone' | 'important' | 'blocked') => row({ sessionId: `s-${level}`, phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Nothing new was released this turn.', latestUpdate: { title: 'Shared pages no longer reload', detail: 'PR #256 merged', atMs: NOW - 2 * 3_600_000, level } })
+  const html = renderSessions([upd('milestone'), upd('important'), upd('blocked')], NOW, { selectedId: null, here: HERE, prefs: prefs() })
+  expect(html).toMatch(/<div class="line upd lv-milestone" title="[^"]*"><span class="upd-k">Update<\/span><b>Shared pages no longer reload<\/b><span class="upd-age">2h<\/span><\/div><div class="line said one">Nothing new was released this turn.<\/div>/)
+  expect(html).toContain('<span class="upd-k">Important</span>')
+  expect(html).toContain('<span class="upd-k">Blocked</span>')
+  expect(renderSessions([row({ sessionId: 'plain', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'hi' })], NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('line upd')
 })
 
 const SHELL = { id: 'b1', description: 'Poll prod until the segment closes', startedAtMs: NOW - 6 * 60_000 }
