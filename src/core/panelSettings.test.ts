@@ -27,9 +27,9 @@ test('each Settings control writes its own key and nothing else', () => {
   const html = renderPanelSettings({ settings: base, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
   expect(manifest.contributes.commands.some((c) => c.command === 'agents.newSecondaryAgent')).toBe(true)
   expect(manifest.contributes.keybindings.some((k) => k.command === 'agents.newSecondaryAgent')).toBe(false)
-  // ⌘⇧K is Home, which holds your pages; ⌘⇧B opens the built-in browser in a new tab (owner, 2026-12-07); New Split (Side) keeps ⌘⇧V.
+  // ⌘⇧K is Home, which holds your pages; ⌘⇧B opens Pages, your pinned and recent pages (owner, 2026-12-07: "where did that go"); New Split (Side) keeps ⌘⇧V.
   const on = (key: string) => manifest.contributes.keybindings.filter((k) => k.key === `ctrl+${key}` || k.mac === `cmd+${key}`).map((k) => `${k.command} ${k.key} ${k.mac}`)
-  expect(on('shift+b')).toEqual(['workbench.action.browser.open ctrl+shift+b cmd+shift+b'])
+  expect(on('shift+b')).toEqual(['agents.pages.open ctrl+shift+b cmd+shift+b'])
   expect(on('shift+k')).toEqual(['agents.sessions.open ctrl+shift+k cmd+shift+k'])
   expect(on('shift+v')).toEqual(['agents.newAgentVSplit ctrl+shift+v cmd+shift+v'])
   expect(html).toMatch(/data-setting="secondaryAgent"[^>]*>(<option[^>]*>[^<]*<\/option>)*<option value="CX" selected>Codex/)
