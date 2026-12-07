@@ -1075,8 +1075,10 @@ type Step = NonNullable<SessionLike['timeline']>['steps'][number];
 
 /** One step with its clock time; a harness's own "Recap:" label is dropped. Your step shows
  *  your picture when the Sessions tab has it, else the word You; `tail` ends the line (the card's age). */
-/** A screenshot path in your message, as Cmd+V types it (`zion:/…/attachments/x.png`) or bare. */
-const PASTED_IMAGE_RE = /(?:[\w.-]+:)?(?:\/|~\/)[^\n]*?\.(?:png|jpe?g|gif|webp|heic)\b/gi;
+/** A screenshot path in your message, as Cmd+V types it (`zion:/…/attachments/x.png`) or bare:
+ *  it starts a word (so `src/a.ts` or `1/2` never opens one), its folders hold no space, and
+ *  only its file name may (a CleanShot name carries them). */
+const PASTED_IMAGE_RE = /(?<![\w/.~-])(?:[\w.-]+:)?~?\/(?:[^\s/]+\/)*[^/\n]*?\.(?:png|jpe?g|gif|webp|heic)\b/gi;
 
 /** Your words with each screenshot you pasted drawn as its thumbnail (owner, 2026-12-07:
  *  "provide a preview of this image… so users can see what the screenshot was"); a path this

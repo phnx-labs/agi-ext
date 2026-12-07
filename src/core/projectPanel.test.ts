@@ -1080,6 +1080,13 @@ test('a screenshot you pasted shows as its thumbnail in the pinned card Activity
   expect(shown).toContain('tested it and it worked..')
   expect(shown).not.toContain('CleanShot')
   expect(shown).not.toContain('zion:')
+  // Only the path itself: a path-like word before it, or a fraction, keeps your words.
+  const two = row({ ...live, timeline: { steps: [{ text: `fix src/core/foo.ts, the 1/2 case, then see ${path} and /Users/me/.agents/.history/attachments/b.png ok`, at: new Date(NOW - 60_000).toISOString(), source: 'user' }] } })
+  const seen: string[] = []
+  const html = renderSessions([two], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }), pastedImage: (p: string) => { seen.push(p); return { path: p, label: 'x', uri: 'u' } } })
+  expect(seen).toEqual([path, '/Users/me/.agents/.history/attachments/b.png'])
+  expect(html).toContain('fix src/core/foo.ts, the 1/2 case, then see')
+  expect(html).toContain('ok</span>')
   // Not on this machine: your words as they were.
   expect(draw(() => undefined)).toContain('zion:/Users/muqsit/.agents/.history/attachments/CleanShot-2026-12-07-at-10.03.25-AM.png - tested it')
 })
