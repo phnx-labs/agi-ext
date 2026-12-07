@@ -357,7 +357,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   ticket, pages and docs, on one line that never scrolls: each chip is its lead item (what the
   latest reply names, then the newest), which a click opens, a title cut at 120 px, a ready lead
   PR's ring, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
-  Short of room, `fitStrip` in the page script moves whole chips into one trailing `+N ▾`
+  Short of room, `fitStrip` in the page script moves whole chips into one trailing `+N more ▾`
   (`.mover`, a `.mmore` like a group's, its list under each app's heading): the ticket and pages
   first, then a trailing shared group, then gives the lead's title down to its first 8 characters,
   and only then moves a PR chip. No chip is ever a bare icon (owner, 2026-12-07). The last row's hover icons

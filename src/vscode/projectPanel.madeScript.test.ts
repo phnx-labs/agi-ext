@@ -163,7 +163,7 @@ test('chips that do not fit move whole into one +N ▾ whose list names them und
   const strip = fullStrip();
   expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
   expect(shown(strip).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mover']);
-  expect(drawnText(mover(strip))).toBe('+4');
+  expect(drawnText(mover(strip))).toBe('+4 more');
   expect(menuOf(strip)).toEqual(['# Pull requests · 2', '#7219 Sixtyfour: finish its setup', '#243', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', 'Release notes']);
   // A PR's word keeps its color in the list.
   expect((mover(strip).querySelector('.mrow .mw.pr-bad') as unknown as HTMLElement).textContent).toBe('Conflicts');
@@ -224,7 +224,7 @@ test('a card with no Made read yet moves its PRs, ticket and folder into +N ▾ 
   tick++;
   deliver({ type: 'html', tab: 'sessions', html: narrow() });
   expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
-  expect(shown(strip).map(drawnText)).toEqual(['agents-cli #7219', '+3']);
+  expect(shown(strip).map(drawnText)).toEqual(['agents-cli #7219', '+3 more']);
   expect(menuOf(strip)).toEqual(['# Pull requests · 1', 'agi-ext #250', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', '.agents/artifacts/made-row']);
   noBareIcon(strip);
 });
