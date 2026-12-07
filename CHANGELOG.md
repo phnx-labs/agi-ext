@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.469] - Unreleased
+
+- A Made row short of room no longer shrinks chips to a bare icon, which read as a lone file icon
+  in a box. Chips that do not fit move whole into one `+N ▾` at the end of the row; it lists every
+  item they held under its app's heading (Pull requests · 2, Tickets · 1, Pages and docs · 1), each
+  with its title, a PR's word in its color and its age, and a row opens as the chip did. The ticket
+  and pages go first, then shared pages, then the lead's title shortens, and a PR goes last. A card
+  whose Made read has not arrived yet uses the same `+N ▾`.
+
 ## [0.9.468] - Unreleased
 
 - A session card's Made row is one chip per app on one line that no longer scrolls: shared pages,
