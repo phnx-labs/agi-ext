@@ -1138,7 +1138,7 @@ function activityTimeline(s: SessionLike, o: { skip?: Step; asking: boolean; pas
   });
   const earlier = s.timeline?.earlier?.steps ?? 0;
   const items = withDays([...steps, ...posts].sort((a, b) => b.at - a.at)) + (earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '');
-  return `<div class="fc-act"><ol tabindex="0" aria-label="What happened, newest first"${items ? '' : ' hidden'}>${items}</ol></div>`;
+  return `<div class="fc-act"><ol${items ? '' : ' hidden'}>${items}</ol></div>`;
 }
 
 /** The judge's goal read on the pinned card, as progress rather than a warning chip (approved
@@ -1341,7 +1341,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so a lead line, a recap or a goal coming and going never shifts the
     // Made shelf or the timeline to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${lead}</div><div class="fc-scroll"><div class="fc-latest">${latest}</div>${timeline}</div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${lead}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}</div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const sidebar = `<button class="act" data-open-sidebar title="Open the Active Session sidebar: tools, reasoning and everything it made" aria-label="Open the Active Session sidebar">${glyph('sidebar')}</button>`;
     const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${stateWord}${frontAge}${copy}<span class="fc-acts">${sidebar}${go}${menu}</span></div>`;

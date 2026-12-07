@@ -2058,7 +2058,7 @@ ${MADE_CSS}
   .fc-made button.mk, .fc-made button.mk-open { color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .fc-made button.mk-open { background: transparent; border: 0; }
   .fc-act ol[hidden] { display: none; }
-  .fc-act ol:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .fc-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
   .fc-act li.fc-day { display: block; margin-top: 2px; font-size: 10px; color: var(--r-faint); white-space: nowrap; }
   .card .started { margin-top: 2px; font-size: 10.5px; color: var(--r-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2565,7 +2565,7 @@ ${MADE_SCRIPT}
     for (const li of steps) li.classList.remove('whole');
     for (const li of steps) {
       li.classList.add('whole');
-      if (li.getBoundingClientRect().bottom - box.getBoundingClientRect().top > box.clientHeight) { li.classList.remove('whole'); break; }
+      if (li.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop > box.clientHeight) { li.classList.remove('whole'); break; }
     }
     box.scrollTop = actStick ? 0 : box.scrollHeight - back;
   }
@@ -3802,8 +3802,8 @@ ${MADE_SCRIPT}
       }
       return;
     }
-    // The reply box and the filter bar take their own keys; the activity box scrolls with the arrow keys.
-    if (e.target.closest && e.target.closest('.fc-reply, .fc-act ol, .hfind')) return;
+    // The reply box and the filter bar take their own keys; the card's body scrolls with the arrow keys.
+    if (e.target.closest && e.target.closest('.fc-reply, .fc-scroll, .hfind')) return;
     // Other…: Enter sends what was typed (with the same Undo setting), Escape closes the box.
     const input = e.target.closest && e.target.closest('[data-ask-input]');
     if (input) {

@@ -598,7 +598,7 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html).not.toContain('Tab 1 of 1')
   expect(html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='))).not.toContain('class="pill')
   // Its fixed wrappers: the ask, then a box that scrolls (recap, steps), then Made and the reply box; the grip under it sets the height.
-  expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-scroll">')
+  expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')
   expect(html).toContain('<div class="fc-grip" role="separator"')
   // Settings > A card shows: Age off takes it off the pinned card too; a screen reader still hears the state.
   const bare = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })
@@ -659,7 +659,7 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
   // The recap's age is on its hover only: no clock beside it.
   expect(html).toContain('<div class="fc-recap" title="Claude&#39;s recap, 20 min ago\nFixed the save error; next is the release.">Fixed the save error; next is the release.</div>')
   // Every step, newest first, then how many came before; no heading, no switch.
-  expect(html).toContain('<div class="fc-act"><ol tabindex="0" aria-label="What happened, newest first">')
+  expect(html).toContain('<div class="fc-act"><ol>')
   expect([5, 4, 3, 2, 1].map((i) => html.indexOf(`step ${i}<`)).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toContain('<li class="fc-earlier">12 earlier steps</li></ol>')
   expect(html).toMatch(/<li class="you"><time>[^<]*<\/time><span class="w">›<\/span><span class="fc-at">step 4<\/span><\/li>/)
@@ -676,7 +676,7 @@ test('the pinned card leads with one line picked by its state: what it does and 
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const base = { sessionId: 'f', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Checking whether the listing went live', at: at(1) }] }, userTurns: [{ atMs: NOW - 33_000 }] }
   const draw = (o: Partial<SessionLike>) => renderSessions([row({ ...base, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs() })
-  const lead = (h: string) => h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-scroll">'))
+  const lead = (h: string) => h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">'))
   const head = (h: string) => h.slice(h.indexOf('<div class="top">'), h.indexOf('<div class="fc-body">'))
   const question = { key: 'k', kind: 'question', openedAt: at(4), question: { text: 'Submit the form?' }, choices: [{ id: 'yes', label: 'Yes' }] }
   // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
@@ -1084,7 +1084,7 @@ test("the pinned card's timeline: newest first, your messages, its words and pos
   expect(off).not.toContain('class="fc-act"')
   expect(off).toContain('<div class="fc-latest"><div class="line upd lv-important"')
   // Nothing to show: the box is there, hidden, so the patch still pairs it by position.
-  expect(pinOf(draw({ ...live, updates: undefined, timeline: { steps: [] } }))).toContain('<div class="fc-act"><ol tabindex="0" aria-label="What happened, newest first" hidden></ol></div>')
+  expect(pinOf(draw({ ...live, updates: undefined, timeline: { steps: [] } }))).toContain('<div class="fc-act"><ol hidden></ol></div>')
 })
 test('the timeline marks each day when it spans more than one, the newest day first', () => {
   const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1,
