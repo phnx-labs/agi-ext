@@ -351,7 +351,7 @@ export function setAgentPanelSubjectFromProject(sessionId: string, host?: string
   void activeProvider?.refreshIfVisible();
 }
 
-/** Bring the Active Session sidebar up (the Project panel's "Open the sidebar ›"). */
+/** Bring the Active Session sidebar up (the panel icon on the Project panel's pinned card). */
 export function revealAgentPanel(): void {
   activeProvider?.reveal();
 }
@@ -798,7 +798,7 @@ class AgentPanelProvider implements vscode.WebviewViewProvider {
     return s.title || s.agentName;
   }
 
-  /** "Open the sidebar ›": wherever the panel draws (its bar, or its own window),
+  /** The pinned card's panel icon: wherever the panel draws (its bar, or its own window),
    *  else its view, which VS Code resolves on the way. */
   reveal(): void {
     if (this.view) this.view.show(false);
