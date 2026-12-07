@@ -293,7 +293,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${part('Pull requests, pages and more', 'set-more', `
   <div class="sh">Pull requests and pages</div>
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}
-  <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
+  <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page in Pages (${kbd('B')}) or on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
   <div class="sh">Home shows <span class="shsub">a box hidden from its header\u2019s eye comes back here</span></div>
   ${HOME_ROWS.map((r) => toggle(`home.${r.key}`, r.label, r.sub, homePanels(s.home)[r.key])).join('')}
   <div class="sh">More</div>

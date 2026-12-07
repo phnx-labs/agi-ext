@@ -143,7 +143,7 @@ test('Settings > Pages: a click opens the same tab until it is set to a new one;
   expect(applyPanelSetting(base, 'pages.click', 'new')?.pages).toEqual({ click: 'new' })
   expect(applyPanelSetting(base, 'pages.click', 'sideways')).toBeNull()
   const html = renderPanelSettings({ settings: base, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', list: LIST })
-  expect(html).toContain('A pinned or recent page on Home (<kbd>⌘⇧K</kbd>)')
+  expect(html).toContain('A pinned or recent page in Pages (<kbd>⌘⇧B</kbd>) or on Home (<kbd>⌘⇧K</kbd>)')
   expect(html).toContain('<option value="same" selected>This tab</option>')
   expect(html).toContain('⌘-click does the other')
   const set = renderPanelSettings({ settings: { ...base, pages: { click: 'new' } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: 'Ctrl+Shift+', list: LIST })
