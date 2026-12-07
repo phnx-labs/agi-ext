@@ -455,18 +455,17 @@ export function startAutoLabelPoller(
   if (entry.autoLabelPollerId) return;
   if (entry.autoLabel || entry.label) return;
 
-  // Run immediately on start, then back off for subsequent polls.
-  pollFn().catch(() => {});
-
   let delay = intervalMs;
   const schedule = (): void => {
-    entry.autoLabelPollerId = setTimeout(async () => {
+    const id = setTimeout(async () => {
       // Stable label exists -> stop the drip entirely.
       if (entry.autoLabel || entry.label) {
         entry.autoLabelPollerId = undefined;
         return;
       }
       await pollFn().catch(() => {});
+      // pollFn itself stopped this poller (or a new one replaced it).
+      if (entry.autoLabelPollerId !== id) return;
       if (entry.autoLabel || entry.label) {
         entry.autoLabelPollerId = undefined;
         return;
@@ -475,8 +474,11 @@ export function startAutoLabelPoller(
       delay = Math.min(delay * 2, AUTO_LABEL_MAX_INTERVAL_MS);
       schedule();
     }, delay);
+    entry.autoLabelPollerId = id;
   };
+  // Scheduled before the immediate run, so a stop inside that run has a timer to clear.
   schedule();
+  pollFn().catch(() => {});
   console.log(`[TERMINALS] Started auto-label poller for terminal "${terminal.name}" (interval: ${intervalMs}ms, backoff cap: ${AUTO_LABEL_MAX_INTERVAL_MS}ms)`);
 }
 

@@ -8,9 +8,7 @@ const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'testdata', 'vie
 describe('summarizeAgentInventory', () => {
   test('counts signed-in installs and the healthy ones among them from agents view json', () => {
     const summary = summarizeAgentInventory(fixture);
-    expect(summary.agent).toBe('claude');
-    expect(summary.signedInCount).toBeGreaterThan(1);
-    expect(summary.healthyCount).toBeLessThanOrEqual(summary.signedInCount);
+    expect(summary).toEqual({ agent: 'claude', signedInCount: 7, healthyCount: 4 });
   });
 
   test('an out-of-credits install is signed in but not healthy', () => {

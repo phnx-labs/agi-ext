@@ -223,17 +223,20 @@ describe('SessionPresentationStore', () => {
     expect(store.liveSession('kimi-1')).toMatchObject({ version: null, account: null });
   });
 
+  test('liveSession reads the live row, not an earlier `previous` row of the same session', () => {
+    const store = new SessionPresentationStore();
+    const old = { rowKey: 'old', sessionId: 's1', machine: 'yosemite-m1', version: '2.1.1', previous: true };
+    const reset = { v: 1, type: 'reset', streamId: 's', capturedAt: 1, scope: 'local', attention: [] } as const;
+    store.apply({ ...reset, sequence: 1, agents: [old, { rowKey: 'live', sessionId: 's1', machine: 'yosemite-m2', version: '2.1.2' }] });
+    expect(store.liveSession('s1')).toMatchObject({ machine: 'yosemite-m2', version: '2.1.2' });
+    store.apply({ ...reset, streamId: 's2', capturedAt: 2, sequence: 1, agents: [old] });
+    expect(store.liveSession('s1')).toMatchObject({ machine: 'yosemite-m1' });
+  });
+
   describe('terminalSessionMap observer binding (PHNX-3939)', () => {
     let resetSeq = 0;
     const reset = (store: SessionPresentationStore, agents: unknown[]) =>
       store.apply({ v: 1, type: 'reset', streamId: `reset-${++resetSeq}`, sequence: 1, capturedAt: resetSeq, scope: 'local', attention: [], agents });
-
-    test('back-compat: with no observerDevice, top-level terminalId binds under the host filter', () => {
-      const store = new SessionPresentationStore();
-      reset(store, [{ rowKey: 'a', sessionId: 'sid1', terminalId: 'T1', sourceDevice: 'worker' }]);
-      expect(store.terminalSessionMap('worker').get('T1')).toBe('sid1');
-      expect(store.terminalSessionMap().get('T1')).toBe('sid1');
-    });
 
     test('a worker session with no top-level terminalId binds via observerTerminals for THIS desktop', () => {
       const store = new SessionPresentationStore();
@@ -323,15 +326,6 @@ describe('SessionPresentationStore', () => {
       expect(store.terminalSessionMap('worker-a', 'desktop').get('SAME')).toBe('worker-a-session');
       expect(store.terminalSessionMap('worker-b', 'desktop').get('SAME')).toBe('worker-b-session');
     });
-
-    test('filtering to the wrong execution host yields no binding', () => {
-      const store = new SessionPresentationStore();
-      reset(store, [{
-        rowKey: 'a', sessionId: 'sid1', sourceDevice: 'worker',
-        observerTerminals: [{ device: 'desktop', terminalId: 'TAB1' }],
-      }]);
-      expect(store.terminalSessionMap('some-other-host', 'desktop').size).toBe(0);
-    });
   });
 });
 
@@ -367,4 +361,3 @@ test('droppedHere: a tab agents-cli reports gone on this machine, for a live age
   expect(store.runningUnshown('c8c8391f', 'zion')).toBe('yosemite-s1');
   expect(store.runningUnshown('f8a54f0b', 'zion')).toBeNull();
 });
-

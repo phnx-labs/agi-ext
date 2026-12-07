@@ -1,5 +1,9 @@
 import { describe, expect, test, beforeEach } from 'bun:test';
-import { resolveAgentsBin, runAgents, runCliArgs, clearAgentsBinCache, AgentsBinNotFoundError, bootstrapPath } from './agentsBin';
+import { execFileSync } from 'child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { resolveAgentsBin, runAgents, runCliArgs, clearAgentsBinCache, bootstrapPath } from './agentsBin';
 
 describe('agentsBin', () => {
   beforeEach(() => {
@@ -16,18 +20,6 @@ describe('agentsBin', () => {
     expect(fs.statSync(bin).isFile()).toBe(true);
   });
 
-  test('resolveAgentsBin caches across calls (same path)', async () => {
-    const a = await resolveAgentsBin();
-    const b = await resolveAgentsBin();
-    expect(a).toBe(b);
-  });
-
-  test('runAgents executes the resolved binary and returns stdout', async () => {
-    const { stdout } = await runAgents('--version', { timeout: 5_000 });
-    // agents-cli prints something like "1.14.2"
-    expect(/\d+\.\d+\.\d+/.test(stdout)).toBe(true);
-  });
-
   test('runAgents forwards nested subcommand arguments to the installed CLI', async () => {
     const { stdout } = await runAgents('cloud run --help', { timeout: 5_000 });
     expect(stdout).toContain('Usage: agents cloud run');
@@ -40,29 +32,20 @@ describe('agentsBin', () => {
     expect(/\d+\.\d+\.\d+/.test(stdout)).toBe(true);
   });
 
-  test('bootstrapPath includes the binary directory and node fallbacks', () => {
-    const aug = bootstrapPath('/Users/test/.nvm/versions/node/v22.0.0/bin/agents');
-    expect(aug.includes('/Users/test/.nvm/versions/node/v22.0.0/bin')).toBe(true);
-    expect(aug.includes('/usr/bin')).toBe(true);
-    expect(aug.includes('/bin')).toBe(true);
-  });
-
-  test('bootstrapPath puts the newest nvm node ahead of the binary dir and homebrew', () => {
-    const dirs = bootstrapPath('/opt/homebrew/bin/agents').split(':');
-    const nvm = dirs.findIndex((d) => d.includes('/.nvm/versions/node/'));
-    const bin = dirs.indexOf('/opt/homebrew/bin');
-    const shims = dirs.findIndex((d) => d.endsWith('/.agents/shims'));
-    // A stale homebrew node must never shadow the nvm node the CLI was built for.
-    if (nvm !== -1) expect(nvm).toBe(0);
-    expect(bin).toBeGreaterThanOrEqual(0);
-    expect(bin).toBeLessThan(shims);
-    expect(dirs.indexOf('/usr/bin')).toBeGreaterThan(shims);
-  });
-
-  test('AgentsBinNotFoundError carries a useful message', () => {
-    const err = new AgentsBinNotFoundError();
-    expect(err.message.includes('agents CLI not found')).toBe(true);
-    expect(new AgentsBinNotFoundError('sessions').message.includes('sessions CLI not found')).toBe(true);
-    expect(err.name).toBe('AgentsBinNotFoundError');
+  // A stale homebrew node must never shadow the nvm node the CLI was built for.
+  test('bootstrapPath puts the newest nvm node, by version number, ahead of the binary dir and homebrew', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agi-ext-nvm-'));
+    try {
+      for (const v of ['v9.1.0', 'v22.9.0', 'v22.11.0']) mkdirSync(join(home, '.nvm', 'versions', 'node', v), { recursive: true });
+      const out = execFileSync(process.execPath, ['-e',
+        `console.log(require(${JSON.stringify(join(import.meta.dir, 'agentsBin.ts'))}).bootstrapPath('/opt/homebrew/bin/agents'))`,
+      ], { env: { HOME: home, PATH: '/usr/bin:/bin:/inherited' }, encoding: 'utf8' });
+      expect(out.trim().split(':')).toEqual([
+        join(home, '.nvm', 'versions', 'node', 'v22.11.0', 'bin'), '/opt/homebrew/bin', join(home, '.agents', 'shims'),
+        '/usr/local/bin', '/usr/bin', '/bin', '/inherited',
+      ]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

@@ -97,7 +97,7 @@ class LeadController implements LeadPanelBridge {
   private shownRefs = new Map<string, LeadRef>();
   private readonly changed = new vscode.EventEmitter<void>();
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(context: vscode.ExtensionContext) {
     this.status = vscode.window.createStatusBarItem('agents.lead', vscode.StatusBarAlignment.Left, 99);
     this.status.name = 'Lead';
     this.status.command = 'agents.lead.open';

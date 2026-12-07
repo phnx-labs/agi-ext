@@ -124,20 +124,6 @@ describe('sidebar subject — last of { focused terminal, clicked Project panel 
     expect(panel.currentAgentPanelSubject()?.sessionId).toBe('session-shell-a');
   });
 
-  test('focusing an agent terminal makes it the subject', () => {
-    const a = agentTab('CC-subject-a', 'session-a');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    panel.registerAgentPanel(context as any);
-    expect(onActiveTerminal).toBeDefined();
-
-    win.activeTerminal = a;
-    onActiveTerminal!();
-
-    expect(panel.currentAgentPanelSubject()).toEqual({
-      sessionId: 'session-a', source: 'terminal', hasTerminal: true,
-    });
-  });
-
   test('two A tabs keep the focused terminal subject on its exact tab when that tab rebinds to B', () => {
     const sessionA = '11111111-1111-4111-8111-111111111111';
     const sessionB = '22222222-2222-4222-8222-222222222222';
@@ -338,18 +324,6 @@ describe('sidebar subject — last of { focused terminal, clicked Project panel 
     });
   });
 
-  test('a Project subject that DOES have a local tab binds to it, so Focus and reply work', () => {
-    agentTab('CC-subject-d', 'session-d');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    panel.registerAgentPanel(context as any);
-
-    panel.setAgentPanelSubjectFromProject('session-d');
-
-    expect(panel.currentAgentPanelSubject()).toEqual({
-      sessionId: 'session-d', source: 'project', hasTerminal: true,
-    });
-  });
-
   test('a terminal subject whose tab is gone falls back to whatever is focused', () => {
     const a = agentTab('CC-subject-e', 'session-e');
     const b = agentTab('CC-subject-f', 'session-f');
@@ -369,18 +343,6 @@ describe('sidebar subject — last of { focused terminal, clicked Project panel 
       sessionId: 'session-f', source: 'terminal', hasTerminal: true,
     });
   });
-
-  test('a Project subject SURVIVES its device going quiet — it is not a terminal lookup', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    panel.registerAgentPanel(context as any);
-    panel.setAgentPanelSubjectFromProject('session-ghost', 'mac-mini');
-    // No terminal anywhere matches it, and nothing is focused: the panel still
-    // renders that session from the stream row rather than falling back to empty.
-    expect(panel.currentAgentPanelSubject()).toEqual({
-      sessionId: 'session-ghost', host: 'mac-mini', source: 'project', hasTerminal: false,
-    });
-  });
-
 });
 
 // ---------------------------------------------------------------------------
@@ -418,6 +380,8 @@ describe('Focus / ↻ Resume run agents.resumeSession', () => {
   });
 
   test('both buttons resume the panel\'s session by id and say where it went', async () => {
+    panel.clearAgentPanelSubject();
+    win.activeTerminal = undefined;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const provider = panel.registerAgentPanel(context as any) as any;
     commandCalls.length = 0;

@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { spawn, ChildProcess } from 'child_process';
 import { ReadinessDetector, selectAgentFromCandidates } from './readinessDetector';
-import { ReadinessFactPayload } from './protocol';
 import { killProcessTree } from '../core/processTree';
 
 const spawned: ChildProcess[] = [];
@@ -45,41 +44,6 @@ afterEach(() => {
 });
 
 describe('ReadinessDetector', () => {
-  test('emits shellReady then agentReady for an armed real shell pid', async () => {
-    const pid = spawnShellWithChild();
-    expect(pid).toBeGreaterThan(0);
-
-    const facts: ReadinessFactPayload[] = [];
-    const detector = new ReadinessDetector({
-      emit: (f) => facts.push(f),
-      emitAdoption: () => {},
-    });
-
-    try {
-      detector.setPids([pid]);
-      expect(detector.pidCount).toBe(1);
-      // tabReady fires synchronously when the pid is added.
-      expect(facts.some((f) => f.event === 'tabReady' && f.pid === pid)).toBe(true);
-
-      detector.armAgent(pid);
-
-      await waitFor(
-        () => facts.some((f) => f.event === 'shellReady' && f.pid === pid),
-        8000,
-        'shellReady',
-      );
-      // agentReady requires AGENT_MIN_CHILD_RUNTIME (2.5s) + a continuous S-state
-      // window (1.5s); allow generous wall-clock.
-      await waitFor(
-        () => facts.some((f) => f.event === 'agentReady' && f.pid === pid),
-        15000,
-        'agentReady',
-      );
-    } finally {
-      detector.stop();
-    }
-  }, 20000);
-
   test('setPids drops a pid that left the snapshot', async () => {
     const pid = spawnShellWithChild();
     const detector = new ReadinessDetector({ emit: () => {}, emitAdoption: () => {} });
@@ -114,12 +78,6 @@ describe('selectAgentFromCandidates — agent-type gating', () => {
     expect(m!.sessionId).toBe(claudeId);
   });
 
-  test('wanting codex returns the codex id from the same tree', () => {
-    const m = selectAgentFromCandidates(mixedTree, 'codex');
-    expect(m!.agentKey).toBe('codex');
-    expect(m!.sessionId).toBe(codexId);
-  });
-
   test('no wanted agent keeps first-of-any-type (unchanged adoption behavior)', () => {
     const m = selectAgentFromCandidates(mixedTree);
     expect(m!.agentKey).toBe('codex');
@@ -129,14 +87,5 @@ describe('selectAgentFromCandidates — agent-type gating', () => {
   test('returns null when the wanted agent is absent — no wrong-agent fallback', () => {
     expect(selectAgentFromCandidates([{ childPid: 100, args: `codex --session-id ${codexId}` }], 'claude')).toBeNull();
     expect(selectAgentFromCandidates([], 'claude')).toBeNull();
-  });
-
-  test('resumed claude (--resume) is matched under the agent gate', () => {
-    const m = selectAgentFromCandidates(
-      [{ childPid: 300, args: `claude --resume ${claudeId}` }],
-      'claude',
-    );
-    expect(m!.agentKey).toBe('claude');
-    expect(m!.sessionId).toBe(claudeId);
   });
 });

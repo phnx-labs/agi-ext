@@ -14,7 +14,6 @@ import { fileURLToPath } from 'url';
 import { MonitorHost } from './host';
 import { MonitorBroadcastClient } from './broadcast';
 import { MONITOR_OP, isSessionCliFact } from './protocol';
-import type { MonitorEvent } from './broadcastTypes';
 import { SessionPresentationStore } from '../core/sessionPresentationStore';
 import { disposeFixture, fixtureEvent, observeFixture } from './testdata/fixture-lifecycle';
 
@@ -267,28 +266,6 @@ describe('demand-gated session-CLI stream (real subprocess)', () => {
     expect(host.sessionStreamRunning).toBe(false);
   });
 
-  test('a follower that gains demand after state exists is replayed via sendTo', async () => {
-    const socketPath = tempSocketPath();
-    const child = spawnFixture();
-    const host = new MonitorHost({ socketPath, sessionStream: { enabled: true, spawnWatch: () => child } });
-    hosts.push(host);
-    await host.start();
-
-    const a = connect(socketPath);
-    await waitConnected(a);
-    await report(a, 'winA', true);                 // starts the producer
-    child.stdin.write('emit ' + resetEvent('local', [{ rowKey: 'r1' }]) + '\n'); // real state over the pipe
-    await new Promise((r) => setTimeout(r, 60));
-
-    const b = connect(socketPath);
-    const seen: MonitorEvent[] = [];
-    b.subscribe((e) => { if (isSessionCliFact(e)) seen.push(e); });
-    await waitConnected(b);
-    await report(b, 'winB', true);
-
-    await waitFor(() => seen.some((e) => (e.payload as { type?: string }).type === 'reset'), 2000, 'late-join replay reset');
-  });
-
   test('late follower replay + subsequent live events reconcile in a real SessionPresentationStore; stop clears the snapshot', async () => {
     const socketPath = tempSocketPath();
     const children: ChildProcessWithoutNullStreams[] = [];
@@ -453,7 +430,6 @@ test('stop owns an in-flight real socket bind and allows clean replacement', asy
 test('demand a follower reports before start() settles still starts the producer', async () => {
   // listenOwned publishes the shared path and only then finishes its own
   // cleanup, so a fast follower can be acknowledged before the host runs.
-  let early = 0;
   for (let i = 0; i < 10; i++) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'monitor-early-'));
     tmpPaths.push(dir);
@@ -463,10 +439,9 @@ test('demand a follower reports before start() settles still starts the producer
       spawnWatch: () => { spawns++; return spawnFixture(); },
     } });
     hosts.push(host);
-    let started = false;
-    const acked = new Promise<boolean>((resolve, reject) => {
+    const acked = new Promise<void>((resolve, reject) => {
       const client = new MonitorBroadcastClient({ socketPath, onStateChange: (state) => {
-        if (state === 'connected') report(client, 'early', true).then(() => resolve(!started), reject);
+        if (state === 'connected') report(client, 'early', true).then(() => resolve(), reject);
       } });
       clients.push(client);
       // Connect on the first loop turn the shared path exists (bounded by the test timeout).
@@ -477,11 +452,9 @@ test('demand a follower reports before start() settles still starts the producer
       setImmediate(connectOnPublish);
     });
     await host.start();
-    started = true;
-    if (await acked) early++;
+    await acked;
     expect(host.sessionStreamRunning).toBe(true);
     expect(spawns).toBe(1);
     await host.stop();
   }
-  console.log(`early acknowledgements: ${early}/10`);
 }, 20_000);

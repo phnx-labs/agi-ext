@@ -7,7 +7,7 @@ export function hasSwarmInstructions(content: string): boolean {
 }
 
 // Generate the instructions block
-export function getSwarmInstructionsBlock(): string {
+function getSwarmInstructionsBlock(): string {
   return `## Agent Spawning
 
 When asked to spawn agents or perform multi-agent tasks, use the Swarm MCP extension:

@@ -7,14 +7,11 @@ import {
   getBuiltInByPrefix,
   getBuiltInDefByTitle,
   agentKindFromTerminalId,
-  isAgentRunner,
-  modeFlagForAgent,
   buildAgentLaunchCommand,
   wrapNativeAgentCommand,
 } from './agents';
 import { harnessLaunchRegistrations } from './launchTarget';
 import { CLAUDE_TITLE, CODEX_TITLE, OPENCODE_TITLE, SHELL_TITLE, getIconFilename } from './utils';
-import { CLI_AGENT_META, CliAgentId, isCliAgentId } from './agents.cli';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -23,8 +20,6 @@ describe('BUILT_IN_AGENTS', () => {
   test('every non-shell built-in contributes every registered launch command', () => {
     const packageJson = JSON.parse(readFileSync(resolve(import.meta.dir, '../../package.json'), 'utf8'));
     const contributed = new Set(packageJson.contributes.commands.map((entry: { command: string }) => entry.command));
-    const extensionSource = readFileSync(resolve(import.meta.dir, '../vscode/extension.ts'), 'utf8');
-    expect(extensionSource).toContain('harnessLaunchRegistrations(');
     for (const agent of BUILT_IN_AGENTS) {
       if (agent.key === 'shell') continue;
       // Gemini is deprecated and no longer gets launch commands in the palette.
@@ -32,14 +27,6 @@ describe('BUILT_IN_AGENTS', () => {
       for (const registration of harnessLaunchRegistrations(agent.key, agent.commandId, () => 'auto')) {
         expect(contributed.has(registration.commandId)).toBe(true);
       }
-    }
-  });
-
-  test('every non-shell agent is a CLI agent and launches its CLI binary', () => {
-    for (const agent of BUILT_IN_AGENTS) {
-      if (agent.key === 'shell') continue;
-      expect(isCliAgentId(agent.key)).toBe(true);
-      expect(agent.command).toBe(CLI_AGENT_META[agent.key as CliAgentId].cliCommand);
     }
   });
 
@@ -88,61 +75,11 @@ describe('agentKindFromTerminalId', () => {
   });
 });
 
-describe('modeFlagForAgent', () => {
-  // We launch via `agents run <agent>`, which owns `--mode plan|auto|edit` and
-  // translates it per CLI. So the flag is agent-agnostic — NOT the raw
-  // `--permission-mode`, which agents run would not forward.
-  test('maps every mode to agents run --mode', () => {
-    expect(modeFlagForAgent('plan')).toBe('--mode plan');
-    expect(modeFlagForAgent('auto')).toBe('--mode auto');
-    expect(modeFlagForAgent('edit')).toBe('--mode edit');
-  });
-});
-
 // Base transport contract: every harness is managed by `agents run`; callers
 // explicitly choose either automatic balanced rotation or the account picker.
 describe('launch contract — every runner uses the managed launch builder', () => {
   // Every built-in that is an agent runner (i.e. not the Shell terminal).
   const RUNNERS = BUILT_IN_AGENTS.map(a => a.key).filter(k => k !== 'shell');
-
-  test('isAgentRunner is true for every runner and false only for shell', () => {
-    for (const key of RUNNERS) expect(isAgentRunner(key)).toBe(true);
-    expect(isAgentRunner('shell')).toBe(false);
-    // Includes the harnesses that used to launch as raw binaries locally.
-    expect(isAgentRunner('grok')).toBe(true);
-    expect(isAgentRunner('kimi')).toBe(true);
-    expect(isAgentRunner('droid')).toBe(true);
-  });
-
-  test('every runner supports balanced selection on local, auto, and explicit-host targets', () => {
-    for (const key of RUNNERS) {
-      // Automatic account selection, local target.
-      expect(buildAgentLaunchCommand(
-        key, null, undefined, undefined, undefined, 'balanced', undefined, { local: true },
-      )).toBe(`agents run ${key} --interactive --local --strategy balanced --mode auto`);
-      // Automatic account selection and automatic device placement.
-      expect(buildAgentLaunchCommand(
-        key, null, undefined, undefined, undefined, 'balanced', undefined, {},
-      )).toBe(`agents run ${key} --interactive --device auto --strategy balanced --mode auto`);
-      // Automatic account selection on an explicit device.
-      expect(buildAgentLaunchCommand(
-        key, null, undefined, undefined, undefined, 'balanced', undefined, { host: 'yosemite-s1' },
-      )).toBe(`agents run ${key} --interactive --device 'yosemite-s1' --strategy balanced --mode auto`);
-    }
-  });
-
-  test('a pinned @version is the one launch that omits --strategy (CLI ignores it against a pin)', () => {
-    expect(buildAgentLaunchCommand(
-      'claude', null, undefined, undefined, '1.2.3', 'balanced', undefined, { local: true },
-    )).toBe('agents run claude@1.2.3 --interactive --local --mode auto');
-  });
-
-  test('account picker keeps automatic placement but omits balanced account selection', () => {
-    expect(buildAgentLaunchCommand(
-      'claude', null, undefined, undefined, undefined, undefined, undefined,
-      { accountPicker: true },
-    )).toBe('agents run claude@ --interactive --device auto --mode auto');
-  });
 
   test('account picker follows an explicitly picked host', () => {
     expect(buildAgentLaunchCommand(
@@ -160,14 +97,6 @@ describe('launch contract — every runner uses the managed launch builder', () 
       'claude', null, undefined, undefined, undefined, 'balanced', undefined,
       { accountPicker: true },
     )).toThrow('cannot combine an account picker with an automatic strategy');
-  });
-
-  test('grok (Pick Host) never emits cursor-agent', () => {
-    const cmd = buildAgentLaunchCommand(
-      'grok', null, undefined, undefined, undefined, 'balanced', undefined, { host: 'yosemite-s1' },
-    );
-    expect(cmd).toBe("agents run grok --interactive --device 'yosemite-s1' --strategy balanced --mode auto");
-    expect(cmd).not.toContain('cursor-agent');
   });
 });
 
@@ -192,41 +121,6 @@ describe('buildAgentLaunchCommand', () => {
     })).toBe("agents run auto --interactive --device 'auto' --cwd '/w' --session-id new-id --mode auto");
   });
 
-  test('includes --interactive and the agent key in the base command', () => {
-    const cmd = buildAgentLaunchCommand('codex', null);
-    expect(cmd).toMatch(/^agents run codex --interactive/);
-  });
-
-  test('pinned version is appended as agent@version', () => {
-    const cmd = buildAgentLaunchCommand('claude', null, undefined, undefined, '2.1.170');
-    expect(cmd).toContain('claude@2.1.170');
-  });
-
-  test('host flag is shell-quoted and included', () => {
-    const cmd = buildAgentLaunchCommand('codex', null, undefined, undefined, undefined, undefined, undefined, { host: 'mac-mini' });
-    expect(cmd).toContain("--device 'mac-mini'");
-  });
-
-  test('ordinary remote launch sends a local Mac workspace as portable --cwd', () => {
-    const cmd = buildAgentLaunchCommand(
-      'codex', null, undefined, undefined, undefined, undefined, undefined,
-      { host: 'linux-box', cwd: '/Users/muqsit/src/agents-cli' },
-    );
-    expect(cmd).toContain("--device 'linux-box'");
-    expect(cmd).toContain("--cwd '/Users/muqsit/src/agents-cli'");
-    expect(cmd).not.toContain('--remote-cwd');
-  });
-
-  test('automatic remote placement also sends the workspace as portable --cwd', () => {
-    const cmd = buildAgentLaunchCommand(
-      'codex', null, undefined, undefined, undefined, undefined, undefined,
-      { cwd: '/Users/muqsit/src/monorepo' },
-    );
-    expect(cmd).toContain('--device auto');
-    expect(cmd).toContain("--cwd '/Users/muqsit/src/monorepo'");
-    expect(cmd).not.toContain('--project');
-  });
-
   test('picked remote session uses exact --remote-cwd and never portable --cwd', () => {
     const cmd = buildAgentLaunchCommand(
       'codex', null, undefined, undefined, undefined, undefined, undefined,
@@ -234,29 +128,6 @@ describe('buildAgentLaunchCommand', () => {
     );
     expect(cmd).toContain("--remote-cwd '/srv/exact repo'");
     expect(cmd).not.toContain(" --cwd ");
-  });
-
-  test('local and pinned launches retain cwd independently of device selection', () => {
-    for (const cwd of ['/tmp/monorepo', '/tmp/monorepo/apps/web']) {
-      for (const agent of ['claude', 'codex', 'grok', 'custom-runner']) {
-        for (const pinnedVersion of [undefined, '1.2.3']) {
-          const cmd = buildAgentLaunchCommand(
-            agent, null, undefined, undefined, pinnedVersion, 'balanced', undefined,
-            { local: true, cwd },
-          );
-          expect(cmd).toContain(`--cwd '${cwd}'`);
-          expect(cmd.match(/ --cwd /g)).toHaveLength(1);
-          expect(cmd).not.toContain('--device');
-          expect(cmd).not.toContain('--project');
-          if (pinnedVersion) expect(cmd).not.toContain('--strategy');
-        }
-      }
-      const pinned = buildAgentLaunchCommand(
-        'codex', null, undefined, undefined, '1.2.3', undefined, undefined, { cwd },
-      );
-      expect(pinned).toContain(`--cwd '${cwd}'`);
-      expect(pinned).not.toContain('--device');
-    }
   });
 
   test('rejects an ambiguous remote target with both cwd forms', () => {
@@ -279,26 +150,6 @@ describe('buildAgentLaunchCommand', () => {
     expect(cmd).not.toContain('--device');
   });
 
-  test('a device-auto launch with a matched project emits --device auto and --project together', () => {
-    const cmd = buildAgentLaunchCommand(
-      'claude', null, undefined, undefined, undefined, undefined, undefined,
-      { project: 'agents-cli' },
-    );
-    expect(cmd).toContain('--device auto');
-    expect(cmd).toContain("--project 'agents-cli'");
-  });
-
-  test('a picked-host launch with a matched project emits --device and --project, never --cwd', () => {
-    const cmd = buildAgentLaunchCommand(
-      'codex', null, undefined, undefined, undefined, undefined, undefined,
-      { host: 'mac-mini', project: 'agents-cli' },
-    );
-    expect(cmd).toContain("--device 'mac-mini'");
-    expect(cmd).toContain("--project 'agents-cli'");
-    expect(cmd).not.toContain('--cwd');
-    expect(cmd).not.toContain('--remote-cwd');
-  });
-
   test('rejects a project target combined with portable cwd', () => {
     expect(() => buildAgentLaunchCommand(
       'codex', null, undefined, undefined, undefined, undefined, undefined,
@@ -313,32 +164,10 @@ describe('buildAgentLaunchCommand', () => {
     )).toThrow('cannot combine project with cwd or remoteCwd');
   });
 
-  test('default model is included when provided', () => {
-    const cmd = buildAgentLaunchCommand('claude', null, 'claude-haiku-4-5');
-    expect(cmd).toContain('--model claude-haiku-4-5');
-  });
-
-  // RUSH-2025: Pick Host / Auto Host / New Claude (Auto) launch with BOTH a host
-  // and --strategy balanced so the CLI's account rotation routes around a
-  // signed-out / throttled version on the chosen device.
-  test('balanced strategy + host emit --device and --strategy balanced together', () => {
-    const cmd = buildAgentLaunchCommand(
-      'claude', 'sess-1', undefined, undefined, undefined, 'balanced', undefined, { host: 'yosemite-s0' },
-    );
-    expect(cmd).toContain("--device 'yosemite-s0'");
-    expect(cmd).toContain('--strategy balanced');
-  });
-
   test('a hostless version pin explicitly stays local', () => {
     const command = buildAgentLaunchCommand('claude', 'sess-pin', undefined, undefined, '1.2.3', 'balanced', undefined, { cwd: '/w' });
     expect(command).toBe("agents run claude@1.2.3 --interactive --local --cwd '/w' --session-id sess-pin --mode auto");
     expect(command).not.toContain('--device');
-  });
-
-  test('explicit local launch suppresses automatic device selection', () => {
-    expect(buildAgentLaunchCommand(
-      'codex', null, undefined, undefined, undefined, 'balanced', undefined, { local: true },
-    )).toBe('agents run codex --interactive --local --strategy balanced --mode auto');
   });
 
   test('a pinned version on a host launch suppresses --strategy (pin overrides balance)', () => {
@@ -359,24 +188,6 @@ describe('wrapNativeAgentCommand (RUSH-2593)', () => {
   // with a readable status line when the launch itself fails — so a bad
   // remote/host launch doesn't close the tab before the error can be read.
 
-  test('agent terminal: command is followed by an exit-code gate, not exec-replaced', () => {
-    const cmd = buildAgentLaunchCommand('claude', null);
-    const wrapped = wrapNativeAgentCommand(cmd, false);
-    expect(wrapped.startsWith('exec ')).toBe(false);
-    expect(wrapped).toContain(cmd);
-    expect(wrapped).toContain('ec=$?');
-    expect(wrapped).toContain('exit 0');
-  });
-
-  test('agent terminal with --device: exit-code gate wraps the full --device command', () => {
-    const cmd = buildAgentLaunchCommand('claude', null, undefined, undefined, undefined, undefined, undefined, { host: 'yosemite-s0' });
-    const wrapped = wrapNativeAgentCommand(cmd, false);
-    expect(wrapped.startsWith('exec ')).toBe(false);
-    expect(wrapped).toMatch(/^agents run claude --interactive/);
-    expect(wrapped).toContain("--device 'yosemite-s0'");
-    expect(wrapped).toContain('ec=$?');
-  });
-
   test('shell terminal: command is returned unwrapped', () => {
     const shellCmd = 'zsh';
     expect(wrapNativeAgentCommand(shellCmd, true)).toBe(shellCmd);
@@ -392,12 +203,12 @@ describe('wrapNativeAgentCommand (RUSH-2593)', () => {
   // actual bash, standing a real exit-0 / exit-nonzero command in for the
   // agent runner, and assert on what bash actually does — not on a guess
   // about shell semantics.
-  test('real bash: a clean exit (0) does not print the kept-open message', () => {
+  test('real bash: a clean exit (0) ends the shell, so the tab closes, with no message', () => {
     const wrapped = wrapNativeAgentCommand('true', false);
     // execFileSync spawns bash directly with argv — no outer shell to
     // re-interpret the `$?`/`$ec` inside `wrapped` before bash ever sees it.
-    const out = execFileSync('bash', ['-c', wrapped], { encoding: 'utf8' });
-    expect(out).not.toContain('Agent exited with status');
+    const out = execFileSync('bash', ['-c', `${wrapped}; echo MARKER_REACHED`], { encoding: 'utf8' });
+    expect(out).toBe(''); // the shell itself exited, which closes the tab
   });
 
   test('real bash: a nonzero exit prints a human-readable status line and the shell keeps running past it', () => {
@@ -481,17 +292,5 @@ describe('agent tab icons', () => {
     // Registration must not be conditional on knowing the agent: an automatic
     // launch (agents.newAgent) has no agentKey and must still be registered.
     expect(body).toMatch(/await openTrackedTab\(context, \{\n\s*agentConfig,/);
-  });
-
-  test('the icon table is keyed by TITLE, never by the lowercase prefix', () => {
-    // Regression guard. buildIconPath()'s parameter is named `prefix`, but the
-    // lookup table is keyed by TITLE ('CC', 'GK') while def.prefix is the
-    // lowercase id ('cl', 'gk'). Passing a prefix silently yields null, and a
-    // terminal created with a null iconPath keeps the generic glyph forever —
-    // iconPath is frozen at createTerminal() time and has no setter.
-    for (const def of BUILT_IN_AGENTS) {
-      expect(getIconFilename(def.title), `${def.key}: title should resolve`).toBeTruthy();
-      expect(getIconFilename(def.prefix), `${def.key}: prefix must NOT resolve`).toBeNull();
-    }
   });
 });

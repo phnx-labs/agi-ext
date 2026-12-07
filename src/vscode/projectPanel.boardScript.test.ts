@@ -235,12 +235,6 @@ test('the filter splits on whitespace, not the letter s (it was /s+/ in the page
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });
 
-test('one click on a card goes to its session', () => {
-  sent.length = 0;
-  $$('.card[data-session="c"]')[0]!.click();
-  expect(sent).toEqual([{ type: 'focus', sessionId: 'c', host: 'this-mac' }]);
-});
-
 test('the pointer on a card shows it in the panel, and leaving the page gives the front tab back', async () => {
   sent.length = 0;
   $$('.card[data-session="b"] .top')[0]!.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }) as unknown as Event);

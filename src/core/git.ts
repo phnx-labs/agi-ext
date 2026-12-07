@@ -6,109 +6,20 @@ export function parseIgnorePatterns(ignoreFilesRaw: string): string[] {
   return ignoreFilesRaw.split(',').map(p => p.trim()).filter(Boolean);
 }
 
-// Check if a file path should be ignored based on patterns
+// Whether a repository-relative path matches an ignore pattern: `*.ext` by suffix, a name or
+// path by whole segments (`out` is not `outline.ts`, `.git` is not `.github`).
 export function shouldIgnoreFile(filePath: string, ignorePatterns: string[]): boolean {
-  return ignorePatterns.some(pattern => {
-    if (pattern.startsWith('*.')) {
-      return filePath.endsWith(pattern.slice(1));
-    }
-    return filePath.includes(`/${pattern}/`) || filePath.includes(`/${pattern}`) || filePath.endsWith(`/${pattern}`);
-  });
+  return ignorePatterns.some(pattern => pattern.startsWith('*.')
+    ? filePath.endsWith(pattern.slice(1))
+    : `/${filePath}/`.includes(`/${pattern.replace(/^\/+|\/+$/g, '')}/`));
 }
+
+// The VS Code git API's Status values: 0-2 in the index, 5-7 in the working tree.
+const CHANGE_WORDS: Record<number, string> = { 0: 'Modified', 1: 'New', 2: 'Deleted', 5: 'Modified', 6: 'Deleted', 7: 'New' };
 
 // Format git status for a change
 export function formatChangeStatus(status: number, staged: boolean): string {
-  const statusText = status === 7 ? 'New' :
-    status === 5 ? 'Modified' :
-      status === 6 ? 'Deleted' : 'Changed';
-  return staged ? `Staged ${statusText}` : `Unstaged ${statusText}`;
-}
-
-export interface DirectoryMove {
-  fromPrefix: string;
-  toPrefix: string;
-  fileCount: number;
-  dirName: string;
-}
-
-export function detectDirectoryMoves(
-  deletedPaths: string[],
-  addedPaths: string[],
-  minMatchThreshold: number = 5
-): DirectoryMove | null {
-  if (deletedPaths.length < minMatchThreshold || addedPaths.length < minMatchThreshold) {
-    return null;
-  }
-
-  const addedSet = new Set(addedPaths);
-  const deletedByPrefix = new Map<string, string[]>();
-
-  for (const deletedPath of deletedPaths) {
-    const parts = deletedPath.split('/').filter(Boolean);
-    if (parts.length < 2) continue;
-
-    for (let i = 1; i <= parts.length - 1; i++) {
-      const prefix = parts.slice(0, i).join('/') + '/';
-      if (!deletedByPrefix.has(prefix)) {
-        deletedByPrefix.set(prefix, []);
-      }
-      deletedByPrefix.get(prefix)!.push(deletedPath);
-    }
-  }
-
-  for (const [prefix, deletedFiles] of deletedByPrefix.entries()) {
-    if (deletedFiles.length < minMatchThreshold) continue;
-
-    const relativePaths = deletedFiles.map(path => {
-      if (path.startsWith(prefix)) {
-        return path.slice(prefix.length);
-      }
-      return path;
-    });
-
-    let matchCount = 0;
-    for (const relPath of relativePaths) {
-      if (addedSet.has(relPath)) {
-        matchCount++;
-      }
-    }
-
-    if (matchCount >= minMatchThreshold) {
-      const prefixParts = prefix.split('/').filter(Boolean);
-      const dirName = prefixParts[prefixParts.length - 1];
-      return {
-        fromPrefix: prefix,
-        toPrefix: '',
-        fileCount: matchCount,
-        dirName: dirName
-      };
-    }
-
-    const prefixParts = prefix.split('/').filter(Boolean);
-    if (prefixParts.length >= 2) {
-      const parentPrefix = prefixParts.slice(0, -1).join('/') + '/';
-      matchCount = 0;
-
-      for (const relPath of relativePaths) {
-        const parentPath = parentPrefix + relPath;
-        if (addedSet.has(parentPath)) {
-          matchCount++;
-        }
-      }
-
-      if (matchCount >= minMatchThreshold) {
-        const dirName = prefixParts[prefixParts.length - 1];
-        return {
-          fromPrefix: prefix,
-          toPrefix: parentPrefix,
-          fileCount: matchCount,
-          dirName: dirName
-        };
-      }
-    }
-  }
-
-  return null;
+  return `${staged ? 'Staged' : 'Unstaged'} ${CHANGE_WORDS[status] ?? 'Changed'}`;
 }
 
 // Build the prompt sent to Claude CLI for commit message generation.

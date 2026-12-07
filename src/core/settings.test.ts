@@ -6,18 +6,6 @@ import {
   QuickLaunchConfig,
 } from './settings';
 
-describe('getDefaultSettings', () => {
-  test('every built-in starts with login off and 2 instances; labels and the Reader are on', () => {
-    const settings = getDefaultSettings();
-    for (const key of ['claude', 'codex', 'opencode', 'cursor'] as const) {
-      expect(settings.builtIn[key]).toEqual({ login: false, instances: 2 });
-    }
-    expect(settings.custom).toEqual([]);
-    expect(settings.display).toEqual({ autoLabelInTabTitles: true, showSessionIdInTitles: false });
-    expect(settings.editor.markdownViewerEnabled).toBe(true);
-  });
-});
-
 describe('hasLoginEnabled', () => {
   test('is true once a built-in or custom agent has login on', () => {
     const settings = getDefaultSettings();

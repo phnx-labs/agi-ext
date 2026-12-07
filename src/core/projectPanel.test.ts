@@ -4,7 +4,7 @@ import * as path from 'path'
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from './settings'
 import {
   arrangeSections, moveSection, parsePrs, prFixPrompt, parseProjectDetection, parseProjectList, parseTickets,
-  activityLine, backgroundKind, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
+  activityLine, onTicket, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
   sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
   type SessionHere, type SessionLike, type SessionListPrefs,
@@ -155,7 +155,7 @@ test('prs: repos with open PRs first, a failed repo shows its error, partial is 
   expect(html).toContain('this list is incomplete')
   expect(html).toContain('o/broken: could not read: HTTP 502')
   // Drafts are hidden by default: one quiet line under the list shows them; the tab row stays the menu alone.
-  expect(html).toContain('<button class="more-drafts" data-pref="showDrafts" data-value="true"')
+  expect(html).toContain('<button class="more-drafts" data-rpref="showDrafts" data-value="true"')
   expect(html).toContain('>+1 draft</button>')
   expect(html).not.toContain('class="sum"')
   expect(html).not.toContain('feat: x')
@@ -972,4 +972,16 @@ test('Ended shows its most recent N and counts the rest; All shows every one', (
   expect(ten).toContain('3 older ended sessions not shown')
   expect(ten).toContain('<b>Ended</b> <span class="n">13</span>')
   expect(renderSessions(ended, NOW, { selectedId: null, here: HERE, prefs: prefs({ ended: 'all', folded: [] }) }).match(/data-session="e\d+"/g)?.length).toBe(13)
+})
+
+test('a ticket matches its whole id, never a longer one that starts the same', () => {
+  expect(onTicket({ title: 'PHNX-4676: drag a card', topic: '', label: '' }, 'PHNX-46')).toBe(false)
+  expect(onTicket({ title: 'Drag a card', topic: '', label: '', lastResponse: 'Closed PHNX-12 and PHNX-46.' }, 'PHNX-46')).toBe(true)
+})
+
+test('a card never shows your own message as the agent\'s words', () => {
+  const steps = [{ text: 'Fixed the save error.', source: 'narration' }, { text: 'now ship it', source: 'user' }]
+  const html = renderSessions([row({ sessionId: 'a', timeline: { steps } })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: prefs() })
+  expect(html).toContain('Fixed the save error.')
+  expect(html).not.toContain('now ship it')
 })

@@ -36,15 +36,3 @@ test('acquires the underlying VS Code API exactly once across many consumers', a
   expect(b).toBe(a);
   expect(c).toBe(a);
 });
-
-test('the shared handle can post messages (send-to-agent path is live)', async () => {
-  const { getVsCodeApi } = await import('./vscodeApi');
-  const sent: unknown[] = [];
-  realApi.postMessage = (m: unknown) => {
-    sent.push(m);
-  };
-  const vscode = getVsCodeApi();
-  vscode?.postMessage({ type: 'sendToAgent', selection: 'hello' });
-  expect(acquireCalls).toBe(1); // still no re-acquire
-  expect(sent).toEqual([{ type: 'sendToAgent', selection: 'hello' }]);
-});

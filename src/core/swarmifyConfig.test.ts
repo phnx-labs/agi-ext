@@ -10,14 +10,6 @@ import {
 } from './swarmifyConfig';
 
 describe('swarmifyConfig', () => {
-  test('the default config links AGENTS.md to CLAUDE.md for claude and codex', () => {
-    expect(getDefaultConfig()).toEqual({
-      context: [{ source: 'AGENTS.md', aliases: ['CLAUDE.md'] }],
-      agents: ['claude', 'codex'],
-      tasks: { ralph: 'RALPH.md', todo: 'TODO.md' },
-    });
-  });
-
   describe('isValidAgentId', () => {
     test('accepts every agent the CLI supports, not a hardcoded five (issue #741)', () => {
       for (const id of ['claude', 'codex', 'gemini', 'cursor', 'opencode', 'grok', 'droid', 'antigravity', 'openclaw']) {

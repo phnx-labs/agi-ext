@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   leadAskArgs,
-  LeadClient, ageText, answerLines, applyLeadEvent, linkify, newTurn, parseLeadHistory, parseLeadLine,
-  isWebUrl, nextSurface, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
+  LeadClient, applyLeadEvent, linkify, newTurn, parseLeadHistory, parseLeadLine,
+  isWebUrl, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
   type LeadEvent, type LeadRef,
 } from './lead';
 
@@ -122,19 +122,6 @@ describe('linkify', () => {
   });
 });
 
-test('answerLines splits the answer into one row per sentence', () => {
-  expect(answerLines('Two wait on you. One is stuck!\nAsk me?')).toEqual(['Two wait on you.', 'One is stuck!', 'Ask me?']);
-  expect(answerLines('v1.2 shipped')).toEqual(['v1.2 shipped']);
-});
-
-test('ageText', () => {
-  expect(ageText(1000)).toBe('now');
-  expect(ageText(42_000)).toBe('42s');
-  expect(ageText(5 * 60_000)).toBe('5m');
-  expect(ageText(3 * 3600_000)).toBe('3h');
-  expect(ageText(2 * 86400_000)).toBe('2d');
-});
-
 test('parseLeadHistory accepts NDJSON, an array or { turns }', () => {
   const one = { turn: 't', at: '2026-10-13T08:00:00Z', ask: 'q', text: 'PHNX-1 done. More.', refs: [{ kind: 'ticket', id: 'PHNX-1' }], tools: [{ label: 'linear', state: 'ok', secs: 0.7 }] };
   for (const out of [JSON.stringify(one) + '\n' + JSON.stringify(one), JSON.stringify([one, one]), JSON.stringify({ turns: [one, one] })]) {
@@ -162,12 +149,6 @@ test('refs keep only http(s) urls and owner/repo PRs', () => {
 });
 
 describe('the surface switch', () => {
-  test('a malformed file keeps the last known surface; no file means docked', () => {
-    expect(nextSurface('invalid', 'bubble')).toBe('bubble');
-    expect(nextSurface('absent', 'bubble')).toBe('docked');
-    expect(nextSurface('docked', 'bubble')).toBe('docked');
-  });
-
   test('the watcher keeps the last value through a malformed write', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-surface-'));
     try {

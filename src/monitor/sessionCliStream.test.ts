@@ -234,7 +234,7 @@ for (const mode of ['ignore-term', 'exit-on-term', 'crash'] as const) {
         expect(alive(previous.pid)).toBe(false); // direct child really reaped
         expect(executing(previous.descendantPid)).toBe(false);
       }
-      await until(() => !!read() && read()!.pid !== previous!.pid);
+      await until(() => (read()?.pid ?? previous!.pid) !== previous!.pid);
       expect(alive(previous.pid)).toBe(false);
       expect(executing(previous.descendantPid)).toBe(false);
       expect(overlap).toBe(false);

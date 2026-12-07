@@ -4,6 +4,27 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.468] - Unreleased
+
+- Reader: a Markdown file's frontmatter shows as metadata fields and is saved exactly as written.
+  It was being read as part of the document, so the first edit to a file such as a SKILL.md turned
+  its YAML into headings.
+- The extension no longer adds Swarm instructions to a workspace's CLAUDE.md when it finds none of
+  Claude, Codex or OpenCode on its PATH, as in an editor opened from the Dock.
+- Generate Commit: `agents.ignoreFiles` matches whole names inside the repository, so the default
+  no longer skips `.github/`, `.gitignore`, `scripts/build.sh` or `src/outline.ts`. Staged files
+  are described as new, modified or deleted, and an agent's "Error: …" is never used as the message.
+- Review: "+N drafts" shows the drafts. An Issues row and today's ☀ match a ticket's whole id, so
+  PHNX-46 no longer picks up PHNX-4676.
+- A session card never shows your own message as the agent's words, and the status bar reads a
+  session's live row when an older one from another machine is still listed.
+- Merging from the Active Session sidebar names the registered project, not the checkout's folder.
+- Close Terminal With Recap asks for what was done, its evidence and what is left; its guidelines
+  file was missing.
+- With automatic tab names off, a tab stops looking for its session once it has found it.
+- The newest nvm Node is chosen by version number (v22.11 over v9), and the symlink command counts
+  only the links it made.
+
 ## [0.9.467] - 2026-12-06
 
 - A session card says how far the agent is from its goal: "✓ Goal met" in green, or "3 left"
