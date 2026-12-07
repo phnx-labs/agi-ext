@@ -4,6 +4,17 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.475] - Unreleased
+
+- A link you click in an agent's tab, or on its pinned card, opens in one page panel beside that
+  agent instead of another browser tab. A second link replaces the page in the same place. The
+  panel follows the agent tab in front, so each agent shows its own page, and an agent with no
+  page shows none. The pinned card marks the page that is showing beside it.
+- ⌘D (Ctrl+Alt+D) hides the page and brings it back. Esc hides it while the page has focus.
+  ⌥↑ and ⌥↓ flip through that agent's pages. ⌘S still hides the AGI panel while you browse.
+- `agents.links.tabs` has a new default, `beside`. It needs the `browser` API proposal (Agents: Let
+  Agents Use the Built-in Browser); without it, links act as `reuse`, as before.
+
 ## [0.9.474] - Unreleased
 
 - A Made chip's `+N ▾` list, and the row's `+N more ▾`, is one row per item again: no "Opened by
