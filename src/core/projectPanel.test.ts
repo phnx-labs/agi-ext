@@ -1030,6 +1030,10 @@ test("the pinned card's Activity shows the agent's updates in place, tinted by l
   expect(pin(empty)).toContain('<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>')
   expect(pin(empty)).not.toContain('data-noposts')
   expect(empty).not.toContain('class="fc-fallback"')
+  // Another view with nothing to show hides the box, as before the fallback.
+  const quietMsgs = renderSessions([{ ...live, updates: undefined, timeline: { steps: [] } }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }) })
+  expect(pin(quietMsgs)).toContain('data-show="messages" hidden')
+  expect(pin(quietMsgs)).not.toContain('No updates from this agent yet.')
   // + Tools & reasoning: what a click loaded, in time order; a failed call is marked.
   const all = pin(draw({}, { items: [{ at: at(30), text: 'Bash: gh pr merge 7179', kind: 'tool', bad: true }, { at: at(29), text: 'The merge needs a review first', kind: 'thinking' }] }))
   expect(all).toContain('data-show="all"')

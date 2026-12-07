@@ -1110,7 +1110,7 @@ function withDays(rows: { at: number; k: string; html: string }[]): string {
 }
 
 const ACTIVITY_SHOWS: [ActivityShow | 'all', string, string][] = [
-  ['updates', 'Updates', 'Only what the agent posted for you'],
+  ['updates', 'Updates', 'What the agent posted for you; its messages until it posts'],
   ['messages', '+ Messages', 'Its updates among its messages and yours'],
   ['all', '+ Tools & reasoning', 'Also every tool call and reasoning note, read when you click'],
 ];
@@ -1151,7 +1151,7 @@ function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore):
   // Most agents never post (owner, 2026-12-07: "why are some agents not posting any updates??"), so
   // Updates with no post shows what + Messages shows, under one caption, until the first post.
   const noPosts = !updates.length && (steps.length > 0 || earlier > 0);
-  const none = !updates.length && !noPosts ? '<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>' : '';
+  const none = view === 'updates' && !updates.length && !noPosts ? '<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>' : '';
   const caption = noPosts ? '<div class="fc-fallback">No posts yet; showing its messages</div>' : '';
   const seg = ACTIVITY_SHOWS.map(([k, label, tip]) => `<button type="button" data-activity="${k}" aria-pressed="${k === view}" title="${tip}">${label}</button>`).join('');
   const items = before + withDays(rows) + note + none;
