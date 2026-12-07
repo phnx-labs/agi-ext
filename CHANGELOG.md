@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.473] - Unreleased
+
+- The pinned card shows what the session made the way a listed card does: "Made 13", then one
+  chip per app (shared pages, PRs, the ticket, pages) with its newest item and `+N ▾`, and
+  `+N more ▾` for what does not fit, instead of a long row of every item that scrolled sideways.
+  Settings › What it made › Previews still shows the tiles.
+
 ## [0.9.472] - Unreleased
 
 - A screenshot you paste into a message (Cmd+V's `zion:/…/attachments/x.png`) shows as its thumbnail in

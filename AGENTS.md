@@ -344,8 +344,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   2026-11-07 1:29): its title row (the title up to two lines, ✓ Done or Not done, the age, ⧉ and
   ⋯ on hover; a click on the title renames a Claude session with a tab here, as on every card,
   and otherwise copies the session), its ask, Claude's recap as a step with its age and
-  no label, in two lines (owner, 2026-11-27 9:46 AM), and every step in a box that scrolls, the Made shelf in one row that scrolls sideways, and a
-  reply box at the bottom. It follows the front tab and nothing else: no ‹ › and no place among
+  no label, in two lines (owner, 2026-11-27 9:46 AM), and every step in a box that scrolls, what it made as a listed card's Made row under "Made N" (one chip per app and
+  `+N more ▾`, fitted by `fitStrip`; owner, 2026-12-07), or the sidebar's tiles under Settings > What it made >
+  Previews, and a reply box at the bottom. It follows the front tab and nothing else: no ‹ › and no place among
   the tabs (owner video, 2026-11-07 0:04); Agents: Next Agent That Needs You (`nextNeedsYou`,
   `src/core/frontNav.ts`) is a command, and a two-finger sideways swipe over the card fronts
   it, or swiped back the tab in front before (`FrontHistory.back`), the card still following

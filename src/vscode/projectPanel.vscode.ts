@@ -1777,6 +1777,9 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-recap.stale time { color: var(--r-faint); } .fc-recap.stale .fc-rt { color: var(--r-text-2); }
   .card.front .ask, .card.front .line.said { margin-top: 6px; }
   .fc-made, .fc-act { margin-top: 7px; }
+  .fc-made.fc-strip { display: flex; align-items: center; gap: 8px; min-width: 0; } .fc-made.fc-strip:empty { display: none; }
+  .fc-strip > .made-l { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--r-caption); } .fc-strip > .made-l span { letter-spacing: 0; color: var(--r-faint); margin-left: 3px; }
+  .card .fc-strip > .cstrip { flex: 1; min-width: 0; margin-top: 0; }
   .card .fc-made .cstrip, .card .fc-made .thumbs { margin-top: 0; } .fc-made .thumbs { margin-top: 4px; }
   .fc-more { margin-left: auto; font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--vscode-textLink-foreground); }
   .fc-more:hover { text-decoration: underline; }

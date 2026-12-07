@@ -1335,9 +1335,13 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // The Activity box shows every update in its place, so the pinned card draws no separate line for the latest.
     const line = cards.activity ? '' : upd;
     const latest = `${line}${recapBlock(s, now) || saidLine(s, said, !!line)}`;
-    // The Made shelf the Active Session sidebar draws (renderMadeShelf), drawn by the page
-    // from the shelf's fields; data-keep keeps a scrolled shelf through every update.
-    const madeBlock = opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
+    // What it made, as a listed card shows it: one chip per app and +N more ▾, fitted to the
+    // card (owner, 2026-12-07: "the session preview panel also needs to show the artifacts …
+    // in a very concise manner"). Settings > What it made › Previews keeps the Active Session
+    // sidebar's tiles (renderMadeShelf), drawn by the page; data-keep keeps a scrolled shelf.
+    const madeBlock = cards.made !== 'previews' && items
+      ? (chips ? `<div class="fc-made fc-strip"><span class="made-l">Made <span>${items.length}</span></span><div class="cstrip">${chips}</div></div>` : '<div class="fc-made fc-strip"></div>')
+      : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so an ask, a live line or a recap coming and going never shifts the
     // Made shelf or the activity box to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${ask}</div><div class="fc-scroll"><div class="fc-latest">${latest}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}</div>${cards.activity ? activitySteps(s, opts.activity?.show ?? 'messages', opts.activity?.more, opts.activity?.pasted) : ''}</div>${madeBlock}`;
