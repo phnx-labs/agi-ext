@@ -329,7 +329,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
   words on a listed card; the pinned card shows every update in its Activity instead,
   tinted by level, under a header that picks Updates, + Messages or + Tools & reasoning
-  (the last one read per click, `showActivity`; `activitySteps`). On a listed card the
+  (the last one read per click, `showActivity`; `activitySteps`); Updates over a row with no
+  post shows what + Messages shows under "No posts yet; showing its messages" (`data-noposts`;
+  owner, 2026-12-07: 34 of 52 sessions never posted). On a listed card the
   latest words then take one line, and the update line is a colored word (Update gold,
   Important amber, Blocked red until you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,
   owner 2026-12-06). The panel's Blocked state reads the same field, never activity events.
