@@ -1,11 +1,11 @@
-// What a session made, as one row of chips that scrolls sideways, on every listed card
-// (owner, 2026-11-26 8:00–8:49 PM, the approved prototype's C3–C8): a page by its
-// headline, every PR with its verdict in words, the PRs its latest reply names first,
-// when the agent last changed each one, whether you have opened it, and a ready PR's
-// merge ring. Pure: the host passes what it read (Review's PR lists) and what this
+// What a session made, as one row of chips on every listed card, one chip per app (shared
+// pages, PRs, pages and docs; the approved prototype of 2026-12-07, after the 2026-11-26
+// one's C3–C8): a page by its headline, every PR with its verdict in words, what its latest
+// reply names leading, when the agent last changed each one, whether you have opened it, and
+// a ready PR's merge ring. Pure: the host passes what it read (Review's PR lists) and what this
 // viewer opened.
 
-import { LINK_ICON, escapeHtml, serviceMark } from '../shared/sessionCards';
+import { escapeHtml, serviceMark, siteMark } from '../shared/sessionCards';
 import { ageWords } from '../shared/sessionState';
 import { prVerdict, type RemotePrStatus } from './prStatus';
 import type { PullRequestRef } from './panel.helpers';
@@ -35,6 +35,8 @@ export interface MadeItem {
   /** The PR's URL (lowercased) or the file's path: what "opened" is remembered by. */
   key: string;
   label: string;
+  /** A PR's title, when Review's list or the row has one: its line in the chip's menu. */
+  name?: string;
   tip: string;
   url?: string;
   path?: string;
@@ -43,7 +45,7 @@ export interface MadeItem {
   merge?: { repo: string; number: number; sha?: string };
   /** A page's shared link, when its replies link the page's own share (same slug as its folder). */
   share?: string;
-  /** Named in its latest reply: first in the row, marked “. */
+  /** Named in its latest reply: it leads its app's chip, and its tooltip says so. */
   mention: boolean;
   atMs?: number;
   read: ReadState;
@@ -131,7 +133,7 @@ export function madeItems(m: MadeInput): MadeItem[] {
     const repo = f?.slug ?? p.repo;
     const title = f?.title || own?.title || '';
     return {
-      kind: 'pr', key: k, url: p.url, label: `#${p.number}`, word: v.word, tone: v.tone,
+      kind: 'pr', key: k, url: p.url, label: `#${p.number}`, ...(title ? { name: title } : {}), word: v.word, tone: v.tone,
       tip: [`${repo}#${p.number}${title ? `: ${title}` : ''}`, v.word, p.action && !f && !own ? `It ${p.action} this PR` : '', ready ? 'Opens on GitHub; the ring merges it' : 'Opens on GitHub'].filter(Boolean).join('\n'),
       ...(ready && repo ? { merge: { repo, number: p.number, ...(sha ? { sha } : {}) } } : {}),
       mention: mentioned.includes(k), atMs: f?.atMs, read: readState(f?.atMs, m.opened(k), m.since),
@@ -162,19 +164,46 @@ export function madeItems(m: MadeInput): MadeItem[] {
 
 const GITHUB = serviceMark('github', 'ic mark');
 const DOC = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>';
+const CARET = '<svg class="car" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>';
 const READ_WORD: Record<ReadState, string> = { new: 'Never opened', changed: 'Changed since you opened it', seen: '' };
 
-/** One chip; a ready PR's chip is followed by Review's merge ring (`ring`). */
-export function madeChip(i: MadeItem, now: number, ring: (merge: NonNullable<MadeItem['merge']>) => string): string {
+/** The app a Made item lives in; each is one chip on the row, in this order (the approved prototype of 2026-12-07). */
+export type MadeApp = 'shared' | 'pr' | 'page';
+const APP_WORDS: Record<MadeApp, string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs' };
+
+/** One app's items, its lead first: what its latest reply names, then `madeItems`' own order. */
+export interface MadeGroup { app: MadeApp; items: MadeItem[] }
+
+export function madeGroups(items: readonly MadeItem[]): MadeGroup[] {
+  const appOf = (i: MadeItem): MadeApp => (i.kind === 'pr' ? 'pr' : i.kind === 'share' || i.share ? 'shared' : 'page');
+  return (['shared', 'pr', 'page'] as const).map((app) => {
+    const all = items.filter((i) => appOf(i) === app);
+    return { app, items: [...all.filter((i) => i.mention), ...all.filter((i) => !i.mention)] };
+  }).filter((g) => g.items.length);
+}
+
+const iconOf = (i: MadeItem) => (i.kind === 'pr' ? GITHUB : i.kind === 'share' || i.share ? siteMark((i.url ?? i.share)!, 'ic mark') : DOC);
+/** What opens it: a link (a PR, a shared page, a page's own share) or a page on its session's machine. */
+const openAttrs = (i: MadeItem) => `${i.kind === 'page' && !i.share ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml((i.url ?? i.share)!)}"`} data-made-key="${escapeHtml(i.key)}"`;
+const tipOf = (i: MadeItem, now: number) => {
   const when = i.atMs ? ageWords(i.atMs, now) : '';
-  const changed = i.read === 'changed' ? `changed ${when}` : when;
-  const tip = [i.tip, READ_WORD[i.read], i.mention ? 'Named in its latest reply' : ''].filter(Boolean).join('\n');
-  const cls = `chip mi ${i.kind}${i.tone ? ` pr-${i.tone}` : ''} r-${i.read}`;
-  const head = `${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}${i.mention ? '<span class="said-q" aria-hidden="true">“</span>' : ''}${i.kind === 'pr' ? GITHUB : i.kind === 'share' ? LINK_ICON : DOC}`;
-  const body = i.kind === 'pr'
-    ? `<span class="mn">${escapeHtml(i.label)}</span>${i.word ? `<span class="mw">${escapeHtml(i.word)}</span>` : ''}`
-    : `<span class="mt">${escapeHtml(i.label)}</span>`;
-  const attrs = i.kind === 'page' && !i.share ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml((i.url ?? i.share)!)}"`;
-  const chip = `<a class="${cls}" href="#" ${attrs} data-made-key="${escapeHtml(i.key)}" title="${escapeHtml(tip)}">${head}${body}${changed ? `<span class="mwhen">${escapeHtml(changed)}</span>` : ''}</a>`;
-  return i.merge ? `<span class="mi-pr">${chip}${ring(i.merge)}</span>` : chip;
+  return [i.tip, READ_WORD[i.read], i.read === 'changed' && when ? `Changed ${when} ago` : '', i.mention ? 'Named in its latest reply' : ''].filter(Boolean).join('\n');
+};
+
+/** One app's chip: its lead item, which a click opens, a ready lead PR's merge ring (`ring`), and
+ *  `+N ▾` listing every item, each opening as the chip does. Unread is bold with a dot on the icon. */
+export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<MadeItem['merge']>) => string): string {
+  const [lead, ...rest] = g.items as [MadeItem, ...MadeItem[]];
+  const icon = (i: MadeItem) => `<span class="mic">${iconOf(i)}${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}</span>`;
+  const label = (i: MadeItem) => (i.kind === 'pr' ? `<span class="mn">${escapeHtml(i.label)}</span>` : `<span class="mt">${escapeHtml(i.label)}</span>`);
+  const word = (i: MadeItem) => (i.word ? `<span class="mw${i.tone ? ` pr-${i.tone}` : ''}">${escapeHtml(i.word)}</span>` : '');
+  const body = `<a class="mgo r-${lead.read}" href="#" ${openAttrs(lead)} title="${escapeHtml(tipOf(lead, now))}">${icon(lead)}${label(lead)}${word(lead)}</a>`;
+  const rows = g.items.map((i) => {
+    const title = i.name ? `${i.label} ${i.name}` : i.label;
+    return `<a class="mrow r-${i.read}" href="#" role="menuitem" ${openAttrs(i)} title="${escapeHtml(tipOf(i, now))}">${icon(i)}<span class="mrt">${escapeHtml(title)}</span>${word(i)}${i.atMs ? `<span class="mra">${escapeHtml(ageWords(i.atMs, now))}</span>` : ''}</a>`;
+  }).join('');
+  const more = rest.length
+    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${CARET}</summary><div class="mmenu" role="menu"><div class="mhd">${APP_WORDS[g.app]} · ${g.items.length}</div>${rows}</div></details>`
+    : '';
+  return `<span class="chip mi mg ${g.app}">${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }

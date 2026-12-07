@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
-import { madeChip, madeItems, prMentions, readState, sharedFace, type MadeInput, type PrFact } from './madeRow';
+import { madeChip, madeGroups, madeItems, prMentions, readState, sharedFace, type MadeInput, type PrFact } from './madeRow';
+import { LINK_ICON, SERVICE_SPRITE, siteMark } from '../shared/sessionCards';
 import { mergeRing, prFacts, parsePrs } from './projectPanel';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -71,18 +72,68 @@ test('a page is its headline, newest first; never opened, changed since opened, 
   expect(readState(NOW, NOW + 1, SINCE)).toBe('seen');
 });
 
-test('a chip draws its word, its age and the still unread dot; a ready PR is followed by Review’s ring', () => {
+test('one chip per app: its lead is what the reply names, then the newest; +N ▾ lists every item', () => {
   const ring = (m: { repo: string; number: number; sha?: string }) => mergeRing(m, 'squash');
-  const [ready] = madeItems(base({ prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }] }));
+  const files = [
+    { path: '/a/old.html', name: 'old.html', title: 'Old findings', editedAtMs: NOW - 3 * 3600_000 },
+    { path: '/a/notes.md', name: 'notes.md', editedAtMs: NOW - 5 * 60_000 },
+  ];
+  const shared = [
+    { url: 'https://share.getrush.ai/me/goal-chip-zion', atMs: NOW - 60_000 },
+    { url: 'https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker', atMs: NOW - 3 * 3600_000 },
+    { url: 'https://claude.ai/public/artifacts/ab12-cd', atMs: NOW - 4 * 3600_000 },
+  ];
+  const groups = madeGroups(madeItems(base({
+    files, shared,
+    prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }, { url: url('phnx-labs/rush', 6800), ownerRepo: 'phnx-labs/rush', number: 6800 }],
+    said: 'Rebase #6800 first. Tracker: https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker',
+  })));
+  expect(groups.map((g) => [g.app, g.items.map((i) => i.label)])).toEqual([
+    ['shared', ['Agents sf events approvals and rsvp tracker', 'Goal chip zion', 'Claude artifact']],
+    ['pr', ['#6800', '#6779']],
+    ['page', ['notes.md', 'Old findings']],
+  ]);
+  const [share, pr, page] = groups.map((g) => madeChip(g, NOW, ring));
+  // The chip body opens its lead exactly as a chip did; its tooltip still says the reply names it.
+  expect(share).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker" data-made-key="https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker"');
+  expect(share).toContain('Named in its latest reply');
+  expect(share).not.toContain('said-q');
+  expect(share).not.toContain('“');
+  // Unread is a dot on the icon, never a bullet of its own; the site's mark, never the generic link.
+  expect(share).toContain('<span class="mic"><svg class="ic mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#svc-rush"/></svg><i class="rd" aria-hidden="true"></i></span>');
+  expect(share).toContain('<summary title="2 more shared pages" aria-label="Show all 3 shared pages">+2');
+  expect(share).toContain('<div class="mhd">Shared pages · 3</div>');
+  expect(share.match(/class="mrow /g)).toHaveLength(3);
+  expect(share).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
+  // The lead PR has its word in its color; the menu names each PR with its title, word and age.
+  expect(pr).toContain('<span class="mn">#6800</span><span class="mw pr-bad">Conflicts</span>');
+  expect(pr).toContain('<span class="mrt">#6779 DESIGN.md tokens</span><span class="mw pr-ok">Ready</span><span class="mra">30m</span>');
+  // Only the lead PR's ring rides the chip; #6779 is ready but not the lead.
+  expect(pr).not.toContain('data-merge-repo');
+  // Local pages open on the session's machine and keep the document icon.
+  expect(page).toContain('data-artifact="/a/notes.md" data-made-key="/a/notes.md"');
+  expect(page).toContain('<path d="M4 2.5h5.5L12 5v8.5H4z"/>');
+});
+
+test('a single item is its chip alone, a ready lead PR with Review’s ring, and its title escaped', () => {
+  const ring = (m: { repo: string; number: number; sha?: string }) => mergeRing(m, 'squash');
+  const [ready] = madeGroups(madeItems(base({ prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }] })));
   const html = madeChip(ready!, NOW, ring);
-  expect(html).toContain('<span class="mn">#6779</span><span class="mw">Ready</span><span class="mwhen">30m</span>');
-  expect(html).toContain('class="chip mi pr pr-ok r-new"');
-  expect(html).toContain('<i class="rd"');
+  expect(html).toStartWith('<span class="chip mi mg pr">');
+  expect(html).toContain('<span class="mn">#6779</span><span class="mw pr-ok">Ready</span></a>');
   expect(html).toContain('data-merge-repo="phnx-labs/rush" data-merge-number="6779" data-merge-sha="abc1234"');
-  expect(html).toContain('Merge #6779');
-  const page = madeChip({ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, atMs: NOW - 120_000, read: 'changed' }, NOW, ring);
-  expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span><span class="mwhen">changed 2m</span>');
-  expect(page).toContain('data-artifact="/a/p.html" data-made-key="/a/p.html"');
+  expect(html).not.toContain('mmore');
+  const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
+  expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span></a>');
+  expect(page).toContain('title="x\nChanged since you opened it\nChanged 2m ago"');
+});
+
+test('a shared page carries its site’s mark: Rush, Claude, or a link for any other host', () => {
+  expect(siteMark('https://share.getrush.ai/me/x', 'ic')).toContain('<use href="#svc-rush"/>');
+  expect(siteMark('https://claude.ai/public/artifacts/x', 'ic')).toContain('<use href="#svc-claude"/>');
+  // Both marks are drawn once per page, from the favicon getrush.ai serves and assets/claude.png.
+  expect(SERVICE_SPRITE.match(/<symbol id="svc-(rush|claude)" viewBox="0 0 16 16"><image width="16" height="16" href="data:image\/png;base64,/g)).toHaveLength(2);
+  expect(siteMark('https://example.com/x', 'ic')).toBe(LINK_ICON);
 });
 
 test('a shared page by its slug in words, a Claude artifact as one', () => {
@@ -109,10 +160,11 @@ test('shared pages lead the row, newest share first; a link with a page’s fold
   // A share carries the time its reply linked it, so one you have not opened is marked new.
   expect(items[1]!.atMs).toBe(NOW - 600_000);
   expect(items[1]!.read).toBe('new');
-  expect(madeChip(items[0]!, NOW, () => '')).toContain('data-url="https://share.getrush.ai/me/home-one-page"');
-  const chip = madeChip(items[1]!, NOW, () => '');
+  // The page's own share leads the shared chip and opens at its link.
+  const chip = madeChip(madeGroups(items)[0]!, NOW, () => '');
+  expect(chip).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/home-one-page"');
   expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
-  expect(chip).toContain('<span class="mt">Pricing notes</span>');
+  expect(chip).toContain('<span class="mrt">Pricing notes</span>');
   // A page outside .agents/artifacts never takes a share by its folder name.
   const loose = madeItems(base({ files: [{ path: '/repo/notes/index.html', name: 'index.html', editedAtMs: NOW }], shared: [{ url: 'https://share.getrush.ai/me/notes', atMs: NOW }] }));
   expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);

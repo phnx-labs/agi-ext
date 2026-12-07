@@ -6,6 +6,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.468] - Unreleased
 
+- A session card's Made row is one chip per app on one line that no longer scrolls: shared pages,
+  pull requests, the Linear ticket, then pages and docs. A chip shows the item the agent's latest
+  reply names, else the newest; `+2 ▾` lists the rest with each one's state and age. Titles stop at
+  120 px, shared pages carry the Rush or Claude mark, and the “ and ● markers are gone: what you
+  have not opened is bold with a small dot on its icon.
 - Reader: a Markdown file's frontmatter shows as metadata fields and is saved exactly as written.
   It was being read as part of the document, so the first edit to a file such as a SKILL.md turned
   its YAML into headings.

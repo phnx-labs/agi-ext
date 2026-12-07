@@ -296,7 +296,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   working or waiting on its own work, a plain card when idle or ready for review; owner video,
   2026-10-22 8:50 AM; a question's wait ticks where the age sits), where it runs and its age,
   the question or the agent's latest words in two lines, previews of images, and one row of
-  chips with each service's own mark that scrolls sideways. Settings > A card shows turns each
+  chips, one per app with that service's own mark. Settings > A card shows turns each
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
@@ -352,10 +352,15 @@ going on, where, and what came out of it" in one look; text explains only what a
   part, First message, off by default and with no "started:" word. No row only for its
   state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is one row of chips or the
   preview tiles, by Settings > What it made, in both panels; no chip row ever wraps. A listed
-  card's row (`madeChip`, the approved prototype of 2026-11-26) names every PR with its word and
-  every page by its headline, shared pages first (the row's `sharedLinks`, newest first), then the PRs its latest reply names, when each changed, and a
-  still dot and bold for what you have not opened; the old folder count is gone, and images
-  stay the card's previews.
+  card's row (`madeGroups`, `madeChip`, the approved prototype of 2026-12-07) is one chip per
+  app, in order shared pages (share.getrush.ai and Claude artifacts, by `siteMark`), PRs, the
+  ticket, pages and docs, on one line that never scrolls: each chip is its lead item (what the
+  latest reply names, then the newest), which a click opens, a title cut at 120 px, a ready lead
+  PR's ring, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
+  What you have not opened is bold with a dot on its icon; the old folder count is gone, and
+  images stay the card's previews. The Rush and Claude marks are drawn once per page
+  (`SERVICE_SPRITE`); any other host keeps the link mark, since the panel's CSP loads no remote
+  image.
   Everything else a session made lives in the Active Session sidebar.
 - **Show, don't label.** App icons (VSCodium, Ghostty) plus the workspace name (`agents`,
   `agents-cli`), never "This window" or "Window 2". Thumbnails for images, chips for PRs and

@@ -283,14 +283,14 @@ test('the panel pins the session under the pointer in place of the front tab’s
 test('a ready PR’s ring arms Review’s merge (Undo first) and goes nowhere', () => {
   deliver({ type: 'html', tab: 'sessions', html: draw() });
   sent.length = 0;
-  const ring = $$('.card[data-session="b"] .mi-pr .pring')[0]!;
+  const ring = $$('.card[data-session="b"] .chip.mi .pring')[0]!;
   ring.click();
   expect(ring.classList.contains('armed')).toBe(true);
   expect(sent).toEqual([]);
   ring.click();
   expect(ring.classList.contains('armed')).toBe(false);
   sent.length = 0;
-  $$('.card[data-session="b"] .chip.mi.pr')[0]!.click();
+  $$('.card[data-session="b"] .chip.mi.pr .mgo')[0]!.click();
   expect(sent).toEqual([{ type: 'seen', key: url(7) }, { type: 'open', url: url(7), external: false }]);
 });
 
@@ -543,4 +543,49 @@ test('the filter narrows the rail too', () => {
   find.value = '';
   find.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
   expect(rows.every((r) => r.style.display !== 'none')).toBe(true);
+});
+
+test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row opens as the chip does, Esc or a click elsewhere closes it', () => {
+  const grouped = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({
+    prs: s.sessionId === 'c' ? [{ url: url(7), ownerRepo: 'me/x', number: 7 }, { url: url(8), ownerRepo: 'me/x', number: 8 }] : [], touched: [],
+    files: s.sessionId === 'c' ? [{ path: '/home/me/notes.md', name: 'notes.md', editedAtMs: NOW - 60_000 }] : [],
+    said: s.sessionId === 'c' ? 'Fix #8 first.' : '',
+    shared: s.sessionId === 'c' ? [
+      { url: 'https://share.getrush.ai/me/goal-chip-zion', atMs: NOW - 60_000 },
+      { url: 'https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker', atMs: NOW - 120_000 },
+      { url: 'https://claude.ai/public/artifacts/ab12-cd', atMs: NOW - 180_000 },
+    ] : [],
+    fact: (k) => reviewFacts.find((f) => f.url.toLowerCase() === k), known: reviewFacts, opened: () => undefined, since: NOW - 86_400_000,
+  }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: grouped, board: true, mergeWith: 'squash', review: reviewFacts, issues }) });
+  const card = $('.grp .card[data-session="c"]');
+  const chips = [...card.querySelectorAll('.cstrip > .chip.mi')] as unknown as HTMLElement[];
+  expect(chips.map((c) => [c.classList[3], c.querySelector('.mgo')!.textContent])).toEqual([['shared', 'Goal chip zion'], ['pr', '#8Failing'], ['page', 'notes.md']]);
+  expect(card.querySelector('.said-q')).toBeNull();
+  expect(card.querySelector('.cstrip')!.textContent).not.toContain('“');
+  const shared = chips[0]!, more = shared.querySelector('.mmore') as unknown as HTMLDetailsElement;
+  // +N ▾ opens the list and nothing else: no session focus, no page, no "seen".
+  sent.length = 0;
+  (more.querySelector('summary') as unknown as HTMLElement).click();
+  if (!more.open) more.open = true;
+  more.dispatchEvent(new window.Event('toggle') as unknown as Event);
+  expect(sent).toEqual([]);
+  expect(more.querySelector('summary')!.textContent).toBe('+2');
+  expect([...more.querySelectorAll('.mrow .mrt')].map((r) => r.textContent)).toEqual(['Goal chip zion', 'Agents sf events approvals and rsvp tracker', 'Claude artifact']);
+  expect((more.querySelector('.mmenu') as unknown as HTMLElement).style.top).not.toBe('');
+  // A row opens its page, is reported seen, and closes the list.
+  (more.querySelectorAll('.mrow')[2] as unknown as HTMLElement).click();
+  expect(sent).toEqual([{ type: 'seen', key: 'https://claude.ai/public/artifacts/ab12-cd' }, { type: 'open', url: 'https://claude.ai/public/artifacts/ab12-cd', external: false }]);
+  expect(more.open).toBe(false);
+  more.open = true;
+  key('Escape');
+  expect(more.open).toBe(false);
+  more.open = true;
+  sent.length = 0;
+  (document.querySelector('.htitle') as unknown as HTMLElement).click();
+  expect(more.open).toBe(false);
+  // The PR chip's body opens its lead, the PR its reply names.
+  (chips[1]!.querySelector('.mgo') as unknown as HTMLElement).click();
+  expect(sent).toEqual([{ type: 'seen', key: url(8) }, { type: 'open', url: url(8), external: false }]);
+  expect(chips[1]!.querySelector('.mmore .mrow:nth-child(3) .mrt')!.textContent).toBe('#7 ready one');
 });
