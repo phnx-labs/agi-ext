@@ -43,7 +43,7 @@ const CARD_ROWS: { key: Exclude<keyof CardSettings, (typeof CARD_PARTS)[number] 
 const CARD_PART_ROWS: Record<(typeof CARD_PARTS)[number], { label: string; sub: string }> = {
   update: { label: 'Agent’s latest update', sub: 'What it last posted for you, colored when it is important or blocked' },
   description: { label: 'Description', sub: 'The agent’s latest words, or what it asks' },
-  command: { label: 'Command', sub: 'The shell command a working agent runs, under its words' },
+  command: { label: 'Command', sub: 'The shell command a working agent runs, under its words; the pinned card always shows it' },
   chips: { label: 'PRs, tickets, folders', sub: 'One row that scrolls sideways' },
   previews: { label: 'Image previews', sub: 'What you attached and what the agent made, three at most' },
   machine: { label: 'Host', sub: 'Where the agent runs' },

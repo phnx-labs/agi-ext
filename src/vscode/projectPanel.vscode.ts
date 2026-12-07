@@ -55,7 +55,6 @@ import {
   type SessionLike,
   type SessionListPrefs,
   type SessionListOptions,
-  type ActivityMore,
   type Ticket,
   type TicketGroup,
   tabHead,
@@ -69,7 +68,7 @@ import { deliverReply, renameSession } from './sessionReply';
 import { dictationMessage } from './dictation.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
 import * as terminals from './terminals.vscode';
-import { fetchTimelineFilter, openListedArtifact } from './sessionCardActions';
+import { openListedArtifact } from './sessionCardActions';
 import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
@@ -234,7 +233,6 @@ class ProjectView implements vscode.WebviewViewProvider {
       }
       else if (msg.type === 'dictate' || msg.type === 'dictationState') dictationMessage(msg, view.webview);
       else if (msg.type === 'openSidebar') revealAgentPanel();
-      else if (msg.type === 'activity' && typeof msg.sessionId === 'string' && (msg.value === 'updates' || msg.value === 'messages' || msg.value === 'all')) void this.controller.showActivity(msg.sessionId, msg.value);
       else if (msg.type === 'answer' && typeof msg.key === 'string' && (typeof msg.choice === 'string' || typeof msg.text === 'string')) void this.answer(msg.key, typeof msg.choice === 'string' ? { choice: msg.choice } : { text: msg.text as string });
       else if (msg.type === 'merge' && typeof msg.repo === 'string' && typeof msg.number === 'number') void this.mergeRow(msg.repo, msg.number, typeof msg.sha === 'string' ? msg.sha : undefined);
       else if (msg.type === 'setting' && typeof msg.key === 'string') {
@@ -635,8 +633,6 @@ function errorText(e: unknown): string {
 
 class ProjectPanelController {
   private detected: Promise<ProjectRef | null> | undefined;
-  /** The pinned card's tool calls and reasoning, for the one session whose + Tools & reasoning you clicked. */
-  private activityMore: { sessionId: string; more: ActivityMore } | null = null;
   /** One `linear tasks` read feeds Issues (and a ticket's Start agent and peek). */
   private tickets: { project: string; at: number; groups: Promise<TicketGroup[]> } | undefined;
   /** The last Issues read that answered: Start and a ticket's page find a ticket in it. */
@@ -1105,36 +1101,6 @@ class ProjectPanelController {
     this.view.redrawSettings();
   }
 
-  /** The pinned card's Activity choice. Updates and + Messages are remembered; + Tools &
-   *  reasoning is one `sessions <id> --include tools|thinking` read for that session per click,
-   *  never per selection (AGENTS.md), held while that session stays pinned and you keep the view;
-   *  a click again reads them anew. */
-  async showActivity(sessionId: string, show: 'updates' | 'messages' | 'all'): Promise<void> {
-    if (show !== 'all') {
-      this.activityMore = null;
-      await this.setPref('activity', show);
-      return;
-    }
-    const live = this.presented().find((r) => r.sessionId === sessionId);
-    if (live && remoteDeviceArg(live.host)) {
-      this.activityMore = { sessionId, more: { error: 'Tool calls and reasoning load for a session on this machine only.' } };
-      void this.redrawSessions();
-      return;
-    }
-    const mine = { sessionId, more: { loading: true } as ActivityMore };
-    this.activityMore = mine;
-    void this.redrawSessions();
-    const [tools, thinking] = await Promise.all([fetchTimelineFilter('tools', sessionId), fetchTimelineFilter('thinking', sessionId)]);
-    if (this.activityMore !== mine) return;
-    const items = (r: { items?: unknown[] }, kind: 'tool' | 'thinking') => (r.items ?? []).map((x) => {
-      const it = x as { at?: string; text?: string; bad?: boolean };
-      return { at: it.at, text: String(it.text ?? ''), kind, bad: !!it.bad };
-    });
-    const error = [...new Set([tools.error, thinking.error].filter(Boolean))].join(' ') || undefined;
-    this.activityMore = { sessionId, more: { items: [...items(tools, 'tool'), ...items(thinking, 'thinking')], ...(error ? { error } : {}) } };
-    void this.redrawSessions();
-  }
-
   async setPref(key: string, value: unknown): Promise<void> {
     await this.savePrefs(readSessionPrefs({ ...this.prefs(), [key]: value === 'true' ? true : value === 'false' ? false : value }));
   }
@@ -1279,10 +1245,6 @@ class ProjectPanelController {
       recentNote: this.pages.recentNote(),
       issues: p.linearId && this.ticketsRead === p.name ? this.ticketsSeen : null,
     } : {});
-    // Loaded tool calls belong to the card you clicked: once another session is pinned they go,
-    // so coming back shows the remembered view rather than an old read.
-    const pinned = extra.board ? undefined : extra.peek?.sessionId ?? opts.frontId;
-    if (this.activityMore && !extra.board && pinned !== this.activityMore.sessionId) this.activityMore = null;
     const count = sessionCount(rows, opts.here, opts.prefs, opts.frontId);
     return { html: renderSessions(rows, Date.now(), opts), count: { shown: count.shown, asks: count.asks } };
   }
@@ -1331,14 +1293,13 @@ class ProjectPanelController {
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
     const subject = currentAgentPanelSubject();
-    const activityMore = (s: SessionLike) => (this.activityMore?.sessionId === s.sessionId ? this.activityMore.more : undefined);
     // A screenshot your message names, looked up by file name where the CLI saved your pastes,
     // as a request's are (Cmd+V's `zion:/…/attachments/x.png`, wherever the agent runs).
     const pastedImage = (f: string) => {
       const file = path.join(os.homedir(), '.agents', '.history', 'attachments', path.basename(f));
       return fs.existsSync(file) ? { path: file, label: path.basename(file), uri: previewUri(file) } : undefined;
     };
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, pastedImage, madeFor, shelfFor, activityMore, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, pastedImage, madeFor, shelfFor, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
       youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
@@ -1779,29 +1740,44 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
   .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
   .fc-grip:hover::before { background: var(--r-gold-line); }
-  .fc-k { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; font-size: 9.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--r-caption); }
-  /* The recap reads as a step: its age where a step's clock is, two lines, no label. */
-  .fc-recap { margin-top: 6px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; }
-  .fc-recap time { padding-top: 2px; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-gold-line); white-space: nowrap; }
-  .fc-rt { font-size: 12px; line-height: 1.4; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .fc-recap.stale time { color: var(--r-faint); } .fc-recap.stale .fc-rt { color: var(--r-text-2); }
+  /* The title row says the state in words (approved prototype, 2026-12-07): a breathing dot while it works, Asks, ✓ Done. */
+  .fst { flex: none; display: inline-flex; align-items: center; gap: 4px; margin: 1px 4px 0 0; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .fst i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .fst.t-ok { color: var(--r-ok); } .fst.t-warn { color: var(--r-warn); } .fst.t-bad, .card.u-high .fst.t-warn, .card.u-urgent .fst.t-warn { color: var(--r-bad); } .fst.t-quiet { color: var(--r-caption); }
+  .card.front:not(.u-high):not(.u-urgent) > .top .fst.t-warn + .age.wait { color: var(--r-warn); }
+  .fst.t-ok i, .fc-doing i { animation: breathe 1.6s ease-in-out infinite; }
+  /* One lead line by state: what it does now and the tool it runs, the question, or its latest words. */
+  .fc-doing { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--r-text); }
+  .fc-doing i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-ok); transform: translateY(-1px); }
+  .fc-doing span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .fc-tool { margin-top: 1px; padding-left: 12px; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The recap: two lines, no label, its age on hover. */
+  .fc-recap { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--r-text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .fc-recap.stale { color: var(--r-faint); }
+  .fc-goal { margin-top: 5px; display: flex; gap: 4px; min-width: 0; font-size: 11px; color: var(--r-caption); cursor: default; white-space: nowrap; }
+  .fc-goal .next { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fc-goal .left { flex: none; } .fc-goal .gm { color: var(--r-ok); }
   .card.front .ask, .card.front .line.said { margin-top: 6px; }
   .fc-made, .fc-act { margin-top: 7px; }
   .fc-made.fc-strip { display: flex; align-items: center; gap: 8px; min-width: 0; } .fc-made.fc-strip:empty { display: none; }
-  .fc-strip > .made-l { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--r-caption); } .fc-strip > .made-l span { letter-spacing: 0; color: var(--r-faint); margin-left: 3px; }
   .card .fc-strip > .cstrip { flex: 1; min-width: 0; margin-top: 0; }
   .card .fc-made .cstrip, .card .fc-made .thumbs { margin-top: 0; } .fc-made .thumbs { margin-top: 4px; }
-  .fc-more { margin-left: auto; font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--vscode-textLink-foreground); }
-  .fc-more:hover { text-decoration: underline; }
   .fc-act ol, .bsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
   .bsteps { margin-top: 6px; }
   :is(.fc-act, .bsteps) li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; font-size: 11.5px; line-height: 1.35; color: var(--r-text-2); }
+  /* The pinned card's timeline: clock, a mark (› yours, ★ important, ? an ask, · the rest), its words; a hairline above it, no heading. */
+  .fc-act { padding-top: 6px; border-top: 1px solid var(--r-edge); }
+  .fc-act li { grid-template-columns: 50px 12px minmax(0, 1fr); gap: 4px; }
+  .fc-act li .w { font-size: 10px; text-align: center; color: var(--r-faint); }
+  .fc-act li.you .fc-at { color: var(--r-text); } .fc-act li.you .w { color: var(--r-info); }
+  .fc-act li.imp .fc-at { font-weight: 600; color: var(--r-text); } .fc-act li.imp .w { color: var(--r-need); }
+  .fc-act li.ask .fc-at { color: var(--r-text); } .fc-act li.ask .w { color: var(--r-warn); font-weight: 700; }
+  .fc-act li.asked .fc-at { color: var(--r-faint); } .fc-act li.asked s { text-decoration-color: var(--r-edge-hi, var(--r-edge)); }
   :is(.fc-act, .bsteps) li time { padding-top: 1px; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; }
   :is(.fc-act, .bsteps) li .fc-at { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bsteps li .fc-at { -webkit-line-clamp: 1; }
-  :is(.fc-act, .bsteps) li.user .fc-at { font-style: italic; color: var(--r-caption); }
-  :is(.fc-act, .bsteps) li .fc-you { font-style: normal; font-weight: 600; color: var(--r-text); }
-  :is(.fc-act, .bsteps) li.live .fc-at { display: block; color: var(--r-text); }
+  .bsteps li.user .fc-at { font-style: italic; color: var(--r-caption); }
+  .bsteps li .fc-you { font-style: normal; font-weight: 600; color: var(--r-text); }
+  .bsteps li.live .fc-at { display: block; color: var(--r-text); }
   .fc-act li.whole .fc-at { display: block; }
   .fc-now { display: block; margin-top: 1px; font-size: 11px; color: var(--r-ok); }
   .fc-reply { margin-top: 8px; cursor: auto; }
@@ -2083,34 +2059,10 @@ ${MADE_CSS}
   .fc-made button.mk, .fc-made button.mk-open { color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .fc-made button.mk-open { background: transparent; border: 0; }
   .fc-act ol { overflow-y: auto; scrollbar-width: thin; }
-  /* About a quarter shorter than it was, so more of the list shows under it (owner video, 2026-10-22 8:50 AM); the recap's full text is its tooltip. */
-  .fc-rt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .fc-act ol[hidden] { display: none; }
   .fc-act ol:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
-  .fc-act li.fc-earlier.bad { color: var(--r-bad); }
-  .fc-seg { margin-left: 8px; display: inline-flex; border: 1px solid var(--r-edge); border-radius: 6px; overflow: hidden; text-transform: none; letter-spacing: 0; }
-  .fc-seg button { all: unset; cursor: pointer; font-size: 10.5px; font-weight: 500; padding: 1px 7px; color: var(--r-caption); white-space: nowrap; }
-  .fc-seg button + button { border-left: 1px solid var(--r-edge); }
-  .fc-seg button[aria-pressed="true"] { background: var(--r-glass-strong, rgba(127, 127, 127, .16)); color: var(--r-text); }
-  .fc-seg button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-  /* Updates over a row with no post (data-noposts) shows exactly what + Messages shows, under .fc-fallback's caption. */
-  .fc-act ol[data-show="updates"]:not([data-noposts]) > li:is([data-k="msg"], [data-k="more"]), .fc-act ol:is([data-show="messages"], [data-show="updates"][data-noposts]) > li[data-k="more"] { display: none; }
-  .fc-act ol[data-show="updates"]:not([data-noposts]) > li.fc-day:not([data-has~="upd"]), .fc-act ol:is([data-show="messages"], [data-show="updates"][data-noposts]) > li.fc-day:not([data-has~="upd"]):not([data-has~="msg"]) { display: none; }
-  .fc-act ol:not([data-show="updates"]) > li[data-k="none"] { display: none; }
-  .fc-act .fc-fallback { display: none; margin: 0 0 3px; font-size: 10.5px; color: var(--r-faint); }
-  .fc-act:has(> ol[data-show="updates"]) > .fc-fallback { display: block; }
-  .fc-act li.fc-day { display: block; margin-top: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--r-faint); white-space: nowrap; }
-  .fc-act li.au { padding: 3px 6px 4px 0; border-radius: 6px; background: color-mix(in srgb, var(--r-gold-line) 10%, transparent); color: var(--r-text); }
-  .fc-act li.au time { padding-left: 6px; }
-  .fc-act li.au .fc-at { -webkit-line-clamp: 3; }
-  .fc-act .au-k { font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--r-gold-line); }
-  .fc-act .au-d { display: block; color: var(--r-caption); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fc-act li.au.lv-important { background: color-mix(in srgb, var(--r-warn) 12%, transparent); } .fc-act li.au.lv-important .au-k { color: var(--r-warn); }
-  .fc-act li.au.lv-blocked { background: var(--r-bad-tint); } .fc-act li.au.lv-blocked :is(.au-k, b) { color: var(--r-bad); }
-  .fc-act li.tool .fc-at { font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-caption); -webkit-line-clamp: 1; }
-  .fc-act li.tool.bad .fc-at { color: var(--r-bad); }
-  .fc-act li.thinking .fc-at { font-style: italic; color: var(--r-faint); }
+  .fc-act li.fc-day { display: block; margin-top: 2px; font-size: 10px; color: var(--r-faint); white-space: nowrap; }
   .card .started { margin-top: 2px; font-size: 10.5px; color: var(--r-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card.multi { border-color: var(--r-gold-line); }
   .card .top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
@@ -2400,7 +2352,7 @@ ${MADE_CSS}
   .kql { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
   .kql figure { margin: 0; text-align: center; max-width: 94vw; } .kql img { max-width: 94vw; max-height: 82vh; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .kql figcaption { color: #fff; font-size: 11.5px; margin-top: 6px; }
-  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .fst.t-ok i, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
 </style>
 </head>
 <body${board ? ' class="board"' : ''}>
@@ -2601,25 +2553,24 @@ ${MADE_SCRIPT}
     ], { duration: 150, easing: 'ease-out' });
   }
   function activityBox() { return main.querySelector('.front-pin .fc-act ol'); }
-  function activityAtEnd(box) { return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 6; }
-  // The steps show whole while the box has room, newest first (older ones keep two lines), and
-  // stay on the newest through a redraw or a change of size (the grip, the sidebar, the panel
-  // shown again after a redraw while hidden) until you scroll up.
+  // The timeline is newest first: its rows show whole while the box has room (older ones keep
+  // two lines), and it stays on the newest through a redraw or a change of size (the grip, the
+  // sidebar, the panel shown again after a redraw while hidden) until you scroll down; scrolled
+  // down, a new row arriving on top leaves what you are reading where it was.
   let actStick = true;
-  main.addEventListener('scroll', (e) => { if (e.target === activityBox()) actStick = activityAtEnd(e.target); }, true);
+  main.addEventListener('scroll', (e) => { if (e.target === activityBox()) actStick = e.target.scrollTop < 6; }, true);
   function fitActivity() {
     const box = activityBox(); if (!box) return;
-    // Only the rows the chosen view shows: a hidden row measures as zero.
-    const steps = [...box.querySelectorAll('li:not(.fc-earlier):not(.fc-day)')].filter((li) => li.offsetParent);
+    const steps = [...box.querySelectorAll('li:not(.fc-earlier):not(.fc-day)')];
     if (!steps.length) return;
     const back = box.scrollHeight - box.scrollTop;
     for (const li of steps) li.classList.remove('whole');
-    const last = steps[steps.length - 1];
-    for (let i = steps.length - 1; i >= 0; i--) {
-      steps[i].classList.add('whole');
-      if (last.getBoundingClientRect().bottom - steps[i].getBoundingClientRect().top > box.clientHeight) { steps[i].classList.remove('whole'); break; }
+    const first = steps[0];
+    for (const li of steps) {
+      li.classList.add('whole');
+      if (li.getBoundingClientRect().bottom - first.getBoundingClientRect().top > box.clientHeight) { li.classList.remove('whole'); break; }
     }
-    box.scrollTop = actStick ? box.scrollHeight : box.scrollHeight - back;
+    box.scrollTop = actStick ? 0 : box.scrollHeight - back;
   }
   const actSize = typeof ResizeObserver === 'function' ? new ResizeObserver(fitActivity) : null;
   // The front card's reply box: its session's draft, bound once per node, the mic as
@@ -3460,16 +3411,7 @@ ${MADE_SCRIPT}
     // The pinned card's Made shelf: a PR opens on GitHub, a ticket in Issues; files open below.
     const shelfLink = e.target.closest('.fc-made [data-url], .fc-made [data-ticket]');
     if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, pinned: !!shelfLink.closest('.front-pin') }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
-    if (e.target.closest('[data-open-sidebar]')) { e.preventDefault(); vscode.postMessage({ type: 'openSidebar' }); return; }
-    // Activity's header: Updates and + Messages switch at once and are remembered; + Tools & reasoning asks the host to read them.
-    const showBtn = e.target.closest('.fc-seg [data-activity]');
-    if (showBtn) {
-      e.preventDefault(); e.stopPropagation();
-      const act = showBtn.closest('.fc-act'), show = showBtn.dataset.activity;
-      if (show !== 'all') { act.querySelector('ol').dataset.show = show; act.querySelectorAll('.fc-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === showBtn))); actStick = true; fitActivity(); }
-      vscode.postMessage({ type: 'activity', sessionId: showBtn.closest('.card').dataset.session, value: show });
-      return;
-    }
+    if (e.target.closest('[data-open-sidebar]')) { e.preventDefault(); e.stopPropagation(); vscode.postMessage({ type: 'openSidebar' }); return; }
     const tab = e.target.closest('.tab');
     if (tab) { choose(tab.dataset.tab); return; }
     // The project button: its menu lists every Linear project (read when it opens).
@@ -3655,7 +3597,7 @@ ${MADE_SCRIPT}
   // just turned on rings once where it appeared.
   const PIN_ONLY = new Set(['activity']);
   const ASK_PARTS = new Set(['asks', 'options', 'question', 'answerUndo']);
-  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-latest > :not(.upd)', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
+  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-recap', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill, .fst', verdict: '.vchip, .fc-goal', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
   const cpv = { mode: 'list', i: 0, hl: null, rang: null };
   function partOf(el) { const k = el && el.dataset && el.dataset.setting; return k && k.startsWith('cards.') ? k.slice(6) : null; }
   function cpvPane(box) { return box.querySelector('[data-cpv-pane="' + cpv.mode + '"]'); }
