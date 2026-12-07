@@ -743,6 +743,8 @@ export interface SessionListOptions {
   here: SessionHere;
   prefs: SessionListPrefs;
   thumbsFor?: (s: SessionLike) => CardThumb[];
+  /** A screenshot path from your message, resolved to a thumbnail when this machine holds the file. */
+  pastedImage?: (path: string) => CardThumb | undefined;
   madeFor?: (s: SessionLike) => SessionMade | null;
   /** Today's goal ticket (`linear goals`), so its sessions carry ☀ and can be filtered. */
   todayId?: string;
@@ -1073,12 +1075,31 @@ type Step = NonNullable<SessionLike['timeline']>['steps'][number];
 
 /** One step with its clock time; a harness's own "Recap:" label is dropped. Your step shows
  *  your picture when the Sessions tab has it, else the word You; `tail` ends the line (the card's age). */
-function stepItem(st: Step, avatar?: string | null, tail = ''): string {
+/** A screenshot path in your message, as Cmd+V types it (`zion:/…/attachments/x.png`) or bare. */
+const PASTED_IMAGE_RE = /(?:[\w.-]+:)?(?:\/|~\/)[^\n]*?\.(?:png|jpe?g|gif|webp|heic)\b/gi;
+
+/** Your words with each screenshot you pasted drawn as its thumbnail (owner, 2026-12-07:
+ *  "provide a preview of this image… so users can see what the screenshot was"); a path this
+ *  machine cannot show stays as text. */
+function withPastedImages(text: string, pasted: (path: string) => CardThumb | undefined): string {
+  let out = '';
+  let at = 0;
+  for (const m of text.matchAll(PASTED_IMAGE_RE)) {
+    const thumb = pasted(m[0]);
+    if (!thumb) continue;
+    out += escapeHtml(plain(text.slice(at, m.index))) + ` <a class="th in" href="#" data-path="${escapeHtml(thumb.path)}" title="You pasted ${escapeHtml(thumb.label)}">${thumbImg(thumb.uri, thumb.path, thumb.label)}</a> `;
+    at = m.index! + m[0].length;
+  }
+  return at ? out + escapeHtml(plain(text.slice(at))) : escapeHtml(plain(text));
+}
+
+function stepItem(st: Step, avatar?: string | null, tail = '', pasted?: (path: string) => CardThumb | undefined): string {
   const t = Date.parse(st.at ?? '');
   const you = st.source === 'user';
   const now = st.live && st.now ? `<span class="fc-now">${escapeHtml(plain(st.now))}</span>` : '';
   const who = !you ? '' : avatar ? `<img class="you-av" src="${escapeHtml(avatar)}" alt="You" title="You">` : '<span class="fc-you">You</span> ';
-  return `<li class="${you ? 'user' : ''}${st.live ? ' live' : ''}"><time>${Number.isFinite(t) ? clock(t) : ''}</time><span class="fc-at">${who}${escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''))}${now}</span>${tail}</li>`;
+  const said = you && pasted ? withPastedImages(st.text, pasted) : escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
+  return `<li class="${you ? 'user' : ''}${st.live ? ' live' : ''}"><time>${Number.isFinite(t) ? clock(t) : ''}</time><span class="fc-at">${who}${said}${now}</span>${tail}</li>`;
 }
 
 /** A Sessions tab card's last three steps under its question (owner, 2026-11-27 9:46 AM:
@@ -1127,7 +1148,7 @@ function updateItem(u: AgentUpdate): string {
  *  page keeps it at the bottom unless you scrolled up). The header picks what it shows (owner,
  *  2026-12-07): the updates alone, with the messages, or with tool calls and reasoning too,
  *  which `more` holds once a click loaded them. A blocked post stays red until you write after it. */
-function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore): string {
+function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore, pasted?: (path: string) => CardThumb | undefined): string {
   const view = more ? 'all' : show;
   const steps = (s.timeline?.steps ?? []).filter((st) => plain(st.text));
   const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
@@ -1138,7 +1159,7 @@ function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore):
   const read = (more?.items ?? []).filter((it) => plain(it.text) && !(it.kind === 'thinking' && said.has(plain(it.text))));
   const extra = Number.isFinite(from) ? read.filter((it) => (Date.parse(it.at ?? '') || 0) >= from) : read.slice(-MORE_WITHOUT_STEPS);
   const rows: { at: number; k: string; html: string }[] = [
-    ...steps.map((st) => ({ at: Date.parse(st.at ?? '') || 0, k: 'msg', html: stepItem(st).replace('<li class="', '<li data-k="msg" class="') })),
+    ...steps.map((st) => ({ at: Date.parse(st.at ?? '') || 0, k: 'msg', html: stepItem(st, undefined, '', pasted).replace('<li class="', '<li data-k="msg" class="') })),
     ...updates.map((u) => ({ at: u.atMs, k: 'upd', html: updateItem(u) })),
     ...extra.map((it) => {
       const t = Date.parse(it.at ?? '');
@@ -1158,7 +1179,7 @@ function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore):
   return `<div class="fc-act"><div class="fc-k">Activity<span class="fc-seg" role="group" aria-label="What Activity shows">${seg}</span><a href="#" class="fc-more" data-open-sidebar>Open the sidebar ›</a></div>${caption}<ol tabindex="0" aria-label="Activity, newest last" data-show="${view}"${noPosts ? ' data-noposts' : ''}${items ? '' : ' hidden'}>${items}</ol></div>`;
 }
 
-export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; activity?: { show: ActivityShow; more?: ActivityMore } }): string {
+export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; activity?: { show: ActivityShow; more?: ActivityMore; pasted?: (path: string) => CardThumb | undefined } }): string {
   const state = sessionStateOf(s);
   const title = cardTitle(s);
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
@@ -1317,7 +1338,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const madeBlock = opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so an ask, a live line or a recap coming and going never shifts the
     // Made shelf or the activity box to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${ask}</div><div class="fc-scroll"><div class="fc-latest">${latest}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}</div>${cards.activity ? activitySteps(s, opts.activity?.show ?? 'messages', opts.activity?.more) : ''}</div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${ask}</div><div class="fc-scroll"><div class="fc-latest">${latest}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}</div>${cards.activity ? activitySteps(s, opts.activity?.show ?? 'messages', opts.activity?.more, opts.activity?.pasted) : ''}</div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}<span class="sr">${escapeHtml(word)}</span>${age}${copy}<span class="fc-acts">${go}${menu}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
@@ -1442,7 +1463,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
     // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676).
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
     inline, avatar: opts.board && row.owner ? opts.youAvatar?.(row.owner) : undefined,
-    activity: pinned ? { show: prefs.activity, more: opts.activityMore?.(row) } : undefined,
+    activity: pinned ? { show: prefs.activity, more: opts.activityMore?.(row), pasted: opts.pastedImage } : undefined,
   });
   return { all, front, blocked, tabHere, cards, today, card, madeOf };
 }
