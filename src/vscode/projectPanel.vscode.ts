@@ -3106,8 +3106,9 @@ ${MADE_SCRIPT}
     else if (m.type === 'html' && m.tab === current) {
       // A redraw of the same tab keeps what the viewer opened and where they scrolled.
       const same = main.dataset.tab === m.tab;
-      // A card's ⋯ menu keeps its own open state through the patch; only folds are matched by their summary.
-      const folds = () => [...main.querySelectorAll('details:not(.cmore)')];
+      // A card's ⋯ menu and a Made chip's +N list keep their own open state through the patch;
+      // only folds are matched by their summary (every "+2" would match every other).
+      const folds = () => [...main.querySelectorAll('details:not(.cmore):not(.mmore)')];
       const open = new Set(same ? folds().filter((d) => d.open).map((d, i) => d.querySelector('summary')?.textContent || i) : []);
       const y = same ? main.scrollTop : (scroll[m.tab] || 0);
       // Focus comes back to the same card in the same place (pinned or listed), without scrolling to it.
@@ -3132,6 +3133,8 @@ ${MADE_SCRIPT}
       if (menuOpen) { const mm = anyMenu(); if (mm) { mm.hidden = false; mm.parentElement.querySelector('[data-menu]')?.setAttribute('aria-expanded', 'true'); } }
       main.dataset.tab = m.tab;
       if (same) folds().forEach((d, i) => { const k = d.querySelector('summary')?.textContent || i; if (open.has(k)) d.open = true; });
+      // A patch rewrites an open list's style, so it goes back under its chip.
+      for (const d of main.querySelectorAll('.mmore[open]')) placeMade(d);
       observeThumbs(main);
       applyFind();
       main.scrollTop = y;
@@ -3291,8 +3294,11 @@ ${MADE_SCRIPT}
     // A Made chip's +N ▾ toggles its list and does nothing else; any other click closes it, a row's
     // too, which then opens below as the chip does.
     const madeMore = e.target.closest('.mmore > summary');
-    main.querySelectorAll('.mmore[open]').forEach((d) => { if (!madeMore || madeMore.parentElement !== d) d.open = false; });
-    if (madeMore) return;
+    // Inside a chip, a click that misses its links (the list's header or padding, the chip's
+    // border) does nothing: it never reaches the card behind it.
+    const madeChipMiss = !!e.target.closest('.chip.mi') && !e.target.closest('a, summary, button');
+    main.querySelectorAll('.mmore[open]').forEach((d) => { if (madeMore ? madeMore.parentElement !== d : !(madeChipMiss && d.contains(e.target))) d.open = false; });
+    if (madeMore || madeChipMiss) return;
     // ☆/★: a favorite is this viewer's own; every copy of the card turns at once.
     const fav = e.target.closest('[data-fav]');
     if (fav) {
@@ -3610,13 +3616,15 @@ ${MADE_SCRIPT}
     reveal.style.display = 'block';
   });
   // A Made chip's list opens under its chip at page level, so neither the row nor a column clips it.
-  document.addEventListener('toggle', (e) => {
-    const d = e.target;
-    if (!d.classList || !d.classList.contains('mmore') || !d.open) return;
+  function placeMade(d) {
     const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
     const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
     m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  }
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d.classList && d.classList.contains('mmore') && d.open) placeMade(d);
   }, true);
   document.addEventListener('scroll', () => { for (const d of main.querySelectorAll('.mmore[open]')) d.open = false; }, true);
   document.addEventListener('mousemove', (e) => {
@@ -3629,7 +3637,7 @@ ${MADE_SCRIPT}
     if (!kscrim.hidden) { if (e.key === 'Escape') kclose(); return; }
     // Esc closes a Made chip's open list before anything else.
     const madeOpen = e.key === 'Escape' ? main.querySelector('.mmore[open]') : null;
-    if (madeOpen) { madeOpen.open = false; e.stopPropagation(); return; }
+    if (madeOpen) { madeOpen.open = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.target && e.target.id === 'lead-input') {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
