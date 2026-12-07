@@ -1731,11 +1731,11 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-acts { display: none; gap: 2px; flex: none; } .card.front:is(:hover, :focus-within, :has(.cmore[open])) .fc-acts { display: flex; }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
-  /* Steps fill what the card's height leaves (its grip sets it); a card too short for three of them scrolls whole. */
-  .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
+  /* Steps fill what the card's height leaves (its grip sets it); the timeline is the one box that scrolls. */
+  .fc-scroll { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
   .fc-scroll > .fc-latest { flex: none; }
   .card.front .fc-act { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .card.front .fc-act ol { flex: 1; min-height: 52px; align-content: start; }
+  .card.front .fc-act ol { flex: 1; min-height: 0; align-content: start; }
   .card.front .fc-made, .card.front .fc-reply { flex: none; }
   .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
   .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
