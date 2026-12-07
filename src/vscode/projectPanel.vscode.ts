@@ -1323,7 +1323,13 @@ class ProjectPanelController {
     const here = this.here(webview);
     const subject = currentAgentPanelSubject();
     const activityMore = (s: SessionLike) => (this.activityMore?.sessionId === s.sessionId ? this.activityMore.more : undefined);
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, activityMore, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+    // A screenshot your message names, looked up by file name where the CLI saved your pastes,
+    // as a request's are (Cmd+V's `zion:/…/attachments/x.png`, wherever the agent runs).
+    const pastedImage = (f: string) => {
+      const file = path.join(os.homedir(), '.agents', '.history', 'attachments', path.basename(f));
+      return fs.existsSync(file) ? { path: file, label: path.basename(file), uri: previewUri(file) } : undefined;
+    };
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, pastedImage, madeFor, shelfFor, activityMore, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
       youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
@@ -2227,6 +2233,7 @@ ${MADE_CSS}
   a.chip { text-decoration: none; cursor: pointer; } a.chip:hover { border-color: var(--r-caption); color: var(--r-text); }
   .chip.pr-ok { color: var(--r-ok); } .chip.pr-bad { color: var(--r-bad); } .chip.pr-warn { color: var(--r-warn); }
   .thumbs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
+  .fc-act .fc-at .th { display: inline-block; vertical-align: middle; width: 46px; height: 29px; margin: 1px 3px; }
   .th { position: relative; height: 40px; border-radius: 4px; overflow: hidden; border: 1px solid var(--r-edge); display: block; flex: none; }
   .th { width: 64px; } .card .th { width: 54px; height: 34px; aspect-ratio: 54 / 34; contain: strict; background: var(--r-well); } .th.in { outline: 1.5px dashed var(--r-faint); outline-offset: 1px; } .th img { width: 100%; height: 100%; object-fit: cover; display: block; } .th:hover { border-color: var(--r-gold-line); }
   .th i { position: absolute; left: 3px; bottom: 3px; font-style: normal; font-size: 9px; background: rgba(0,0,0,.62); color: #fff; border-radius: 3px; padding: 0 3px; }

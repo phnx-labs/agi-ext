@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.472] - Unreleased
+
+- A screenshot you paste into a message (Cmd+V's `zion:/…/attachments/x.png`) shows as its thumbnail in
+  the pinned card's Activity, where the path was, so you can see which screenshot went with which
+  message and spot one pasted twice. A click opens it. It is looked up by file name in this machine's
+  `~/.agents/.history/attachments/`; a screenshot not there stays as its path.
+
 ## [0.9.471] - Unreleased
 
 - A Made row's PR lists say where each PR stands in one line: `#580 The stop judge… · Ready · 4 commits · 23h`,

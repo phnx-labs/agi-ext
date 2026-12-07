@@ -102,8 +102,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   The reply box's mic (and the Lead's, which reuses it) is the one place the extension runs
   tools that are not the CLI: on the click, `ffmpeg` records the default microphone and `whisper-cli` transcribes on this machine
   (`src/vscode/dictation.vscode.ts`); nothing is sent anywhere.
-  A request's pasted images are looked up by file name in this machine's
-  `~/.agents/.history/attachments/`, where the CLI saved them.
+  A request's pasted images, and a screenshot path in your own message on the pinned card's
+  Activity (`pastedImage`, drawn as its thumbnail by `withPastedImages`), are looked up by file
+  name in this machine's `~/.agents/.history/attachments/`, where the CLI saved them.
   An eighth: Settings > Devices is one `agents devices list --json` read when Settings shows
   (at most once a minute), on Refresh, and after a checkbox or star; each checkbox or star is
   one `agents devices enable|disable` or `agents devices config <name> auto-launch.preferred`

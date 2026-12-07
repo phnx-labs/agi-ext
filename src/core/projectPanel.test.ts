@@ -7,7 +7,7 @@ import {
   activityLine, onTicket, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
   sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
-  type SessionHere, type SessionLike, type SessionListPrefs, type ActivityMore,
+  type SessionHere, type SessionLike, type SessionListPrefs, type ActivityMore, type CardThumb,
 } from './projectPanel'
 
 // Shapes captured from agents-cli 1.22.123 / linear-cli on 2026-10-08.
@@ -1061,4 +1061,25 @@ test("Activity marks each day when it spans more than one, naming the kinds unde
   expect(html.match(/<li class="fc-day" data-has="msg">[^<]+<\/li><li data-k="msg"/)).toBeTruthy()
   const oneDay = renderSessions([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(oneDay).not.toContain('fc-day')
+})
+
+test('a screenshot you pasted shows as its thumbnail in the pinned card Activity, and stays text when not here', () => {
+  const path = 'zion:/Users/muqsit/.agents/.history/attachments/CleanShot-2026-12-07-at-10.03.25-AM.png'
+  const live = row({
+    sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1,
+    timeline: { steps: [{ text: `${path} - tested it and it worked..`, at: new Date(NOW - 60_000).toISOString(), source: 'user' }] },
+  })
+  const draw = (pastedImage?: (p: string) => CardThumb | undefined) => {
+    const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }), pastedImage })
+    return html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
+  }
+  const asked: string[] = []
+  const shown = draw((p: string) => { asked.push(p); return { path: '/h/a/x.png', label: 'x.png', uri: 'vscode-resource:/h/a/x.png' } })
+  expect(asked).toEqual([path])
+  expect(shown).toContain('<a class="th in" href="#" data-path="/h/a/x.png" title="You pasted x.png"><img data-thumb="vscode-resource:/h/a/x.png"')
+  expect(shown).toContain('tested it and it worked..')
+  expect(shown).not.toContain('CleanShot')
+  expect(shown).not.toContain('zion:')
+  // Not on this machine: your words as they were.
+  expect(draw(() => undefined)).toContain('zion:/Users/muqsit/.agents/.history/attachments/CleanShot-2026-12-07-at-10.03.25-AM.png - tested it')
 })
