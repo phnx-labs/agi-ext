@@ -585,7 +585,7 @@ test('every open tab keeps its card in Open tabs, in tab order, working or finis
 })
 
 test('the front tab\'s card is pinned above the list, opened up, and keeps its own card in Open tabs (owner video, 2026-10-19 1:32 AM)', () => {
-  const live = row({ sessionId: 'live', tabHere: true, tabIndex: 1 })
+  const live = row({ sessionId: 'live', tabHere: true, tabIndex: 1, userTurns: [{ atMs: NOW - 33_000 }] })
   const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(html.indexOf('<div class="front-pin">')).toBeLessThan(html.indexOf('class="card'))
   expect(html).toMatch(/class="card st-working sel front"/)
@@ -699,6 +699,18 @@ test('the pinned card leads with one line picked by its state: what it does and 
   const idle = draw({ phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 12 * 60_000, doneVerdict: { state: 'done', gaps: [], at: at(12) } })
   expect(lead(idle)).toBe('<div class="fc-lead"><div class="line said">Checking whether the listing went live</div></div>')
   expect(head(idle)).toMatch(/<span class="fst t-ok" title="Idle · its done-check passed">✓ Done<\/span><span class="age" title="[^"]*">12m<\/span>/)
+  // Waiting on its own background work: the green dot, its latest words, no tool and no turn clock.
+  const waiting = draw({ phase: 'idle', liveStatus: 'idle', activity: 'Bash: gh pr view 7173', pending: { subagents: [{ label: 'review', startedAt: new Date(NOW - 60_000).toISOString() }] } as SessionLike['pending'] })
+  expect(working.includes('class="card st-working') && waiting.includes('class="card st-waiting')).toBe(true)
+  expect(lead(waiting)).toBe('<div class="fc-lead"><div class="line said">Checking whether the listing went live</div></div>')
+  expect(head(waiting)).toContain('<span class="fst t-ok" role="img"')
+  expect(head(waiting)).not.toContain('age run')
+  // A blocked post while it works: the red Blocked word, never a green running dot.
+  const blocked = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173', updates: [{ title: 'Need the key', detail: '', atMs: NOW - 60_000, level: 'blocked' }], userTurns: [{ atMs: NOW - 5 * 60_000 }] })
+  expect(head(blocked)).toContain('<span class="fst t-bad">Blocked</span>')
+  expect(blocked).not.toContain('class="fc-doing"')
+  // No start known yet: no turn clock rather than a nonsense one.
+  expect(head(draw({ phase: 'running', liveStatus: 'running', userTurns: [], startedAtMs: undefined, lastActivityMs: 0 }))).not.toContain('age run')
   // Working past a question it asked: never the question (it follows the state, not a leftover item).
   const past = draw({ phase: 'running', liveStatus: 'running', attention: { ...question, state: 'answered' } })
   expect(past).not.toContain('data-ask=')

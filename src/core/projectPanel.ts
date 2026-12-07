@@ -1308,19 +1308,22 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // and its wait, "✓ Done" or "Not done" and its age once idle; the age's hover keeps the details.
     const turns = s.userTurns ?? [];
     const turnAt = (turns.length ? turns[turns.length - 1]!.atMs : 0) || s.startedAtMs || s.lastActivityMs;
-    const running = state === 'working' || state === 'waiting';
+    // Waiting is its own background work after its turn: the green dot, but no turn clock, tool or "doing" line.
+    // A blocked post outranks both (the card is red), so it reads Blocked.
+    const running = (state === 'working' || state === 'waiting') && !opts.blocked;
+    const doing = running && state === 'working';
     const done = state === 'idle' && cards.verdict && !opts.blocked ? verdictChipOf(state, s.doneVerdict) : null;
     const stateWord = !cards.state || state === 'ended' ? ''
       : running ? `<span class="fst t-ok" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
       : state === 'asks' ? '<span class="fst t-warn">Asks</span>'
       : `<span class="fst t-${done ? done.tone : opts.blocked || state === 'stuck' ? 'bad' : 'quiet'}"${done ? ` title="${escapeHtml(done.why)}"` : ''}>${escapeHtml(done ? done.word : word)}</span>`;
-    const frontAge = running && cards.age ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
+    const frontAge = doing && cards.age && turnAt > 0 ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
     // One lead line, picked by its state: the question while it asks, what it is doing and the
     // tool it runs while it works (whatever Settings > Command says for listed cards), else its
     // latest words. Never an ask once it is past one.
     const steps = s.timeline?.steps ?? [];
-    const tool = running && s.activity && !said.startsWith(plain(s.activity).slice(0, 40)) ? s.activity : '';
-    const lead = ask || (running
+    const tool = doing && s.activity && !said.startsWith(plain(s.activity).slice(0, 40)) ? s.activity : '';
+    const lead = ask || (doing
       ? `${said ? `<div class="fc-doing"><i></i><span>${escapeHtml(said)}</span></div>` : saidLine(s, said)}${tool ? `<div class="fc-tool">${activityLine(tool)}</div>` : ''}`
       : saidLine(s, said));
     // The timeline leaves out the step the lead line shows.
