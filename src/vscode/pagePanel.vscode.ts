@@ -10,7 +10,8 @@ import { onDidChangeFrontTab, frontTerminal } from './frontTab.vscode';
 import * as terminals from './terminals.vscode';
 
 const KEY_SHOWN = 'agents.pagePanel.shown';
-const KEY_FOCUSED = 'agents.pagePanel.focused';
+/** Our tab is the editor's active browser tab; with `activeEditor == 'workbench.editor.browser'` it has focus. */
+const KEY_ACTIVE = 'agents.pagePanel.active';
 const KEY_PAGES = 'agents.pagePanel.pages';
 
 const state = new PagePanelState();
@@ -49,8 +50,15 @@ export function pageBeside(): string | undefined {
   return ours && ours.key === front ? ours.url : undefined;
 }
 
+function syncActive(): void {
+  // The editor makes a new tab its active browser tab before `openBrowserTab` resolves, so this
+  // runs again once `ours` is known, not only on the editor's event.
+  void vscode.commands.executeCommand('setContext', KEY_ACTIVE, !!ours && vscode.window.activeBrowserTab === ours.tab);
+}
+
 function sync(): void {
   void vscode.commands.executeCommand('setContext', KEY_SHOWN, !!ours);
+  if (apiAvailable()) syncActive();
   void vscode.commands.executeCommand('setContext', KEY_PAGES, front ? state.count(front) : 0);
   const url = pageBeside();
   for (const l of listeners) l(url);
@@ -62,8 +70,11 @@ function noteFront(t: vscode.Terminal | undefined): void {
   if (group?.activeTab?.input instanceof vscode.TabInputTerminal) column = group.viewColumn;
 }
 
-/** Makes the panel show what it should: the front agent's current page unless hidden. Runs one at a time. */
-function display(): Promise<void> {
+/** Makes the panel show what it should: the front agent's current page unless hidden. Runs one
+ *  at a time. `back` is the terminal the gesture came from: once a page opens, the editor no
+ *  longer counts that terminal as focused though it still takes typing, so a terminal key
+ *  (⌘D, ⌥↑) would go to the shell; focusing it again gives the keys back. */
+function display(back?: vscode.Terminal): Promise<void> {
   queue = queue.then(async () => {
     const url = front && !hidden ? state.current(front) : undefined;
     const old = ours;
@@ -72,6 +83,7 @@ function display(): Promise<void> {
       const viewColumn = column !== undefined ? column + 1 : vscode.ViewColumn.Beside;
       const tab = await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
       ours = { tab, url, key: front };
+      back?.show(false);
     } else {
       ours = undefined;
     }
@@ -85,26 +97,30 @@ function display(): Promise<void> {
 }
 
 /** Opens `url` in the page panel for the agent tab `from`; false when that is not an agent
- *  tab here or the panel is off, so the caller opens it the usual way. */
-export function openBeside(from: vscode.Terminal | undefined, url: string): boolean {
+ *  tab here or the panel is off, so the caller opens it the usual way. `typing` says the click
+ *  came from that tab, which keeps its focus. */
+export function openBeside(from: vscode.Terminal | undefined, url: string, typing = false): boolean {
   const key = keyOf(from);
   if (!key || !pagePanelOn()) return false;
   state.show(key, url);
   noteFront(from);
   hidden = false;
-  void display();
+  void display(typing ? from : undefined);
   return true;
 }
 
+/** The front terminal, when a key binding says it was pressed there (`args: "terminal"`). */
+const pressedIn = (from: unknown) => (from === 'terminal' ? frontTerminal() : undefined);
+
 /** ⌘D: hides the panel, or brings back the front agent's page. */
-function togglePagePanel(): Promise<void> {
+function togglePagePanel(back?: vscode.Terminal): Promise<void> {
   if (ours) return hidePagePanel();
   if (!front || state.count(front) === 0) {
     vscode.window.setStatusBarMessage('No pages for this agent yet. Click a link in its tab or its card.', 4000);
     return Promise.resolve();
   }
   hidden = false;
-  return display();
+  return display(back);
 }
 
 /** Esc over the panel, and ⌘D while it shows: closes the tab and remembers the page. */
@@ -114,19 +130,19 @@ function hidePagePanel(): Promise<void> {
 }
 
 /** ⌥↑ ⌥↓: the front agent's previous or next page. */
-function flipPagePanel(dir: -1 | 1): Promise<void> {
+function flipPagePanel(dir: -1 | 1, back?: vscode.Terminal): Promise<void> {
   if (!front || !state.flip(front, dir)) return Promise.resolve();
   hidden = false;
-  return display();
+  return display(back);
 }
 
 export function registerPagePanel(context: vscode.ExtensionContext): void {
   noteFront(frontTerminal());
   const subs: vscode.Disposable[] = [
-    vscode.commands.registerCommand('agents.pagePanel.toggle', () => togglePagePanel()),
+    vscode.commands.registerCommand('agents.pagePanel.toggle', (from: unknown) => togglePagePanel(pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.hide', () => hidePagePanel()),
-    vscode.commands.registerCommand('agents.pagePanel.previous', () => flipPagePanel(-1)),
-    vscode.commands.registerCommand('agents.pagePanel.next', () => flipPagePanel(1)),
+    vscode.commands.registerCommand('agents.pagePanel.previous', (from: unknown) => flipPagePanel(-1, pressedIn(from))),
+    vscode.commands.registerCommand('agents.pagePanel.next', (from: unknown) => flipPagePanel(1, pressedIn(from))),
     onDidChangeFrontTab((t) => {
       const before = front;
       noteFront(t);
@@ -153,9 +169,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         ours.url = tab.url;
         sync();
       }),
-      vscode.window.onDidChangeActiveBrowserTab((tab) => {
-        void vscode.commands.executeCommand('setContext', KEY_FOCUSED, !!tab && tab === ours?.tab);
-      }),
+      vscode.window.onDidChangeActiveBrowserTab(() => syncActive()),
     );
   }
   context.subscriptions.push(...subs);

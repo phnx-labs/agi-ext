@@ -5,7 +5,7 @@
   "counts": {
     "commands": 146,
     "settings": 11,
-    "keybindings": 58,
+    "keybindings": 61,
     "menuItems": 63,
     "views": 2,
     "viewContainers": 2,
@@ -866,7 +866,10 @@
       "terminal.integrated.confirmOnKill": "panel",
       "terminal.integrated.enablePersistentSessions": false,
       "terminal.integrated.commandsToSkipShell": [
-        "agents.lead.talk"
+        "agents.lead.talk",
+        "agents.pagePanel.toggle",
+        "agents.pagePanel.previous",
+        "agents.pagePanel.next"
       ]
     },
     "customEditors": [
@@ -998,24 +1001,43 @@
       },
       {
         "command": "agents.pagePanel.toggle",
+        "args": "terminal",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "terminalFocus && !agents.pagePanel.focused || activeEditor == 'workbench.editor.browser' && agents.pagePanel.focused"
+        "when": "terminalFocus"
+      },
+      {
+        "command": "agents.pagePanel.toggle",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+d",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {
         "command": "agents.pagePanel.hide",
         "key": "escape",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.focused"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
+      },
+      {
+        "command": "agents.pagePanel.previous",
+        "args": "terminal",
+        "key": "alt+up",
+        "when": "terminalFocus && agents.pagePanel.pages > 1"
       },
       {
         "command": "agents.pagePanel.previous",
         "key": "alt+up",
-        "when": "agents.pagePanel.pages > 1 && (terminalFocus || activeEditor == 'workbench.editor.browser' && agents.pagePanel.focused)"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
+      },
+      {
+        "command": "agents.pagePanel.next",
+        "args": "terminal",
+        "key": "alt+down",
+        "when": "terminalFocus && agents.pagePanel.pages > 1"
       },
       {
         "command": "agents.pagePanel.next",
         "key": "alt+down",
-        "when": "agents.pagePanel.pages > 1 && (terminalFocus || activeEditor == 'workbench.editor.browser' && agents.pagePanel.focused)"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
       },
       {
         "command": "agents.project.hideForPage",
