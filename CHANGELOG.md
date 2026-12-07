@@ -4,6 +4,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.472] - Unreleased
+
+- ⌘⇧B opens the built-in browser in a new tab again. It had fallen back to the editor's Run
+  Build Task when the Pages tab went away in 0.9.459.
+
 ## [0.9.471] - Unreleased
 
 - A Made row's PR lists say where each PR stands in one line: `#580 The stop judge… · Ready · 4 commits · 23h`,
