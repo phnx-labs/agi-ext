@@ -1752,15 +1752,17 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   /* A card's Made row (approved prototype, 2026-12-07): one chip per app on one line that never
      scrolls, led by what its latest reply names, then the newest; +N ▾ lists the rest. A title
      stops at 120 px; what you have not opened is bold with a dot on its icon. */
-  /* Every chip gives way down to its floor: the icon, about two letters (a PR keeps its number), its +N. */
-  .cstrip > .chip.mi { flex: 0 1 auto; max-width: none; min-width: 4em; } .cstrip > .chip.mi:has(.mmore) { min-width: 6.6em; }
-  .cstrip > .chip.mi.pr { min-width: 7.4em; } .cstrip > .chip.mi.pr:has(.mmore) { min-width: 10em; }
+  /* When the row is short of room, fitStrip folds chips to their icon and +N, the lead's title
+     giving down to about 8 characters first; a PR's number and word are shown whole or not at all. */
+  .cstrip > .chip.mi { max-width: none; }
+  .cstrip > .chip .mt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cstrip > .chip.mc :is(.mt, .mn, .mw) { display: none; } .cstrip > .chip.mi.pr.mc:has(.mgo .mw.pr-bad) { border-color: var(--r-bad); } .cstrip > .chip.mi.pr.mc:has(.mgo .mw.pr-ok) { border-color: var(--r-ok); } .cstrip > .chip.mc .mgo { padding-right: 1px; } .cstrip > a.chip.mc { padding-right: 4px; }
   .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
   .chip.mi:hover { border-color: var(--r-caption); }
-  .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
+  .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
   .chip.mi .mn { flex: none; font-family: var(--vscode-editor-font-family); color: var(--r-text); }
-  .chip.mi .mt { min-width: 2.4em; max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
-  .chip.mi .mw { min-width: 2.4em; overflow: hidden; text-overflow: ellipsis; }
+  .chip.mi .mt { max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
+  .chip.mi .mw { flex: none; }
   .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); }
   :is(.mgo, .mrow):is(.r-new, .r-changed) :is(.mt, .mn, .mrt) { font-weight: 650; color: var(--r-text); }
   .mic { position: relative; display: inline-flex; flex: none; }
@@ -2031,7 +2033,9 @@ ${MADE_CSS}
   .lg { position: relative; flex: none; display: inline-grid; place-items: center; padding: 1px; margin: -1px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
   .lg:hover { background: var(--r-glass-hover); } .lg:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
   .lg.on::after { content: '★'; position: absolute; right: -5px; bottom: -5px; font-size: 8px; line-height: 1; color: var(--r-gold-line); }
-  .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; } .cbot .acts { margin-left: auto; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .top:has(.acts) .age { display: none; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .hst { margin-left: 0; }
+  .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; } .cbot .acts { margin-left: auto; }
+  /* The last row's icons hold their room at rest, so showing them never squeezes the Made row. */
+  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .cbot .acts + .hst, .cbot .acts + .age { margin-left: 0; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .top:has(.acts) .age { display: none; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .hst { margin-left: 0; }
   .act { width: 22px; height: 20px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 5px; color: var(--r-caption); cursor: pointer; padding: 0; }
   .act:hover { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .act .ic { width: 13px; height: 13px; stroke-width: 1.6; }
@@ -3134,6 +3138,7 @@ ${MADE_SCRIPT}
       main.dataset.tab = m.tab;
       if (same) folds().forEach((d, i) => { const k = d.querySelector('summary')?.textContent || i; if (open.has(k)) d.open = true; });
       // A patch rewrites an open list's style, so it goes back under its chip.
+      fitStrips();
       for (const d of main.querySelectorAll('.mmore[open]')) placeMade(d);
       observeThumbs(main);
       applyFind();
@@ -3616,6 +3621,46 @@ ${MADE_SCRIPT}
     reveal.style.display = 'block';
   });
   // A Made chip's list opens under its chip at page level, so neither the row nor a column clips it.
+  // A Made row fits its card on one line, in this order: the ticket and pages fold to their icon
+  // and +N (rightmost first), then the trailing shared group; then the lead's title gives down to
+  // about 8 characters; only then does a trailing PR chip fold, whole, so a PR's number and word
+  // are never cut. A patched row loses data-fit and its folds, so it fits again.
+  function eightChars(el) {
+    const t = el.firstChild;
+    if (!t || t.nodeType !== 3 || !document.createRange) return 0;
+    const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, Math.min(8, t.length));
+    return Math.ceil(r.getBoundingClientRect().width + 0.9 * parseFloat(getComputedStyle(el).fontSize));
+  }
+  function fitStrip(strip) {
+    const w = strip.clientWidth;
+    if (!w) return;
+    const chips = [...strip.children].filter((c) => c.classList.contains('chip'));
+    const title = chips[0] && chips[0].querySelector('.mt');
+    for (const c of chips) c.classList.remove('mc');
+    if (title) title.style.maxWidth = '';
+    const over = () => strip.scrollWidth - strip.clientWidth;
+    // The floor is the title's own first 8 characters and the ellipsis, measured as drawn.
+    const floor = title ? Math.min(title.offsetWidth, eightChars(title)) : 0;
+    const shrinkLead = () => { if (!title) return; title.style.maxWidth = ''; const need = over(); if (need > 0) title.style.maxWidth = Math.max(floor, title.offsetWidth - need) + 'px'; };
+    const folds = (n) => chips.slice(1).filter((c) => c.dataset.fold === n).reverse();
+    for (const c of [...folds('1'), ...folds('2')]) { if (over() <= 0) break; c.classList.add('mc'); }
+    shrinkLead();
+    for (const c of folds('3')) { if (over() <= 0) break; c.classList.add('mc'); shrinkLead(); }
+    // A folded PR can leave room: what folded before it comes back while the lead keeps its whole title.
+    if (chips.some((c) => c.dataset.fold === '3' && c.classList.contains('mc'))) {
+      for (const c of [...folds('2'), ...folds('1')].reverse()) {
+        if (!c.classList.contains('mc')) continue;
+        c.classList.remove('mc'); if (title) title.style.maxWidth = '';
+        if (over() > 0) { c.classList.add('mc'); break; }
+      }
+      shrinkLead();
+    }
+    strip.dataset.fit = String(w);
+  }
+  const stripSize = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => { for (const e of es) if (e.target.dataset.fit !== String(e.target.clientWidth)) fitStrip(e.target); }) : null;
+  function fitStrips() {
+    for (const s of main.querySelectorAll('.cstrip')) { if (stripSize) stripSize.observe(s); if (!s.dataset.fit) fitStrip(s); }
+  }
   function placeMade(d) {
     const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
     const w = m.offsetWidth, h = m.offsetHeight;

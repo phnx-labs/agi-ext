@@ -119,11 +119,13 @@ test('a single item is its chip alone, a ready lead PR with Review’s ring, and
   const ring = (m: { repo: string; number: number; sha?: string }) => mergeRing(m, 'squash');
   const [ready] = madeGroups(madeItems(base({ prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }] })));
   const html = madeChip(ready!, NOW, ring);
-  expect(html).toStartWith('<span class="chip mi mg pr">');
+  // A PR folds last and whole when the row is short of room; a page folds first.
+  expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
   expect(html).toContain('<span class="mn">#6779</span><span class="mw pr-ok">Ready</span></a>');
   expect(html).toContain('data-merge-repo="phnx-labs/rush" data-merge-number="6779" data-merge-sha="abc1234"');
   expect(html).not.toContain('mmore');
   const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
+  expect(page).toStartWith('<span class="chip mi mg page" data-fold="1">');
   expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span></a>');
   expect(page).toContain('title="x\nChanged since you opened it\nChanged 2m ago"');
 });

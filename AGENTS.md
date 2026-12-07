@@ -357,6 +357,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   ticket, pages and docs, on one line that never scrolls: each chip is its lead item (what the
   latest reply names, then the newest), which a click opens, a title cut at 120 px, a ready lead
   PR's ring, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
+  Short of room, `fitStrip` in the page script folds the ticket and pages to their icon first, then
+  a trailing shared group, then gives the lead's title down to its first 8 characters, and only
+  then folds a PR chip whole: a PR's number and word are never cut. The last row's hover icons
+  hold their room at rest, so they never squeeze it.
   What you have not opened is bold with a dot on its icon; the old folder count is gone, and
   images stay the card's previews. The Rush and Claude marks are drawn once per page
   (`SERVICE_SPRITE`); any other host keeps the link mark, since the panel's CSP loads no remote

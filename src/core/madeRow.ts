@@ -205,5 +205,8 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   const more = rest.length
     ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${CARET}</summary><div class="mmenu" role="menu"><div class="mhd">${APP_WORDS[g.app]} · ${g.items.length}</div>${rows}</div></details>`
     : '';
-  return `<span class="chip mi mg ${g.app}">${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
+  // When the row is short of room the ticket and pages fold to their icon first, shared pages
+  // next, a trailing PR chip last and whole (fitStrip in the page script).
+  const fold = ` data-fold="${g.app === 'page' ? 1 : g.app === 'shared' ? 2 : 3}"`;
+  return `<span class="chip mi mg ${g.app}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }
