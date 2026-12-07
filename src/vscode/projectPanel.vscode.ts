@@ -1098,7 +1098,8 @@ class ProjectPanelController {
 
   /** The pinned card's Activity choice. Updates and + Messages are remembered; + Tools &
    *  reasoning is one `sessions <id> --include tools|thinking` read for that session per click,
-   *  never per selection (AGENTS.md), held for that one session until you choose another view. */
+   *  never per selection (AGENTS.md), held while that session stays pinned and you keep the view;
+   *  a click again reads them anew. */
   async showActivity(sessionId: string, show: 'updates' | 'messages' | 'all'): Promise<void> {
     if (show !== 'all') {
       this.activityMore = null;
@@ -1120,7 +1121,7 @@ class ProjectPanelController {
       const it = x as { at?: string; text?: string; bad?: boolean };
       return { at: it.at, text: String(it.text ?? ''), kind, bad: !!it.bad };
     });
-    const error = [tools.error, thinking.error].filter(Boolean).join(' ') || undefined;
+    const error = [...new Set([tools.error, thinking.error].filter(Boolean))].join(' ') || undefined;
     this.activityMore = { sessionId, more: { items: [...items(tools, 'tool'), ...items(thinking, 'thinking')], ...(error ? { error } : {}) } };
     void this.redrawSessions();
   }
@@ -1269,6 +1270,10 @@ class ProjectPanelController {
       recentNote: this.pages.recentNote(),
       issues: p.linearId && this.ticketsRead === p.name ? this.ticketsSeen : null,
     } : {});
+    // Loaded tool calls belong to the card you clicked: once another session is pinned they go,
+    // so coming back shows the remembered view rather than an old read.
+    const pinned = extra.board ? undefined : extra.peek?.sessionId ?? opts.frontId;
+    if (this.activityMore && !extra.board && pinned !== this.activityMore.sessionId) this.activityMore = null;
     const count = sessionCount(rows, opts.here, opts.prefs, opts.frontId);
     return { html: renderSessions(rows, Date.now(), opts), count: { shown: count.shown, asks: count.asks } };
   }
@@ -2558,7 +2563,8 @@ ${MADE_SCRIPT}
   main.addEventListener('scroll', (e) => { if (e.target === activityBox()) actStick = activityAtEnd(e.target); }, true);
   function fitActivity() {
     const box = activityBox(); if (!box) return;
-    const steps = [...box.querySelectorAll('li:not(.fc-earlier)')];
+    // Only the rows the chosen view shows: a hidden row measures as zero.
+    const steps = [...box.querySelectorAll('li:not(.fc-earlier):not(.fc-day)')].filter((li) => li.offsetParent);
     if (!steps.length) return;
     const back = box.scrollHeight - box.scrollTop;
     for (const li of steps) li.classList.remove('whole');
@@ -3410,7 +3416,7 @@ ${MADE_SCRIPT}
     if (showBtn) {
       e.preventDefault(); e.stopPropagation();
       const act = showBtn.closest('.fc-act'), show = showBtn.dataset.activity;
-      if (show !== 'all') { act.querySelector('ol').dataset.show = show; act.querySelectorAll('.fc-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === showBtn))); }
+      if (show !== 'all') { act.querySelector('ol').dataset.show = show; act.querySelectorAll('.fc-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === showBtn))); actStick = true; fitActivity(); }
       vscode.postMessage({ type: 'activity', sessionId: showBtn.closest('.card').dataset.session, value: show });
       return;
     }
