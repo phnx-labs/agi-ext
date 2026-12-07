@@ -322,7 +322,7 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   expect(html).toContain('<button class="danger" data-act="close">Close the tab</button></div></details>')
   // The tab and machine moved: the machine sits dimmed at the bottom right before the age, the tab on the age's hover.
   expect(html).not.toContain('class="where"')
-  expect(html).toMatch(/<span class="hst" title="yosemite-m6">m6<\/span><span class="age"[^>]*>22m<\/span><\/div>/)
+  expect(html).toMatch(/<span class="cwhere"><span class="hst" title="yosemite-m6">m6<\/span><span class="age"[^>]*>22m<\/span><\/span><\/span><\/div>/)
   expect(html).toContain('\nTab: tab 3 in this window')
   expect(html).toContain('class="line said">Your trusted publisher is set up correctly.<')
   expect(html).not.toContain('stale reply')

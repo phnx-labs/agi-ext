@@ -360,7 +360,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   Short of room, `fitStrip` in the page script folds the ticket and pages to their icon first, then
   a trailing shared group, then gives the lead's title down to its first 8 characters, and only
   then folds a PR chip whole: a PR's number and word are never cut. The last row's hover icons
-  hold their room at rest, so they never squeeze it.
+  show in the machine and age's place (one slot, `.cmeta`), so the row is as wide on hover as at rest.
   What you have not opened is bold with a dot on its icon; the old folder count is gone, and
   images stay the card's previews. The Rush and Claude marks are drawn once per page
   (`SERVICE_SPRITE`); any other host keeps the link mark, since the panel's CSP loads no remote

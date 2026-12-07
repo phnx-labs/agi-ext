@@ -1110,7 +1110,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const ticketId = made?.ticket ?? s.ticket ?? '';
   const ticket = ticketId ? ticketFace(ticketId) : null;
   const ticketChip = ticketId ? `<a class="chip" href="#" data-open-ticket="${escapeHtml(ticketId)}" data-fold="1" title="${escapeHtml(ticket?.title ? `${ticketId}: ${ticket.title}` : `Read ${ticketId}`)}">${LINEAR_MARK}<span class="mt">${escapeHtml(ticketId)}</span></a>` : '';
-  const prs = made?.prs.length ? made.prs.map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}${escapeHtml(p.label)}</a>`).join('') : s.prStatus ? prMini(s.prStatus) : '';
+  const prs = made?.prs.length ? made.prs.map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" data-fold="3" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`).join('') : s.prStatus ? prMini(s.prStatus) : '';
   const ran = state === 'ended' && s.startedAtMs && s.lastActivityMs > s.startedAtMs ? s.lastActivityMs - s.startedAtMs : 0;
   const folders = made?.folders ?? [];
   // Previews always show: what you attached, then images the agent made, three at most.
@@ -1118,7 +1118,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const attached = opts.thumbs.slice(0, 3).map((t) => `<a class="th in" href="#" data-path="${escapeHtml(t.path)}" title="Attached by you: ${escapeHtml(t.label)}">${thumbImg(t.uri, t.path, t.label)}</a>`);
   const madeImages = folders.flatMap((f) => f.images).slice(0, 3 - attached.length).map((i) => `<a class="th" href="#" data-artifact="${escapeHtml(i.path)}" title="Made by the agent: ${escapeHtml(i.name)}">${thumbImg(i.uri, i.path, i.name)}</a>`);
   const thumbs = [...attached, ...madeImages];
-  const folderChip = folders.length ? `<a class="chip" href="#" data-artifact="${escapeHtml((folders[0].files[0] ?? folders[0].images[0]).path)}" title="${escapeHtml(folders.map((f) => f.display).join('\n'))}">${glyph('folder')}${folders.length}</a>` : '';
+  const folderChip = folders.length ? `<a class="chip" href="#" data-artifact="${escapeHtml((folders[0].files[0] ?? folders[0].images[0]).path)}" data-fold="1" title="${escapeHtml(folders.map((f) => f.display).join('\n'))}">${glyph('folder')}<span class="mn">${folders.length}</span></a>` : '';
   // One chip per app on one line that never scrolls: shared pages, PRs, the ticket, pages and docs (approved prototype, 2026-12-07).
   // A row with no Made read yet (its fields not loaded) is its PR and ticket, fitted the same way.
   const items = made?.items;
@@ -1223,7 +1223,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const top = board
     ? `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}${pill}${acts}</div>`
     : `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
-  const bottom = !board ? (lastRow ? `<div class="cbot">${strip}${acts}${host}${age}</div>` : '')
+  const bottom = !board ? (lastRow ? `<div class="cbot">${strip}<span class="cmeta">${acts}${host || age ? `<span class="cwhere">${host}${age}</span>` : ''}</span></div>` : '')
     : strip ? `<div class="cbot">${strip}${age}</div>` : stepsHere || !age ? '' : `<div class="cbot">${age}</div>`;
   // An ended card opens in place on a click, with ▶ Resume and how long it ran (owner video,
   // 2026-11-07 3:11 AM: "I'm clicking on them and nothing is happening").
@@ -2061,7 +2061,7 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const age = (state === 'asks' || state === 'stuck') && Number.isFinite(asked) ? agoWords(now - asked) : ageWords(s.lastActivityMs, now);
     const place = sessionPlace(s, here);
     const { where, far, reach } = paletteReach(s, place);
-    const prs = (made?.prs ?? []).map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}${escapeHtml(p.label)}</a>`);
+    const prs = (made?.prs ?? []).map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" data-fold="3" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`);
     const files = (made?.folders ?? []).flatMap((f) => f.files);
     const pages = files.map((f) => `<a class="chip" href="#" data-artifact="${escapeHtml(f.path)}" data-page="${escapeHtml((f.title ?? '') + ' ' + f.path)}" title="${escapeHtml(f.title ? `${f.title}\n${f.path}` : f.path)}">${glyph('folder')}<span class="kc">${escapeHtml(f.title || f.name)}</span></a>`);
     const thumbs = images.map((t) => `<a class="kth" href="#" data-ql="${escapeHtml(t.uri)}" data-name="${escapeHtml(t.label)}" title="Attached by you: ${escapeHtml(t.label)} (click for a quick look)">${thumbImg(t.uri, t.path, t.label)}</a>`);
