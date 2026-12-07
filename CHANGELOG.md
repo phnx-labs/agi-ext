@@ -6,6 +6,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.473] - Unreleased
 
+- The pinned card shows what the session made the way a listed card does: "Made 13", then one
+  chip per app (shared pages, PRs, the ticket, pages) with its newest item and `+N ▾`, and
+  `+N more ▾` for what does not fit, instead of a long row of every item that scrolled sideways.
+  Settings › What it made › Previews still shows the tiles.
 - ⌘⇧B opens Pages again: an editor tab with a field that filters Recent or opens a typed address,
   your pinned pages as tiles (rename one by clicking its name, drag to reorder), then Recent from
   the built-in browser's history. Your pins are the ones Home's Pages box shows. In 0.9.472 ⌘⇧B

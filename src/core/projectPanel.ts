@@ -1335,9 +1335,13 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // The Activity box shows every update in its place, so the pinned card draws no separate line for the latest.
     const line = cards.activity ? '' : upd;
     const latest = `${line}${recapBlock(s, now) || saidLine(s, said, !!line)}`;
-    // The Made shelf the Active Session sidebar draws (renderMadeShelf), drawn by the page
-    // from the shelf's fields; data-keep keeps a scrolled shelf through every update.
-    const madeBlock = opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
+    // What it made, as a listed card shows it: one chip per app and +N more ▾, fitted to the
+    // card (owner, 2026-12-07: "the session preview panel also needs to show the artifacts …
+    // in a very concise manner"). Settings > What it made › Previews keeps the Active Session
+    // sidebar's tiles (renderMadeShelf), drawn by the page; data-keep keeps a scrolled shelf.
+    const madeBlock = cards.made !== 'previews'
+      ? (chips ? `<div class="fc-made fc-strip"><span class="made-l">Made${items ? ` <span>${items.length}</span>` : ''}</span><div class="cstrip">${chips}</div></div>` : '<div class="fc-made fc-strip"></div>')
+      : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so an ask, a live line or a recap coming and going never shifts the
     // Made shelf or the activity box to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${ask}</div><div class="fc-scroll"><div class="fc-latest">${latest}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}</div>${cards.activity ? activitySteps(s, opts.activity?.show ?? 'messages', opts.activity?.more, opts.activity?.pasted) : ''}</div>${madeBlock}`;
@@ -1460,7 +1464,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const card = ({ row, place }: { row: SessionLike; place: SessionPlace }, pinned = false, copy = false, inline = false) => renderSessionCard(row, place, now, {
     selected: row.sessionId === opts.selectedId, front: pinned, pinned, here, thumbs: opts.thumbsFor?.(row) ?? [], made: madeOf(row), today: today(row), blocked: blocked(row), project: opts.project, linearName: opts.linearName,
     // The pinned card is where an ask is answered, so it keeps its answers whatever the list shows (owner video, 2026-10-22 8:50 AM).
-    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view === 'compact', shelf: pinned ? opts.shelfFor?.(row) : undefined,
+    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view === 'compact', shelf: pinned && cards.made === 'previews' ? opts.shelfFor?.(row) : undefined,
     favorite: !!opts.favorites?.has(row.sessionId), answeredElsewhere: !pinned && (copy || (!!front && row.sessionId === front.row.sessionId)),
     // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676).
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
