@@ -1814,8 +1814,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .chip.mi .mt { max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
   .chip.mi .mw { flex: none; }
   .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); } :is(.chip.mi, .mmenu) .mw.pr-merged { color: var(--r-merged); }
-  /* What this session made (prototype v2, owner 2026-12-07): a 2px edge in the "N left" badge's
-     gold and a bold title, on its rows and on a chip it leads; what it only touched is muted. */
+  /* What this session made is bold; what it only touched is muted (no edge, owner 2026-12-07). */
   .mmenu .mrow.mine .mrt { font-weight: 650; color: var(--r-text); }
   .mmenu .mrow.tch .mrt { font-weight: 400; color: var(--r-caption); }
   .mmenu .mnum { font-weight: 500; color: var(--r-caption); font-family: var(--vscode-editor-font-family); }
