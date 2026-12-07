@@ -79,7 +79,7 @@ interface AgentsCliSessionEvent {
 // (PHNX-3467). Node's `execFile` timeout SIGTERMs the child on expiry. Exported
 // (with an injectable timeout) so a regression test can prove a hung child is
 // killed without waiting the full production budget.
-export const SESSIONS_CLI_TIMEOUT_MS = 15_000;
+const SESSIONS_CLI_TIMEOUT_MS = 15_000;
 
 /** One transcript read through the standalone `sessions` CLI, resolved like `agents`. */
 export async function runSessionsCli(

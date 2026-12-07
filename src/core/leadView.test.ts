@@ -6,10 +6,6 @@ const base: LeadTabModel = { project: 'agents', turns: [], busy: false, mic: 'id
 const turn = (over: Partial<TabTurn>): TabTurn => ({ key: 'k', ask: 'hi', segments: [], confirms: [], refs: [], live: false, ...over });
 
 describe('renderLeadTab', () => {
-  test('an empty tab says what the Lead can do and that changes wait for ✓', () => {
-    expect(renderLeadTab(base)).toContain('Anything that changes something waits for your ✓.');
-  });
-
   test('a live turn without words shows one quiet working line, never the commands it runs', () => {
     const html = renderLeadTab({ ...base, busy: true, turns: [turn({ live: true, phase: 'tool' })] });
     expect(html).toContain('Working…');

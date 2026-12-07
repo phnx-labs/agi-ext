@@ -223,9 +223,9 @@ export class SessionPresentationStore {
    * predate the observer contract — and rows the CLI has not yet enriched — are
    * unaffected.
    */
-  terminalSessionMap(executionHost?: string, observerDevice?: string, replacedByTerminal: ReadonlyMap<string, readonly string[]> = new Map()): Map<string, string> {
+  terminalSessionMap(executionHost: string | undefined, observerDevice: string, replacedByTerminal: ReadonlyMap<string, readonly string[]> = new Map()): Map<string, string> {
     const wanted = normalizeHost(executionHost || '');
-    const observer = normalizeHost(observerDevice || '');
+    const observer = normalizeHost(observerDevice);
     const result = new Map<string, string>();
     const ambiguous = new Set<string>();
     const bind = (terminalId: string, sessionId: string) => {
@@ -256,10 +256,9 @@ export class SessionPresentationStore {
         const tid = typeof (entry as { terminalId?: unknown }).terminalId === 'string' ? (entry as { terminalId?: string }).terminalId! : '';
         if (observer && dev && dev === observer) bind(tid, sessionId);
       }
-      // Top-level terminalId: a safe local binding only when the owner is this
-      // observer (or when no observer context is supplied — legacy callers).
+      // Top-level terminalId: a safe local binding only when the owner is this observer.
       const terminalId = typeof row.terminalId === 'string' ? row.terminalId : '';
-      if (terminalId && (!observer || owner === observer)) bind(terminalId, sessionId);
+      if (terminalId && observer && owner === observer) bind(terminalId, sessionId);
     }
     for (const terminalId of ambiguous) result.delete(terminalId);
     return result;
@@ -283,7 +282,10 @@ export class SessionPresentationStore {
   liveSession(sessionId: string): { machine: string; title: string; topic: string; label: string; cwd: string; agent: string; version: string | null; account: string | null; accountLabel: string | null } | undefined {
     const wanted = sessionId.trim();
     if (!wanted) return undefined;
-    for (const value of this.sessions()) {
+    // A session that moved keeps its old row (`previous`) beside the live one; the live one wins.
+    const isPrevious = (value: unknown) => (value as { previous?: unknown } | null)?.previous === true;
+    const rows = this.sessions();
+    for (const value of [...rows.filter((r) => !isPrevious(r)), ...rows.filter(isPrevious)]) {
       if (!value || typeof value !== 'object') continue;
       const row = value as {
         sessionId?: unknown;

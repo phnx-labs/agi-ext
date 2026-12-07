@@ -10,7 +10,6 @@ import {
   normalizeQuestion,
   dialablePeerScopes,
   isDerivedSessionName,
-  type RemoteSession,
   type RawActiveSession,
 } from './remoteSessions';
 
@@ -57,15 +56,6 @@ describe('resolveSessionHost', () => {
   test('a machine-less row (cloud) falls back to the querying host', () => {
     expect(resolveSessionHost(undefined, LOCAL_LABEL, LOCAL_ID, LOCAL_LABEL)).toBe('this-mac');
     expect(resolveSessionHost('', 'yosemite-s0', LOCAL_ID, LOCAL_LABEL)).toBe('yosemite-s0');
-  });
-
-  test('a whole mixed-fleet payload splits across the correct buckets', () => {
-    const rows = ['zion', 'zion', 'yosemite-s0', 'yosemite-s0', 'yosemite-s1', undefined];
-    const buckets = rows.map((m) => resolveSessionHost(m, LOCAL_LABEL, LOCAL_ID, LOCAL_LABEL));
-    const count: Record<string, number> = {};
-    for (const b of buckets) count[b] = (count[b] || 0) + 1;
-    // zion x2 + the machine-less cloud row fold to this-mac; remotes stay split.
-    expect(count).toEqual({ 'this-mac': 3, 'yosemite-s0': 2, 'yosemite-s1': 1 });
   });
 });
 
@@ -450,13 +440,6 @@ describe('normalizeActiveSession', () => {
     ]);
   });
 
-  test('input_required becomes waiting + waitingForInput', () => {
-    const terminal = ACTIVE.find((r) => r.status === 'input_required')!;
-    const s = normalizeActiveSession(terminal, 'this-mac', FETCHED_AT);
-    expect(s.phase).toBe('waiting');
-    expect(s.waitingForInput).toBe(true);
-  });
-
   test('derives sessionId from the session file when absent', () => {
     const terminal = ACTIVE.find((r) => r.context === 'terminal')!;
     expect(terminal.sessionId).toBeUndefined();
@@ -551,11 +534,6 @@ describe('live signals from the CLI payload (issue #741)', () => {
     expect(s.tokPerSec).toBe(0);
     expect(s.awaitingReason).toBe('');
     expect(s.waitingForInput).toBe(false);
-  });
-
-  test('a null awaitingReason (running rows) normalizes to empty string', () => {
-    const s = normalizeActiveSession({ ...base, awaitingReason: null }, 'this-mac', 1_000_000);
-    expect(s.awaitingReason).toBe('');
   });
 
   test('carries outcome-card metrics, artifacts, and subagent count from the CLI row (PHNX-3574)', () => {

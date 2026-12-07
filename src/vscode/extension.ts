@@ -1259,7 +1259,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('agents.closeWithRecap', () => closeActiveAgentWithRecap(context))
+    vscode.commands.registerCommand('agents.closeWithRecap', () => closeActiveAgentWithRecap())
   );
 
   context.subscriptions.push(
@@ -2669,7 +2669,7 @@ async function launchResumeTerminal(
   } catch {
     centralContinueMdBody = null;
   }
-  const resumeInput = buildResumeInput(plan.oldSessionId, false, centralContinueMdBody);
+  const resumeInput = buildResumeInput(plan.oldSessionId, centralContinueMdBody);
 
   await sendCommandWhenReady(terminal, buildAgentLaunchCommand(
     plan.runAgentKey, plan.runSessionId, undefined, undefined, undefined, undefined, undefined,
@@ -3676,7 +3676,7 @@ function updateActiveAgentContextKey(
   vscode.commands.executeCommand('setContext', 'agents.activeIsAgent', isAgent);
 }
 
-async function closeActiveAgentWithRecap(context: vscode.ExtensionContext): Promise<void> {
+async function closeActiveAgentWithRecap(): Promise<void> {
   const terminal = vscode.window.activeTerminal;
   if (!terminal) {
     await vscode.commands.executeCommand('workbench.action.terminal.kill');
@@ -3707,7 +3707,6 @@ async function closeActiveAgentWithRecap(context: vscode.ExtensionContext): Prom
       agentType,
       version,
       workspacePath,
-      extensionPath: context.extensionPath,
     });
   } catch (err) {
     console.warn('[recap] runRecapHeadless failed', err);

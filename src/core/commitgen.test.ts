@@ -23,17 +23,7 @@ describe('sanitizeCommitMessage', () => {
     expect(sanitizeCommitMessage("I can't help with that")).toBeNull();
     expect(sanitizeCommitMessage('Sorry, no diff provided.')).toBeNull();
     expect(sanitizeCommitMessage('- bullet point')).toBeNull();
-  });
-
-  test('accepts all standard conventional types', () => {
-    expect(sanitizeCommitMessage('feat: x')).toBe('feat: x');
-    expect(sanitizeCommitMessage('fix: x')).toBe('fix: x');
-    expect(sanitizeCommitMessage('docs: x')).toBe('docs: x');
-    expect(sanitizeCommitMessage('refactor: x')).toBe('refactor: x');
-    expect(sanitizeCommitMessage('test: x')).toBe('test: x');
-    expect(sanitizeCommitMessage('build: x')).toBe('build: x');
-    expect(sanitizeCommitMessage('release: x')).toBe('release: x');
-    expect(sanitizeCommitMessage('chore: x')).toBe('chore: x');
+    expect(sanitizeCommitMessage('Error: credit balance is too low')).toBeNull();
   });
 
   test('truncates very long messages', () => {

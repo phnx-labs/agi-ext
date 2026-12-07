@@ -977,7 +977,8 @@ class AgentPanelProvider implements vscode.WebviewViewProvider {
         snapshot.title = streamTitle(live) || snapshot.title;
         snapshot.related = relatedSessions(live, sessionPresentationStore.presentedSessions(LOCAL_MACHINE_ID, LOCAL_LABEL), Date.now());
         snapshot.model = live.model;
-        snapshot.project = live.project || undefined;
+        // The registered project: `agents projects prs` knows no project by its folder's name.
+        snapshot.project = live.confirmedProject || live.project || undefined;
         snapshot.hostLabel = remoteDevice || os.hostname().split('.')[0];
         snapshot.inWorktree = !!live.worktreeSlug;
         snapshot.startedAtMs = live.startedAtMs || undefined;

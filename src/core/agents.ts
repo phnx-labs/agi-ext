@@ -119,7 +119,7 @@ export type AgentLaunchMode = 'plan' | 'auto' | 'edit';
 const AGENTS_RUN_MODES: readonly AgentLaunchMode[] = ['plan', 'auto', 'edit'];
 
 // Resolve the launch flag that puts an agent into `mode`; `agents run --mode` is universal.
-export function modeFlagForAgent(mode: AgentLaunchMode): string | undefined {
+function modeFlagForAgent(mode: AgentLaunchMode): string | undefined {
   return AGENTS_RUN_MODES.includes(mode) ? `--mode ${mode}` : undefined;
 }
 

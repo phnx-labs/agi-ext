@@ -11,7 +11,7 @@ export type AgentCli = 'claude' | 'codex' | 'opencode';
 
 // Paths where the /swarm command file lives for each CLI
 // Supported harnesses use markdown commands.
-export function getAgentCommandPath(agent: AgentCli, command: string = 'swarm'): string {
+function getAgentCommandPath(agent: AgentCli, command: string = 'swarm'): string {
   const baseDirs: Record<AgentCli, string> = {
     claude: path.join(os.homedir(), '.claude', 'commands'),
     codex: path.join(os.homedir(), '.codex', 'prompts'),

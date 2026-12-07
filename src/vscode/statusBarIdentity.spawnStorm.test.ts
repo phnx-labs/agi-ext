@@ -6,7 +6,7 @@ import { join } from 'path';
 // that caused the 2026-08-25 CPU incident must stay deleted. The status bar reads
 // identity from the broadcast watch row (SessionPresentationStore), never a per-tab
 // by-id session-detail respawn over `--device <host>`. The behavioral contract is
-// in src/core/spawnStorm.regression.test.ts.
+// in src/core/statusIdentity.test.ts and sessionPresentationStore.test.ts.
 const extensionSource = readFileSync(join(import.meta.dir, 'extension.ts'), 'utf8');
 
 test('applyStreamIdentity resolves identity from the presentation store only', () => {

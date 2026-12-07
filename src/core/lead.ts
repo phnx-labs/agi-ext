@@ -258,11 +258,6 @@ export function ageText(ms: number): string {
   return `${Math.floor(s / 86400)}d`;
 }
 
-/** The answer as the overlay's rows: one per sentence, since a quick-pick row is one line. */
-export function answerLines(text: string): string[] {
-  return text.split(/\n+|(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
-}
-
 // ── history and status (`agents lead history|status --json`) ──
 
 /** One finished turn from `agents lead history --json`. */
@@ -387,7 +382,7 @@ export function readSurfaceFile(home: string = os.homedir()): LeadSurface | 'abs
  * Lead mode is on; no file means the extension is the Lead's surface; a file
  * caught half-written or malformed keeps the last known value.
  */
-export function nextSurface(read: LeadSurface | 'absent' | 'invalid', last: LeadSurface): LeadSurface {
+function nextSurface(read: LeadSurface | 'absent' | 'invalid', last: LeadSurface): LeadSurface {
   return read === 'absent' ? 'docked' : read === 'invalid' ? last : read;
 }
 

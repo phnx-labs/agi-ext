@@ -21,14 +21,6 @@ const contributed = (id: string) =>
   (manifest.contributes.commands as Array<{ command: string; title: string }>).find(c => c.command === id);
 
 describe('fork command contributions', () => {
-  test('Agents: Fork (Pick Host) is contributed under its stable command id', () => {
-    expect(contributed('agents.forkPickHost')?.title).toBe('Agents: Fork (Pick Host)');
-  });
-
-  test('Agents: Fork (Recap) is contributed under its stable command id', () => {
-    expect(contributed('agents.forkRecap')?.title).toBe('Agents: Fork (Recap)');
-  });
-
   test('Agents: Fork (Recap) forks the active tab instead of opening the session browser', () => {
     expect(extensionSource).toContain(
       "vscode.commands.registerCommand('agents.forkRecap', () => forkCurrentSession(context))",

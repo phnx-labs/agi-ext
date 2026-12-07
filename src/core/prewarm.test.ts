@@ -1,9 +1,7 @@
 import { describe, test, expect } from 'bun:test';
 import {
-  PREWARM_CONFIGS,
   inTabResumeCommand,
   agentTabShell,
-  supportsPrewarming,
   exitSequenceFor,
   DEFAULT_EXIT_SEQUENCE,
 } from './prewarm';
@@ -23,28 +21,8 @@ describe('inTabResumeCommand', () => {
     expect(agentTabShell('cmd', undefined).shellPath).toBe('/bin/zsh');
   });
 
-  test('never asks the CLI for another surface from inside a tab', () => {
-    const cmd = inTabResumeCommand('abc123');
-    for (const flag of ['--terminal', '--vscodium', '--device', '--iterm', '--ghostty', '--tmux']) expect(cmd).not.toContain(flag);
-    expect(cmd).not.toMatch(/(^|; )claude /);
-  });
-
   test('quotes a session selector so it cannot break out of the command', () => {
     expect(inTabResumeCommand("a'; rm -rf /; #")).toBe("agents run auto --resume 'a'\\''; rm -rf /; #' --interactive --quiet");
-  });
-});
-
-describe('supportsPrewarming', () => {
-  test('returns true for supported agents', () => {
-    expect(supportsPrewarming('claude')).toBe(true);
-    expect(supportsPrewarming('codex')).toBe(true);
-    expect(supportsPrewarming('gemini')).toBe(false);
-    expect(supportsPrewarming('cursor')).toBe(true);
-    expect(supportsPrewarming('opencode')).toBe(true);
-  });
-
-  test('returns false for unsupported agents', () => {
-    expect(supportsPrewarming('random')).toBe(false);
   });
 });
 
@@ -53,6 +31,7 @@ describe('exitSequenceFor', () => {
     // Claude needs a leading Esc; the other four use Ctrl+C twice.
     expect(exitSequenceFor('claude')).toEqual(['\x1b', '\x03', '\x03']);
     expect(exitSequenceFor('codex')).toEqual(['\x03', '\x03']);
+    expect(exitSequenceFor('cursor')).toEqual(['\x03', '\x03']);
     expect(exitSequenceFor('opencode')).toEqual(['\x03', '\x03']);
   });
 
@@ -63,21 +42,5 @@ describe('exitSequenceFor', () => {
       expect(exitSequenceFor(agent)).toEqual([...DEFAULT_EXIT_SEQUENCE]);
     }
     expect(DEFAULT_EXIT_SEQUENCE).toEqual(['\x03', '\x03']);
-  });
-});
-
-describe('PREWARM_CONFIGS', () => {
-  test('claude config has correct exit sequence', () => {
-    // Claude needs Esc, then Ctrl+C twice
-    expect(PREWARM_CONFIGS.claude.exitSequence).toEqual(['\x1b', '\x03', '\x03']);
-  });
-
-  test('codex config has correct exit sequence', () => {
-    // Codex just needs Ctrl+C twice
-    expect(PREWARM_CONFIGS.codex.exitSequence).toEqual(['\x03', '\x03']);
-  });
-
-  test('cursor config has correct exit sequence', () => {
-    expect(PREWARM_CONFIGS.cursor.exitSequence).toEqual(['\x03', '\x03']);
   });
 });

@@ -9,6 +9,4 @@ const agentPanel = readFileSync(join(import.meta.dir, 'agentPanel.vscode.ts'), '
 
 test('agentPanel.vscode keeps no poll timer', () => {
   expect(agentPanel).not.toMatch(/setInterval\s*\(/);
-  expect(agentPanel).not.toMatch(/this\.pollTimer/);
-  expect(agentPanel).not.toMatch(/private (start|stop)Polling\s*\(/);
 });

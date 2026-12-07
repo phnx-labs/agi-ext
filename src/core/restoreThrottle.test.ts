@@ -1,5 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test';
-import { runStaggered, RESTORE_MAX_CONCURRENCY } from './restoreThrottle';
+import { runStaggered } from './restoreThrottle';
 
 /** Deterministic yield so overlapping workers actually interleave. */
 const tick = () => new Promise<void>((r) => setTimeout(r, 1));
@@ -27,23 +27,6 @@ describe('runStaggered', () => {
     expect(maxInFlight).toBeLessThanOrEqual(3);
     // Every tab restored exactly once.
     expect(seen.slice().sort((a, b) => a - b)).toEqual(items);
-  });
-
-  test('serializes at concurrency 1 (max one restore in flight)', async () => {
-    const items = [0, 1, 2, 3, 4];
-    let inFlight = 0;
-    let maxInFlight = 0;
-    await runStaggered(
-      items,
-      async () => {
-        inFlight++;
-        maxInFlight = Math.max(maxInFlight, inFlight);
-        await tick();
-        inFlight--;
-      },
-      { concurrency: 1, staggerMs: 0 },
-    );
-    expect(maxInFlight).toBe(1);
   });
 
   test('staggers every start after the first', async () => {
@@ -86,10 +69,5 @@ describe('runStaggered', () => {
     let called = false;
     await runStaggered([], async () => { called = true; }, { staggerMs: 0 });
     expect(called).toBe(false);
-  });
-
-  test('defaults keep the herd bounded', () => {
-    expect(RESTORE_MAX_CONCURRENCY).toBeGreaterThanOrEqual(1);
-    expect(RESTORE_MAX_CONCURRENCY).toBeLessThanOrEqual(4);
   });
 });

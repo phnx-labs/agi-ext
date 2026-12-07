@@ -35,38 +35,20 @@ Run \`sessions $ARGUMENTS --markdown\` to load the transcript.`;
     const out = inlineContinueInstructions('Just content with $ARGUMENTS', 'xyz');
     expect(out).toBe('Just content with xyz');
   });
-
-  test('handles empty session id', () => {
-    const out = inlineContinueInstructions('Run with $ARGUMENTS here.', '');
-    expect(out).toBe('Run with  here.');
-  });
 });
 
 describe('buildResumeInput', () => {
-  test('uses /continue when the slash command is synced', () => {
-    const input = buildResumeInput('old-abc', true, null);
-    expect(input).toBe('/continue old-abc');
-  });
-
   test('inlines continue.md body when slash command is missing', () => {
     const md = `---\ndescription: test\n---\n\nResume work: $ARGUMENTS`;
-    const input = buildResumeInput('old-xyz', false, md);
+    const input = buildResumeInput('old-xyz', md);
     expect(input).toContain('Resume work: old-xyz');
     expect(input).not.toContain('$ARGUMENTS');
     expect(input).not.toContain('description:');
   });
 
   test('falls back to terse instructions when continue.md cannot be read', () => {
-    const input = buildResumeInput('old-fallback', false, null);
+    const input = buildResumeInput('old-fallback', null);
     expect(input).toContain('old-fallback');
     expect(input).toContain('sessions old-fallback --markdown');
-  });
-
-  test('always uses the OLD session id, never a new one', () => {
-    // This is a regression guard — the new session id is for the fresh
-    // claude process's container; /continue must load the OLD transcript.
-    const input = buildResumeInput('OLD-ID', true, null);
-    expect(input).toBe('/continue OLD-ID');
-    expect(input).not.toContain('NEW');
   });
 });

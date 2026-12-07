@@ -1581,7 +1581,7 @@
         },
         {
           "name": "onFrontmatterParsed",
-          "type": "(data: Record<string, unknown>, hasFrontmatter: boolean) => void",
+          "type": "(data: Record<string, unknown>) => void",
           "optional": true,
           "description": ""
         },

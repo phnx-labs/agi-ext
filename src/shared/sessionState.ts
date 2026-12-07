@@ -118,8 +118,6 @@ export function waitFor(ms: number): string {
   return h < 24 ? h + 'h ' + Math.floor((s % 3600) / 60) + 'm' : Math.floor(h / 24) + 'd ' + (h % 24) + 'h';
 }
 
-const SPARK = '▁▂▃▄▅▆▇█';
-
 // On screen they group by who has the ball (owner, 2026-10-13: "11 of 12 Your
 // move cards were idle"; only a real ask is your move):
 //   Your move — the agent does nothing until you act: a question, a permission,

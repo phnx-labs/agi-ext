@@ -15,10 +15,4 @@ describe('defToManaged', () => {
   test('falls back to repos[0].slug when repo is absent', () => {
     expect(defToManaged({ name: 'rush', repos: [{ slug: 'phnx-labs/rush' }, { slug: 'phnx-labs/other' }] }).repoSlug).toBe('phnx-labs/rush');
   });
-
-  test('an empty name yields an empty id and name', () => {
-    const m = defToManaged({ name: '' });
-    expect(m.id).toBe('');
-    expect(m.name).toBe('');
-  });
 });

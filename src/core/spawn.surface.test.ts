@@ -3,30 +3,7 @@ import { spawnSync } from 'child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { cliResumeOutcome, decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, spawnAckPath, type SpawnAck } from './spawn';
-
-// The `…/spawn` URI verb reopens a session as an editor tab. AGI EXT no longer
-// spawns tmux-backed terminals at the extension level, so every request lands on
-// a plain VS Code terminal surface.
-describe('resolveSpawnSurface', () => {
-  test('a plain spawn opens a new native tab', () => {
-    expect(
-      resolveSpawnSurface({ wantsSplit: false, hasParent: false })
-    ).toBe('native-tab');
-  });
-
-  test('a split beside a live parent uses a native split', () => {
-    expect(
-      resolveSpawnSurface({ wantsSplit: true, hasParent: true })
-    ).toBe('native-split');
-  });
-
-  test('a split request with no live parent falls back to a tab', () => {
-    expect(
-      resolveSpawnSurface({ wantsSplit: true, hasParent: false })
-    ).toBe('native-tab');
-  });
-});
+import { cliResumeOutcome, decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, spawnAckPath, type SpawnAck } from './spawn';
 
 describe('parseSpawnRequest', () => {
   function encode(obj: Record<string, unknown>): string {
@@ -142,7 +119,6 @@ describe('agents.resumeSession', () => {
       .toEqual({ command: "'/opt/bin/agents' 'ps' 'focus' 'c8c8391f'", cwd: '/Users/me/src/github.com/muqsitnawaz', project: '/Users/me/src/github.com/muqsitnawaz', sessionId: 'c8c8391f', agent: 'claude', title: 'Secrets CLI as macOS app' });
     expect(rejoinSpawnRequest({ id: 'x', agent: '', cwd: '/nowhere' }, 'agents', [])).toEqual({ error: 'this window has no folder to open the tab in' });
   });
-
 });
 
 describe('projectWindowResume', () => {

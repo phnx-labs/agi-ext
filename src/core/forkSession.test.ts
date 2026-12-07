@@ -50,17 +50,6 @@ describe('buildForkSessionRequest', () => {
     expect(command).toContain('--strategy balanced');
   });
 
-  test('a fork is balanced for every runner, including one with no accounts to rotate', () => {
-    // droid has no account enumeration, but the launch contract still emits
-    // --strategy balanced (a graceful CLI no-op, never an error) so every fork —
-    // like every New launch — is uniform. Only 'shell' would carry no strategy.
-    expect(buildForkSessionRequest({ sessionId: 'session-123', agentKey: 'droid' })).toMatchObject({
-      ok: true,
-      agentKey: 'droid',
-      strategy: 'balanced',
-    });
-  });
-
   test('rejects a terminal without a session id or a recognized harness', () => {
     expect(buildForkSessionRequest({ agentKey: 'gemini' })).toEqual({ ok: false, reason: 'no_session' });
     expect(buildForkSessionRequest({ sessionId: 'session-123' })).toEqual({ ok: false, reason: 'no_agent' });

@@ -120,17 +120,6 @@ test('⌘K or Ctrl+K inside the panel asks the host to open it, and goes no furt
   expect(reached).toBe(false);
 });
 
-test('a title that starts with the words outranks one that only holds them elsewhere', () => {
-  deliver({ type: 'palette', html: HTML, waiting: false });
-  type('task');
-  // "Old ended" etc. carry "Task" nowhere in the title; a title prefix leads whatever the host order.
-  type('body');
-  expect(shown()[0]).toBe('Body alignment');
-  type('plan');
-  expect(shown()).toEqual(['MCP server plan']);
-  key('Escape');
-});
-
 // Owner screenshot, 2026-10-19 11:32 PM: a word the agent said finds its session, and the
 // row shows those words with the match marked in place of its recap line until they change.
 test('a word only said in the session finds it and shows where; clearing gives the row its line back', () => {

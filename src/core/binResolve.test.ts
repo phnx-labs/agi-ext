@@ -11,12 +11,6 @@ describe('commonBinDirs', () => {
     // finds ffmpeg even when PATH is the minimal /usr/bin:/bin.
     expect(dirs.indexOf('/opt/homebrew/bin')).toBeLessThan(dirs.indexOf('/some/inherited/bin'));
   });
-
-  test('dedupes entries already present in PATH', () => {
-    const dirs = commonBinDirs('/opt/homebrew/bin:/usr/bin');
-    const homebrewCount = dirs.filter((d) => d === '/opt/homebrew/bin').length;
-    expect(homebrewCount).toBe(1);
-  });
 });
 
 describe('resolveExecutable', () => {

@@ -27,6 +27,18 @@ export type CliTool = 'agents' | 'sessions' | 'secrets' | 'artifacts' | 'linear'
 
 const cachedBins = new Map<CliTool, { bin: string; at: number }>();
 
+/** The bin dirs of every nvm node, newest version first (v22.11 before v22.9 before v9). */
+function nvmBinDirs(): string[] {
+  const nvmDir = path.join(os.homedir(), '.nvm', 'versions', 'node');
+  try {
+    return fs.readdirSync(nvmDir)
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+      .map((v) => path.join(nvmDir, v, 'bin'));
+  } catch {
+    return []; // no nvm
+  }
+}
+
 export class AgentsBinNotFoundError extends Error {
   constructor(tool: CliTool = 'agents') {
     super(`${tool} CLI not found on PATH or in common install locations (~/.agents/shims, nvm bins, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin)`);
@@ -68,15 +80,10 @@ async function resolveCliBin(tool: CliTool): Promise<string> {
     /* fall through to filesystem probes */
   }
 
-  const candidates: string[] = [path.join(os.homedir(), '.agents', 'shims', tool)];
-  try {
-    const nvmDir = path.join(os.homedir(), '.nvm', 'versions', 'node');
-    const versions = fs.readdirSync(nvmDir).sort().reverse();
-    for (const v of versions) candidates.push(path.join(nvmDir, v, 'bin', tool));
-  } catch {
-    /* no nvm */
-  }
-  candidates.push(path.join(os.homedir(), '.local', 'bin', tool), `/opt/homebrew/bin/${tool}`, `/usr/local/bin/${tool}`);
+  const candidates = [
+    path.join(os.homedir(), '.agents', 'shims'), ...nvmBinDirs(),
+    path.join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin',
+  ].map((dir) => path.join(dir, tool));
 
   for (const p of candidates) {
     try {
@@ -103,14 +110,7 @@ export function resolveAgentsBin(): Promise<string> {
 export function bootstrapPath(binPath: string): string {
   // Newest nvm node goes first: a homebrew node in the binary's own dir can be
   // stale, and the shebang must resolve the node the agents CLI was built for.
-  const dirs: string[] = [];
-  try {
-    const nvmDir = path.join(os.homedir(), '.nvm', 'versions', 'node');
-    const versions = fs.readdirSync(nvmDir).sort().reverse();
-    if (versions[0]) dirs.push(path.join(nvmDir, versions[0], 'bin'));
-  } catch {
-    /* no nvm */
-  }
+  const dirs = nvmBinDirs().slice(0, 1);
   dirs.push(path.dirname(binPath), path.join(os.homedir(), '.agents', 'shims'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin');
   dirs.push(...(process.env.PATH ?? '').split(':').filter(Boolean));
   return [...new Set(dirs)].join(':');

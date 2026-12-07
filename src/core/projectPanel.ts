@@ -375,7 +375,7 @@ export interface CardThumb {
 
 /** Where a live session runs: in an editor tab you attached to, or in the background
  *  (a headless run, a team member, a cloud task, or a session you sent to the background). */
-export function backgroundKind(s: Pick<SessionLike, 'context' | 'presence'>): string | null {
+function backgroundKind(s: Pick<SessionLike, 'context' | 'presence'>): string | null {
   if (s.presence === 'background' || s.presence === 'parked') return 'background';
   if (s.context === 'teams') return 'team';
   if (s.context === 'cloud') return 'cloud';
@@ -521,10 +521,10 @@ function renameOf(s: SessionLike, place: SessionPlace, state: SessionStateKey): 
   return { can: true, tip: 'Click to rename (Claude /rename)' };
 }
 
-/** What the agent last said in its own words: the newest timeline step, else its reply. */
+/** What the agent last said in its own words: the newest step that is not your own message, else its reply. */
 function agentLine(s: SessionLike): string {
-  const steps = s.timeline?.steps ?? [];
-  return plain(steps.length ? steps[steps.length - 1].text : s.lastResponse || '');
+  const step = s.timeline?.steps.filter((st) => st.source !== 'user').at(-1);
+  return plain(step ? step.text : s.lastResponse || '');
 }
 
 // ── Session list: place, outputs, grouping ────────────────────────────────
@@ -626,7 +626,9 @@ export function moveSection(shown: string[], key: string, dir: 'up' | 'down'): s
 /** Whether a session works on a ticket: its id in the title, topic, label or latest reply. */
 export function onTicket(s: Pick<SessionLike, 'title' | 'topic' | 'label'> & { lastResponse?: string }, id: string | undefined): boolean {
   if (!id) return false;
-  return [s.title, s.topic, s.label, s.lastResponse].some((t) => extractLinearTicketId(t || '') === id || (t || '').includes(id));
+  // The whole id: PHNX-46 is not in "PHNX-4676".
+  const whole = new RegExp(`(?<![A-Za-z0-9])${id.replace(/[^\w-]/g, '\\$&')}(?!\\d)`);
+  return [s.title, s.topic, s.label, s.lastResponse].some((t) => extractLinearTicketId(t || '') === id || whole.test(t || ''));
 }
 
 /** This window, as the list needs it: the machine it runs on, the workspace it has
@@ -1939,7 +1941,7 @@ export function renderPrs(m: PrsModel, now: number, opts: ReviewOptions, reading
   const merged = prefs.showMerged ? m.repos.flatMap((r) => r.merged.map((p) => ({ p, slug: r.slug }))).sort((a, b) => Date.parse(b.p.date) - Date.parse(a.p.date)) : [];
   const mergedHtml = merged.length ? `<section class="rgrp"><div class="head"><span class="label">Recently merged</span><span class="n">${merged.length}</span></div><ul>${merged.map(({ p, slug }) => `<li class="prli">${prFace(p, opts.avatar)}<a class="prow" href="#" data-url="${escapeHtml(p.url)}"><span class="tm"><span class="t">${escapeHtml(p.title)}</span><span class="sub">#${p.number}${many ? ` · ${escapeHtml(slug.split('/')[1] ?? slug)}` : ''} · merged ${ageWords(Date.parse(p.date), now)}</span></span></a>${prOpenIcon(p)}<span class="pring v-merged" role="img" aria-label="Merged" title="Merged">${RING_SVG(MARK.ok)}</span></li>`).join('')}</ul></section>` : '';
   const none = !body && !readingLine ? `<div class="quiet">No open pull requests${hidden ? ' except drafts' : ''}.</div>` : '';
-  const drafts = hidden ? `<button class="more-drafts" data-pref="showDrafts" data-value="true" title="Show the drafts (the ⇅ menu hides them again)">+${hidden} draft${hidden === 1 ? '' : 's'}</button>` : '';
+  const drafts = hidden ? `<button class="more-drafts" data-rpref="showDrafts" data-value="true" title="Show the drafts (the ⇅ menu hides them again)">+${hidden} draft${hidden === 1 ? '' : 's'}</button>` : '';
   return head + partial + readingLine + errors + body + none + drafts + mergedHtml;
 }
 
