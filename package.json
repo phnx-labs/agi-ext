@@ -1330,6 +1330,11 @@
         "mac": "cmd+shift+k"
       },
       {
+        "command": "workbench.action.browser.open",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b"
+      },
+      {
         "command": "agents.newShell",
         "key": "ctrl+shift+s",
         "mac": "cmd+shift+s"
