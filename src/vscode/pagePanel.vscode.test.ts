@@ -66,8 +66,9 @@ const tabA: FakeTab = { label: 'CC - plan', input: new TabInputTerminal() };
 const tabB: FakeTab = { label: 'CX - ui', input: new TabInputTerminal() };
 win.terminals = [agentA, agentB, shell];
 group.tabs = [tabA, tabB];
-terminals.register(agentA, 'CL-1-1', null);
-terminals.register(agentB, 'CL-1-2', null);
+const AGENT = { title: 'Claude', command: 'claude' } as never;
+terminals.register(agentA, 'CL-1-1', AGENT);
+terminals.register(agentB, 'CL-1-2', AGENT);
 
 const marks: (string | undefined)[] = [];
 panel.registerPagePanel({ subscriptions: [] } as never);
@@ -189,8 +190,46 @@ describe('the page panel beside the agent', () => {
     expect(refocused).toHaveLength(2);
   });
 
-  test('a plain shell, or another links.tabs choice, leaves the link to the usual opener', () => {
+  test('the front tab changing while a page opens files the page under the agent it was for', async () => {
+    let release: () => void = () => undefined;
+    const open = win.openBrowserTab;
+    win.openBrowserTab = async (url, o) => { await new Promise<void>((r) => { release = r; }); return open(url, o); };
+    panel.openBeside(agentA, PR);
+    await settle();
+    front(tabB, agentB);
+    release();
+    win.openBrowserTab = open;
+    await settle();
+    // B shows its own ticket (from the earlier test); the PR stays A's.
+    expect(shown()).toEqual([TICKET]);
+    expect(panel.pageBeside()).toBe(TICKET);
+    front(tabA, agentA);
+    await settle();
+    expect(shown()).toEqual([PR]);
+  });
+
+  test('closing the page yourself while the next one opens hides the panel, and nothing is left open', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    let release: () => void = () => undefined;
+    const open = win.openBrowserTab;
+    win.openBrowserTab = async (url, o) => { await new Promise<void>((r) => { release = r; }); return open(url, o); };
+    panel.openBeside(agentA, PR);
+    await settle();
+    await pages[0]!.close();
+    release();
+    win.openBrowserTab = open;
+    await settle();
+    expect(shown()).toEqual([]);
+    expect(panel.pageBeside()).toBeUndefined();
+    expect(contexts.get('agents.pagePanel.shown')).toBe(false);
+  });
+
+  test('a plain shell, even one the extension opened, or another links.tabs choice, leaves the link to the usual opener', () => {
     expect(panel.openBeside(shell, PLAN)).toBe(false);
+    terminals.register(shell, 'CL-1-9', null);
+    expect(panel.openBeside(shell, PLAN)).toBe(false);
+    terminals.unregister(shell);
     tabsSetting = 'reuse';
     expect(panel.openBeside(agentA, PLAN)).toBe(false);
   });

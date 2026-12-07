@@ -1004,7 +1004,7 @@
         "args": "terminal",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "terminalFocus"
+        "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.pagePanel.toggle",
@@ -1021,7 +1021,7 @@
         "command": "agents.pagePanel.previous",
         "args": "terminal",
         "key": "alt+up",
-        "when": "terminalFocus && agents.pagePanel.pages > 1"
+        "when": "terminalFocus && agents.activeIsAgent && agents.pagePanel.pages > 1"
       },
       {
         "command": "agents.pagePanel.previous",
@@ -1032,7 +1032,7 @@
         "command": "agents.pagePanel.next",
         "args": "terminal",
         "key": "alt+down",
-        "when": "terminalFocus && agents.pagePanel.pages > 1"
+        "when": "terminalFocus && agents.activeIsAgent && agents.pagePanel.pages > 1"
       },
       {
         "command": "agents.pagePanel.next",

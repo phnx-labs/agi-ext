@@ -36,7 +36,7 @@ export function pagePanelOn(): boolean {
 }
 
 function keyOf(t: vscode.Terminal | undefined): string | undefined {
-  return t ? terminals.getByTerminal(t)?.id : undefined;
+  return t && terminals.isAgentTerminal(t) ? terminals.getByTerminal(t)?.id : undefined;
 }
 
 /** Fires with the page the panel shows for the front agent, or undefined when it shows none. */
@@ -76,13 +76,16 @@ function noteFront(t: vscode.Terminal | undefined): void {
  *  (⌘D, ⌥↑) would go to the shell; focusing it again gives the keys back. */
 function display(back?: vscode.Terminal): Promise<void> {
   queue = queue.then(async () => {
-    const url = front && !hidden ? state.current(front) : undefined;
+    const key = front;
+    const url = key && !hidden ? state.current(key) : undefined;
     const old = ours;
-    if (old && url && old.url === url && old.key === front) { sync(); return; }
-    if (url && front) {
+    if (old && url && old.url === url && old.key === key) { sync(); return; }
+    if (url && key) {
       const viewColumn = column !== undefined ? column + 1 : vscode.ViewColumn.Beside;
       const tab = await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
-      ours = { tab, url, key: front };
+      // The viewer closed the old page while this one opened: they hid the panel.
+      if (old && ours !== old) { closing.add(tab); await tab.close(); sync(); return; }
+      ours = { tab, url, key };
       back?.show(false);
     } else {
       ours = undefined;
