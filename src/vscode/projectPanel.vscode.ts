@@ -3686,7 +3686,7 @@ ${MADE_SCRIPT}
     const sync = () => {
       const n = moved.reduce((t, c) => t + count(c), 0);
       mover.classList.toggle('mx', !n);
-      sum.innerHTML = '+' + n + MADE_CARET;
+      sum.innerHTML = '+' + n + ' more' + MADE_CARET;
       sum.setAttribute('aria-label', 'Show ' + n + ' more');
       sum.title = n + ' more';
     };
