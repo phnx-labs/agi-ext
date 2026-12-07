@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.470] - Unreleased
+## [0.9.471] - Unreleased
 
 - A Made row's PR lists say where each PR stands in one line: `#580 The stop judge… · Ready · 4 commits · 23h`,
   `Merged · 3 commits · 2h`, or only `Closed`, with the time since it last changed (or merged). What the
@@ -14,6 +14,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   "Linked". A chip led by something the session made carries the same gold edge. A PR agents-cli has not
   read yet still shows, without a status. Needs agents-cli 1.23.74 or later, which sends `prFacts` on
   the session row.
+- Activity's Updates no longer reads as empty for an agent that has not posted, which is most of
+  them: it shows that agent's messages, as + Messages does, under one line that says "No posts
+  yet; showing its messages". Once the agent posts, Updates shows only its posts again; with no
+  messages either it says "No updates from this agent yet."
+
+## [0.9.470] - Unreleased
+
 - The pinned card's Activity shows every update the agent posted, in its place among the steps:
   tinted gold for an Update, amber for Important and red for Blocked (until you write after it),
   with its title in bold and one line of its body, under a day line wherever the day changes.
@@ -22,10 +29,6 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   + Tools & reasoning, which reads that session's tool calls and reasoning once per click.
   Needs agents-cli 1.23.73 or later, which sends `updates` on the session row in place of
   `latestUpdate`.
-- Activity's Updates no longer reads as empty for an agent that has not posted, which is most of
-  them: it shows that agent's messages, as + Messages does, under one line that says "No posts
-  yet; showing its messages". Once the agent posts, Updates shows only its posts again; with no
-  messages either it says "No updates from this agent yet."
 
 ## [0.9.469] - Unreleased
 
