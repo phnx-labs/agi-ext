@@ -139,7 +139,8 @@ export function madeItems(m: MadeInput): MadeItem[] {
     const rf = rowFacts.get(k);
     // An open PR's word is Review's when its list holds it, so a chip's Ready is exactly when its
     // ring merges; a merged or closed PR, or one the list lacks, reads the row's `prFacts`.
-    const fromFacts = rf && (rf.state !== 'open' || !f) ? rowVerdict(rf) : undefined;
+    // A fact with no state says nothing about where the PR stands (as `prAction` reads it).
+    const fromFacts = rf?.state && (rf.state !== 'open' || !f) ? rowVerdict(rf) : undefined;
     const v = fromFacts ?? (f ? { word: f.word, tone: f.word === 'Merged' ? 'merged' as const : f.tone } : p.action === 'merged' ? { word: 'Merged', tone: 'merged' as const } : { word: '', tone: '' as const });
     const sha = fromFacts ? rf!.headSha : f?.headSha ?? rf?.headSha;
     const ready = fromFacts ? v.word === 'Ready' && !!rf!.headSha : !!f?.ready;

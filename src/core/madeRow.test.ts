@@ -107,6 +107,17 @@ test('a PR agents-cli has not fetched yet still has its row, with no word and no
   expect(html).not.toMatch(/loading|…/i);
 });
 
+test('a fact with no state never outranks Review, nor offers a ring of its own', () => {
+  const k = url('phnx-labs/rush', 6767);
+  const stateless = rowFact({ url: k, number: 6767, checks: 'passing', mergeable: 'mergeable', headSha: 'cafe123', commits: 2, created: true });
+  // Review says Checks running; the state-less fact does not turn it Ready.
+  const [held] = madeItems(base({ prs: [{ url: k, ownerRepo: 'phnx-labs/rush', number: 6767 }], facts: [stateless] }));
+  expect([held!.word, held!.merge]).toEqual(['Checks running', undefined]);
+  // Without Review either, it has no word and no ring.
+  const [bare] = madeItems(base({ prs: [{ url: k, ownerRepo: 'phnx-labs/rush', number: 6767 }], facts: [stateless], fact: () => undefined }));
+  expect([bare!.word, bare!.merge, bare!.commits]).toEqual(['', undefined, 2]);
+});
+
 test('a page is its headline, newest first; never opened, changed since opened, or seen (C3, C5)', () => {
   const files = [
     { path: '/a/old.html', name: 'old.html', title: 'Old findings', editedAtMs: SINCE - 1000 },
