@@ -10,7 +10,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   pull requests, the Linear ticket, then pages and docs. A chip shows the item the agent's latest
   reply names, else the newest; `+2 ▾` lists the rest with each one's state and age. Titles stop at
   120 px, shared pages carry the Rush or Claude mark, and the “ and ● markers are gone: what you
-  have not opened is bold with a small dot on its icon.
+  have not opened is bold with a small dot on its icon. On a narrow panel the ticket and pages
+  fold to their icon first and the lead keeps about 8 characters of its title; a PR's number and
+  word are never cut (it folds whole, outlined in its verdict's color, only as a last resort), and
+  the hover icons no longer squeeze the row.
 - Reader: a Markdown file's frontmatter shows as metadata fields and is saved exactly as written.
   It was being read as part of the document, so the first edit to a file such as a SKILL.md turned
   its YAML into headings.

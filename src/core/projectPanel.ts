@@ -1109,7 +1109,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : place.kind === 'here' ? '' : `<button class="act" data-act="focus" title="Focus ${escapeHtml(place.kind === 'window' ? `its tab in ${place.name}` : place.kind === 'ghostty' ? 'its Ghostty window' : 'it')}">${glyph('focus')}</button>`;
   const ticketId = made?.ticket ?? s.ticket ?? '';
   const ticket = ticketId ? ticketFace(ticketId) : null;
-  const ticketChip = ticketId ? `<a class="chip" href="#" data-open-ticket="${escapeHtml(ticketId)}" title="${escapeHtml(ticket?.title ? `${ticketId}: ${ticket.title}` : `Read ${ticketId}`)}">${LINEAR_MARK}${escapeHtml(ticketId)}</a>` : '';
+  const ticketChip = ticketId ? `<a class="chip" href="#" data-open-ticket="${escapeHtml(ticketId)}" data-fold="1" title="${escapeHtml(ticket?.title ? `${ticketId}: ${ticket.title}` : `Read ${ticketId}`)}">${LINEAR_MARK}<span class="mt">${escapeHtml(ticketId)}</span></a>` : '';
   const prs = made?.prs.length ? made.prs.map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}${escapeHtml(p.label)}</a>`).join('') : s.prStatus ? prMini(s.prStatus) : '';
   const ran = state === 'ended' && s.startedAtMs && s.lastActivityMs > s.startedAtMs ? s.lastActivityMs - s.startedAtMs : 0;
   const folders = made?.folders ?? [];
@@ -1120,6 +1120,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const thumbs = [...attached, ...madeImages];
   const folderChip = folders.length ? `<a class="chip" href="#" data-artifact="${escapeHtml((folders[0].files[0] ?? folders[0].images[0]).path)}" title="${escapeHtml(folders.map((f) => f.display).join('\n'))}">${glyph('folder')}${folders.length}</a>` : '';
   // One chip per app on one line that never scrolls: shared pages, PRs, the ticket, pages and docs (approved prototype, 2026-12-07).
+  // A row with no Made read yet (its fields not loaded) is its PR and ticket, fitted the same way.
   const items = made?.items;
   const ring = (m: NonNullable<MadeItem['merge']>) => mergeRing(m, opts.mergeWith ?? 'squash');
   const groups = items ? madeGroups(items) : [];
