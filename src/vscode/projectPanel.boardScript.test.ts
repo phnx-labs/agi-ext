@@ -545,7 +545,7 @@ test('the filter narrows the rail too', () => {
   expect(rows.every((r) => r.style.display !== 'none')).toBe(true);
 });
 
-test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row opens as the chip does, Esc or a click elsewhere closes it', () => {
+test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row opens as the chip does, Esc or a click elsewhere closes it', async () => {
   const grouped = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({
     prs: s.sessionId === 'c' ? [{ url: url(7), ownerRepo: 'me/x', number: 7 }, { url: url(8), ownerRepo: 'me/x', number: 8 }] : [], touched: [],
     files: s.sessionId === 'c' ? [{ path: '/home/me/notes.md', name: 'notes.md', editedAtMs: NOW - 60_000 }] : [],
@@ -566,9 +566,10 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   const shared = chips[0]!, more = shared.querySelector('.mmore') as unknown as HTMLDetailsElement;
   // +N ▾ opens the list and nothing else: no session focus, no page, no "seen".
   sent.length = 0;
-  (more.querySelector('summary') as unknown as HTMLElement).click();
-  if (!more.open) more.open = true;
-  more.dispatchEvent(new window.Event('toggle') as unknown as Event);
+  const summary = more.querySelector('summary') as unknown as HTMLElement;
+  summary.click();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(more.open).toBe(true);
   expect(sent).toEqual([]);
   expect(more.querySelector('summary')!.textContent).toBe('+2');
   expect([...more.querySelectorAll('.mrow .mrt')].map((r) => r.textContent)).toEqual(['Goal chip zion', 'Agents sf events approvals and rsvp tracker', 'Claude artifact']);
@@ -577,15 +578,17 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   (more.querySelectorAll('.mrow')[2] as unknown as HTMLElement).click();
   expect(sent).toEqual([{ type: 'seen', key: 'https://claude.ai/public/artifacts/ab12-cd' }, { type: 'open', url: 'https://claude.ai/public/artifacts/ab12-cd', external: false }]);
   expect(more.open).toBe(false);
-  more.open = true;
+  summary.click();
+  expect(more.open).toBe(true);
   key('Escape');
   expect(more.open).toBe(false);
-  more.open = true;
+  summary.click();
+  expect(more.open).toBe(true);
   sent.length = 0;
   (document.querySelector('.htitle') as unknown as HTMLElement).click();
   expect(more.open).toBe(false);
   // The PR chip's body opens its lead, the PR its reply names.
   (chips[1]!.querySelector('.mgo') as unknown as HTMLElement).click();
   expect(sent).toEqual([{ type: 'seen', key: url(8) }, { type: 'open', url: url(8), external: false }]);
-  expect(chips[1]!.querySelector('.mmore .mrow:nth-child(3) .mrt')!.textContent).toBe('#7 ready one');
+  expect([...chips[1]!.querySelectorAll('.mmore .mrow .mrt')].map((r) => r.textContent)).toEqual(['#8 red one', '#7 ready one']);
 });
