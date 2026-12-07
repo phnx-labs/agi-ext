@@ -6,6 +6,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.472] - Unreleased
 
+- A screenshot you paste into a message (Cmd+V's `zion:/…/attachments/x.png`) shows as its thumbnail in
+  the pinned card's Activity, where the path was, so you can see which screenshot went with which
+  message and spot one pasted twice. A click opens it. It is looked up by file name in this machine's
+  `~/.agents/.history/attachments/`; a screenshot not there stays as its path.
 - ⌘⇧B opens the built-in browser in a new tab again. It had fallen back to the editor's Run
   Build Task when the Pages tab went away in 0.9.459.
 
