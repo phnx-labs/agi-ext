@@ -357,9 +357,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   ticket, pages and docs, on one line that never scrolls: each chip is its lead item (what the
   latest reply names, then the newest), which a click opens, a title cut at 120 px, a ready lead
   PR's ring, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
-  Short of room, `fitStrip` in the page script folds the ticket and pages to their icon first, then
-  a trailing shared group, then gives the lead's title down to its first 8 characters, and only
-  then folds a PR chip whole: a PR's number and word are never cut. The last row's hover icons
+  Short of room, `fitStrip` in the page script moves whole chips into one trailing `+N ▾`
+  (`.mover`, a `.mmore` like a group's, its list under each app's heading): the ticket and pages
+  first, then a trailing shared group, then gives the lead's title down to its first 8 characters,
+  and only then moves a PR chip. No chip is ever a bare icon (owner, 2026-12-07). The last row's hover icons
   show in the machine and age's place (one slot, `.cmeta`), so the row is as wide on hover as at rest.
   What you have not opened is bold with a dot on its icon; the old folder count is gone, and
   images stay the card's previews. The Rush and Claude marks are drawn once per page
