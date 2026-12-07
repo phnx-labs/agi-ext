@@ -56,6 +56,24 @@ export function unpinPage(pins: PagePin[], url: string): PagePin[] {
   return pins.filter((p) => p.url !== url);
 }
 
+/** An empty name gives the page its own title back. */
+export function renamePin(pins: PagePin[], url: string, name: string): PagePin[] {
+  return pins.map((p) => (p.url === url ? { ...p, name: name.trim() || p.title } : p));
+}
+
+/**
+ * Moves a pin to just before `before`, or to the end when `before` is null or not pinned.
+ * The same array comes back when nothing would move, so a caller can skip saving it.
+ */
+export function movePin(pins: PagePin[], url: string, before: string | null): PagePin[] {
+  const from = pins.findIndex((p) => p.url === url);
+  if (from < 0 || url === before) return pins;
+  const rest = pins.filter((_, i) => i !== from);
+  const found = before === null ? -1 : rest.findIndex((p) => p.url === before);
+  const to = found < 0 ? rest.length : found;
+  return to === from ? pins : [...rest.slice(0, to), pins[from], ...rest.slice(to)];
+}
+
 export function setPinIcon(pins: PagePin[], url: string, icon: string): PagePin[] {
   return pins.map((p) => (p.url === url ? { ...p, icon } : p));
 }
@@ -111,6 +129,23 @@ export function parseBrowserHistory(entriesJson: string | null, faviconsJson: st
     }
   }
   return [...newest.values()].sort((a, b) => b.time - a.time);
+}
+
+/**
+ * Recent for the webview, each icon sent once: a page carries its icon's place in `icons`. The
+ * history repeats a site's icon on every visit (133 pages, 33 icons: 747 KB sent whole).
+ */
+export function shareIcons(recent: RecentPage[]): { recent: (Omit<RecentPage, 'icon'> & { icon?: number })[]; icons: string[] } {
+  const icons: string[] = [];
+  const at = new Map<string, number>();
+  return {
+    icons,
+    recent: recent.map(({ icon, ...p }) => {
+      if (!icon) return p;
+      if (!at.has(icon)) { at.set(icon, icons.length); icons.push(icon); }
+      return { ...p, icon: at.get(icon) };
+    }),
+  };
 }
 
 /**
