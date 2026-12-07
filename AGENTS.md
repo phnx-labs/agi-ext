@@ -131,7 +131,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   window shows nothing on its own.
 - Both sidebars patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`
   in `src/shared/sessionCards.ts`); the Active Session sidebar builds the reply box once, and
-  the pinned front card's reply box and Made shelf are `data-keep` (a patch updates their
+  the pinned front card's reply box and, under Settings > What it made › Previews, its Made shelf are `data-keep` (a patch updates their
   attributes, never what is drawn inside); both reply boxes are
   `replyBoxHtml`/`REPLY_SCRIPT` (`src/shared/replyBox.ts`) sending through `deliverReply`; reassigning `root.innerHTML`
   per update made it jitter and erased what the owner was typing. A reused node keeps its

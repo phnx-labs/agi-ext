@@ -648,7 +648,7 @@ test('the pinned card: an ask from its own agent comes first, then Claude\'s rec
   const asking = row({ sessionId: 'q', tabHere: true, tabIndex: 3, phase: 'waiting', liveStatus: 'input_required', recap: { text: 'Fixed the save error; next is the release.', at: at(20) }, userTurns: [{ atMs: NOW - 30 * 60_000 }],
     attention: { key: 'zion/q/1', kind: 'question', state: 'open', openedAt: at(5), question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] }, timeline: { steps, earlier: { steps: 12 } } })
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
-  const html = renderSessions([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null) })
+  const html = renderSessions([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
   const order = ['class="ttl', 'data-ask="zion/q/1"', 'class="fc-recap"', '<time>20m</time>', 'Activity', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
   expect(order.every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toMatch(/class="card st-asks front"/)
@@ -1107,4 +1107,7 @@ test("the pinned card's Made row is the listed card's: one chip per app and +N m
   const tiles = draw({ made: 'previews' })
   expect(tiles).toContain('<div class="fc-made" data-keep data-made=')
   expect(tiles).not.toContain('fc-strip')
+  // Before its Made read arrives it is still chips (its PR and ticket), never tiles that turn into chips.
+  const unread = renderSessions([{ ...live, ticket: { id: 'PHNX-9' } }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), madeFor: () => ({ ...made, items: undefined }), shelfFor: () => shelf })
+  expect(unread.slice(0, unread.indexOf('<section'))).not.toContain('data-made=')
 })
