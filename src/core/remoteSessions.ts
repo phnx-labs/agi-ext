@@ -8,7 +8,7 @@ import { resolveProject, normalizeHost, worktreeSlugOf } from '../shared/project
 import { isHarnessEnvelope } from './harnessEnvelope';
 import { normalizePrStatus, type RemotePrStatus } from './prStatus';
 import type { DoneVerdict, PendingItem, SessionPending, TurnGoal, TurnVerdict } from '../shared/sessionState';
-import type { LatestUpdate } from './sessionUpdates';
+import type { AgentUpdate } from './sessionUpdates';
 
 export { resolveProject, normalizeHost };
 
@@ -466,8 +466,8 @@ export interface RemoteSession {
   /** The CLI's done-check (agents-cli `doneVerdict`); absent on an older CLI or before
    *  a check ran, and then a card draws no verdict. */
   doneVerdict?: DoneVerdict;
-  /** The agent's newest `agents feed post` (agents-cli `latestUpdate`); absent on an older CLI. */
-  latestUpdate?: LatestUpdate;
+  /** The agent's recent `agents feed post`s, oldest first (agents-cli `updates`); absent on an older CLI. */
+  updates?: AgentUpdate[];
   /** How its last turn ended (agents-cli `turnVerdict`): a question, work left undone, done or
    *  waiting, in the agent's own sentence; absent on an older CLI. */
   turnVerdict?: TurnVerdict;
@@ -569,7 +569,7 @@ export interface RawActiveSession {
   recap?: unknown;
   doneVerdict?: unknown;
   turnVerdict?: unknown;
-  latestUpdate?: unknown;
+  updates?: unknown;
   forkOf?: string;
   createdTickets?: unknown;
   touchedPrs?: unknown;
@@ -1038,14 +1038,14 @@ function normalizeDoneVerdict(raw: unknown): DoneVerdict | undefined {
 
 const UPDATE_LEVELS = new Set(['milestone', 'important', 'blocked']);
 
-/** The row's `latestUpdate`, kept only with a title, a time and a level this version draws. */
-function normalizeLatestUpdate(raw: unknown): LatestUpdate | undefined {
+/** One of the row's `updates`, kept only with a title, a time and a level this version draws. */
+function normalizeUpdate(raw: unknown): AgentUpdate | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const v = raw as Record<string, unknown>;
   const title = asStr(v.title).trim();
   const level = asStr(v.level);
   if (!title || typeof v.atMs !== 'number' || !Number.isFinite(v.atMs) || !UPDATE_LEVELS.has(level)) return undefined;
-  return { title, detail: asStr(v.detail), atMs: v.atMs, level: level as LatestUpdate['level'] };
+  return { title, detail: asStr(v.detail), atMs: v.atMs, level: level as AgentUpdate['level'] };
 }
 
 function normalizeUserTurns(raw: unknown): RemoteUserTurn[] | undefined {
@@ -1355,7 +1355,7 @@ export function normalizeActiveSession(
     startedAs: asStr(raw.startedAs) || undefined,
     recap: normalizeRecap(raw.recap),
     doneVerdict: normalizeDoneVerdict(raw.doneVerdict),
-    latestUpdate: normalizeLatestUpdate(raw.latestUpdate),
+    updates: Array.isArray(raw.updates) ? raw.updates.map(normalizeUpdate).filter((u): u is AgentUpdate => !!u) : undefined,
     turnVerdict: normalizeTurnVerdict(raw.turnVerdict),
     forkOf: asStr(raw.forkOf) || undefined,
     createdTickets: Array.isArray(raw.createdTickets) && raw.createdTickets.some((t) => asStr(t)) ? raw.createdTickets.map(asStr).filter(Boolean) : undefined,

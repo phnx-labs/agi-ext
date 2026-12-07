@@ -26,11 +26,12 @@ test('blocked: the agent says so in its latest post, and it stands until you wri
   expect(blockedUpdate(sessionUpdates(EVENTS, 'bbb'), undefined)).toBeUndefined();
 });
 
-test("a card's update: the row's latestUpdate as agents-cli sends it; blocked reads as a plain update once you write after it", () => {
-  const latestUpdate = { title: 'Need npm login', detail: 'token 401', atMs: Date.parse('2026-10-12T11:00:00Z'), level: 'blocked' as const };
-  expect(cardUpdateOf({ latestUpdate })?.level).toBe('blocked');
-  expect(cardUpdateOf({ latestUpdate, userTurns: [{ atMs: Date.parse('2026-10-12T10:00:00Z') }] })?.level).toBe('blocked');
-  expect(cardUpdateOf({ latestUpdate, userTurns: [{ atMs: Date.parse('2026-10-12T12:00:00Z') }] })?.level).toBe('milestone');
-  expect(cardUpdateOf({ latestUpdate: { ...latestUpdate, level: 'important' }, userTurns: [{ atMs: Date.parse('2026-10-12T12:00:00Z') }] })?.level).toBe('important');
+test("a card's update: the last of the row's updates as agents-cli sends them; blocked reads as a plain update once you write after it", () => {
+  const last = { title: 'Need npm login', detail: 'token 401', atMs: Date.parse('2026-10-12T11:00:00Z'), level: 'blocked' as const };
+  expect(cardUpdateOf({ updates: [{ ...last, title: 'Earlier', level: 'important' }, last] })?.level).toBe('blocked');
+  expect(cardUpdateOf({ updates: [last], userTurns: [{ atMs: Date.parse('2026-10-12T10:00:00Z') }] })?.level).toBe('blocked');
+  expect(cardUpdateOf({ updates: [last], userTurns: [{ atMs: Date.parse('2026-10-12T12:00:00Z') }] })?.level).toBe('milestone');
+  expect(cardUpdateOf({ updates: [{ ...last, level: 'important' }], userTurns: [{ atMs: Date.parse('2026-10-12T12:00:00Z') }] })?.level).toBe('important');
   expect(cardUpdateOf({})).toBeUndefined();
+  expect(cardUpdateOf({ updates: [] })).toBeUndefined();
 });

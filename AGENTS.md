@@ -326,9 +326,12 @@ going on, where, and what came out of it" in one look; text explains only what a
   waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
   takes that chip's place when it names one: "✓ Goal met" or "N left", also beside an ask,
   whose pill stays (`goalChipOf`).
-  The agent's newest `agents feed post` (the row's `latestUpdate`) is one line above its latest
-  words, which then take one line: a colored word (Update gold, Important amber, Blocked red until
-  you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,
+  The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
+  words on a listed card; the pinned card shows every update in its Activity instead,
+  tinted by level, under a header that picks Updates, + Messages or + Tools & reasoning
+  (the last one read per click, `showActivity`; `activitySteps`). On a listed card the
+  latest words then take one line, and the update line is a colored word (Update gold,
+  Important amber, Blocked red until you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,
   owner 2026-12-06). The panel's Blocked state reads the same field, never activity events.
   An ask has no label and no reason row (the tint says it; owner video, 2026-11-07 0:42): the
   question in two lines, which opens to its full text on a click, and the Lead's draft as one

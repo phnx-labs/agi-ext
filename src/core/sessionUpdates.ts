@@ -42,8 +42,8 @@ export function blockedUpdate(updates: readonly SessionUpdate[], lastUserAtMs: n
   return lastUserAtMs && lastUserAtMs > last.atMs ? undefined : last;
 }
 
-/** The agent's newest post as agents-cli puts it on the session row (`latestUpdate`, agents-cli 1.23.71). */
-export interface LatestUpdate {
+/** One post as agents-cli puts it on the session row (`updates`, oldest first, agents-cli 1.23.73). */
+export interface AgentUpdate {
   title: string;
   detail: string;
   atMs: number;
@@ -51,8 +51,8 @@ export interface LatestUpdate {
 }
 
 /** The update a card draws: a blocked post stands until you write after it, then reads as a plain update. */
-export function cardUpdateOf(s: { latestUpdate?: LatestUpdate; userTurns?: { atMs: number }[] }): LatestUpdate | undefined {
-  const u = s.latestUpdate;
+export function cardUpdateOf(s: { updates?: AgentUpdate[]; userTurns?: { atMs: number }[] }): AgentUpdate | undefined {
+  const u = s.updates?.[s.updates.length - 1];
   if (!u?.title || u.level !== 'blocked') return u?.title ? u : undefined;
   const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
   return lastUser > u.atMs ? { ...u, level: 'milestone' } : u;

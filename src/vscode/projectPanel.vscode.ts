@@ -54,6 +54,7 @@ import {
   type SessionLike,
   type SessionListPrefs,
   type SessionListOptions,
+  type ActivityMore,
   type Ticket,
   type TicketGroup,
   tabHead,
@@ -67,7 +68,7 @@ import { deliverReply, renameSession } from './sessionReply';
 import { dictationMessage } from './dictation.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
 import * as terminals from './terminals.vscode';
-import { openListedArtifact } from './sessionCardActions';
+import { fetchTimelineFilter, openListedArtifact } from './sessionCardActions';
 import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
@@ -231,6 +232,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       }
       else if (msg.type === 'dictate' || msg.type === 'dictationState') dictationMessage(msg, view.webview);
       else if (msg.type === 'openSidebar') revealAgentPanel();
+      else if (msg.type === 'activity' && typeof msg.sessionId === 'string' && (msg.value === 'updates' || msg.value === 'messages' || msg.value === 'all')) void this.controller.showActivity(msg.sessionId, msg.value);
       else if (msg.type === 'answer' && typeof msg.key === 'string' && (typeof msg.choice === 'string' || typeof msg.text === 'string')) void this.answer(msg.key, typeof msg.choice === 'string' ? { choice: msg.choice } : { text: msg.text as string });
       else if (msg.type === 'merge' && typeof msg.repo === 'string' && typeof msg.number === 'number') void this.mergeRow(msg.repo, msg.number, typeof msg.sha === 'string' ? msg.sha : undefined);
       else if (msg.type === 'setting' && typeof msg.key === 'string') {
@@ -625,6 +627,8 @@ function errorText(e: unknown): string {
 
 class ProjectPanelController {
   private detected: Promise<ProjectRef | null> | undefined;
+  /** The pinned card's tool calls and reasoning, for the one session whose + Tools & reasoning you clicked. */
+  private activityMore: { sessionId: string; more: ActivityMore } | null = null;
   /** One `linear tasks` read feeds Issues (and a ticket's Start agent and peek). */
   private tickets: { project: string; at: number; groups: Promise<TicketGroup[]> } | undefined;
   /** The last Issues read that answered: Start and a ticket's page find a ticket in it. */
@@ -1092,6 +1096,35 @@ class ProjectPanelController {
     this.view.redrawSettings();
   }
 
+  /** The pinned card's Activity choice. Updates and + Messages are remembered; + Tools &
+   *  reasoning is one `sessions <id> --include tools|thinking` read for that session per click,
+   *  never per selection (AGENTS.md), held for that one session until you choose another view. */
+  async showActivity(sessionId: string, show: 'updates' | 'messages' | 'all'): Promise<void> {
+    if (show !== 'all') {
+      this.activityMore = null;
+      await this.setPref('activity', show);
+      return;
+    }
+    const live = this.presented().find((r) => r.sessionId === sessionId);
+    if (live && remoteDeviceArg(live.host)) {
+      this.activityMore = { sessionId, more: { error: 'Tool calls and reasoning load for a session on this machine only.' } };
+      void this.redrawSessions();
+      return;
+    }
+    const mine = { sessionId, more: { loading: true } as ActivityMore };
+    this.activityMore = mine;
+    void this.redrawSessions();
+    const [tools, thinking] = await Promise.all([fetchTimelineFilter('tools', sessionId), fetchTimelineFilter('thinking', sessionId)]);
+    if (this.activityMore !== mine) return;
+    const items = (r: { items?: unknown[] }, kind: 'tool' | 'thinking') => (r.items ?? []).map((x) => {
+      const it = x as { at?: string; text?: string; bad?: boolean };
+      return { at: it.at, text: String(it.text ?? ''), kind, bad: !!it.bad };
+    });
+    const error = [tools.error, thinking.error].filter(Boolean).join(' ') || undefined;
+    this.activityMore = { sessionId, more: { items: [...items(tools, 'tool'), ...items(thinking, 'thinking')], ...(error ? { error } : {}) } };
+    void this.redrawSessions();
+  }
+
   async setPref(key: string, value: unknown): Promise<void> {
     await this.savePrefs(readSessionPrefs({ ...this.prefs(), [key]: value === 'true' ? true : value === 'false' ? false : value }));
   }
@@ -1284,7 +1317,8 @@ class ProjectPanelController {
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
     const subject = currentAgentPanelSubject();
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+    const activityMore = (s: SessionLike) => (this.activityMore?.sessionId === s.sessionId ? this.activityMore.more : undefined);
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, activityMore, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
       youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
@@ -2021,6 +2055,25 @@ ${MADE_CSS}
   .fc-act ol[hidden] { display: none; }
   .fc-act ol:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
+  .fc-act li.fc-earlier.bad { color: var(--r-bad); }
+  .fc-seg { margin-left: 8px; display: inline-flex; border: 1px solid var(--r-edge); border-radius: 6px; overflow: hidden; text-transform: none; letter-spacing: 0; }
+  .fc-seg button { all: unset; cursor: pointer; font-size: 10.5px; font-weight: 500; padding: 1px 7px; color: var(--r-caption); white-space: nowrap; }
+  .fc-seg button + button { border-left: 1px solid var(--r-edge); }
+  .fc-seg button[aria-pressed="true"] { background: var(--r-glass-strong, rgba(127, 127, 127, .16)); color: var(--r-text); }
+  .fc-seg button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+  .fc-act ol[data-show="updates"] > li:is([data-k="msg"], [data-k="more"]), .fc-act ol[data-show="messages"] > li[data-k="more"] { display: none; }
+  .fc-act ol[data-show="updates"] > li.fc-day:not([data-has~="upd"]), .fc-act ol[data-show="messages"] > li.fc-day:not([data-has~="upd"]):not([data-has~="msg"]) { display: none; }
+  .fc-act li.fc-day { display: block; margin-top: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--r-faint); white-space: nowrap; }
+  .fc-act li.au { padding: 3px 6px 4px 0; border-radius: 6px; background: color-mix(in srgb, var(--r-gold-line) 10%, transparent); color: var(--r-text); }
+  .fc-act li.au time { padding-left: 6px; }
+  .fc-act li.au .fc-at { -webkit-line-clamp: 3; }
+  .fc-act .au-k { font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--r-gold-line); }
+  .fc-act .au-d { display: block; color: var(--r-caption); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fc-act li.au.lv-important { background: color-mix(in srgb, var(--r-warn) 12%, transparent); } .fc-act li.au.lv-important .au-k { color: var(--r-warn); }
+  .fc-act li.au.lv-blocked { background: var(--r-bad-tint); } .fc-act li.au.lv-blocked :is(.au-k, b) { color: var(--r-bad); }
+  .fc-act li.tool .fc-at { font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-caption); -webkit-line-clamp: 1; }
+  .fc-act li.tool.bad .fc-at { color: var(--r-bad); }
+  .fc-act li.thinking .fc-at { font-style: italic; color: var(--r-faint); }
   .card .started { margin-top: 2px; font-size: 10.5px; color: var(--r-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card.multi { border-color: var(--r-gold-line); }
   .card .top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
@@ -3352,6 +3405,15 @@ ${MADE_SCRIPT}
     const shelfLink = e.target.closest('.fc-made [data-url], .fc-made [data-ticket]');
     if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
     if (e.target.closest('[data-open-sidebar]')) { e.preventDefault(); vscode.postMessage({ type: 'openSidebar' }); return; }
+    // Activity's header: Updates and + Messages switch at once and are remembered; + Tools & reasoning asks the host to read them.
+    const showBtn = e.target.closest('.fc-seg [data-activity]');
+    if (showBtn) {
+      e.preventDefault(); e.stopPropagation();
+      const act = showBtn.closest('.fc-act'), show = showBtn.dataset.activity;
+      if (show !== 'all') { act.querySelector('ol').dataset.show = show; act.querySelectorAll('.fc-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === showBtn))); }
+      vscode.postMessage({ type: 'activity', sessionId: showBtn.closest('.card').dataset.session, value: show });
+      return;
+    }
     const tab = e.target.closest('.tab');
     if (tab) { choose(tab.dataset.tab); return; }
     // The project button: its menu lists every Linear project (read when it opens).
