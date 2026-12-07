@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinned session card: say what is happening now</title>
+<style>
+  /* Rush Day tokens, copied from src/shared/sessionCards.ts (body.vscode-light). */
+  :root {
+    --r-text: #141829; --r-text-2: #4B4A55; --r-caption: #665E52; --r-faint: #8A8174;
+    --r-glass: rgba(251, 248, 242, 0.70); --r-glass-hover: rgba(255, 255, 255, 0.92);
+    --r-well: rgba(20, 24, 41, 0.06); --r-edge: #DCD2C3; --r-edge-hi: #C9BEAD;
+    --r-ok: #15803d; --r-warn: #b45309; --r-bad: #b91c1c; --r-gold-line: #A8884A;
+    --r-need: #9A7414; --r-info: #4f46e5; --r-merged: #8250df;
+    --r-float: 0 10px 24px rgba(20, 24, 41, 0.18), 0 2px 6px rgba(20, 24, 41, 0.12);
+    --sans: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #EFE8DA; color: var(--r-text); font: 12px/1.45 var(--sans); }
+  header.page { max-width: 1100px; margin: 0 auto; padding: 28px 24px 8px; }
+  header.page h1 { font-size: 20px; margin: 0 0 6px; font-weight: 650; }
+  header.page p { margin: 0; color: var(--r-text-2); font-size: 13.5px; max-width: 760px; }
+  .cols { max-width: 1100px; margin: 0 auto; padding: 18px 24px; display: grid; grid-template-columns: 372px 372px 1fr; gap: 28px; align-items: start; }
+  .colh { font-size: 11px; font-weight: 600; color: var(--r-caption); margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  .colh .tag { font-weight: 500; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--r-edge-hi); }
+  .colh .tag.now { color: var(--r-text-2); } .colh .tag.prop { color: var(--r-info); border-color: color-mix(in srgb, var(--r-info) 40%, transparent); }
+  .side { background: #F4EFE4; border: 1px solid var(--r-edge); border-radius: 10px; padding: 10px; }
+  .sbar { display: flex; align-items: center; gap: 10px; color: var(--r-caption); font-size: 11px; letter-spacing: .04em; margin: 0 2px 8px; }
+
+  /* ── the card ─────────────────────────────────────────────── */
+  .card { border: 1px solid var(--r-edge); border-radius: 9px; padding: 9px 11px 10px; height: 340px; display: flex; flex-direction: column; gap: 0; transition: background .2s, border-color .2s; }
+  .card.st-asks { background: color-mix(in srgb, var(--r-warn) 12%, transparent); border-color: color-mix(in srgb, var(--r-warn) 45%, transparent); }
+  .card.st-asks.u-high { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
+  .card.st-working { background: color-mix(in srgb, var(--r-ok) 9%, transparent); border-color: color-mix(in srgb, var(--r-ok) 32%, transparent); }
+  .card.st-idle { background: var(--r-glass); }
+  .top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .lg { color: #D97757; font-size: 14px; flex: none; }
+  .ttl { font-weight: 600; font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .age { font: 10.5px var(--mono); color: var(--r-faint); flex: none; }
+  .ic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--r-caption); border-radius: 4px; cursor: pointer; }
+  .ic:hover { background: var(--r-well); }
+  .ic svg { width: 13px; height: 13px; }
+
+  /* today */
+  .old .gl { flex: none; font-size: 10.5px; font-weight: 600; color: var(--r-warn); border: 1px solid var(--r-warn); border-radius: 99px; padding: 0 7px; }
+  .old .ask { margin-top: 6px; background: color-mix(in srgb, var(--r-bad) 10%, transparent); border-radius: 6px; padding: 6px 8px; }
+  .old .ask p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .old .ask .alt { margin-top: 3px; display: flex; gap: 12px; color: #2563eb; }
+  .old .recap { margin-top: 6px; display: grid; grid-template-columns: 34px 1fr; gap: 6px; }
+  .old .recap time { font: 10px var(--mono); color: var(--r-gold-line); padding-top: 2px; }
+  .old .recap p { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .old .k { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--r-caption); }
+  .old .seg { display: inline-flex; gap: 2px; letter-spacing: 0; text-transform: none; font-weight: 500; font-size: 11px; }
+  .old .seg span { white-space: nowrap; padding: 0 5px; border-radius: 4px; color: var(--r-caption); } .old .seg span.on { background: #fff; color: var(--r-text); }
+  .old .k a { margin-left: auto; letter-spacing: 0; text-transform: none; color: #2563eb; font-weight: 500; font-size: 11px; white-space: nowrap; }
+  .old .upd { margin-top: 3px; background: var(--r-well); border-radius: 5px; padding: 4px 6px; display: grid; grid-template-columns: 44px 1fr; gap: 4px; flex: 1; min-height: 0; overflow: hidden; }
+  .old .upd time { font: 10px var(--mono); color: var(--r-faint); }
+  .old .upd b.imp { color: var(--r-warn); font-size: 9.5px; letter-spacing: .08em; margin-right: 4px; }
+  .old .made { margin-top: 6px; display: flex; align-items: center; gap: 8px; }
+  .old .made-l { font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--r-caption); white-space: nowrap; } .old .made-l span { color: var(--r-faint); letter-spacing: 0; }
+  .reply { margin-top: 7px; border: 1px solid var(--r-edge); background: rgba(255,255,255,.75); border-radius: 7px; padding: 6px 8px; color: var(--r-faint); display: flex; align-items: center; }
+  .reply input { all: unset; flex: 1; color: var(--r-text); } .reply input::placeholder { color: var(--r-faint); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--r-edge); background: rgba(255,255,255,.55); border-radius: 5px; padding: 1px 6px; font-size: 11px; white-space: nowrap; color: var(--r-text-2); cursor: pointer; }
+  .chip b { font-weight: 600; color: var(--r-text); } .chip .mg { color: var(--r-merged); } .chip .ok { color: var(--r-ok); }
+  .chip:hover { background: var(--r-glass-hover); }
+
+  /* proposal */
+  .new .st { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; }
+  .new .st i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .st-working .st { color: var(--r-ok); } .st-working .st i { animation: breathe 1.6s ease-in-out infinite; }
+  .st-asks .st { color: var(--r-warn); } .st-idle .st { color: var(--r-caption); }
+  @keyframes breathe { 50% { opacity: .35; } }
+  .new .lead { margin-top: 7px; }
+  .now { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; }
+  .now .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-ok); transform: translateY(-1px); animation: breathe 1.6s ease-in-out infinite; }
+  .now .tool { font: 10.5px var(--mono); color: var(--r-caption); margin-top: 1px; padding-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q { font-size: 12.5px; font-weight: 550; }
+  .q p { margin: 0; }
+  .choices { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+  .choices button { font: 500 11.5px var(--sans); padding: 3px 9px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--r-warn) 45%, transparent); background: rgba(255,255,255,.7); color: var(--r-text); cursor: pointer; }
+  .choices button.pri { background: var(--r-text); color: #FBF8F2; border-color: var(--r-text); }
+  .choices button kbd { font: 10px var(--mono); color: var(--r-faint); margin-right: 4px; } .choices button.pri kbd { color: #C9BEAD; }
+  .done { font-size: 12.5px; display: flex; gap: 6px; } .done .ck { color: var(--r-ok); font-weight: 700; }
+  .recap2 { margin: 6px 0 0; color: var(--r-text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .goal { margin-top: 6px; display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--r-caption); cursor: default; }
+  .goal .bar { flex: none; width: 54px; height: 4px; border-radius: 2px; background: var(--r-well); overflow: hidden; }
+  .goal .bar i { display: block; height: 100%; background: var(--r-ok); border-radius: 2px; }
+  .goal .next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl { list-style: none; margin: 8px 0 0; padding: 7px 0 0; border-top: 1px solid var(--r-edge); flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+  .tl li { display: grid; grid-template-columns: 40px 14px 1fr; gap: 4px; align-items: baseline; }
+  .tl time { font: 10px var(--mono); color: var(--r-faint); }
+  .tl .w { font-size: 10px; text-align: center; color: var(--r-faint); }
+  .tl .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl li.you .tx { color: var(--r-text); } .tl li.you .w { color: var(--r-info); }
+  .tl li.imp .tx { font-weight: 600; } .tl li.imp .w { color: var(--r-need); }
+  .tl li.asked .tx { color: var(--r-faint); } .tl li.asked .tx s { text-decoration-color: var(--r-edge-hi); }
+  .tl li.day { display: block; font-size: 10px; color: var(--r-faint); margin-top: 2px; }
+  .made2 { margin-top: 7px; display: flex; gap: 5px; align-items: center; min-width: 0; position: relative; }
+  .made2 .more { color: var(--r-caption); }
+  .pop { position: absolute; bottom: 26px; left: 0; right: 0; background: #FBF8F2; border: 1px solid var(--r-edge); border-radius: 8px; box-shadow: var(--r-float); padding: 4px; z-index: 3; display: none; }
+  .pop.open { display: block; }
+  .pop div { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 5px; font-size: 11.5px; cursor: pointer; }
+  .pop div:hover { background: var(--r-well); } .pop div span { color: var(--r-faint); font: 10.5px var(--mono); }
+
+  /* prototype controls and notes (not product) */
+  .ctl { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--r-well); margin-bottom: 8px; }
+  .ctl button { font: 500 11.5px var(--sans); border: 0; background: transparent; padding: 3px 10px; border-radius: 5px; color: var(--r-caption); cursor: pointer; }
+  .ctl button[aria-pressed="true"] { background: #fff; color: var(--r-text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .notes h2 { font-size: 13px; margin: 0 0 8px; }
+  .notes ol { margin: 0; padding-left: 18px; color: var(--r-text-2); font-size: 12.5px; display: grid; gap: 9px; }
+  .notes ol b { color: var(--r-text); }
+  .notes code { font: 11px var(--mono); background: var(--r-well); padding: 0 4px; border-radius: 3px; }
+  .notes .why { margin-top: 18px; padding: 10px 12px; border: 1px solid var(--r-edge); border-radius: 8px; background: rgba(255,255,255,.45); font-size: 12px; color: var(--r-text-2); }
+  .notes .why b { color: var(--r-text); }
+  .hint { font-size: 11px; color: var(--r-faint); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Pinned session card: lead with what the agent is doing now</h1>
+  <p>At 1:34 PM the card led with "Then click Submit Application…" while the agent was already running a Bash check after your terminal reply. The proposal shows the real state first, keeps one list of what happened, and drops the section labels.</p>
+</header>
+
+<div class="cols">
+  <!-- TODAY -->
+  <section>
+    <div class="colh">Today <span class="tag now">rebuilt from your 1:34 PM capture</span></div>
+    <div class="side">
+      <div class="sbar">AGI: RUSH</div>
+      <div class="card old st-asks u-high">
+        <div class="top"><span class="lg">✳</span><span class="ttl">Rush plugin features and compliance</span><span class="gl">2 left</span><span class="ic">⧉</span><span class="ic">⋯</span></div>
+        <div class="ask"><p>Then click Submit Application. That last click accepts Cursor's Publisher Terms for you, and my safety chec…</p><div class="alt"><span>Other…</span><span>Try another way</span></div></div>
+        <div class="recap"><time>39m</time><p>We're getting Rush listed in the Claude, Cursor and OpenAI plugin directories; Claude is submitted and the Cursor form is filled in. Nex…</p></div>
+        <div class="k">Activity <span class="seg"><span class="on">Updates</span><span>+ Messages</span><span>+ Tools &amp;</span></span><a>Open the sidebar ›</a></div>
+        <div class="upd"><time>8:44 AM</time><div><b class="imp">IMPORTANT</b><b>Rush submitted to Claude's directory</b></div></div>
+        <div class="made"><span class="made-l">Made <span>12</span></span><span class="chip"><b>Rush directory h…</b></span><span class="chip">+3 ▾</span><span class="chip">+9 more ▾</span></div>
+        <div class="reply">Message this agent… (Enter sends)</div>
+      </div>
+    </div>
+    <p class="hint">Red, a question, and "2 left" all say "your move". The agent was working.</p>
+  </section>
+
+  <!-- PROPOSAL -->
+  <section>
+    <div class="colh">Proposal <span class="tag prop">clickable</span></div>
+    <div class="ctl" role="group" aria-label="Agent state">
+      <button data-s="working" aria-pressed="true">Working</button>
+      <button data-s="asks" aria-pressed="false">Asks</button>
+      <button data-s="idle" aria-pressed="false">Done</button>
+    </div>
+    <div class="side">
+      <div class="sbar">AGI: RUSH</div>
+      <div class="card new st-working" id="card">
+        <div class="top"><span class="lg">✳</span><span class="ttl">Rush plugin features and compliance</span><span class="st" id="st"><i></i><span id="stw">33s</span></span><span class="ic" title="Open the sidebar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg></span><span class="ic" title="⋯">⋯</span></div>
+        <div class="lead" id="lead"></div>
+        <p class="recap2" id="recap" title="Recap, 39m ago">Getting Rush into the Claude, Cursor and OpenAI plugin directories. Claude is submitted; the Cursor form is filled in.</p>
+        <div class="goal" title="Goal: 3 of 5 done&#10;✓ Claude connector submitted&#10;✓ Cursor form filled&#10;✓ MCP tools carry titles (PR 7173)&#10;○ Cursor listing published&#10;○ OpenAI plugin submitted"><span class="bar"><i id="gbar" style="width:60%"></i></span><span id="gn">3 of 5</span><span class="next" id="next">· next: Cursor listing published</span></div>
+        <ol class="tl" id="tl"></ol>
+        <div class="made2">
+          <span class="chip" title="PR 7173 merged">⎇ <b>#7173</b> <span class="mg">Merged</span></span>
+          <span class="chip" title="Shared page">◧ <b>Rush directory handoff</b></span>
+          <span class="chip more" id="morebtn">+10</span>
+          <div class="pop" id="pop">
+            <div>Rush directory handoff <span>2h</span></div>
+            <div>Claude desktop run card <span>3d</span></div>
+            <div>Claude desktop run card error <span>3d</span></div>
+            <div>Rush plugin run card <span>3d</span></div>
+            <div>… 7 more in the sidebar <span>›</span></div>
+          </div>
+        </div>
+        <div class="reply"><input id="reply" placeholder="Message this agent… (Enter sends)"></div>
+      </div>
+    </div>
+    <p class="hint">Try: switch states, answer the ask, click +10, type a reply and press Enter.</p>
+  </section>
+
+  <!-- NOTES -->
+  <section class="notes">
+    <h2>What changes, top to bottom</h2>
+    <ol>
+      <li><b>The header says the state in words.</b> "● 33s" green while it works, "● Asks 4m" amber, "✓ Done 12m" quiet. The tint follows the same state, so a working card is never red.</li>
+      <li><b>One lead line, picked by state.</b> Working: what it is doing now, with the running tool under it. Asks: the question and its answers, numbered for keys 1–9. Done: the outcome. Never an ask the agent has moved past.</li>
+      <li><b>Recap is two lines, no "39m" gutter.</b> Its age moves to hover.</li>
+      <li><b>"2 left" becomes goal progress.</b> A bar, "3 of 5" and the next item, so it reads as progress, not a warning. The full checklist is on hover.</li>
+      <li><b>One timeline, no heading.</b> Your messages, the agent's updates and asks, newest first. No Updates / Messages / Tools switch: tools live in the sidebar (the panel icon in the header replaces "Open the sidebar ›"). An important update is bold with a ★, not an IMPORTANT label. An ask you answered stays in the timeline, struck through with what you said.</li>
+      <li><b>No "Made" label.</b> The chips speak for themselves; "+10" opens the rest.</li>
+    </ol>
+    <div class="why"><b>Why it showed the question.</b> agents-cli closes a hook ask when later events arrive, but not an ask the agent declared with <code>feed post --blocked</code> (<code>cli/src/lib/feed/attention.ts:201-219</code>). You answered in the terminal, so the ask stayed open, and agi-ext ranks any open ask above "running" (<code>src/shared/sessionState.ts:189</code>). The fix belongs in agents-cli: a user turn after the ask closes it. The card change alone would only hide it.</div>
+  </section>
+</div>
+
+<script>
+const S = {
+  working: {
+    st: '33s', lead: `<div class="now"><span class="dot"></span><span>Checking whether the Cursor listing went live</span></div><div class="now"><span class="tool">Bash · document.body.innerText.match(/thank…/) · 9s</span></div>`,
+    tl: [
+      ['12:53', 'you', '›', `What, didn't we publish it???`],
+      ['12:52', 'asked', '?', `<s>Submit the Cursor form?</s> you replied`],
+      ['8:44', 'imp', '★', `Rush submitted to Claude's directory · connector in review`],
+      ['8:10', '', '·', 'Cursor publisher form filled in'],
+      ['day', 'Yesterday'],
+      ['10:47p', '', '·', 'Merge PR #7173 (green, reviewed, ready)'],
+    ],
+  },
+  asks: {
+    st: 'Asks 4m', lead: `<div class="q"><p>Click Submit Application on the Cursor form? It accepts Cursor's Publisher Terms for you.</p></div><div class="choices"><button class="pri" data-a="I clicked it"><kbd>1</kbd>I clicked it</button><button data-a="You click it"><kbd>2</kbd>You click it</button><button data-a="Other"><kbd>3</kbd>Other…</button></div>`,
+    tl: [
+      ['8:44', 'imp', '★', `Rush submitted to Claude's directory · connector in review`],
+      ['8:10', '', '·', 'Cursor publisher form filled in'],
+      ['day', 'Yesterday'],
+      ['10:47p', '', '·', 'Merge PR #7173 (green, reviewed, ready)'],
+    ],
+  },
+  idle: {
+    st: 'Done 12m', lead: `<div class="done"><span class="ck">✓</span><span>Cursor listing is live; OpenAI plugin is next on the goal.</span></div>`,
+    tl: [
+      ['1:21', 'imp', '★', 'Rush published on the Cursor Marketplace'],
+      ['12:53', 'you', '›', `What, didn't we publish it???`],
+      ['12:52', 'asked', '?', `<s>Submit the Cursor form?</s> you replied`],
+      ['8:44', 'imp', '★', `Rush submitted to Claude's directory · connector in review`],
+      ['day', 'Yesterday'],
+      ['10:47p', '', '·', 'Merge PR #7173 (green, reviewed, ready)'],
+    ],
+  },
+};
+const card = document.getElementById('card');
+let state = ['asks','idle'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'working';
+function draw() {
+  const s = S[state];
+  card.className = 'card new st-' + state;
+  document.getElementById('stw').textContent = s.st;
+  document.getElementById('st').innerHTML = (state === 'idle' ? '✓ ' : '<i></i>') + `<span id="stw">${s.st}</span>`;
+  document.getElementById('lead').innerHTML = s.lead;
+  const met = state === 'idle';
+  document.getElementById('gbar').style.width = met ? '80%' : '60%';
+  document.getElementById('gn').textContent = met ? '4 of 5' : '3 of 5';
+  document.getElementById('next').textContent = '· next: ' + (met ? 'OpenAI plugin submitted' : 'Cursor listing published');
+  document.getElementById('tl').innerHTML = s.tl.map((r) => r[0] === 'day'
+    ? `<li class="day">${r[1]}</li>`
+    : `<li class="${r[1]}"><time>${r[0]}</time><span class="w">${r[2]}</span><span class="tx" title="${r[3].replace(/<[^>]+>/g, '')}">${r[3]}</span></li>`).join('');
+  document.querySelectorAll('.ctl button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === state)));
+  document.querySelectorAll('.choices button').forEach((b) => b.onclick = () => answer(b.dataset.a));
+}
+function answer(words) {
+  S.working.tl = [['now', 'you', '›', words], ['12:52', 'asked', '?', `<s>Submit the Cursor form?</s> you replied`], ...S.working.tl.filter((r) => r[1] !== 'asked' && r[1] !== 'you')];
+  state = 'working'; draw();
+}
+document.querySelectorAll('.ctl button').forEach((b) => b.onclick = () => { state = b.dataset.s; draw(); });
+document.getElementById('morebtn').onclick = (e) => { e.stopPropagation(); document.getElementById('pop').classList.toggle('open'); };
+document.addEventListener('click', () => document.getElementById('pop').classList.remove('open'));
+document.getElementById('reply').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.value.trim()) return;
+  answer(e.target.value.trim()); e.target.value = '';
+});
+draw();
+</script>
+</body>
+</html>
