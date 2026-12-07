@@ -109,3 +109,28 @@ test('a row opens its page, is reported seen, and closes the list', async () => 
   expect(sent).toEqual([{ type: 'seen', key: second } as never, { type: 'open', url: second, external: false }]);
   expect(list('b').open).toBe(false);
 });
+
+// A card with no Made read yet draws its PRs, ticket and folder as plain chips. Each carries a
+// fold priority, so a narrow row folds the ticket, the folder and then the second PR to their
+// marks, and the first PR keeps its whole number. happy-dom lays nothing out, so the strip's
+// widths come from one fixed model: an icon and padding per chip plus 6.5 px per drawn character.
+test('a card with no Made read yet folds its PRs, ticket and folder instead of clipping them', () => {
+  const plainMade = () => ({
+    prs: [{ label: 'agents-cli #7219', url: 'https://github.com/phnx-labs/agents-cli/pull/7219' }, { label: 'agi-ext #250', url: 'https://github.com/phnx-labs/agi-ext/pull/250' }],
+    ticket: 'PHNX-4705',
+    folders: [{ name: 'made-row', display: '.agents/artifacts/made-row', files: [{ name: 'index.html', path: '/w/.agents/artifacts/made-row/index.html' }], images: [] }],
+  });
+  const narrow = () => renderSessions([row('n', 0)], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: plainMade });
+  deliver({ type: 'html', tab: 'sessions', html: narrow() });
+  const strip = $('.card[data-session="n"] .cstrip');
+  const chips = () => [...strip.children] as unknown as HTMLElement[];
+  const drawn = (c: HTMLElement) => c.classList.contains('mc') ? '' : [...c.querySelectorAll('.mt, .mn')].map((t) => t.textContent).join('');
+  const width = (c: HTMLElement) => 24 + drawn(c).length * 6.5;
+  Object.defineProperty(strip, 'clientWidth', { get: () => 215 });
+  Object.defineProperty(strip, 'scrollWidth', { get: () => chips().reduce((w, c, i) => w + width(c) + (i ? 4 : 0), 0) });
+  expect(chips().map((c) => c.dataset.fold)).toEqual(['3', '3', '1', '1']);
+  delete strip.dataset.fit;
+  deliver({ type: 'html', tab: 'sessions', html: narrow() });
+  expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
+  expect(chips().map(drawn)).toEqual(['agents-cli #7219', '', '', '']);
+});

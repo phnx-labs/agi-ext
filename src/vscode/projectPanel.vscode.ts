@@ -2033,9 +2033,11 @@ ${MADE_CSS}
   .lg { position: relative; flex: none; display: inline-grid; place-items: center; padding: 1px; margin: -1px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
   .lg:hover { background: var(--r-glass-hover); } .lg:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
   .lg.on::after { content: '★'; position: absolute; right: -5px; bottom: -5px; font-size: 8px; line-height: 1; color: var(--r-gold-line); }
-  .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; } .cbot .acts { margin-left: auto; }
-  /* The last row's icons hold their room at rest, so showing them never squeezes the Made row. */
-  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .cbot .acts + .hst, .cbot .acts + .age { margin-left: 0; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .top:has(.acts) .age { display: none; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .hst { margin-left: 0; }
+  .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; }
+  /* The last row's icons and its machine and age share one slot, the icons showing in their place on hover, so the Made row is the same width at rest and on hover. */
+  .cbot .cmeta { display: grid; flex: none; margin-left: auto; align-items: center; justify-items: end; } .cbot .cmeta > * { grid-area: 1 / 1; }
+  .cbot .cwhere { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .cwhere { visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .top:has(.acts) .age { display: none; }
   .act { width: 22px; height: 20px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 5px; color: var(--r-caption); cursor: pointer; padding: 0; }
   .act:hover { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .act .ic { width: 13px; height: 13px; stroke-width: 1.6; }
@@ -2052,7 +2054,7 @@ ${MADE_CSS}
   .fx { display: inline-flex; gap: 2px; flex: none; } .fx span { font-size: 10.5px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: var(--r-well); }
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
-  .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
+  .cbot .hst { flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
   /* The icons that show on hover sit inside the bottom row, and on a title-row-only card ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
   /* ⧉ sits in a slot of no width before the state; on hover the title gives up the room, so the pill and the card never move (owner, 2026-12-04 9:44 AM). */
@@ -2060,7 +2062,7 @@ ${MADE_CSS}
   /* On hover the slot itself widens, so ⧉ sits outside the title and its hover highlight (owner, 2026-12-04 12:39 PM). */
   .card:is(:hover, :focus-within) .top .cpw { width: 30px; }
   /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
-  .cbot > .age { margin-left: auto; } .cbot > .hst + .age { margin-left: 0; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .age { margin-left: 0; }
+  .cbot > .age { margin-left: auto; }
   .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
@@ -3658,8 +3660,11 @@ ${MADE_SCRIPT}
     strip.dataset.fit = String(w);
   }
   const stripSize = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => { for (const e of es) if (e.target.dataset.fit !== String(e.target.clientWidth)) fitStrip(e.target); }) : null;
+  // A patch that removes a row's strip lets go of it here, so the observer holds only strips on the page.
+  const observedStrips = new Set();
   function fitStrips() {
-    for (const s of main.querySelectorAll('.cstrip')) { if (stripSize) stripSize.observe(s); if (!s.dataset.fit) fitStrip(s); }
+    for (const s of observedStrips) if (!s.isConnected) { stripSize.unobserve(s); observedStrips.delete(s); }
+    for (const s of main.querySelectorAll('.cstrip')) { if (stripSize && !observedStrips.has(s)) { stripSize.observe(s); observedStrips.add(s); } if (!s.dataset.fit) fitStrip(s); }
   }
   function placeMade(d) {
     const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
