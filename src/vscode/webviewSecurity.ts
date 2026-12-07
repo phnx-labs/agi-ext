@@ -19,10 +19,10 @@ const opener = {
  *  card opened goes to the page panel beside it (`beside`, `src/vscode/pagePanel.vscode.ts`).
  *  `external` (a ⌘, Ctrl or ⌥ click), the `agents.links.openIn` setting, an editor without the
  *  browser, or any other scheme opens it outside the editor as before. Never rejects. */
-export async function openLink(url: string, external = false, from?: vscode.Terminal): Promise<void> {
+export async function openLink(url: string, external = false, from?: vscode.Terminal, typing = false): Promise<void> {
   const config = vscode.workspace.getConfiguration('agents');
   const target: LinkTarget = external ? 'browser' : config.get<LinkTarget>('links.openIn', 'editor');
-  if (from && target === 'editor' && browserTabArgs(url.trim(), target) && openBeside(from, url.trim())) return;
+  if (from && target === 'editor' && browserTabArgs(url.trim(), target) && openBeside(from, url.trim(), typing)) return;
   try {
     await openWith(url, target, opener, config.get<LinkTabs>('links.tabs', 'beside'));
   } catch (e) {
@@ -57,7 +57,7 @@ export function registerTerminalLinks(): vscode.Disposable {
       const tooltip = pagePanelOn() ? 'Open beside the agent' : 'Open in the editor';
       return webLinksIn(context.line).map((l) => ({ ...l, terminal: context.terminal, tooltip }));
     },
-    handleTerminalLink: (link) => openLink(link.url, false, link.terminal),
+    handleTerminalLink: (link) => openLink(link.url, false, link.terminal, true),
   };
   return vscode.window.registerTerminalLinkProvider(provider);
 }

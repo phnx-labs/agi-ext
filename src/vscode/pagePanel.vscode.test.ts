@@ -23,6 +23,7 @@ let status = '';
 
 const win = {
   activeTerminal: undefined as unknown,
+  activeBrowserTab: undefined as unknown,
   terminals: [] as { name: string }[],
   onDidChangeActiveTerminal: sub('active'),
   onDidCloseTerminal: sub('closeTerminal'),
@@ -31,6 +32,9 @@ const win = {
     opened.push({ url, ...o });
     const page: Page = { url, title: url, close: async () => { pages = pages.filter((p) => p !== page); emit('closeBrowser', page); } };
     pages.push(page);
+    // As the editor does: the new tab is the active browser tab before the promise resolves.
+    win.activeBrowserTab = page;
+    emit('activeBrowser', page);
     return page;
   },
   onDidCloseBrowserTab: sub('closeBrowser'),
@@ -55,7 +59,9 @@ const PLAN = 'https://share.getrush.ai/muqsit/plan';
 const PR = 'https://github.com/me/agi-ext/pull/257';
 const TICKET = 'https://linear.app/phnx/issue/PHNX-4714';
 
-const agentA = { name: 'CC - plan' } as never, agentB = { name: 'CX - ui' } as never, shell = { name: 'zsh' } as never;
+const refocused: string[] = [];
+const term = (name: string) => ({ name, show: (preserveFocus?: boolean) => { if (preserveFocus === false) refocused.push(name); } }) as never;
+const agentA = term('CC - plan'), agentB = term('CX - ui'), shell = term('zsh');
 const tabA: FakeTab = { label: 'CC - plan', input: new TabInputTerminal() };
 const tabB: FakeTab = { label: 'CX - ui', input: new TabInputTerminal() };
 win.terminals = [agentA, agentB, shell];
@@ -89,6 +95,8 @@ describe('the page panel beside the agent', () => {
     expect(panel.pageBeside()).toBe(PLAN);
     expect(marks.at(-1)).toBe(PLAN);
     expect(contexts.get('agents.pagePanel.shown')).toBe(true);
+    // Esc's key: set once the tab is known, though the editor's event came before that.
+    expect(contexts.get('agents.pagePanel.active')).toBe(true);
   });
 
   test('a second page replaces the first in the same slot, never a second tab, and ⌥↑ ⌥↓ flip back', async () => {
@@ -163,6 +171,22 @@ describe('the page panel beside the agent', () => {
     await commands.get('agents.pagePanel.hide')!();
     await commands.get('agents.pagePanel.toggle')!();
     expect(shown()).toEqual([`${TICKET}#comment-1`]);
+  });
+
+  test('a click or key in the agent tab gives it focus back once the page opens; a card click does not', async () => {
+    refocused.length = 0;
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    expect(refocused).toEqual([]);
+    panel.openBeside(agentA, PR, true);
+    await settle();
+    expect(refocused).toEqual(['CC - plan']);
+    win.activeTerminal = agentA;
+    await commands.get('agents.pagePanel.previous')!('terminal');
+    expect(refocused).toEqual(['CC - plan', 'CC - plan']);
+    // Hiding opens nothing, so nothing is refocused.
+    await commands.get('agents.pagePanel.toggle')!('terminal');
+    expect(refocused).toHaveLength(2);
   });
 
   test('a plain shell, or another links.tabs choice, leaves the link to the usual opener', () => {
