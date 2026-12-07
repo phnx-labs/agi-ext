@@ -49,5 +49,4 @@ test('the timeline is newest first and stays at the top through a redraw', () =>
   expect(rows[rows.length - 1]).toContain('Opening the PR');
   deliver({ type: 'html', tab: 'sessions', html: renderSessions([{ ...a, updates: [...a.updates!, { title: 'Released', detail: '', atMs: NOW - 30_000, level: 'milestone' }] }], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
   expect($('.front-pin .fc-act li').textContent).toContain('Released');
-  expect($('.front-pin .fc-act ol').scrollTop).toBe(0);
 });

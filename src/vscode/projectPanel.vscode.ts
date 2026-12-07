@@ -1731,11 +1731,10 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-acts { display: none; gap: 2px; flex: none; } .card.front:is(:hover, :focus-within, :has(.cmore[open])) .fc-acts { display: flex; }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
-  /* Steps fill what the card's height leaves (its grip sets it); the timeline is the one box that scrolls. */
-  .fc-scroll { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  /* What the card's height leaves (its grip sets it) scrolls as one box: the recap, the goal and the timeline under them. */
+  .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
   .fc-scroll > .fc-latest { flex: none; }
-  .card.front .fc-act { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .card.front .fc-act ol { flex: 1; min-height: 0; align-content: start; }
+  .card.front .fc-act { flex: none; }
   .card.front .fc-made, .card.front .fc-reply { flex: none; }
   .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
   .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
@@ -2058,7 +2057,6 @@ ${MADE_CSS}
   .fc-made .made.chips { margin: 0; }
   .fc-made button.mk, .fc-made button.mk-open { color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .fc-made button.mk-open { background: transparent; border: 0; }
-  .fc-act ol { overflow-y: auto; scrollbar-width: thin; }
   .fc-act ol[hidden] { display: none; }
   .fc-act ol:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
@@ -2552,7 +2550,7 @@ ${MADE_SCRIPT}
       { transform: 'translateX(' + (dir * 24) + 'px)', opacity: 0.5 }, { transform: 'none', opacity: 1 },
     ], { duration: 150, easing: 'ease-out' });
   }
-  function activityBox() { return main.querySelector('.front-pin .fc-act ol'); }
+  function activityBox() { return main.querySelector('.front-pin .fc-scroll'); }
   // The timeline is newest first: its rows show whole while the box has room (older ones keep
   // two lines), and it stays on the newest through a redraw or a change of size (the grip, the
   // sidebar, the panel shown again after a redraw while hidden) until you scroll down; scrolled
@@ -2565,10 +2563,9 @@ ${MADE_SCRIPT}
     if (!steps.length) return;
     const back = box.scrollHeight - box.scrollTop;
     for (const li of steps) li.classList.remove('whole');
-    const first = steps[0];
     for (const li of steps) {
       li.classList.add('whole');
-      if (li.getBoundingClientRect().bottom - first.getBoundingClientRect().top > box.clientHeight) { li.classList.remove('whole'); break; }
+      if (li.getBoundingClientRect().bottom - box.getBoundingClientRect().top > box.clientHeight) { li.classList.remove('whole'); break; }
     }
     box.scrollTop = actStick ? 0 : box.scrollHeight - back;
   }
