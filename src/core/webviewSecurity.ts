@@ -23,7 +23,9 @@ export type LinkTarget = 'editor' | 'browser';
 
 /** Which browser tab a link lands in: `reuse` brings a tab already showing the page forward,
  *  `single` shows every link in one browser tab, `new` opens a tab per click. */
-export type LinkTabs = 'reuse' | 'single' | 'new';
+/** `beside` is the page panel (`src/vscode/pagePanel.vscode.ts`) for links an agent tab or its
+ *  pinned card opens; every other link, and every link where the editor has no panel, reuses. */
+export type LinkTabs = 'beside' | 'reuse' | 'single' | 'new';
 
 /** Matches every http(s) page: the scheme-less filter skips the scheme check, `*` is any
  *  host and `/**` any path (`workbench.action.browser.open` globs each part). */
@@ -32,7 +34,7 @@ const ANY_PAGE = '//*/**';
 /** The argument for `workbench.action.browser.open` that shows `url` as an editor tab, or
  *  null when it is not a web page (mailto:, agents:) or the link should leave the editor.
  *  `reuseUrlFilter` picks the tab the browser navigates instead of opening another. */
-export function browserTabArgs(rawUrl: string, target: LinkTarget, tabs: LinkTabs = 'reuse'): { url: string; reuseUrlFilter?: string } | null {
+export function browserTabArgs(rawUrl: string, target: LinkTarget, tabs: LinkTabs = 'beside'): { url: string; reuseUrlFilter?: string } | null {
   if (target !== 'editor') return null;
   let u: URL;
   try { u = new URL(rawUrl); } catch { return null; }
@@ -52,7 +54,7 @@ export interface LinkOpeners {
 /** Open `rawUrl` (trimmed) as a browser tab when it is a web page and `target` is the editor;
  *  otherwise, or when the editor has no integrated browser or the tab fails to open, outside
  *  the editor. Returns where it went. */
-export async function openWith(rawUrl: string, target: LinkTarget, io: LinkOpeners, tabs: LinkTabs = 'reuse'): Promise<'tab' | 'external'> {
+export async function openWith(rawUrl: string, target: LinkTarget, io: LinkOpeners, tabs: LinkTabs = 'beside'): Promise<'tab' | 'external'> {
   const url = rawUrl.trim();
   const args = browserTabArgs(url, target, tabs);
   if (args) {

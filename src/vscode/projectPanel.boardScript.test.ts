@@ -291,7 +291,7 @@ test('a ready PR’s ring arms Review’s merge (Undo first) and goes nowhere', 
   expect(ring.classList.contains('armed')).toBe(false);
   sent.length = 0;
   $$('.card[data-session="b"] .chip.mi.pr .mgo')[0]!.click();
-  expect(sent).toEqual([{ type: 'seen', key: url(7) }, { type: 'open', url: url(7), external: false }]);
+  expect(sent).toEqual([{ type: 'seen', key: url(7) }, { type: 'open', url: url(7), external: false, pinned: false }]);
 });
 
 test('one PR’s ring on two cards and in Review counts down, stops and lands as one (review on #229)', () => {
@@ -576,7 +576,7 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   expect((more.querySelector('.mmenu') as unknown as HTMLElement).style.top).not.toBe('');
   // A row opens its page, is reported seen, and closes the list.
   (more.querySelectorAll('.mrow')[2] as unknown as HTMLElement).click();
-  expect(sent).toEqual([{ type: 'seen', key: 'https://claude.ai/public/artifacts/ab12-cd' }, { type: 'open', url: 'https://claude.ai/public/artifacts/ab12-cd', external: false }]);
+  expect(sent).toEqual([{ type: 'seen', key: 'https://claude.ai/public/artifacts/ab12-cd' }, { type: 'open', url: 'https://claude.ai/public/artifacts/ab12-cd', external: false, pinned: false }]);
   expect(more.open).toBe(false);
   summary.click();
   expect(more.open).toBe(true);
@@ -589,6 +589,6 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   expect(more.open).toBe(false);
   // The PR chip's body opens its lead, the PR its reply names.
   (chips[1]!.querySelector('.mgo') as unknown as HTMLElement).click();
-  expect(sent).toEqual([{ type: 'seen', key: url(8) }, { type: 'open', url: url(8), external: false }]);
+  expect(sent).toEqual([{ type: 'seen', key: url(8) }, { type: 'open', url: url(8), external: false, pinned: false }]);
   expect([...chips[1]!.querySelectorAll('.mmore .mrow .mrt')].map((r) => r.textContent)).toEqual(['#8 red one', '#7 ready one']);
 });

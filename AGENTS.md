@@ -130,6 +130,13 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   is shared with browser-cli's `editor-discovery.ts` (`src/core/editorBrowser.ts`). The
   command's modal dialogs answer that click (done, quit to apply, or why it refused); the
   window shows nothing on its own.
+  A twelfth: the page panel (`src/vscode/pagePanel.vscode.ts`) calls no CLI and reads nothing.
+  It is one built-in browser tab beside the front agent tab, opened with `openBrowserTab`
+  (`preserveFocus`), showing a page that tab's own link or its pinned card opened; each agent
+  tab's pages are `PagePanelState` (`src/core/pagePanel.ts`), in this window's memory only. It
+  follows the front tab (`onDidChangeFrontTab`) and never takes focus. Esc hides it only while
+  the page has focus, since Esc in an agent tab interrupts the agent; ⌘D (Ctrl+Alt+D, never
+  Ctrl+D, which is end-of-input in a terminal) toggles it; ⌘S stays the AGI panel's hide.
 - Both sidebars patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`
   in `src/shared/sessionCards.ts`); the Active Session sidebar builds the reply box once, and
   the pinned front card's reply box and, under Settings > What it made › Previews, its Made shelf are `data-keep` (a patch updates their

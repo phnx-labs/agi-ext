@@ -12,6 +12,7 @@ import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
 import { madeShelf, requestImageThumbs, sessionCardFields } from '../core/sessionCardFields';
 import { frontTerminal, onDidChangeFrontTab, terminalTabNumbers } from './frontTab.vscode';
+import { onDidChangePagePanel, pageBeside } from './pagePanel.vscode';
 import { normalizeHost } from '../shared/project';
 import type { RemoteSession } from '../core/remoteSessions';
 import { sessionStreamDemand } from '../monitor/sessionDemand';
@@ -125,7 +126,7 @@ const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attach
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; pinned?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
 }
 
 interface TabState {
@@ -176,7 +177,8 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'tab' && typeof msg.tab === 'string' && (TABS as readonly string[]).includes(msg.tab)) void this.show(msg.tab as TabId);
       // The Sessions tab: the card under the pointer is the panel's pinned card until the pointer leaves.
       else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined);
-      else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true));
+      // A link on the pinned card is the front agent's: it opens in the page panel beside it.
+      else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true, msg.pinned === true ? frontTerminal() : undefined));
       // The Sessions tab's rail: an open page comes forward in the built-in browser.
       else if (msg.type === 'page' && typeof msg.url === 'string') opened(frontOpenPage(msg.url));
       // Home's pinned and recent pages open in the built-in browser; ☆ pins one, ✕ unpins it.
@@ -288,6 +290,7 @@ class ProjectView implements vscode.WebviewViewProvider {
    *  draw can be lost; the script says when it is ready and gets the tab again. */
   private onReady(): void {
     void this.view?.webview.postMessage({ type: 'tab', tab: this.active });
+    this.beside(pageBeside());
     this.syncTabContext();
     this.postTabs();
     void this.loadGoals(false);
@@ -427,6 +430,11 @@ class ProjectView implements vscode.WebviewViewProvider {
     if (!this.view) { this.active = tab; void this.context.workspaceState.update(TAB_KEY, tab); this.syncTabContext(); }
     await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
     void this.view?.webview.postMessage({ type: 'choose', tab });
+  }
+
+  /** Marks the page the panel shows beside the front agent on its pinned card. */
+  beside(url: string | undefined): void {
+    void this.view?.webview.postMessage({ type: 'beside', url: url ?? '' });
   }
 
   /** 🔍 and ⇅ in VS Code's row act in the page: ⌘K or the list's filter, and the ⇅ menu. */
@@ -1569,6 +1577,7 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
       followFrontTerminal();
       void controller.redrawSessions().then(() => { if (id) controller.view.reveal(id, false); });
     }),
+    onDidChangePagePanel((url) => controller.view.beside(url)),
     vscode.commands.registerCommand('agents.project.openTicket', (id: unknown) => typeof id === 'string' && id ? controller.view.openTicketTab(id) : undefined),
     // Internal: the Lead talks to the project this panel shows (src/vscode/lead.vscode.ts).
     vscode.commands.registerCommand('agents.project.current', async () => (await controller.project())?.name),
@@ -1809,6 +1818,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .chip.mi.mover { padding: 1px 2px; } .mover > .mmore > summary { border-left: 0; padding: 0 3px 0 4px; }
   .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
   .chip.mi:hover { border-color: var(--r-caption); }
+  /* The page showing beside the agent (src/vscode/pagePanel.vscode.ts): its chip and its +N row. */
+  .front-pin .chip.mi.beside { border-color: var(--r-gold-line); background: var(--r-glass-hover); } .front-pin .mrow.beside { box-shadow: inset 2px 0 0 var(--r-gold-line); background: var(--r-glass-hover); }
   .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
   .chip.mi .mn { flex: none; font-family: var(--vscode-editor-font-family); color: var(--r-text); }
   .chip.mi .mt { max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
@@ -2423,6 +2434,19 @@ ${MADE_SCRIPT}
     slot.__made = slot.dataset.made;
     slot.innerHTML = renderMadeShelf(JSON.parse(slot.dataset.made), null);
     observeThumbs(slot);
+  }
+  // The page beside the front agent (src/vscode/pagePanel.vscode.ts): its chip or tile on the
+  // pinned card is marked, again after every patch, which resets a chip's classes.
+  let besideUrl = '';
+  function markBeside() {
+    for (const el of main.querySelectorAll('.front-pin .beside')) el.classList.remove('beside');
+    if (!besideUrl) return;
+    for (const el of main.querySelectorAll('.front-pin .fc-made [data-url]')) {
+      if (el.dataset.url !== besideUrl) continue;
+      el.classList.add('beside');
+      const chip = el.closest('.chip.mi');
+      if (chip) chip.classList.add('beside');
+    }
   }
   // The pinned card's activity box stays at its newest step unless you scrolled up in it.
   // A card click keeps the clicked card where it was on screen: the pinned card above
@@ -3234,7 +3258,7 @@ ${MADE_SCRIPT}
       if (focused) { const el = cardsOf('key', focused.key).find((c) => placeOf(c) === focused.place); if (el) el.focus({ preventScroll: true }); }
       if (m.tab === 'lead') { syncLeadBox(); if (!same || leadEnd) main.scrollTop = main.scrollHeight; }
       if (m.tab === 'sessions') {
-        syncBulk(); syncFrontReply(typing); drawFrontMade(); syncTitles(); slideIn();
+        syncBulk(); syncFrontReply(typing); drawFrontMade(); markBeside(); syncTitles(); slideIn();
         // A patch mid-drag rewrites the card's classes; keep it dimmed, or end the drag if the card is gone.
         if (dragged) { if (dragged.card.isConnected) dragged.card.classList.add('dragging'); else { dragged = null; clearDrop(); } }
         const box = activityBox();
@@ -3252,6 +3276,7 @@ ${MADE_SCRIPT}
       if (shownProject !== undefined && m.name !== shownProject) peeked = null;
       shownProject = m.name;
     }
+    else if (m.type === 'beside') { besideUrl = typeof m.url === 'string' ? m.url : ''; markBeside(); }
     else if (m.type === 'loading') document.body.classList.add('loading');
     else if (m.type === 'idle') document.body.classList.remove('loading');
     else if (m.type === 'peek') { peeked = m.id; scrollToPeek = true; drawPeek(); }
@@ -3434,7 +3459,7 @@ ${MADE_SCRIPT}
     }
     // The pinned card's Made shelf: a PR opens on GitHub, a ticket in Issues; files open below.
     const shelfLink = e.target.closest('.fc-made [data-url], .fc-made [data-ticket]');
-    if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
+    if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, pinned: !!shelfLink.closest('.front-pin') }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
     if (e.target.closest('[data-open-sidebar]')) { e.preventDefault(); vscode.postMessage({ type: 'openSidebar' }); return; }
     // Activity's header: Updates and + Messages switch at once and are remembered; + Tools & reasoning asks the host to read them.
     const showBtn = e.target.closest('.fc-seg [data-activity]');
@@ -3598,7 +3623,7 @@ ${MADE_SCRIPT}
     const page = e.target.closest('[data-page]');
     if (page) { e.preventDefault(); opening(page); vscode.postMessage({ type: 'page', url: page.dataset.page }); return; }
     const a = e.target.closest('a');
-    if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
+    if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, pinned: !!a.closest('.front-pin') }); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, reopens it the same way: the tab joins the agent still running.
