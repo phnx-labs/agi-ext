@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.473] - Unreleased
+
+- ⌘⇧B opens Pages again: an editor tab with a field that filters Recent or opens a typed address,
+  your pinned pages as tiles (rename one by clicking its name, drag to reorder), then Recent from
+  the built-in browser's history. Your pins are the ones Home's Pages box shows. In 0.9.472 ⌘⇧B
+  opened a blank browser tab instead.
+
 ## [0.9.472] - Unreleased
 
 - A screenshot you paste into a message (Cmd+V's `zion:/…/attachments/x.png`) shows as its thumbnail in

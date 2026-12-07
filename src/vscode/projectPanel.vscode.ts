@@ -1069,6 +1069,7 @@ class ProjectPanelController {
     if (!next) return;
     await saveSettings(this.context, next);
     if (key.startsWith('display.')) await maybeUpdateTerminalTitles(previous, next);
+    if (key.startsWith('pages.')) await vscode.commands.executeCommand('agents.pages.refresh');
     if (key.startsWith('home.')) void this.board.redrawSessions();
   }
 
