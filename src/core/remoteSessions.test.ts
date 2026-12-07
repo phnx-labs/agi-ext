@@ -108,11 +108,10 @@ describe('resolveProject', () => {
     expect(at({ recap: { text: '', at: '2026-10-19T00:49:31.496Z' } }).recap).toBeUndefined();
     expect(at({ recap: { text: 'x', at: 'soon' } }).recap).toBeUndefined();
     expect(at({}).recap).toBeUndefined();
-    // The agent's latest update: kept with a title, a time and a known level; absent stays absent.
-    expect(at({ latestUpdate: { title: 'Shared pages no longer reload', detail: 'PR #256', atMs: 1796450000000, level: 'important' } }).latestUpdate).toEqual({ title: 'Shared pages no longer reload', detail: 'PR #256', atMs: 1796450000000, level: 'important' });
-    expect(at({ latestUpdate: { title: 'x', atMs: 1796450000000, level: 'critical' } }).latestUpdate).toBeUndefined();
-    expect(at({ latestUpdate: { title: '', atMs: 1796450000000, level: 'blocked' } }).latestUpdate).toBeUndefined();
-    expect(at({}).latestUpdate).toBeUndefined();
+    // The agent's updates: each kept with a title, a time and a known level; absent stays absent.
+    const good = { title: 'Shared pages no longer reload', detail: 'PR #256', atMs: 1796450000000, level: 'important' };
+    expect(at({ updates: [good, { title: 'x', atMs: 1796450000000, level: 'critical' }, { title: '', atMs: 1796450000000, level: 'blocked' }] }).updates).toEqual([good]);
+    expect(at({}).updates).toBeUndefined();
     // The CLI's done-check: kept with a known state and a time; absent stays absent.
     expect(at({ doneVerdict: { state: 'open', gaps: ['open-pr', '', 'delivery'], at: '2026-10-18T20:00:00Z' } }).doneVerdict).toEqual({ state: 'open', gaps: ['open-pr', 'delivery'], at: '2026-10-18T20:00:00Z' });
     expect(at({ doneVerdict: { state: 'done', at: '2026-10-18T20:00:00Z' } }).doneVerdict).toEqual({ state: 'done', gaps: [], at: '2026-10-18T20:00:00Z' });

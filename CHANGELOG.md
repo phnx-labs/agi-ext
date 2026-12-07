@@ -4,6 +4,17 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.470] - Unreleased
+
+- The pinned card's Activity shows every update the agent posted, in its place among the steps:
+  tinted gold for an Update, amber for Important and red for Blocked (until you write after it),
+  with its title in bold and one line of its body, under a day line wherever the day changes.
+  The card no longer draws a separate update line above its latest words. Activity's header
+  picks what it shows: Updates (only the agent's posts), + Messages (the default) or
+  + Tools & reasoning, which reads that session's tool calls and reasoning once per click.
+  Needs agents-cli 1.23.73 or later, which sends `updates` on the session row in place of
+  `latestUpdate`.
+
 ## [0.9.469] - Unreleased
 
 - A Made row short of room no longer shrinks chips to a bare icon, which read as a lone file icon

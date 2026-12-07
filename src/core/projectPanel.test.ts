@@ -7,7 +7,7 @@ import {
   activityLine, onTicket, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
   sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
-  type SessionHere, type SessionLike, type SessionListPrefs,
+  type SessionHere, type SessionLike, type SessionListPrefs, type ActivityMore,
 } from './projectPanel'
 
 // Shapes captured from agents-cli 1.22.123 / linear-cli on 2026-10-08.
@@ -655,7 +655,7 @@ test('the pinned card: an ask from its own agent comes first, then Claude\'s rec
   expect(html).toContain('data-choice="yes"')
   expect(html).not.toContain('before your last message')
   // Every step, oldest first so the newest is at the bottom, after how many came before.
-  expect(html).toContain('<ol tabindex="0" aria-label="Activity, newest last"><li class="fc-earlier">12 earlier steps</li>')
+  expect(html).toContain('<ol tabindex="0" aria-label="Activity, newest last" data-show="messages"><li class="fc-earlier" data-k="msg">12 earlier steps</li>')
   expect([1, 2, 3, 4, 5].map((i) => html.indexOf(`step ${i}<`)).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toContain('<span class="fc-you">You</span> step 4')
   // You wrote after the recap: it is dimmed and its hover says so.
@@ -794,7 +794,7 @@ test('prs: the author shows as their cached GitHub avatar, only one from avatars
 test('a session whose agent posted blocked leads its urgency, as Blocked', () => {
   const rows = [
     row({ sessionId: 'ask', phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open' }, tabHere: true }),
-    row({ sessionId: 'session_stuck', phase: 'idle', liveStatus: 'idle', tabHere: true, latestUpdate: { title: 'Need npm login', detail: '', atMs: NOW - 60_000, level: 'blocked' } }),
+    row({ sessionId: 'session_stuck', phase: 'idle', liveStatus: 'idle', tabHere: true, updates: [{ title: 'Need npm login', detail: '', atMs: NOW - 60_000, level: 'blocked' }] }),
   ]
   const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
   expect(html.indexOf('data-session="session_stuck"')).toBeLessThan(html.indexOf('data-session="ask"'))
@@ -805,7 +805,7 @@ test('a session whose agent posted blocked leads its urgency, as Blocked', () =>
 })
 
 test("a card shows the agent's latest update above its latest words, its level as a colored word (owner, 2026-12-06)", () => {
-  const upd = (level: 'milestone' | 'important' | 'blocked') => row({ sessionId: `s-${level}`, phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Nothing new was released this turn.', latestUpdate: { title: 'Shared pages no longer reload', detail: 'PR #256 merged', atMs: NOW - 2 * 3_600_000, level } })
+  const upd = (level: 'milestone' | 'important' | 'blocked') => row({ sessionId: `s-${level}`, phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Nothing new was released this turn.', updates: [{ title: 'Shared pages no longer reload', detail: 'PR #256 merged', atMs: NOW - 2 * 3_600_000, level }] })
   const html = renderSessions([upd('milestone'), upd('important'), upd('blocked')], NOW, { selectedId: null, here: HERE, prefs: prefs() })
   expect(html).toMatch(/<div class="line upd lv-milestone" title="[^"]*"><span class="upd-k">Update<\/span><b>Shared pages no longer reload<\/b><span class="upd-age">2h<\/span><\/div><div class="line said one">Nothing new was released this turn.<\/div>/)
   expect(html).toContain('<span class="upd-k">Important</span>')
@@ -984,4 +984,60 @@ test('a card never shows your own message as the agent\'s words', () => {
   const html = renderSessions([row({ sessionId: 'a', timeline: { steps } })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: prefs() })
   expect(html).toContain('Fixed the save error.')
   expect(html).not.toContain('now ship it')
+})
+
+test("the pinned card's Activity shows the agent's updates in place, tinted by level, and its header picks what it shows (owner, 2026-12-07)", () => {
+  const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
+  const live = row({
+    sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1, lastResponse: 'Merged.',
+    timeline: { steps: [{ text: 'Opening the PR', at: at(50) }, { text: 'Merged.', at: at(5) }] },
+    updates: [{ title: 'Merge refused', detail: 'needs your words', atMs: NOW - 40 * 60_000, level: 'blocked' }, { title: 'Shipped 1.2.3', detail: 'npm and Open VSX', atMs: NOW - 10 * 60_000, level: 'important' }],
+    userTurns: [{ atMs: NOW - 60 * 60_000, text: 'go' }],
+  })
+  const draw = (p: Partial<ReturnType<typeof prefs>> = {}, more?: ActivityMore) => renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(p), activityMore: () => more })
+  const pin = (html: string) => html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
+  const act = pin(draw())
+  expect(act).toContain('data-show="messages"')
+  expect(act).toContain('data-activity="messages" aria-pressed="true"')
+  // Oldest first: a step, the blocked post (you have not written since), the important post, the newest step.
+  const order = ['Opening the PR', 'Merge refused', 'Shipped 1.2.3', 'Merged.'].map((t) => act.indexOf(t))
+  expect(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1]!))).toBe(true)
+  expect(act).toMatch(/<li class="au lv-blocked" data-k="upd"[^>]*><time>[^<]*<\/time><span class="fc-at"><span class="au-k">Blocked<\/span> <b>Merge refused<\/b><span class="au-d">needs your words<\/span>/)
+  expect(act).toContain('<li class="au lv-important" data-k="upd"')
+  // The pinned card draws no separate update line: Activity holds it.
+  const front = draw().slice(0, draw().indexOf('<section'))
+  expect(front).not.toContain('class="line upd')
+  expect(draw().slice(draw().indexOf('<section'))).toContain('class="line upd lv-important"')
+  // A message after the blocked post reads it as an ordinary update.
+  const answered = renderSessions([{ ...live, userTurns: [{ atMs: NOW - 20 * 60_000, text: 'ok' }] }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  expect(pin(answered)).not.toContain('lv-blocked')
+  expect(pin(draw({ activity: 'updates' }))).toContain('data-show="updates"')
+  expect(pin(renderSessions([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'updates' }) }))).toContain('No updates from this agent yet.')
+  // + Tools & reasoning: what a click loaded, in time order; a failed call is marked.
+  const all = pin(draw({}, { items: [{ at: at(30), text: 'Bash: gh pr merge 7179', kind: 'tool', bad: true }, { at: at(29), text: 'The merge needs a review first', kind: 'thinking' }] }))
+  expect(all).toContain('data-show="all"')
+  expect(all).toContain('data-activity="all" aria-pressed="true"')
+  expect(all).toContain('<li class="tool bad" data-k="more"><time>')
+  expect(all.indexOf('gh pr merge 7179')).toBeGreaterThan(all.indexOf('Merge refused'))
+  expect(all.indexOf('gh pr merge 7179')).toBeLessThan(all.indexOf('Shipped 1.2.3'))
+  expect(pin(draw({}, { loading: true }))).toContain('Loading tool calls and reasoning…')
+})
+
+test('+ Tools & reasoning keeps to the window the steps and updates cover', () => {
+  const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
+  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Started', at: at(30) }] } })
+  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), activityMore: () => ({ items: [{ at: at(600), text: 'Bash: an old call', kind: 'tool' }, { at: at(20), text: 'Bash: a recent call', kind: 'tool' }] }) })
+  expect(html).toContain('a recent call')
+  expect(html).not.toContain('an old call')
+})
+
+test("Activity marks each day when it spans more than one, naming the kinds under it so a view can hide an empty day", () => {
+  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1,
+    timeline: { steps: [{ text: 'Today’s step', at: new Date(NOW - 60_000).toISOString() }] },
+    updates: [{ title: 'Yesterday’s post', detail: '', atMs: NOW - 30 * 3_600_000, level: 'milestone' }] })
+  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  expect(html.match(/<li class="fc-day" data-has="upd">[^<]+<\/li><li class="au lv-milestone"/)).toBeTruthy()
+  expect(html.match(/<li class="fc-day" data-has="msg">[^<]+<\/li><li data-k="msg"/)).toBeTruthy()
+  const oneDay = renderSessions([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  expect(oneDay).not.toContain('fc-day')
 })
