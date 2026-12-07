@@ -4,16 +4,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.475] - Unreleased
+## [0.9.476] - Unreleased
 
-- A link you click in an agent's tab, or on its pinned card, opens in one page panel beside that
-  agent instead of another browser tab. A second link replaces the page in the same place. The
-  panel follows the agent tab in front, so each agent shows its own page, and an agent with no
-  page shows none. The pinned card marks the page that is showing beside it.
-- ⌘D (Ctrl+Alt+D) hides the page and brings it back. Esc hides it while the page has focus.
-  ⌥↑ and ⌥↓ flip through that agent's pages. ⌘S still hides the AGI panel while you browse.
-- `agents.links.tabs` has a new default, `beside`. It needs the `browser` API proposal (Agents: Let
-  Agents Use the Built-in Browser); without it, links act as `reuse`, as before.
 - The pinned card leads with what the agent is doing now. Its title row says the state in words:
   a breathing green dot and how long the turn has run, "Asks" and the wait, or "✓ Done" and the
   age. Under it is one line picked by that state: what the agent is doing and the tool it runs,
@@ -26,6 +18,17 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   reasoning are in the Active Session sidebar, which the panel icon in the title row opens (it
   replaces "Open the sidebar ›").
 - What it made is the chips alone, without the "Made 12" label.
+
+## [0.9.475] - Unreleased
+
+- A link you click in an agent's tab, or on its pinned card, opens in one page panel beside that
+  agent instead of another browser tab. A second link replaces the page in the same place. The
+  panel follows the agent tab in front, so each agent shows its own page, and an agent with no
+  page shows none. The pinned card marks the page that is showing beside it.
+- ⌘D (Ctrl+Alt+D) hides the page and brings it back. Esc hides it while the page has focus.
+  ⌥↑ and ⌥↓ flip through that agent's pages. ⌘S still hides the AGI panel while you browse.
+- `agents.links.tabs` has a new default, `beside`. It needs the `browser` API proposal (Agents: Let
+  Agents Use the Built-in Browser); without it, links act as `reuse`, as before.
 
 ## [0.9.474] - Unreleased
 
