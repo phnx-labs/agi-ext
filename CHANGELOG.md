@@ -22,6 +22,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   + Tools & reasoning, which reads that session's tool calls and reasoning once per click.
   Needs agents-cli 1.23.73 or later, which sends `updates` on the session row in place of
   `latestUpdate`.
+- Activity's Updates no longer reads as empty for an agent that has not posted, which is most of
+  them: it shows that agent's messages, as + Messages does, under one line that says "No posts
+  yet; showing its messages". Once the agent posts, Updates shows only its posts again; with no
+  messages either it says "No updates from this agent yet."
 
 ## [0.9.469] - Unreleased
 

@@ -1110,7 +1110,7 @@ function withDays(rows: { at: number; k: string; html: string }[]): string {
 }
 
 const ACTIVITY_SHOWS: [ActivityShow | 'all', string, string][] = [
-  ['updates', 'Updates', 'Only what the agent posted for you'],
+  ['updates', 'Updates', 'What the agent posted for you; its messages until it posts'],
   ['messages', '+ Messages', 'Its updates among its messages and yours'],
   ['all', '+ Tools & reasoning', 'Also every tool call and reasoning note, read when you click'],
 ];
@@ -1148,10 +1148,14 @@ function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore):
   const earlier = s.timeline?.earlier?.steps ?? 0;
   const before = earlier ? `<li class="fc-earlier" data-k="msg">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '';
   const note = more?.loading ? '<li class="fc-earlier">Loading tool calls and reasoning…</li>' : more?.error ? `<li class="fc-earlier bad">${escapeHtml(more.error)}</li>` : '';
-  const none = view === 'updates' && !updates.length ? '<li class="fc-earlier">No updates from this agent yet.</li>' : '';
+  // Most agents never post (owner, 2026-12-07: "why are some agents not posting any updates??"), so
+  // Updates with no post shows what + Messages shows, under one caption, until the first post.
+  const noPosts = !updates.length && (steps.length > 0 || earlier > 0);
+  const none = view === 'updates' && !updates.length && !noPosts ? '<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>' : '';
+  const caption = noPosts ? '<div class="fc-fallback">No posts yet; showing its messages</div>' : '';
   const seg = ACTIVITY_SHOWS.map(([k, label, tip]) => `<button type="button" data-activity="${k}" aria-pressed="${k === view}" title="${tip}">${label}</button>`).join('');
   const items = before + withDays(rows) + note + none;
-  return `<div class="fc-act"><div class="fc-k">Activity<span class="fc-seg" role="group" aria-label="What Activity shows">${seg}</span><a href="#" class="fc-more" data-open-sidebar>Open the sidebar ›</a></div><ol tabindex="0" aria-label="Activity, newest last" data-show="${view}"${items ? '' : ' hidden'}>${items}</ol></div>`;
+  return `<div class="fc-act"><div class="fc-k">Activity<span class="fc-seg" role="group" aria-label="What Activity shows">${seg}</span><a href="#" class="fc-more" data-open-sidebar>Open the sidebar ›</a></div>${caption}<ol tabindex="0" aria-label="Activity, newest last" data-show="${view}"${noPosts ? ' data-noposts' : ''}${items ? '' : ' hidden'}>${items}</ol></div>`;
 }
 
 export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; activity?: { show: ActivityShow; more?: ActivityMore } }): string {

@@ -655,7 +655,7 @@ test('the pinned card: an ask from its own agent comes first, then Claude\'s rec
   expect(html).toContain('data-choice="yes"')
   expect(html).not.toContain('before your last message')
   // Every step, oldest first so the newest is at the bottom, after how many came before.
-  expect(html).toContain('<ol tabindex="0" aria-label="Activity, newest last" data-show="messages"><li class="fc-earlier" data-k="msg">12 earlier steps</li>')
+  expect(html).toContain('<ol tabindex="0" aria-label="Activity, newest last" data-show="messages" data-noposts><li class="fc-earlier" data-k="msg">12 earlier steps</li>')
   expect([1, 2, 3, 4, 5].map((i) => html.indexOf(`step ${i}<`)).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toContain('<span class="fc-you">You</span> step 4')
   // You wrote after the recap: it is dimmed and its hover says so.
@@ -1012,7 +1012,28 @@ test("the pinned card's Activity shows the agent's updates in place, tinted by l
   const answered = renderSessions([{ ...live, userTurns: [{ atMs: NOW - 20 * 60_000, text: 'ok' }] }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(pin(answered)).not.toContain('lv-blocked')
   expect(pin(draw({ activity: 'updates' }))).toContain('data-show="updates"')
-  expect(pin(renderSessions([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'updates' }) }))).toContain('No updates from this agent yet.')
+  // Updates with posts: only the posts show; no caption, no messages.
+  const withPosts = draw({ activity: 'updates' })
+  expect(pin(withPosts)).not.toContain('data-noposts')
+  expect(withPosts).not.toContain('class="fc-fallback"')
+  // Updates with no post: the + Messages view under one caption, the Updates choice kept.
+  const card = (r: typeof live) => renderSessions([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'updates' }) })
+  const quiet = card({ ...live, updates: undefined })
+  expect(pin(quiet)).toContain('data-show="updates" data-noposts')
+  expect(pin(quiet)).toContain('data-activity="updates" aria-pressed="true"')
+  expect(quiet).toContain('<div class="fc-fallback">No posts yet; showing its messages</div><ol')
+  expect(pin(quiet)).toContain('<li data-k="msg" class="">')
+  expect(pin(quiet)).toContain('Merged.')
+  expect(pin(quiet)).not.toContain('No updates from this agent yet.')
+  // Neither posts nor messages: the one empty line, no caption.
+  const empty = card({ ...live, updates: undefined, timeline: { steps: [] } })
+  expect(pin(empty)).toContain('<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>')
+  expect(pin(empty)).not.toContain('data-noposts')
+  expect(empty).not.toContain('class="fc-fallback"')
+  // Another view with nothing to show hides the box, as before the fallback.
+  const quietMsgs = renderSessions([{ ...live, updates: undefined, timeline: { steps: [] } }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }) })
+  expect(pin(quietMsgs)).toContain('data-show="messages" hidden')
+  expect(pin(quietMsgs)).not.toContain('No updates from this agent yet.')
   // + Tools & reasoning: what a click loaded, in time order; a failed call is marked.
   const all = pin(draw({}, { items: [{ at: at(30), text: 'Bash: gh pr merge 7179', kind: 'tool', bad: true }, { at: at(29), text: 'The merge needs a review first', kind: 'thinking' }] }))
   expect(all).toContain('data-show="all"')

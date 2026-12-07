@@ -2078,8 +2078,12 @@ ${MADE_CSS}
   .fc-seg button + button { border-left: 1px solid var(--r-edge); }
   .fc-seg button[aria-pressed="true"] { background: var(--r-glass-strong, rgba(127, 127, 127, .16)); color: var(--r-text); }
   .fc-seg button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-  .fc-act ol[data-show="updates"] > li:is([data-k="msg"], [data-k="more"]), .fc-act ol[data-show="messages"] > li[data-k="more"] { display: none; }
-  .fc-act ol[data-show="updates"] > li.fc-day:not([data-has~="upd"]), .fc-act ol[data-show="messages"] > li.fc-day:not([data-has~="upd"]):not([data-has~="msg"]) { display: none; }
+  /* Updates over a row with no post (data-noposts) shows exactly what + Messages shows, under .fc-fallback's caption. */
+  .fc-act ol[data-show="updates"]:not([data-noposts]) > li:is([data-k="msg"], [data-k="more"]), .fc-act ol:is([data-show="messages"], [data-show="updates"][data-noposts]) > li[data-k="more"] { display: none; }
+  .fc-act ol[data-show="updates"]:not([data-noposts]) > li.fc-day:not([data-has~="upd"]), .fc-act ol:is([data-show="messages"], [data-show="updates"][data-noposts]) > li.fc-day:not([data-has~="upd"]):not([data-has~="msg"]) { display: none; }
+  .fc-act ol:not([data-show="updates"]) > li[data-k="none"] { display: none; }
+  .fc-act .fc-fallback { display: none; margin: 0 0 3px; font-size: 10.5px; color: var(--r-faint); }
+  .fc-act:has(> ol[data-show="updates"]) > .fc-fallback { display: block; }
   .fc-act li.fc-day { display: block; margin-top: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--r-faint); white-space: nowrap; }
   .fc-act li.au { padding: 3px 6px 4px 0; border-radius: 6px; background: color-mix(in srgb, var(--r-gold-line) 10%, transparent); color: var(--r-text); }
   .fc-act li.au time { padding-left: 6px; }
