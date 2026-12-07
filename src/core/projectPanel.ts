@@ -9,7 +9,7 @@ import * as os from 'os';
 import { extractLinearTicketId, isHostFallbackLabel } from './utils';
 import { isDerivedSessionName, normalizeHost } from './remoteSessions';
 import { ticketFace } from './ticketFaces';
-import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, goalChipOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
+import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, goalChipOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnGoal, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
@@ -559,10 +559,6 @@ export interface SessionListPrefs {
    *  urgent and longest wait first; Your order keeps `order` alone (owner video, 2026-11-24
    *  5:00 PM: "the agents that need my input are shown at the top"). */
   sections: 'needs' | 'order';
-  /** What the pinned card's Activity shows: the agent's updates only, or its updates among its
-   *  messages (owner, 2026-12-07: "a streamlined view of all the updates"). Tools and reasoning
-   *  are a third choice made per session by a click, never remembered (`ActivityMore`). */
-  activity: ActivityShow;
   /** 2 once Ended defaults to shown and folded; 3 once Idle defaults to folded; 4 once Tab order is a sort;
    *  5 once Ended is a choice of how many, off by default. */
   v: 5;
@@ -574,7 +570,7 @@ const ENDED_SHOWN: readonly EndedShown[] = ['off', '10', '25', 'all'];
 /** The Idle group's key (Settings > Ready for review and Idle groups), folded by default. */
 const IDLE_GROUP = 'idle';
 
-export const DEFAULT_SESSION_PREFS: SessionListPrefs = { sort: 'tab', showLeftover: true, ended: 'off', showOpen: true, folded: [ENDED_GROUP, IDLE_GROUP], hidden: {}, todayOnly: false, view: 'default', group: 'topic', order: [], sections: 'needs', activity: 'messages', v: 5 };
+export const DEFAULT_SESSION_PREFS: SessionListPrefs = { sort: 'tab', showLeftover: true, ended: 'off', showOpen: true, folded: [ENDED_GROUP, IDLE_GROUP], hidden: {}, todayOnly: false, view: 'default', group: 'topic', order: [], sections: 'needs', v: 5 };
 
 const SORTS: readonly SessionSort[] = ['tab', 'last', 'newest', 'name'];
 
@@ -603,7 +599,6 @@ export function readSessionPrefs(v: unknown): SessionListPrefs {
     group: o.group === 'place' ? 'place' : 'topic',
     order: [...new Set(strings(o.order))],
     sections: o.sections === 'order' ? 'order' : 'needs',
-    activity: o.activity === 'updates' ? 'updates' : 'messages',
     v: 5,
   };
 }
@@ -781,17 +776,6 @@ export interface SessionListOptions {
   review?: PrFact[] | null;
   /** Home's Issues: the Issues read's groups as Linear orders them, null until it is read. */
   issues?: TicketGroup[] | null;
-  /** The pinned card's tool calls and reasoning, loaded by a click on its Activity's third choice. */
-  activityMore?: (s: SessionLike) => ActivityMore | undefined;
-}
-
-export type ActivityShow = 'updates' | 'messages';
-
-/** A session's tool calls and reasoning, one `sessions --include` read per click (`fetchTimelineFilter`). */
-export interface ActivityMore {
-  loading?: boolean;
-  error?: string;
-  items?: { at?: string; text: string; kind: 'tool' | 'thinking'; bad?: boolean }[];
 }
 
 const ACT_ICON = {
@@ -812,6 +796,7 @@ const ACT_ICON = {
   merge: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 3 3 5.5 3"/>',
   reconnecting: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13.2 2.6v2.3h-2.3"/>',
   noTab: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2.5 13.5 13.5 2.5"/>',
+  sidebar: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/>',
 };
 function glyph(name: keyof typeof ACT_ICON, cls = 'ic'): string {
   return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true">${ACT_ICON[name]}</svg>`;
@@ -1058,9 +1043,9 @@ function cardMenu(s: SessionLike, place: SessionPlace, opts: { favorite?: boolea
   return `<details class="cmore"><summary class="act" title="More" aria-label="More">⋯</summary><div class="cmenu">${items}</div></details>`;
 }
 
-/** Claude's recap on the front card: a line like a step's, its age where a step's clock is,
- *  in two lines with no label (owner, 2026-11-27 9:46 AM: "why do you have a recap prefix");
- *  dimmed once you have written since, which its hover says. '' without one. */
+/** Claude's recap on the pinned card: two lines with no label (owner, 2026-11-27 9:46 AM: "why do
+ *  you have a recap prefix") and its age only on hover (approved prototype, 2026-12-07: no "39m"
+ *  gutter); dimmed once you have written since, which its hover says. '' without one. */
 function recapBlock(s: Pick<SessionLike, 'recap' | 'userTurns'>, now: number): string {
   const at = s.recap ? Date.parse(s.recap.at) : NaN;
   const text = plain(s.recap?.text ?? '');
@@ -1068,13 +1053,11 @@ function recapBlock(s: Pick<SessionLike, 'recap' | 'userTurns'>, now: number): s
   const turns = s.userTurns ?? [];
   const stale = turns.length > 0 && turns[turns.length - 1]!.atMs > at;
   const tip = `Claude's recap, ${relTime(at, now)}${stale ? ', before your last message' : ''}\n${text}`;
-  return `<div class="fc-recap${stale ? ' stale' : ''}" title="${escapeHtml(tip)}"><time>${escapeHtml(ageWords(at, now))}</time><div class="fc-rt">${escapeHtml(text)}</div></div>`;
+  return `<div class="fc-recap${stale ? ' stale' : ''}" title="${escapeHtml(tip)}">${escapeHtml(text)}</div>`;
 }
 
 type Step = NonNullable<SessionLike['timeline']>['steps'][number];
 
-/** One step with its clock time; a harness's own "Recap:" label is dropped. Your step shows
- *  your picture when the Sessions tab has it, else the word You; `tail` ends the line (the card's age). */
 /** A screenshot path in your message, as Cmd+V types it (`zion:/…/attachments/x.png`) or bare:
  *  it starts a word (so `src/a.ts` or `1/2` never opens one), its folders hold no space, and
  *  only its file name may (a CleanShot name carries them). */
@@ -1095,12 +1078,14 @@ function withPastedImages(text: string, pasted: (path: string) => CardThumb | un
   return at ? out + escapeHtml(plain(text.slice(at))) : escapeHtml(plain(text));
 }
 
-function stepItem(st: Step, avatar?: string | null, tail = '', pasted?: (path: string) => CardThumb | undefined): string {
+/** One step with its clock time; a harness's own "Recap:" label is dropped. Your step shows
+ *  your picture when the Sessions tab has it, else the word You; `tail` ends the line (the card's age). */
+function stepItem(st: Step, avatar?: string | null, tail = ''): string {
   const t = Date.parse(st.at ?? '');
   const you = st.source === 'user';
   const now = st.live && st.now ? `<span class="fc-now">${escapeHtml(plain(st.now))}</span>` : '';
   const who = !you ? '' : avatar ? `<img class="you-av" src="${escapeHtml(avatar)}" alt="You" title="You">` : '<span class="fc-you">You</span> ';
-  const said = you && pasted ? withPastedImages(st.text, pasted) : escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
+  const said = escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
   return `<li class="${you ? 'user' : ''}${st.live ? ' live' : ''}"><time>${Number.isFinite(t) ? clock(t) : ''}</time><span class="fc-at">${who}${said}${now}</span>${tail}</li>`;
 }
 
@@ -1111,77 +1096,63 @@ function lastSteps(s: SessionLike, avatar?: string | null, tail = ''): string {
   return steps.length ? `<ol class="bsteps" aria-label="Last steps, newest last">${steps.map((st, i) => stepItem(st, avatar, i === steps.length - 1 ? tail : '')).join('')}</ol>` : '';
 }
 
-const MORE_WITHOUT_STEPS = 50;
-
-/** The rows with a day line wherever the day changes, when they span more than one day. Each
- *  day line lists the kinds under it (`data-has`), so a view that hides them all hides it too. */
-function withDays(rows: { at: number; k: string; html: string }[]): string {
+/** The rows, newest first, with a day line before each day's rows when they span more than one day. */
+function withDays(rows: { at: number; html: string }[]): string {
   const day = (t: number) => (t ? new Date(t).toDateString() : '');
   const dated = rows.filter((r) => r.at);
   if (!dated.length || day(dated[0]!.at) === day(dated[dated.length - 1]!.at)) return rows.map((r) => r.html).join('');
-  const out: string[] = [];
   let cur = '';
-  let open: { at: number; has: Set<string>; i: number } | null = null;
-  const close = () => { if (open) out[open.i] = `<li class="fc-day" data-has="${[...open.has].join(' ')}">${new Date(open.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</li>`; };
-  for (const r of rows) {
-    if (r.at && day(r.at) !== cur) { close(); cur = day(r.at); open = { at: r.at, has: new Set(), i: out.length }; out.push(''); }
-    open?.has.add(r.k);
-    out.push(r.html);
-  }
-  close();
-  return out.join('');
+  return rows.map((r) => {
+    if (!r.at || day(r.at) === cur) return r.html;
+    cur = day(r.at);
+    return `<li class="fc-day">${new Date(r.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</li>${r.html}`;
+  }).join('');
 }
 
-const ACTIVITY_SHOWS: [ActivityShow | 'all', string, string][] = [
-  ['updates', 'Updates', 'What the agent posted for you; its messages until it posts'],
-  ['messages', '+ Messages', 'Its updates among its messages and yours'],
-  ['all', '+ Tools & reasoning', 'Also every tool call and reasoning note, read when you click'],
-];
-
-/** One of the agent's posts in the activity, tinted by its level: the word, the title, one line of the body. */
-function updateItem(u: AgentUpdate): string {
-  const word = UPDATE_WORD[u.level];
-  const tip = `${word} from the agent\n${u.title}${u.detail ? `\n\n${u.detail}` : ''}`;
-  return `<li class="au lv-${u.level}" data-k="upd" title="${escapeHtml(tip)}"><time>${clock(u.atMs)}</time><span class="fc-at"><span class="au-k">${word}</span> <b>${escapeHtml(u.title)}</b>${u.detail ? `<span class="au-d">${escapeHtml(plain(u.detail))}</span>` : ''}</span></li>`;
+/** One timeline row: its clock, a mark (› yours, · the agent's, ★ important, ? an ask) and its words. */
+function timelineItem(cls: string, at: number, mark: string, body: string, tip = ''): string {
+  return `<li${cls ? ` class="${cls}"` : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}><time>${at ? clock(at) : ''}</time><span class="w">${mark}</span><span class="fc-at">${body}</span></li>`;
 }
 
-/** The pinned card's activity: the agent's posts among the steps the row carries, each with
- *  its clock time, newest at the bottom, in a box of fixed height that scrolls on its own (the
- *  page keeps it at the bottom unless you scrolled up). The header picks what it shows (owner,
- *  2026-12-07): the updates alone, with the messages, or with tool calls and reasoning too,
- *  which `more` holds once a click loaded them. A blocked post stays red until you write after it. */
-function activitySteps(s: SessionLike, show: ActivityShow, more?: ActivityMore, pasted?: (path: string) => CardThumb | undefined): string {
-  const view = more ? 'all' : show;
-  const steps = (s.timeline?.steps ?? []).filter((st) => plain(st.text));
+/** The pinned card's one timeline, newest first, with no heading and no switch (approved
+ *  prototype, 2026-12-07): your messages, the agent's words and posts, and its asks. An important
+ *  post is bold with ★; an ask you answered stays, struck through, with "you replied". Tools and
+ *  reasoning live in the Active Session sidebar. `skip` is the step the lead line already shows;
+ *  `asking` leaves out the open ask the lead line holds. */
+function activityTimeline(s: SessionLike, o: { skip?: Step; asking: boolean; pasted?: (path: string) => CardThumb | undefined }): string {
   const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
-  const updates = (s.updates ?? []).map((u) => (u.level === 'blocked' && lastUser > u.atMs ? { ...u, level: 'milestone' as const } : u));
-  const said = new Set(steps.map((st) => plain(st.text)));
-  // Tools and reasoning from the window the steps and updates cover, so a long session's history does not flood the box.
-  const from = Math.min(...steps.map((st) => Date.parse(st.at ?? '')).filter(Number.isFinite), ...updates.map((u) => u.atMs));
-  const read = (more?.items ?? []).filter((it) => plain(it.text) && !(it.kind === 'thinking' && said.has(plain(it.text))));
-  const extra = Number.isFinite(from) ? read.filter((it) => (Date.parse(it.at ?? '') || 0) >= from) : read.slice(-MORE_WITHOUT_STEPS);
-  const rows: { at: number; k: string; html: string }[] = [
-    ...steps.map((st) => ({ at: Date.parse(st.at ?? '') || 0, k: 'msg', html: stepItem(st, undefined, '', pasted).replace('<li class="', '<li data-k="msg" class="') })),
-    ...updates.map((u) => ({ at: u.atMs, k: 'upd', html: updateItem(u) })),
-    ...extra.map((it) => {
-      const t = Date.parse(it.at ?? '');
-      return { at: Number.isFinite(t) ? t : 0, k: 'more', html: `<li class="${it.kind}${it.bad ? ' bad' : ''}" data-k="more"><time>${Number.isFinite(t) ? clock(t) : ''}</time><span class="fc-at">${escapeHtml(plain(it.text))}</span></li>` };
-    }),
-  ].sort((a, b) => a.at - b.at);
+  const steps = (s.timeline?.steps ?? []).filter((st) => st !== o.skip && plain(st.text)).map((st) => {
+    const at = Date.parse(st.at ?? '') || 0;
+    const you = st.source === 'user';
+    const said = you && o.pasted ? withPastedImages(st.text, o.pasted) : escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
+    return { at, html: timelineItem(you ? 'you' : '', at, you ? '›' : '·', said) };
+  });
+  const posts = (s.updates ?? []).flatMap((u) => {
+    const tip = `${UPDATE_WORD[u.level]} from the agent\n${u.title}${u.detail ? `\n\n${u.detail}` : ''}`;
+    if (u.level === 'blocked') {
+      if (lastUser > u.atMs) return [{ at: u.atMs, html: timelineItem('asked', u.atMs, '?', `<s>${escapeHtml(u.title)}</s> you replied`, tip) }];
+      return o.asking ? [] : [{ at: u.atMs, html: timelineItem('ask', u.atMs, '?', escapeHtml(u.title), tip) }];
+    }
+    const important = u.level === 'important';
+    return [{ at: u.atMs, html: timelineItem(important ? 'imp' : '', u.atMs, important ? '★' : '·', `${escapeHtml(u.title)}${u.detail ? ` · ${escapeHtml(plain(u.detail))}` : ''}`, tip) }];
+  });
   const earlier = s.timeline?.earlier?.steps ?? 0;
-  const before = earlier ? `<li class="fc-earlier" data-k="msg">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '';
-  const note = more?.loading ? '<li class="fc-earlier">Loading tool calls and reasoning…</li>' : more?.error ? `<li class="fc-earlier bad">${escapeHtml(more.error)}</li>` : '';
-  // Most agents never post (owner, 2026-12-07: "why are some agents not posting any updates??"), so
-  // Updates with no post shows what + Messages shows, under one caption, until the first post.
-  const noPosts = !updates.length && (steps.length > 0 || earlier > 0);
-  const none = view === 'updates' && !updates.length && !noPosts ? '<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>' : '';
-  const caption = noPosts ? '<div class="fc-fallback">No posts yet; showing its messages</div>' : '';
-  const seg = ACTIVITY_SHOWS.map(([k, label, tip]) => `<button type="button" data-activity="${k}" aria-pressed="${k === view}" title="${tip}">${label}</button>`).join('');
-  const items = before + withDays(rows) + note + none;
-  return `<div class="fc-act"><div class="fc-k">Activity<span class="fc-seg" role="group" aria-label="What Activity shows">${seg}</span><a href="#" class="fc-more" data-open-sidebar>Open the sidebar ›</a></div>${caption}<ol tabindex="0" aria-label="Activity, newest last" data-show="${view}"${noPosts ? ' data-noposts' : ''}${items ? '' : ' hidden'}>${items}</ol></div>`;
+  const items = withDays([...steps, ...posts].sort((a, b) => b.at - a.at)) + (earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '');
+  return `<div class="fc-act"><ol tabindex="0" aria-label="What happened, newest first"${items ? '' : ' hidden'}>${items}</ol></div>`;
 }
 
-export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; activity?: { show: ActivityShow; more?: ActivityMore; pasted?: (path: string) => CardThumb | undefined } }): string {
+/** The judge's goal read on the pinned card, as progress rather than a warning chip (approved
+ *  prototype, 2026-12-07): the next item left and how many, or the goal met; the whole read on
+ *  hover. The row names what is left and what was shown, not a done count, so there is no bar. */
+function goalLine(g: TurnGoal | null | undefined): string {
+  const chip = goalChipOf(g);
+  if (!chip || !g) return '';
+  const body = g.state === 'met' ? '<span class="gm">✓ Goal met</span>'
+    : `<span class="next">Next: ${escapeHtml(g.left[0]!)}</span>${g.left.length > 1 ? `<span class="left">· ${g.left.length} left</span>` : ''}`;
+  return `<div class="fc-goal" title="${escapeHtml(chip.why)}">${body}</div>`;
+}
+
+export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; pasted?: (path: string) => CardThumb | undefined }): string {
   const state = sessionStateOf(s);
   const title = cardTitle(s);
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
@@ -1327,26 +1298,50 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const endedRow = state === 'ended' && !opts.front
     ? `<div class="ended-x">${s.resumable === false ? '<span>This session cannot be resumed.</span>' : `<button class="rsm" data-act="resume">${glyph('resume')}Resume</button>`}${ranWords ? `<span>${escapeHtml(ranWords)}</span>` : ''}</div>` : '';
   // The front tab's card, pinned above the list at the height you set (owner video, 2026-11-07
-  // 1:29): the title row, its ask on one line, Claude's recap and the steps in a box that
-  // scrolls, what it made in one row that scrolls sideways, and a reply box at the bottom. It
-  // follows the front tab and nothing else (owner video, 2026-11-07 0:04). Its children never
-  // change in number, and the reply box (data-keep) is never patched, so typing survives every update.
+  // 1:29), leading with what the agent is doing now (approved prototype, 2026-12-07): the title
+  // row with its state in words, one lead line picked by that state, Claude's recap and the goal,
+  // one timeline newest first, what it made, and a reply box at the bottom. It follows the front
+  // tab and nothing else (owner video, 2026-11-07 0:04). Its children never change in number,
+  // and the reply box (data-keep) is never patched, so typing survives every update.
   function frontBody(): string {
-    // The Activity box shows every update in its place, so the pinned card draws no separate line for the latest.
-    const line = cards.activity ? '' : upd;
-    const latest = `${line}${recapBlock(s, now) || saidLine(s, said, !!line)}`;
-    // What it made, as a listed card shows it: one chip per app and +N more ▾, fitted to the
-    // card (owner, 2026-12-07: "the session preview panel also needs to show the artifacts …
-    // in a very concise manner"). Settings > What it made › Previews keeps the Active Session
-    // sidebar's tiles (renderMadeShelf), drawn by the page; data-keep keeps a scrolled shelf.
+    // The state in words: a breathing dot and how long this turn has run while it works, "Asks"
+    // and its wait, "✓ Done" or "Not done" and its age once idle; the age's hover keeps the details.
+    const turns = s.userTurns ?? [];
+    const turnAt = (turns.length ? turns[turns.length - 1]!.atMs : 0) || s.startedAtMs || s.lastActivityMs;
+    const running = state === 'working' || state === 'waiting';
+    const done = state === 'idle' && cards.verdict && !opts.blocked ? verdictChipOf(state, s.doneVerdict) : null;
+    const stateWord = !cards.state || state === 'ended' ? ''
+      : running ? `<span class="fst t-ok" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
+      : state === 'asks' ? '<span class="fst t-warn">Asks</span>'
+      : `<span class="fst t-${done ? done.tone : opts.blocked || state === 'stuck' ? 'bad' : 'quiet'}"${done ? ` title="${escapeHtml(done.why)}"` : ''}>${escapeHtml(done ? done.word : word)}</span>`;
+    const frontAge = running && cards.age ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
+    // One lead line, picked by its state: the question while it asks, what it is doing and the
+    // tool it runs while it works (whatever Settings > Command says for listed cards), else its
+    // latest words. Never an ask once it is past one.
+    const steps = s.timeline?.steps ?? [];
+    const tool = running && s.activity && !said.startsWith(plain(s.activity).slice(0, 40)) ? s.activity : '';
+    const lead = ask || (running
+      ? `${said ? `<div class="fc-doing"><i></i><span>${escapeHtml(said)}</span></div>` : saidLine(s, said)}${tool ? `<div class="fc-tool">${activityLine(tool)}</div>` : ''}`
+      : saidLine(s, said));
+    // The timeline leaves out the step the lead line shows.
+    const newest = [...steps].reverse().find((st) => st.source !== 'user');
+    const skip = !ask && said && newest && plain(newest.text) === said ? newest : undefined;
+    // Without the timeline, the newest post keeps its line above the recap.
+    const latest = `${cards.activity ? '' : upd}${recapBlock(s, now)}${cards.verdict ? goalLine(s.turnVerdict?.goal) : ''}`;
+    const timeline = cards.activity ? activityTimeline(s, { skip, asking: !!ask, pasted: opts.pasted }) : '';
+    // What it made, as a listed card shows it, with no label: one chip per app and +N more ▾,
+    // fitted to the card (owner, 2026-12-07: "we don't have to waste space by saying made").
+    // Settings > What it made › Previews keeps the Active Session sidebar's tiles
+    // (renderMadeShelf), drawn by the page; data-keep keeps a scrolled shelf.
     const madeBlock = cards.made !== 'previews'
-      ? (chips ? `<div class="fc-made fc-strip"><span class="made-l">Made${items ? ` <span>${items.length}</span>` : ''}</span><div class="cstrip">${chips}</div></div>` : '<div class="fc-made fc-strip"></div>')
+      ? `<div class="fc-made fc-strip">${chips ? `<div class="cstrip">${chips}</div>` : ''}</div>`
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
-    // Fixed wrappers, so an ask, a live line or a recap coming and going never shifts the
-    // Made shelf or the activity box to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${ask}</div><div class="fc-scroll"><div class="fc-latest">${latest}${live ? `<div class="line live">${activityLine(live)}</div>` : ''}</div>${cards.activity ? activitySteps(s, opts.activity?.show ?? 'messages', opts.activity?.more, opts.activity?.pasted) : ''}</div>${madeBlock}`;
+    // Fixed wrappers, so a lead line, a recap or a goal coming and going never shifts the
+    // Made shelf or the timeline to another position (the patch pairs by position).
+    const detail = `<div class="fc-lead">${lead}</div><div class="fc-scroll"><div class="fc-latest">${latest}</div>${timeline}</div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}<span class="sr">${escapeHtml(word)}</span>${age}${copy}<span class="fc-acts">${go}${menu}</span></div>`;
+    const sidebar = `<button class="act" data-open-sidebar title="Open the Active Session sidebar: tools, reasoning and everything it made" aria-label="Open the Active Session sidebar">${glyph('sidebar')}</button>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${stateWord}${frontAge}${copy}<span class="fc-acts">${sidebar}${go}${menu}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `
@@ -1469,7 +1464,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
     // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676).
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
     inline, avatar: opts.board && row.owner ? opts.youAvatar?.(row.owner) : undefined,
-    activity: pinned ? { show: prefs.activity, more: opts.activityMore?.(row), pasted: opts.pastedImage } : undefined,
+    pasted: pinned ? opts.pastedImage : undefined,
   });
   return { all, front, blocked, tabHere, cards, today, card, madeOf };
 }

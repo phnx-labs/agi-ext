@@ -103,7 +103,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   tools that are not the CLI: on the click, `ffmpeg` records the default microphone and `whisper-cli` transcribes on this machine
   (`src/vscode/dictation.vscode.ts`); nothing is sent anywhere.
   A request's pasted images, and a screenshot path in your own message on the pinned card's
-  Activity (`pastedImage`, drawn as its thumbnail by `withPastedImages`), are looked up by file
+  timeline (`pastedImage`, drawn as its thumbnail by `withPastedImages`), are looked up by file
   name in this machine's `~/.agents/.history/attachments/`, where the CLI saved them.
   An eighth: Settings > Devices is one `agents devices list --json` read when Settings shows
   (at most once a minute), on Refresh, and after a checkbox or star; each checkbox or star is
@@ -330,17 +330,14 @@ going on, where, and what came out of it" in one look; text explains only what a
   shows your prompt as "You: …", never as its words. Settings > Session list turns the
   Favorites group and the whole list off (only the pinned card; ⌘K finds the rest).
   A finished turn the CLI's done-check judged carries ✓ Done or Not done on its
-  title row (last on it; right after the title on the pinned card) in place of Idle
+  title row (last on it; on the pinned card as its state in words, below) in place of Idle
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
-  takes that chip's place when it names one: "✓ Goal met" or "N left", also beside an ask,
-  whose pill stays (`goalChipOf`).
+  takes that chip's place on a listed card when it names one: "✓ Goal met" or "N left", also
+  beside an ask, whose pill stays (`goalChipOf`); the pinned card reads it as progress instead.
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
-  words on a listed card; the pinned card shows every update in its Activity instead,
-  tinted by level, under a header that picks Updates, + Messages or + Tools & reasoning
-  (the last one read per click, `showActivity`; `activitySteps`); Updates over a row with no
-  post shows what + Messages shows under "No posts yet; showing its messages" (`data-noposts`;
-  owner, 2026-12-07: 34 of 52 sessions never posted). On a listed card the
+  words on a listed card; the pinned card shows every update in its timeline instead
+  (below). On a listed card the
   latest words then take one line, and the update line is a colored word (Update gold,
   Important amber, Blocked red until you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,
   owner 2026-12-06). The panel's Blocked state reads the same field, never activity events.
@@ -349,12 +346,26 @@ going on, where, and what came out of it" in one look; text explains only what a
   ★ button on its line; ▾ opens every choice, Other… and Edit the draft (owner video, 2026-11-07
   0:40, 1:17). The front tab's card is the one exception: pinned above everything at one height
   for every session, which the grip under it sets for this window's panel (owner video,
-  2026-11-07 1:29): its title row (the title up to two lines, ✓ Done or Not done, the age, ⧉ and
-  ⋯ on hover; a click on the title renames a Claude session with a tab here, as on every card,
-  and otherwise copies the session), its ask, Claude's recap as a step with its age and
-  no label, in two lines (owner, 2026-11-27 9:46 AM), and every step in a box that scrolls, what it made as a listed card's Made row under "Made N" (one chip per app and
-  `+N more ▾`, fitted by `fitStrip`; owner, 2026-12-07), or the sidebar's tiles under Settings > What it made >
-  Previews, and a reply box at the bottom. It follows the front tab and nothing else: no ‹ › and no place among
+  2026-11-07 1:29), leading with what the agent is doing now (approved prototype
+  `.agents/artifacts/2026-12-07/front-card-simplify.html`; owner, 2026-12-07: "the most useful
+  information as fast as possible"), with no section headings and no labels: its title row (the
+  title up to two lines, then its state in words: a breathing green dot and how long this turn has
+  run while it works, amber "Asks" and its wait, "✓ Done" or "Not done" and its age once idle;
+  ⧉, the panel icon that opens the Active Session sidebar (`data-open-sidebar`) and ⋯ on hover; a
+  click on the title renames a Claude session with a tab here, as on every card, and otherwise
+  copies the session); one lead line picked by `sessionStateOf`, so never an ask once it is past
+  one: what it is doing and the tool it runs while it works (whatever Settings > Command says for
+  listed cards), the question and its answers while it asks, else its latest words; Claude's
+  recap in two lines, its age on hover (owner, 2026-11-27 9:46 AM); the goal read as progress,
+  "Next: <first item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`;
+  the row carries what is left and what was shown, not a done count, so there is no bar); one
+  timeline, newest first, in a box that scrolls (`activityTimeline`): your messages (›), the
+  agent's words and posts (·), an important post bold with ★, an ask (?) and, once you wrote after
+  it, the same ask struck through with "you replied"; tools and reasoning are the Active Session
+  sidebar's; what it made as a listed card's Made row with no label (one chip per app and
+  `+N more ▾`, fitted by `fitStrip`; owner, 2026-12-07: "we don't have to waste space by saying
+  made"), or the sidebar's tiles under Settings > What it made > Previews; and a reply box at the
+  bottom. It follows the front tab and nothing else: no ‹ › and no place among
   the tabs (owner video, 2026-11-07 0:04); Agents: Next Agent That Needs You (`nextNeedsYou`,
   `src/core/frontNav.ts`) is a command, and a two-finger sideways swipe over the card fronts
   it, or swiped back the tab in front before (`FrontHistory.back`), the card still following

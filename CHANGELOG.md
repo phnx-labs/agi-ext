@@ -14,6 +14,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   ⌥↑ and ⌥↓ flip through that agent's pages. ⌘S still hides the AGI panel while you browse.
 - `agents.links.tabs` has a new default, `beside`. It needs the `browser` API proposal (Agents: Let
   Agents Use the Built-in Browser); without it, links act as `reuse`, as before.
+- The pinned card leads with what the agent is doing now. Its title row says the state in words:
+  a breathing green dot and how long the turn has run, "Asks" and the wait, or "✓ Done" and the
+  age. Under it is one line picked by that state: what the agent is doing and the tool it runs,
+  its question and answers, or its latest words. A finished question no longer leads the card.
+- The recap is two lines, its age on hover. The goal reads "Next: <item> · 2 left" instead of a
+  "2 left" chip, with the whole goal on hover.
+- Activity is one timeline, newest first, with no heading and no Updates / + Messages / + Tools &
+  reasoning switch: your messages, the agent's words and updates, and its asks. An important update
+  is bold with ★, and an ask you answered stays struck through with "you replied". Tool calls and
+  reasoning are in the Active Session sidebar, which the panel icon in the title row opens (it
+  replaces "Open the sidebar ›").
+- What it made is the chips alone, without the "Made 12" label.
 
 ## [0.9.474] - Unreleased
 

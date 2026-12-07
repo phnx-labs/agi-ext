@@ -7,7 +7,7 @@ import {
   activityLine, onTicket, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
   sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
-  type SessionHere, type SessionLike, type SessionListPrefs, type ActivityMore, type CardThumb,
+  type SessionHere, type SessionLike, type SessionListPrefs, type CardThumb,
 } from './projectPanel'
 
 // Shapes captured from agents-cli 1.22.123 / linear-cli on 2026-10-08.
@@ -589,9 +589,10 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(html.indexOf('<div class="front-pin">')).toBeLessThan(html.indexOf('class="card'))
   expect(html).toMatch(/class="card st-working sel front"/)
-  // One title row: the logo, the title, the age (where it runs and the rest on its hover), ⧉ and ⋯; no ‹ ›, no tab number, no state word (owner video, 2026-11-07).
+  // One title row: the logo, the title, its state (a breathing dot and how long the turn has run), ⧉, the sidebar's icon and ⋯; no ‹ ›, no tab number (owner video, 2026-11-07; approved prototype, 2026-12-07).
   expect(html).toContain('<div class="top"><span class="ttl cp" data-keep data-ttl="T" data-rename="0"')
-  expect(html).toContain('<span class="sr">Running</span><span class="age" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window')
+  expect(html).toMatch(/<span class="sr">Running<\/span><span class="fst t-ok" role="img" aria-label="Running"><i><\/i><\/span><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window/)
+  expect(html).toContain('<span class="fc-acts"><button class="act" data-open-sidebar')
   expect(html).not.toContain('fc-step')
   expect(html).not.toContain('fc-where')
   expect(html).not.toContain('Tab 1 of 1')
@@ -603,6 +604,7 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   const bare = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })
   expect(bare.slice(bare.indexOf('<div class="front-pin">'), bare.indexOf('data-group='))).not.toContain('class="age')
   expect(bare).toContain('<span class="sr">Running</span>')
+  expect(bare.slice(bare.indexOf('<div class="front-pin">'), bare.indexOf('data-group='))).not.toContain('class="fst')
   // Pinned, and still in Open tabs with the selected rail, so switching tabs moves no card.
   expect(html.match(/data-session="live"/g)?.length).toBe(2)
   expect(html.slice(html.indexOf('data-group="here"'))).toMatch(/class="card st-working sel"[^>]*data-session="live"/)
@@ -642,32 +644,82 @@ test('⇅ Show > Open tabs off lists a tab here only while it asks', () => {
   expect(sessionCount(rows, HERE, prefs(), 'a').shown).toBe(3)
 })
 
-test('the pinned card: an ask from its own agent comes first, then Claude\'s recap with its age and every step in a box that scrolls, then its Made shelf and a reply box at the bottom', () => {
+test('the pinned card: an ask from its own agent leads, then Claude\'s recap in two lines, one timeline newest first, its Made shelf and a reply box at the bottom', () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const steps = [1, 2, 3, 4, 5].map((i) => ({ text: `step ${i}`, at: at(10 - i), ...(i === 4 ? { source: 'user' } : {}) }))
   const asking = row({ sessionId: 'q', tabHere: true, tabIndex: 3, phase: 'waiting', liveStatus: 'input_required', recap: { text: 'Fixed the save error; next is the release.', at: at(20) }, userTurns: [{ atMs: NOW - 30 * 60_000 }],
     attention: { key: 'zion/q/1', kind: 'question', state: 'open', openedAt: at(5), question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] }, timeline: { steps, earlier: { steps: 12 } } })
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
   const html = renderSessions([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
-  const order = ['class="ttl', 'data-ask="zion/q/1"', 'class="fc-recap"', '<time>20m</time>', 'Activity', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
+  const order = ['class="ttl', '<span class="fst t-warn">Asks</span><span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
   expect(order.every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toMatch(/class="card st-asks front"/)
   expect(html).toContain('data-choice="yes"')
   expect(html).not.toContain('before your last message')
-  // Every step, oldest first so the newest is at the bottom, after how many came before.
-  expect(html).toContain('<ol tabindex="0" aria-label="Activity, newest last" data-show="messages" data-noposts><li class="fc-earlier" data-k="msg">12 earlier steps</li>')
-  expect([1, 2, 3, 4, 5].map((i) => html.indexOf(`step ${i}<`)).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
-  expect(html).toContain('<span class="fc-you">You</span> step 4')
+  // The recap's age is on its hover only: no clock beside it.
+  expect(html).toContain('<div class="fc-recap" title="Claude&#39;s recap, 20 min ago\nFixed the save error; next is the release.">Fixed the save error; next is the release.</div>')
+  // Every step, newest first, then how many came before; no heading, no switch.
+  expect(html).toContain('<div class="fc-act"><ol tabindex="0" aria-label="What happened, newest first">')
+  expect([5, 4, 3, 2, 1].map((i) => html.indexOf(`step ${i}<`)).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
+  expect(html).toContain('<li class="fc-earlier">12 earlier steps</li></ol>')
+  expect(html).toMatch(/<li class="you"><time>[^<]*<\/time><span class="w">›<\/span><span class="fc-at">step 4<\/span><\/li>/)
   // You wrote after the recap: it is dimmed and its hover says so.
   const stale = renderSessions([{ ...asking, userTurns: [{ atMs: NOW - 60_000 }] }], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs() })
   expect(stale).toContain('<div class="fc-recap stale" title="Claude&#39;s recap, 20 min ago, before your last message')
-  expect(stale).not.toContain('Recap ·')
-  // No recap (another harness, or none yet): the agent's latest words, as on every card.
-  const plain = renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, lastResponse: 'Done with the docs.' })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: prefs() })
+  // No recap (another harness, or none yet): nothing in its place.
+  const plain = renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done with the docs.' })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: prefs() })
   expect(plain).not.toContain('fc-recap')
-  expect(plain).toContain('<div class="line said">Done with the docs.</div>')
+  expect(plain).toContain('<div class="fc-lead"><div class="line said">Done with the docs.</div></div>')
 })
 
+test('the pinned card leads with one line picked by its state: what it does and the tool it runs while working, the question while it asks, its latest words once idle (approved prototype, 2026-12-07)', () => {
+  const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
+  const base = { sessionId: 'f', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Checking whether the listing went live', at: at(1) }] }, userTurns: [{ atMs: NOW - 33_000 }] }
+  const draw = (o: Partial<SessionLike>) => renderSessions([row({ ...base, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs() })
+  const lead = (h: string) => h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-scroll">'))
+  const head = (h: string) => h.slice(h.indexOf('<div class="top">'), h.indexOf('<div class="fc-body">'))
+  const question = { key: 'k', kind: 'question', openedAt: at(4), question: { text: 'Submit the form?' }, choices: [{ id: 'yes', label: 'Yes' }] }
+  // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
+  const working = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173' })
+  expect(lead(working)).toBe('<div class="fc-lead"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
+  expect(head(working)).toContain(`<span class="fst t-ok" role="img" aria-label="Running"><i></i></span><span class="age run" data-since="${NOW - 33_000}"`)
+  expect(head(working)).toContain('>33s</span>')
+  // The lead line already says it, so the timeline does not repeat it.
+  expect(working.slice(working.indexOf('class="fc-act"'), working.indexOf('</ol>'))).not.toContain('Checking whether')
+  // Asks: the question and its answers, "Asks" and its wait on the title row.
+  const asking = draw({ phase: 'waiting', liveStatus: 'input_required', attention: { ...question, state: 'open' } })
+  expect(lead(asking)).toContain('data-ask="k"')
+  expect(lead(asking)).toContain('Submit the form?')
+  expect(lead(asking)).not.toContain('fc-doing')
+  expect(head(asking)).toMatch(/<span class="fst t-warn">Asks<\/span><span class="age wait" data-since="\d+"[^>]*>4m<\/span>/)
+  // The ask an agent raised with a blocked post still reads Asks on the pinned card.
+  const posted = draw({ phase: 'waiting', liveStatus: 'input_required', attention: { ...question, state: 'open' }, updates: [{ title: 'Submit the form?', detail: '', atMs: NOW - 4 * 60_000, level: 'blocked' }] })
+  expect(head(posted)).toContain('<span class="fst t-warn">Asks</span>')
+  // Idle with a passing done-check: its latest words, "✓ Done" and its age.
+  const idle = draw({ phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 12 * 60_000, doneVerdict: { state: 'done', gaps: [], at: at(12) } })
+  expect(lead(idle)).toBe('<div class="fc-lead"><div class="line said">Checking whether the listing went live</div></div>')
+  expect(head(idle)).toMatch(/<span class="fst t-ok" title="Idle · its done-check passed">✓ Done<\/span><span class="age" title="[^"]*">12m<\/span>/)
+  // Working past a question it asked: never the question (it follows the state, not a leftover item).
+  const past = draw({ phase: 'running', liveStatus: 'running', attention: { ...question, state: 'answered' } })
+  expect(past).not.toContain('data-ask=')
+  expect(lead(past)).toContain('class="fc-doing"')
+})
+
+test("the pinned card's goal reads as progress: the next item and how many are left, the judge's whole read on hover; met says so", () => {
+  const goal = { state: 'partly' as const, statement: 'Get Rush listed', left: ['Cursor listing published', 'OpenAI plugin submitted'], proof: ['Claude connector submitted'] }
+  const draw = (g: typeof goal | undefined, cards?: Partial<CardSettings>) => {
+    const h = renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 1, turnVerdict: g && { kind: 'done', quote: '', choices: [], atMs: NOW - 60_000, goal: g } })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
+    return h.slice(0, h.indexOf('<section'))
+  }
+  const partly = draw(goal)
+  expect(partly).toContain('<div class="fc-latest"><div class="fc-goal" title="Goal: Get Rush listed\nLeft: Cursor listing published; OpenAI plugin submitted\nShown: Claude connector submitted"><span class="next">Next: Cursor listing published</span><span class="left">· 2 left</span></div></div>')
+  // Not a warning chip on the title row.
+  expect(partly).not.toContain('vchip')
+  expect(draw({ ...goal, left: ['Cursor listing published'] })).toContain('<span class="next">Next: Cursor listing published</span></div>')
+  expect(draw({ ...goal, state: 'met', left: [] })).toContain('<span class="gm">✓ Goal met</span>')
+  expect(draw(undefined)).not.toContain('fc-goal')
+  expect(draw(goal, { verdict: false })).not.toContain('fc-goal')
+})
 test('a finished turn shows the CLI done verdict on the title row (last on the title row; right after the title on the pinned card), never a new row; nothing while it works or asks, or with no verdict', () => {
   const at = new Date(NOW - 5 * 60_000).toISOString()
   const open = { state: 'open' as const, gaps: ['open-pr', 'keep-moving'], at }
@@ -705,7 +757,7 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
   const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
-  expect(pinned).toContain('title="T\nClick to copy its title, session id, machine and recap">T</span><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span>')
+  expect(pinned).toContain('title="T\nClick to copy its title, session id, machine and recap">T</span><span class="sr">Not done</span><span class="fst t-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span>')
   expect(pinned).toContain('<span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6\nTab: tab 1 in this window')
   expect(front(row({ sessionId: 'w', tabHere: true, tabIndex: 1 }))).not.toContain('vchip')
 })
@@ -986,83 +1038,51 @@ test('a card never shows your own message as the agent\'s words', () => {
   expect(html).not.toContain('now ship it')
 })
 
-test("the pinned card's Activity shows the agent's updates in place, tinted by level, and its header picks what it shows (owner, 2026-12-07)", () => {
+test("the pinned card's timeline: newest first, your messages, its words and posts, an important post bold with ★, an answered ask struck through; no heading and no switch (approved prototype, 2026-12-07)", () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const live = row({
     sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1, lastResponse: 'Merged.',
-    timeline: { steps: [{ text: 'Opening the PR', at: at(50) }, { text: 'Merged.', at: at(5) }] },
+    timeline: { steps: [{ text: 'Opening the PR', at: at(50) }, { text: 'go on', at: at(30), source: 'user' }, { text: 'Merged.', at: at(5) }] },
     updates: [{ title: 'Merge refused', detail: 'needs your words', atMs: NOW - 40 * 60_000, level: 'blocked' }, { title: 'Shipped 1.2.3', detail: 'npm and Open VSX', atMs: NOW - 10 * 60_000, level: 'important' }],
-    userTurns: [{ atMs: NOW - 60 * 60_000, text: 'go' }],
+    userTurns: [{ atMs: NOW - 30 * 60_000, text: 'go on' }],
   })
-  const draw = (p: Partial<ReturnType<typeof prefs>> = {}, more?: ActivityMore) => renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(p), activityMore: () => more })
-  const pin = (html: string) => html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
-  const act = pin(draw())
-  expect(act).toContain('data-show="messages"')
-  expect(act).toContain('data-activity="messages" aria-pressed="true"')
-  // Oldest first: a step, the blocked post (you have not written since), the important post, the newest step.
-  const order = ['Opening the PR', 'Merge refused', 'Shipped 1.2.3', 'Merged.'].map((t) => act.indexOf(t))
+  const draw = (r: SessionLike, cards?: Partial<CardSettings>) => renderSessions([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
+  const pinOf = (html: string) => html.slice(0, html.indexOf('<section'))
+  const tl = (html: string) => html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
+  const html = draw(live)
+  // Newest first; "Merged." is the lead line, so the timeline starts under it.
+  const order = ['Shipped 1.2.3', 'go on', 'Merge refused', 'Opening the PR'].map((t) => tl(html).indexOf(t))
   expect(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1]!))).toBe(true)
-  expect(act).toMatch(/<li class="au lv-blocked" data-k="upd"[^>]*><time>[^<]*<\/time><span class="fc-at"><span class="au-k">Blocked<\/span> <b>Merge refused<\/b><span class="au-d">needs your words<\/span>/)
-  expect(act).toContain('<li class="au lv-important" data-k="upd"')
-  // The pinned card draws no separate update line: Activity holds it.
-  const front = draw().slice(0, draw().indexOf('<section'))
-  expect(front).not.toContain('class="line upd')
-  expect(draw().slice(draw().indexOf('<section'))).toContain('class="line upd lv-important"')
-  // A message after the blocked post reads it as an ordinary update.
-  const answered = renderSessions([{ ...live, userTurns: [{ atMs: NOW - 20 * 60_000, text: 'ok' }] }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
-  expect(pin(answered)).not.toContain('lv-blocked')
-  expect(pin(draw({ activity: 'updates' }))).toContain('data-show="updates"')
-  // Updates with posts: only the posts show; no caption, no messages.
-  const withPosts = draw({ activity: 'updates' })
-  expect(pin(withPosts)).not.toContain('data-noposts')
-  expect(withPosts).not.toContain('class="fc-fallback"')
-  // Updates with no post: the + Messages view under one caption, the Updates choice kept.
-  const card = (r: typeof live) => renderSessions([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'updates' }) })
-  const quiet = card({ ...live, updates: undefined })
-  expect(pin(quiet)).toContain('data-show="updates" data-noposts')
-  expect(pin(quiet)).toContain('data-activity="updates" aria-pressed="true"')
-  expect(quiet).toContain('<div class="fc-fallback">No posts yet; showing its messages</div><ol')
-  expect(pin(quiet)).toContain('<li data-k="msg" class="">')
-  expect(pin(quiet)).toContain('Merged.')
-  expect(pin(quiet)).not.toContain('No updates from this agent yet.')
-  // Neither posts nor messages: the one empty line, no caption.
-  const empty = card({ ...live, updates: undefined, timeline: { steps: [] } })
-  expect(pin(empty)).toContain('<li class="fc-earlier" data-k="none">No updates from this agent yet.</li>')
-  expect(pin(empty)).not.toContain('data-noposts')
-  expect(empty).not.toContain('class="fc-fallback"')
-  // Another view with nothing to show hides the box, as before the fallback.
-  const quietMsgs = renderSessions([{ ...live, updates: undefined, timeline: { steps: [] } }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }) })
-  expect(pin(quietMsgs)).toContain('data-show="messages" hidden')
-  expect(pin(quietMsgs)).not.toContain('No updates from this agent yet.')
-  // + Tools & reasoning: what a click loaded, in time order; a failed call is marked.
-  const all = pin(draw({}, { items: [{ at: at(30), text: 'Bash: gh pr merge 7179', kind: 'tool', bad: true }, { at: at(29), text: 'The merge needs a review first', kind: 'thinking' }] }))
-  expect(all).toContain('data-show="all"')
-  expect(all).toContain('data-activity="all" aria-pressed="true"')
-  expect(all).toContain('<li class="tool bad" data-k="more"><time>')
-  expect(all.indexOf('gh pr merge 7179')).toBeGreaterThan(all.indexOf('Merge refused'))
-  expect(all.indexOf('gh pr merge 7179')).toBeLessThan(all.indexOf('Shipped 1.2.3'))
-  expect(pin(draw({}, { loading: true }))).toContain('Loading tool calls and reasoning…')
+  expect(tl(html)).not.toContain('Merged.')
+  expect(tl(html)).toMatch(/<li class="imp" title="Important from the agent\nShipped 1.2.3\n\nnpm and Open VSX"><time>[^<]*<\/time><span class="w">★<\/span><span class="fc-at">Shipped 1.2.3 · npm and Open VSX<\/span><\/li>/)
+  expect(tl(html)).toMatch(/<li class="you"><time>[^<]*<\/time><span class="w">›<\/span><span class="fc-at">go on<\/span><\/li>/)
+  // You wrote after the blocked post: the ask stays, struck through, with "you replied".
+  expect(tl(html)).toMatch(/<li class="asked" title="Blocked from the agent[^"]*"><time>[^<]*<\/time><span class="w">\?<\/span><span class="fc-at"><s>Merge refused<\/s> you replied<\/span><\/li>/)
+  expect(tl(html)).toMatch(/<li><time>[^<]*<\/time><span class="w">·<\/span><span class="fc-at">Opening the PR<\/span><\/li>/)
+  // No heading, no switch, no level labels; the sidebar is the header's icon.
+  for (const gone of ['>Activity<', 'data-activity', 'fc-seg', 'Open the sidebar ›', 'au-k', 'IMPORTANT', 'class="line upd']) expect(pinOf(html)).not.toContain(gone)
+  expect(pinOf(html)).toContain('data-open-sidebar')
+  // The listed card keeps its update line.
+  expect(html.slice(html.indexOf('<section'))).toContain('class="line upd lv-important"')
+  // Not answered yet, and not the open ask the lead line holds: an ask row, not struck.
+  const open = draw({ ...live, userTurns: [{ atMs: NOW - 60 * 60_000 }] })
+  expect(tl(open)).toMatch(/<li class="ask" title="Blocked from the agent[^"]*"><time>[^<]*<\/time><span class="w">\?<\/span><span class="fc-at">Merge refused<\/span><\/li>/)
+  // Settings > A card shows > Activity off: no timeline; the newest post keeps its line above the recap.
+  const off = pinOf(draw(live, { activity: false }))
+  expect(off).not.toContain('class="fc-act"')
+  expect(off).toContain('<div class="fc-latest"><div class="line upd lv-important"')
+  // Nothing to show: the box is there, hidden, so the patch still pairs it by position.
+  expect(pinOf(draw({ ...live, updates: undefined, timeline: { steps: [] } }))).toContain('<div class="fc-act"><ol tabindex="0" aria-label="What happened, newest first" hidden></ol></div>')
 })
-
-test('+ Tools & reasoning keeps to the window the steps and updates cover', () => {
-  const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
-  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Started', at: at(30) }] } })
-  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), activityMore: () => ({ items: [{ at: at(600), text: 'Bash: an old call', kind: 'tool' }, { at: at(20), text: 'Bash: a recent call', kind: 'tool' }] }) })
-  expect(html).toContain('a recent call')
-  expect(html).not.toContain('an old call')
-})
-
-test("Activity marks each day when it spans more than one, naming the kinds under it so a view can hide an empty day", () => {
+test('the timeline marks each day when it spans more than one, the newest day first', () => {
   const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1,
-    timeline: { steps: [{ text: 'Today’s step', at: new Date(NOW - 60_000).toISOString() }] },
+    timeline: { steps: [{ text: 'Today’s message', at: new Date(NOW - 60_000).toISOString(), source: 'user' }] },
     updates: [{ title: 'Yesterday’s post', detail: '', atMs: NOW - 30 * 3_600_000, level: 'milestone' }] })
   const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
-  expect(html.match(/<li class="fc-day" data-has="upd">[^<]+<\/li><li class="au lv-milestone"/)).toBeTruthy()
-  expect(html.match(/<li class="fc-day" data-has="msg">[^<]+<\/li><li data-k="msg"/)).toBeTruthy()
+  expect(html).toMatch(/<li class="fc-day">[^<]+<\/li><li class="you">.*<li class="fc-day">[^<]+<\/li><li title="Update from the agent/)
   const oneDay = renderSessions([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(oneDay).not.toContain('fc-day')
 })
-
 test('a screenshot you pasted shows as its thumbnail in the pinned card Activity, and stays text when not here', () => {
   const path = 'zion:/Users/muqsit/.agents/.history/attachments/CleanShot-2026-12-07-at-10.03.25-AM.png'
   const live = row({
@@ -1070,7 +1090,7 @@ test('a screenshot you pasted shows as its thumbnail in the pinned card Activity
     timeline: { steps: [{ text: `${path} - tested it and it worked..`, at: new Date(NOW - 60_000).toISOString(), source: 'user' }] },
   })
   const draw = (pastedImage?: (p: string) => CardThumb | undefined) => {
-    const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }), pastedImage })
+    const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), pastedImage })
     return html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
   }
   const asked: string[] = []
@@ -1083,7 +1103,7 @@ test('a screenshot you pasted shows as its thumbnail in the pinned card Activity
   // Only the path itself: a path-like word before it, or a fraction, keeps your words.
   const two = row({ ...live, timeline: { steps: [{ text: `fix src/core/foo.ts, the 1/2 case, then see ${path} and /Users/me/.agents/.history/attachments/b.png ok`, at: new Date(NOW - 60_000).toISOString(), source: 'user' }] } })
   const seen: string[] = []
-  const html = renderSessions([two], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ activity: 'messages' }), pastedImage: (p: string) => { seen.push(p); return { path: p, label: 'x', uri: 'u' } } })
+  const html = renderSessions([two], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), pastedImage: (p: string) => { seen.push(p); return { path: p, label: 'x', uri: 'u' } } })
   expect(seen).toEqual([path, '/Users/me/.agents/.history/attachments/b.png'])
   expect(html).toContain('fix src/core/foo.ts, the 1/2 case, then see')
   expect(html).toContain('ok</span>')
@@ -1091,7 +1111,7 @@ test('a screenshot you pasted shows as its thumbnail in the pinned card Activity
   expect(draw(() => undefined)).toContain('zion:/Users/muqsit/.agents/.history/attachments/CleanShot-2026-12-07-at-10.03.25-AM.png - tested it')
 })
 
-test("the pinned card's Made row is the listed card's: one chip per app and +N more, under Made N; Previews keeps the tiles (owner, 2026-12-07)", () => {
+test("the pinned card's Made row is the listed card's: one chip per app and +N more, with no Made label; Previews keeps the tiles (owner, 2026-12-07)", () => {
   const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1 })
   const page = (n: number) => ({ kind: 'page' as const, key: `/a/p${n}.html`, path: `/a/p${n}.html`, label: `Compaction draft v${n}`, tip: 'x', mention: false, created: true, atMs: NOW - n * 60_000, read: 'changed' as const })
   const made = { prs: [], ticket: null, folders: [], items: [page(1), page(2), page(3)] }
@@ -1101,7 +1121,8 @@ test("the pinned card's Made row is the listed card's: one chip per app and +N m
     return html.slice(0, html.indexOf('<section'))
   }
   const chips = draw()
-  expect(chips).toContain('<div class="fc-made fc-strip"><span class="made-l">Made <span>3</span></span><div class="cstrip">')
+  expect(chips).toContain('<div class="fc-made fc-strip"><div class="cstrip">')
+  expect(chips).not.toContain('made-l')
   expect(chips).toContain('Compaction draft v1')
   expect(chips).not.toContain('data-made=')
   const tiles = draw({ made: 'previews' })

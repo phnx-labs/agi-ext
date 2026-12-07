@@ -99,16 +99,18 @@ test('the pinned card takes a new recap and step while its reply box keeps the d
   expect(root.querySelector('.card.front textarea') === (input as unknown)).toBe(true)
   expect(input.value).toBe('half a sentence')
   expect(root.querySelector('.card.front .reply-box')!.classList.contains('listening')).toBe(true)
-  expect(root.querySelector('.fc-rt')!.textContent).toBe('Second recap.')
-  expect(root.querySelector('.fc-act')!.textContent).toContain('step two')
+  expect(root.querySelector('.fc-recap')!.textContent).toBe('Second recap.')
+  // The newest step is what it is doing now, in the lead line; the one before it moves into the timeline.
+  expect(root.querySelector('.fc-lead')!.textContent).toContain('step two')
+  expect(root.querySelector('.fc-act')!.textContent).toContain('step one')
 })
 
-test('a recap reads as a step with its age and no label; older than your last message, it is dimmed and its hover says so', () => {
+test('a recap is its words alone, its age on hover; older than your last message, it is dimmed and its hover says so', () => {
   const html = (lastUser: number) => renderSessionCard(row({ sessionId: 'f', tabHere: true, recap: { text: 'R', at: new Date(NOW - 600_000).toISOString() }, userTurns: [{ atMs: lastUser }] }), sessionPlace(row({ tabHere: true }), HERE), NOW, { selected: false, front: true, pinned: true, thumbs: [], made: null, here: HERE })
   const root = document.createElement('main')
   patchChildren(root, html(NOW - 60_000))
   expect(root.querySelector('.fc-recap')!.classList.contains('stale')).toBe(true)
-  expect(root.querySelector('.fc-recap')!.textContent).toBe('10mR')
+  expect(root.querySelector('.fc-recap')!.textContent).toBe('R')
   expect(root.querySelector('.fc-recap')!.getAttribute('title')).toBe("Claude's recap, 10 min ago, before your last message\nR")
   patchChildren(root, html(NOW - 900_000))
   expect(root.querySelector('.fc-recap')!.classList.contains('stale')).toBe(false)
