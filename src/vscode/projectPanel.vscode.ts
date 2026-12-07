@@ -85,7 +85,7 @@ import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
 import { notifyAgentPanelSessionUpdate } from './agentPanel.vscode';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { MADE_APP_WORDS, MADE_CARET, madeItems } from '../core/madeRow';
+import { MADE_CARET, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -1807,7 +1807,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .cstrip > .chip .mt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .cstrip > .mx { display: none; }
   .chip.mi.mover { padding: 1px 2px; } .mover > .mmore > summary { border-left: 0; padding: 0 3px 0 4px; }
-  .mmenu .mrow + .mhd { margin-top: 4px; border-top: 1px solid var(--r-edge); padding-top: 7px; }
   .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
   .chip.mi:hover { border-color: var(--r-caption); }
   .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
@@ -1817,8 +1816,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); } :is(.chip.mi, .mmenu) .mw.pr-merged { color: var(--r-merged); }
   /* What this session made (prototype v2, owner 2026-12-07): a 2px edge in the "N left" badge's
      gold and a bold title, on its rows and on a chip it leads; what it only touched is muted. */
-  .chip.mi.mine { box-shadow: inset 2px 0 0 var(--r-warn); }
-  .mmenu .mrow.mine { box-shadow: inset 2px 0 0 var(--r-warn); }
   .mmenu .mrow.mine .mrt { font-weight: 650; color: var(--r-text); }
   .mmenu .mrow.tch .mrt { font-weight: 400; color: var(--r-caption); }
   .mmenu .mnum { font-weight: 500; color: var(--r-caption); font-family: var(--vscode-editor-font-family); }
@@ -1832,7 +1829,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .mmore > summary::-webkit-details-marker { display: none; } .mmore > summary:hover, .mmore[open] > summary { color: var(--r-text); }
   .mmore .car { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   .mmenu { position: fixed; z-index: 1000; width: min(420px, calc(100vw - 26px)); padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
-  .mmenu .mhd { padding: 4px 7px 3px; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--r-caption); }
   .mmenu .mrow { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border-radius: 6px; color: var(--r-text-2); text-decoration: none; font-size: 11.5px; }
   .mmenu .mrow:hover, .mmenu .mrow:focus-visible { background: color-mix(in srgb, var(--r-text) 7%, transparent); outline: none; }
   .mmenu .mrt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3732,7 +3728,7 @@ ${MADE_SCRIPT}
     const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, Math.min(8, t.length));
     return Math.ceil(r.getBoundingClientRect().width + 0.9 * parseFloat(getComputedStyle(el).fontSize));
   }
-  const MADE_CARET = ${JSON.stringify(MADE_CARET)}, MADE_APP_WORDS = ${JSON.stringify(MADE_APP_WORDS)};
+  const MADE_CARET = ${JSON.stringify(MADE_CARET)};
   // A plain chip (a card with no Made read yet, or the ticket) becomes one row: its mark, its
   // words and its link, so a click on the row opens it as the chip did.
   function plainRow(c) {
@@ -3748,17 +3744,11 @@ ${MADE_SCRIPT}
     r.append(icon, words);
     return r;
   }
-  const appOfPlain = (c) => (c.dataset.openTicket ? 'ticket' : c.dataset.artifact ? 'page' : 'pr');
   function fillMover(mover, moved) {
     const menu = mover.querySelector('.mmenu'); menu.textContent = '';
-    const plain = new Map();
     for (const c of moved) {
       const list = c.querySelector('.mmenu');
       if (list) { for (const n of list.children) menu.appendChild(n.cloneNode(true)); continue; }
-      const app = appOfPlain(c);
-      if (!plain.has(app)) { const hd = document.createElement('div'); hd.className = 'mhd'; menu.appendChild(hd); plain.set(app, { hd, n: 0 }); }
-      const g = plain.get(app); g.n++;
-      g.hd.textContent = MADE_APP_WORDS[app] + ' · ' + g.n;
       menu.appendChild(plainRow(c));
     }
   }

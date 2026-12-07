@@ -192,10 +192,7 @@ const commitWords = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
 /** The app a Made item lives in; each is one chip on the row, in this order (the approved prototype of 2026-12-07). */
 export type MadeApp = 'shared' | 'pr' | 'page';
 /** Each app's heading in a list; a ticket chip moved into the row's overflow is headed Tickets. */
-export const MADE_APP_WORDS: Record<MadeApp | 'ticket', string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs', ticket: 'Tickets' };
-
-/** Each app's two list headings: what this session made, then what it only acted on or linked. */
-const SECTION_WORDS: Record<MadeApp, [string, string]> = { pr: ['Opened by this session', 'Touched'], shared: ['Created', 'Linked'], page: [MADE_APP_WORDS.page, MADE_APP_WORDS.page] };
+const MADE_APP_WORDS: Record<MadeApp | 'ticket', string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs', ticket: 'Tickets' };
 
 /** One app's items, its lead first: what its latest reply names, then `madeItems`' own order. */
 export interface MadeGroup { app: MadeApp; items: MadeItem[] }
@@ -240,16 +237,15 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
     const title = i.name ? `<span class="mnum">${escapeHtml(i.label)}</span> ${escapeHtml(i.name)}` : escapeHtml(i.label);
     return `<a class="mrow r-${i.read} ${i.created ? 'mine' : 'tch'}" href="#" role="menuitem" ${openAttrs(i)} title="${escapeHtml(tipOf(i, now))}">${icon(i)}<span class="mrt">${title}</span>${facts(i)}</a>`;
   };
-  // What this session made leads the list under its own heading, then what it only touched or linked.
-  const mine = g.items.filter((i) => i.created), others = g.items.filter((i) => !i.created);
-  const [mineWords, otherWords] = SECTION_WORDS[g.app];
-  const section = (words: string, items: MadeItem[]) => (items.length ? `<div class="mhd">${escapeHtml(words)} · ${items.length}</div>${items.map(row).join('')}` : '');
-  const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}>${section(mineWords, mine)}${section(otherWords, others)}</div>`;
+  // One row per item and nothing else (owner, 2026-12-07: no headings); what this session made
+  // comes first, in bold, then what it only touched or linked, muted.
+  const rows = [...g.items.filter((i) => i.created), ...g.items.filter((i) => !i.created)].map(row).join('');
+  const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}>${rows}</div>`;
   const more = rest.length
     ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${MADE_APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${MADE_APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
     : menu(true);
   // When the row is short of room, whole chips move into its one trailing +N ▾: the ticket and
   // pages first, shared pages next, a PR chip last (fitStrip in the page script).
   const fold = ` data-fold="${g.app === 'page' ? 1 : g.app === 'shared' ? 2 : 3}"`;
-  return `<span class="chip mi mg ${g.app}${lead.created ? ' mine' : ''}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
+  return `<span class="chip mi mg ${g.app}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }

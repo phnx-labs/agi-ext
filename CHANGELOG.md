@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.474] - Unreleased
+
+- A Made chip's `+N ▾` list, and the row's `+N more ▾`, is one row per item again: no "Opened by
+  this session", "Touched" or "Pages and docs" headings, and no gold edge beside what the session
+  made. What it made still comes first, in bold.
+
 ## [0.9.473] - Unreleased
 
 - The pinned card shows what the session made the way a listed card does: "Made 13", then one

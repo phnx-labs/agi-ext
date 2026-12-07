@@ -81,15 +81,15 @@ test('the row’s prFacts give each PR its word, commits and last change; a crea
   expect(html).toContain('<span class="mf"><span class="mw">Closed</span></span>');
 });
 
-test('a PR menu lists what this session opened first, gold-edged with its facts, then what it touched, by the action', () => {
+test('a PR menu is one row per PR, no headings: what this session opened first, bold with its facts, then what it touched, by the action', () => {
   const [pr] = madeGroups(factRow());
   const html = madeChip(pr!, NOW, (m) => mergeRing(m, 'squash'));
-  // The chip leads with a PR it opened, so the chip carries the gold edge.
-  expect(html).toStartWith('<span class="chip mi mg pr mine" data-fold="3">');
+  expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
   const menu = html.slice(html.indexOf('<div class="mmenu"'));
-  const opened = menu.indexOf('<div class="mhd">Opened by this session · 2</div>'), touched = menu.indexOf('<div class="mhd">Touched · 1</div>');
-  expect(opened).toBeGreaterThan(-1);
-  expect(touched).toBeGreaterThan(opened);
+  expect(menu).not.toContain('mhd');
+  const touched = menu.indexOf('<a class="mrow r-new tch"');
+  expect(menu.lastIndexOf(' mine"')).toBeLessThan(touched);
+  expect(touched).toBeGreaterThan(-1);
   expect(menu).toContain('<a class="mrow r-new mine" href="#" role="menuitem" data-url="https://github.com/o/r/pull/580"');
   expect(menu).toContain('<span class="mrt"><span class="mnum">#580</span> The stop judge also judges the goal</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mcm">1 commit</span><span class="msep">·</span><span class="mra">23h</span></span>');
   expect(menu).toContain('<span class="mf"><span class="mw pr-merged">Merged</span><span class="msep">·</span><span class="mcm">3 commits</span><span class="msep">·</span><span class="mra">2h</span></span>');
@@ -162,8 +162,8 @@ test('one chip per app: its lead is what the reply names, then the newest; +N �
   expect(share).toContain('<span class="mic"><svg class="ic mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#svc-rush"/></svg><i class="rd" aria-hidden="true"></i></span>');
   expect(share).toContain('<summary title="2 more shared pages" aria-label="Show all 3 shared pages">+2');
   // None of these is the session's own page: they are its Linked pages.
-  expect(share).toContain('<div class="mhd">Linked · 3</div>');
-  expect(share).not.toContain('Created ·');
+  expect(share).not.toContain('mhd');
+  expect(share).not.toContain(' mine"');
   expect(share.match(/class="mrow /g)).toHaveLength(3);
   expect(share).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
   // The lead PR has its word in its color; the menu names each PR with its title, word and age.
@@ -181,12 +181,12 @@ test('a single item is its chip alone, a ready lead PR with Review’s ring, and
   const [ready] = madeGroups(madeItems(base({ prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }] })));
   const html = madeChip(ready!, NOW, ring);
   // A PR folds last and whole when the row is short of room; a page folds first.
-  expect(html).toStartWith('<span class="chip mi mg pr mine" data-fold="3">');
+  expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
   expect(html).toContain('<span class="mn">#6779</span><span class="mw pr-ok">Ready</span></a>');
   expect(html).toContain('data-merge-repo="phnx-labs/rush" data-merge-number="6779" data-merge-sha="abc1234"');
   expect(html).not.toContain('mmore');
   const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, created: true, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
-  expect(page).toStartWith('<span class="chip mi mg page mine" data-fold="1">');
+  expect(page).toStartWith('<span class="chip mi mg page" data-fold="1">');
   expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span></a>');
   expect(page).toContain('title="x\nChanged since you opened it\nChanged 2m ago"');
 });
@@ -228,11 +228,11 @@ test('shared pages lead the row, newest share first; a link with a page’s fold
   expect(chip).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/home-one-page"');
   expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
   expect(chip).toContain('<span class="mrt">Pricing notes</span>');
-  // The page's own share is Created, gold-edged and first; the other link is Linked, muted.
-  expect(chip).toStartWith('<span class="chip mi mg shared mine"');
+  // The page's own share comes first, bold; the other link after it, muted; no headings.
+  expect(chip).toStartWith('<span class="chip mi mg shared"');
   const menu = chip.slice(chip.indexOf('<div class="mmenu"'));
-  expect(menu.indexOf('<div class="mhd">Created · 1</div>')).toBeGreaterThan(-1);
-  expect(menu.indexOf('<div class="mhd">Linked · 1</div>')).toBeGreaterThan(menu.indexOf('Home, one page'));
+  expect(menu).not.toContain('mhd');
+  expect(menu.indexOf('pricing-notes')).toBeGreaterThan(menu.indexOf('home-one-page'));
   expect(menu).toContain('<a class="mrow r-new mine" href="#" role="menuitem" data-url="https://share.getrush.ai/me/home-one-page"');
   expect(menu).toContain('<a class="mrow r-new tch" href="#" role="menuitem" data-url="https://share.getrush.ai/me/pricing-notes"');
   // A page outside .agents/artifacts never takes a share by its folder name.
