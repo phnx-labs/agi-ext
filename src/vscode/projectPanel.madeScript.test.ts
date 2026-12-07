@@ -40,9 +40,9 @@ const sent: { type: string; sessionId?: string; url?: string }[] = [];
 const script = page.match(/<script[^>]*>([\s\S]*?)<\/script[^>]*>/i)![1];
 const main = document.querySelector('main') as unknown as HTMLElement;
 (window.HTMLElement.prototype as unknown as { animate(): unknown }).animate = function () { return {}; };
-new Function('window', 'document', 'acquireVsCodeApi', 'CSS', 'IntersectionObserver', 'innerWidth', 'innerHeight', script)(
+new Function('window', 'document', 'acquireVsCodeApi', 'CSS', 'IntersectionObserver', 'innerWidth', 'innerHeight', 'getComputedStyle', script)(
   window, document, () => ({ postMessage: (m: { type: string }) => sent.push(m), getState: () => ({}), setState: () => undefined }), { escape: (s: string) => s.replace(/["\\]/g, '\\$&') },
-  class { observe() { /* the thumbnails are not under test */ } unobserve() { /* noop */ } disconnect() { /* noop */ } }, 800, 600,
+  class { observe() { /* the thumbnails are not under test */ } unobserve() { /* noop */ } disconnect() { /* noop */ } }, 800, 600, window.getComputedStyle.bind(window),
 );
 const deliver = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data }));
 const $ = (sel: string) => main.querySelector(sel) as unknown as HTMLElement;
@@ -110,27 +110,121 @@ test('a row opens its page, is reported seen, and closes the list', async () => 
   expect(list('b').open).toBe(false);
 });
 
-// A card with no Made read yet draws its PRs, ticket and folder as plain chips. Each carries a
-// fold priority, so a narrow row folds the ticket, the folder and then the second PR to their
-// marks, and the first PR keeps its whole number. happy-dom lays nothing out, so the strip's
-// widths come from one fixed model: an icon and padding per chip plus 6.5 px per drawn character.
-test('a card with no Made read yet folds its PRs, ticket and folder instead of clipping them', () => {
+// happy-dom lays nothing out, so a strip's widths come from one fixed model: an icon and padding
+// per drawn chip plus 6.5 px per drawn character, 4 px between chips; a moved chip draws nothing.
+const drawnText = (c: HTMLElement) => {
+  const parts = [...c.querySelectorAll(':scope > .mgo, :scope > .mmore > summary')].map((t) => t.textContent ?? '');
+  return parts.length ? parts.join('') : (c.textContent ?? '').trim();
+};
+const shown = (strip: HTMLElement) => ([...strip.children] as unknown as HTMLElement[]).filter((c) => !c.classList.contains('mx'));
+// Every strip is that wide: a patch replaces a fitted strip, and the new one must measure too.
+let stripWidth = 0;
+const proto = window.HTMLElement.prototype;
+for (const [name, strip] of [['clientWidth', () => stripWidth], ['scrollWidth', (s: HTMLElement) => shown(s).reduce((w, c, i) => w + 24 + drawnText(c).length * 6.5 + (i ? 4 : 0), 0)]] as const) {
+  const mine = Object.getOwnPropertyDescriptor(proto, name);
+  const own = mine ?? Object.getOwnPropertyDescriptor(window.Element.prototype, name)!;
+  Object.defineProperty(proto, name, { configurable: true, get(this: HTMLElement) { return this.classList?.contains('cstrip') ? strip(this) : own.get!.call(this); } });
+  // happy-dom shares its element classes between windows, so the next test file gets them back.
+  afterAll(() => { if (mine) Object.defineProperty(proto, name, mine); else delete (proto as unknown as Record<string, unknown>)[name]; });
+}
+const sizeStrip = (strip: HTMLElement, width: number) => {
+  stripWidth = width;
+  delete strip.dataset.fit;
+};
+const mover = (strip: HTMLElement) => strip.querySelector(':scope > .mover') as unknown as HTMLElement;
+const moverList = (strip: HTMLElement) => mover(strip).querySelector('.mmore') as unknown as HTMLDetailsElement;
+const menuOf = (strip: HTMLElement) => ([...mover(strip).querySelectorAll('.mmenu > *')] as unknown as HTMLElement[])
+  .map((n) => (n.classList.contains('mhd') ? `# ${n.textContent}` : n.querySelector('.mrt')!.textContent ?? ''));
+// Every chip left in the row shows words, never a bare icon.
+const noBareIcon = (strip: HTMLElement) => expect(shown(strip).filter((c) => !drawnText(c).trim())).toEqual([]);
+
+// A card whose shared pages lead and whose PRs, ticket and page do not fit: they move whole into
+// one trailing +4 ▾ (2 PRs, the ticket, the page), whose list names each under its app.
+const prUrl = (n: number) => `https://github.com/phnx-labs/agents-cli/pull/${n}`;
+const fullMade = (s: Row) => ({
+  prs: [], ticket: 'PHNX-4705', folders: [],
+  items: madeItems({
+    prs: [{ url: prUrl(7219), ownerRepo: 'phnx-labs/agents-cli', number: 7219 }, { url: prUrl(243), ownerRepo: 'phnx-labs/agents-cli', number: 243 }],
+    touched: [], said: '',
+    files: [{ path: '/w/.agents/artifacts/2026-12-07/release-notes/index.html', name: 'index.html', title: 'Release notes', editedAtMs: NOW - 5 * 60_000 }],
+    shared: [share(s.sessionId, 'one', 1), share(s.sessionId, 'two', 2), share(s.sessionId, 'three', 3)],
+    fact: (k: string) => (k === prUrl(7219) ? { url: prUrl(7219), slug: 'phnx-labs/agents-cli', number: 7219, title: 'Sixtyfour: finish its setup', word: 'Conflicts', tone: 'bad' as const, ready: false, atMs: NOW - 3_600_000 } : undefined),
+    known: [], opened: () => undefined, since: NOW - 86_400_000,
+  }),
+});
+const full = () => renderSessions([row('f', 0, { ticket: 'PHNX-4705', lastResponse: `Update ${tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: fullMade });
+const fullStrip = () => $('.card[data-session="f"] .cstrip');
+const redraw = () => { tick++; deliver({ type: 'html', tab: 'sessions', html: full() }); };
+
+test('chips that do not fit move whole into one +N ▾ whose list names them under their apps', () => {
+  deliver({ type: 'html', tab: 'sessions', html: full() });
+  sizeStrip(fullStrip(), 180);
+  redraw();
+  const strip = fullStrip();
+  expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
+  expect(shown(strip).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mover']);
+  expect(drawnText(mover(strip))).toBe('+4 more');
+  expect(menuOf(strip)).toEqual(['# Pull requests · 2', '#7219 Sixtyfour: finish its setup', '#243', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', 'Release notes']);
+  // A PR's word keeps its color in the list.
+  expect((mover(strip).querySelector('.mrow .mw.pr-bad') as unknown as HTMLElement).textContent).toBe('Conflicts');
+  noBareIcon(strip);
+});
+
+test('with room for everything there is no +N ▾ and every chip stays in the row', () => {
+  sizeStrip(fullStrip(), 2000);
+  redraw();
+  expect(shown(fullStrip()).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mg pr', 'chip', 'chip mi mg page']);
+  noBareIcon(fullStrip());
+  sizeStrip(fullStrip(), 180);
+  redraw();
+});
+
+test('+N ▾ opens by its summary click, a redraw keeps it open under its chip, Esc closes it', async () => {
+  sent.length = 0;
+  (mover(fullStrip()).querySelector('summary') as unknown as HTMLElement).click();
+  await settle();
+  expect(moverList(fullStrip()).open).toBe(true);
+  expect(sent).toEqual([]);
+  redraw();
+  expect($$('.mmore[open]')).toHaveLength(1);
+  expect(moverList(fullStrip()).open).toBe(true);
+  expect((mover(fullStrip()).querySelector('.mmenu') as unknown as HTMLElement).style.top).not.toBe('');
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
+  expect($$('.mmore[open]')).toHaveLength(0);
+});
+
+test('a row in the +N ▾ list is reported seen, then opens, and the list closes', async () => {
+  const strip = fullStrip();
+  (mover(strip).querySelector('summary') as unknown as HTMLElement).click();
+  await settle();
+  sent.length = 0;
+  (mover(strip).querySelectorAll('.mrow')[0] as unknown as HTMLElement).click();
+  expect(sent).toEqual([{ type: 'seen', key: prUrl(7219) } as never, { type: 'open', url: prUrl(7219), external: false }]);
+  expect($$('.mmore[open]')).toHaveLength(0);
+  (mover(strip).querySelector('summary') as unknown as HTMLElement).click();
+  await settle();
+  sent.length = 0;
+  (([...mover(strip).querySelectorAll('.mrow')] as unknown as HTMLElement[]).find((r) => r.textContent!.includes('PHNX-4705'))!).click();
+  expect(sent).toEqual([{ type: 'ticketTab', id: 'PHNX-4705' } as never]);
+});
+
+// A card with no Made read yet draws its PRs, ticket and folder as plain chips; they move into
+// the same +N ▾, the first PR keeping its whole number in the row.
+test('a card with no Made read yet moves its PRs, ticket and folder into +N ▾ instead of clipping them', () => {
   const plainMade = () => ({
     prs: [{ label: 'agents-cli #7219', url: 'https://github.com/phnx-labs/agents-cli/pull/7219' }, { label: 'agi-ext #250', url: 'https://github.com/phnx-labs/agi-ext/pull/250' }],
     ticket: 'PHNX-4705',
     folders: [{ name: 'made-row', display: '.agents/artifacts/made-row', files: [{ name: 'index.html', path: '/w/.agents/artifacts/made-row/index.html' }], images: [] }],
   });
-  const narrow = () => renderSessions([row('n', 0)], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: plainMade });
+  const narrow = () => renderSessions([row('n', 0, { lastResponse: `Update ${tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: plainMade });
   deliver({ type: 'html', tab: 'sessions', html: narrow() });
   const strip = $('.card[data-session="n"] .cstrip');
-  const chips = () => [...strip.children] as unknown as HTMLElement[];
-  const drawn = (c: HTMLElement) => c.classList.contains('mc') ? '' : [...c.querySelectorAll('.mt, .mn')].map((t) => t.textContent).join('');
-  const width = (c: HTMLElement) => 24 + drawn(c).length * 6.5;
-  Object.defineProperty(strip, 'clientWidth', { get: () => 215 });
-  Object.defineProperty(strip, 'scrollWidth', { get: () => chips().reduce((w, c, i) => w + width(c) + (i ? 4 : 0), 0) });
-  expect(chips().map((c) => c.dataset.fold)).toEqual(['3', '3', '1', '1']);
-  delete strip.dataset.fit;
+  expect(([...strip.children] as unknown as HTMLElement[]).map((c) => c.dataset.fold)).toEqual(['3', '3', '1', '1']);
+  sizeStrip(strip, 215);
+  tick++;
   deliver({ type: 'html', tab: 'sessions', html: narrow() });
   expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
-  expect(chips().map(drawn)).toEqual(['agents-cli #7219', '', '', '']);
+  expect(shown(strip).map(drawnText)).toEqual(['agents-cli #7219', '+3 more']);
+  expect(menuOf(strip)).toEqual(['# Pull requests · 1', 'agi-ext #250', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', '.agents/artifacts/made-row']);
+  noBareIcon(strip);
 });

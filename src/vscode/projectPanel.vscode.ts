@@ -85,7 +85,7 @@ import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
 import { notifyAgentPanelSessionUpdate } from './agentPanel.vscode';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { madeItems } from '../core/madeRow';
+import { MADE_APP_WORDS, MADE_CARET, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -1791,11 +1791,13 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   /* A card's Made row (approved prototype, 2026-12-07): one chip per app on one line that never
      scrolls, led by what its latest reply names, then the newest; +N ▾ lists the rest. A title
      stops at 120 px; what you have not opened is bold with a dot on its icon. */
-  /* When the row is short of room, fitStrip folds chips to their icon and +N, the lead's title
-     giving down to about 8 characters first; a PR's number and word are shown whole or not at all. */
+  /* When the row is short of room, fitStrip moves whole chips into one trailing +N ▾ (.mover), the
+     lead's title giving down to about 8 characters first; no chip is ever a bare icon. */
   .cstrip > .chip.mi { max-width: none; }
   .cstrip > .chip .mt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .cstrip > .chip.mc :is(.mt, .mn, .mw) { display: none; } .cstrip > .chip.mi.pr.mc:has(.mgo .mw.pr-bad) { border-color: var(--r-bad); } .cstrip > .chip.mi.pr.mc:has(.mgo .mw.pr-ok) { border-color: var(--r-ok); } .cstrip > .chip.mc .mgo { padding-right: 1px; } .cstrip > a.chip.mc { padding-right: 4px; }
+  .cstrip > .mx { display: none; }
+  .chip.mi.mover { padding: 1px 2px; } .mover > .mmore > summary { border-left: 0; padding: 0 3px 0 4px; }
+  .mmenu .mrow + .mhd { margin-top: 4px; border-top: 1px solid var(--r-edge); padding-top: 7px; }
   .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
   .chip.mi:hover { border-color: var(--r-caption); }
   .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
@@ -3187,6 +3189,8 @@ ${MADE_SCRIPT}
       // A stream tick must not take away a pending "close anyway?" or the open menu.
       const keepConfirm = same ? [...main.querySelectorAll('.confirm')].map((c) => { const card = c.closest('.card'); return [card.dataset.key, placeOf(card), c]; }) : [];
       const menuOpen = same && openMenu();
+      // A row's +N ▾ overflow is the page's own, so the patch drops it; an open one reopens on its card.
+      const moverOpen = same ? [...main.querySelectorAll('.mover > .mmore[open]')].map((d) => { const c = d.closest('.card'); return c ? [c.dataset.key, placeOf(c)] : null; }).filter(Boolean) : [];
       // The tab's heading row (☀, search, ⇅ and its menu) goes into the tab row; the rest into main.
       const page = document.createElement('template'); page.innerHTML = m.html;
       const head = [...page.content.children].find((c) => c.classList.contains('shead')); if (head) head.remove();
@@ -3200,6 +3204,7 @@ ${MADE_SCRIPT}
       if (same) folds().forEach((d, i) => { const k = d.querySelector('summary')?.textContent || i; if (open.has(k)) d.open = true; });
       // A patch rewrites an open list's style, so it goes back under its chip.
       fitStrips();
+      for (const [key, place] of moverOpen) { const d = cardsOf('key', key).find((c) => placeOf(c) === place)?.querySelector('.cstrip > .mover:not(.mx) > .mmore'); if (d) d.open = true; }
       for (const d of main.querySelectorAll('.mmore[open]')) placeMade(d);
       observeThumbs(main);
       applyFind();
@@ -3691,40 +3696,95 @@ ${MADE_SCRIPT}
     reveal.style.display = 'block';
   });
   // A Made chip's list opens under its chip at page level, so neither the row nor a column clips it.
-  // A Made row fits its card on one line, in this order: the ticket and pages fold to their icon
-  // and +N (rightmost first), then the trailing shared group; then the lead's title gives down to
-  // about 8 characters; only then does a trailing PR chip fold, whole, so a PR's number and word
-  // are never cut. A patched row loses data-fit and its folds, so it fits again.
+  // A Made row fits its card on one line by moving whole chips into one trailing +N ▾ (.mover),
+  // whose list holds every item they held, under each app's heading. They move in this order: the
+  // ticket and pages (rightmost first), then the shared group; then the lead's title gives down to
+  // about 8 characters; only then does a trailing PR chip move. The lead chip never moves and
+  // neither does +N ▾. A patched row loses data-fit and its moves, so it fits again.
   function eightChars(el) {
     const t = el.firstChild;
     if (!t || t.nodeType !== 3 || !document.createRange) return 0;
     const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, Math.min(8, t.length));
     return Math.ceil(r.getBoundingClientRect().width + 0.9 * parseFloat(getComputedStyle(el).fontSize));
   }
+  const MADE_CARET = ${JSON.stringify(MADE_CARET)}, MADE_APP_WORDS = ${JSON.stringify(MADE_APP_WORDS)};
+  // A plain chip (a card with no Made read yet, or the ticket) becomes one row: its mark, its
+  // words and its link, so a click on the row opens it as the chip did.
+  function plainRow(c) {
+    const r = document.createElement('a');
+    r.className = 'mrow'; r.href = '#'; r.setAttribute('role', 'menuitem');
+    for (const k of ['url', 'artifact', 'openTicket', 'madeKey']) if (c.dataset[k]) r.dataset[k] = c.dataset[k];
+    if (c.title) r.title = c.title;
+    const icon = document.createElement('span'); icon.className = 'mic';
+    const mark = c.querySelector('svg'); if (mark) icon.appendChild(mark.cloneNode(true));
+    const words = document.createElement('span'); words.className = 'mrt';
+    // A folder chip's number is how many folders; its row names the first, as its tooltip does.
+    words.textContent = c.dataset.artifact && c.title ? c.title.split('\\n')[0] : (c.querySelector('.mt, .mn') || c).textContent.trim();
+    r.append(icon, words);
+    return r;
+  }
+  const appOfPlain = (c) => (c.dataset.openTicket ? 'ticket' : c.dataset.artifact ? 'page' : 'pr');
+  function fillMover(mover, moved) {
+    const menu = mover.querySelector('.mmenu'); menu.textContent = '';
+    const plain = new Map();
+    for (const c of moved) {
+      const list = c.querySelector('.mmenu');
+      if (list) { for (const n of list.children) menu.appendChild(n.cloneNode(true)); continue; }
+      const app = appOfPlain(c);
+      if (!plain.has(app)) { const hd = document.createElement('div'); hd.className = 'mhd'; menu.appendChild(hd); plain.set(app, { hd, n: 0 }); }
+      const g = plain.get(app); g.n++;
+      g.hd.textContent = MADE_APP_WORDS[app] + ' · ' + g.n;
+      menu.appendChild(plainRow(c));
+    }
+  }
   function fitStrip(strip) {
     const w = strip.clientWidth;
     if (!w) return;
-    const chips = [...strip.children].filter((c) => c.classList.contains('chip'));
+    const chips = [...strip.children].filter((c) => c.classList.contains('chip') && !c.classList.contains('mover'));
+    let mover = strip.querySelector(':scope > .mover');
+    if (!mover) {
+      mover = document.createElement('span'); mover.className = 'chip mi mover mx';
+      mover.innerHTML = '<details class="mmore"><summary></summary><div class="mmenu" role="menu"></div></details>';
+      strip.appendChild(mover);
+    }
+    const sum = mover.querySelector('summary');
     const title = chips[0] && chips[0].querySelector('.mt');
-    for (const c of chips) c.classList.remove('mc');
+    const moved = [];
+    const count = (c) => c.querySelectorAll('.mmenu .mrow').length || 1;
+    const sync = () => {
+      const n = moved.reduce((t, c) => t + count(c), 0);
+      mover.classList.toggle('mx', !n);
+      sum.innerHTML = '+' + n + ' more' + MADE_CARET;
+      sum.setAttribute('aria-label', 'Show ' + n + ' more');
+      sum.title = n + ' more';
+    };
+    const move = (c) => { moved.push(c); c.classList.add('mx'); sync(); };
+    const back = (c) => { moved.splice(moved.indexOf(c), 1); c.classList.remove('mx'); sync(); };
+    for (const c of chips) c.classList.remove('mx');
+    sync();
     if (title) title.style.maxWidth = '';
     const over = () => strip.scrollWidth - strip.clientWidth;
     // The floor is the title's own first 8 characters and the ellipsis, measured as drawn.
     const floor = title ? Math.min(title.offsetWidth, eightChars(title)) : 0;
     const shrinkLead = () => { if (!title) return; title.style.maxWidth = ''; const need = over(); if (need > 0) title.style.maxWidth = Math.max(floor, title.offsetWidth - need) + 'px'; };
     const folds = (n) => chips.slice(1).filter((c) => c.dataset.fold === n).reverse();
-    for (const c of [...folds('1'), ...folds('2')]) { if (over() <= 0) break; c.classList.add('mc'); }
+    for (const c of [...folds('1'), ...folds('2')]) { if (over() <= 0) break; move(c); }
     shrinkLead();
-    for (const c of folds('3')) { if (over() <= 0) break; c.classList.add('mc'); shrinkLead(); }
-    // A folded PR can leave room: what folded before it comes back while the lead keeps its whole title.
-    if (chips.some((c) => c.dataset.fold === '3' && c.classList.contains('mc'))) {
-      for (const c of [...folds('2'), ...folds('1')].reverse()) {
-        if (!c.classList.contains('mc')) continue;
-        c.classList.remove('mc'); if (title) title.style.maxWidth = '';
-        if (over() > 0) { c.classList.add('mc'); break; }
+    for (const c of folds('3')) { if (over() <= 0) break; move(c); shrinkLead(); }
+    // A moved PR can leave room: what moved before it comes back, the last moved first, while the lead keeps its whole title.
+    if (moved.some((c) => c.dataset.fold === '3')) {
+      for (const c of moved.filter((m) => m.dataset.fold !== '3').reverse()) {
+        back(c); if (title) title.style.maxWidth = '';
+        if (over() > 0) { move(c); break; }
       }
       shrinkLead();
     }
+    // The list reads in the row's order; a moved chip's own list is closed.
+    moved.sort((x, y) => chips.indexOf(x) - chips.indexOf(y));
+    for (const c of moved) { const d = c.querySelector('.mmore'); if (d) d.open = false; }
+    fillMover(mover, moved);
+    const d = mover.querySelector('.mmore');
+    if (!moved.length) d.open = false; else if (d.open) placeMade(d);
     strip.dataset.fit = String(w);
   }
   const stripSize = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => { for (const e of es) if (e.target.dataset.fit !== String(e.target.clientWidth)) fitStrip(e.target); }) : null;

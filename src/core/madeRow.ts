@@ -164,12 +164,14 @@ export function madeItems(m: MadeInput): MadeItem[] {
 
 const GITHUB = serviceMark('github', 'ic mark');
 const DOC = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>';
-const CARET = '<svg class="car" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>';
+/** The ▾ after a +N; the page script draws the row's overflow chip with it too. */
+export const MADE_CARET = '<svg class="car" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>';
 const READ_WORD: Record<ReadState, string> = { new: 'Never opened', changed: 'Changed since you opened it', seen: '' };
 
 /** The app a Made item lives in; each is one chip on the row, in this order (the approved prototype of 2026-12-07). */
 export type MadeApp = 'shared' | 'pr' | 'page';
-const APP_WORDS: Record<MadeApp, string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs' };
+/** Each app's heading in a list; a ticket chip moved into the row's overflow is headed Tickets. */
+export const MADE_APP_WORDS: Record<MadeApp | 'ticket', string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs', ticket: 'Tickets' };
 
 /** One app's items, its lead first: what its latest reply names, then `madeItems`' own order. */
 export interface MadeGroup { app: MadeApp; items: MadeItem[] }
@@ -191,7 +193,9 @@ const tipOf = (i: MadeItem, now: number) => {
 };
 
 /** One app's chip: its lead item, which a click opens, a ready lead PR's merge ring (`ring`), and
- *  `+N ▾` listing every item, each opening as the chip does. Unread is bold with a dot on the icon. */
+ *  `+N ▾` listing every item, each opening as the chip does. Unread is bold with a dot on the icon.
+ *  A chip of one item carries the same list, hidden: the row's overflow chip copies it when the
+ *  chip moves there. */
 export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<MadeItem['merge']>) => string): string {
   const [lead, ...rest] = g.items as [MadeItem, ...MadeItem[]];
   const icon = (i: MadeItem) => `<span class="mic">${iconOf(i)}${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}</span>`;
@@ -202,11 +206,12 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
     const title = i.name ? `${i.label} ${i.name}` : i.label;
     return `<a class="mrow r-${i.read}" href="#" role="menuitem" ${openAttrs(i)} title="${escapeHtml(tipOf(i, now))}">${icon(i)}<span class="mrt">${escapeHtml(title)}</span>${word(i)}${i.atMs ? `<span class="mra">${escapeHtml(ageWords(i.atMs, now))}</span>` : ''}</a>`;
   }).join('');
+  const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}><div class="mhd">${MADE_APP_WORDS[g.app]} · ${g.items.length}</div>${rows}</div>`;
   const more = rest.length
-    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${CARET}</summary><div class="mmenu" role="menu"><div class="mhd">${APP_WORDS[g.app]} · ${g.items.length}</div>${rows}</div></details>`
-    : '';
-  // When the row is short of room the ticket and pages fold to their icon first, shared pages
-  // next, a trailing PR chip last and whole (fitStrip in the page script).
+    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${MADE_APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${MADE_APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
+    : menu(true);
+  // When the row is short of room, whole chips move into its one trailing +N ▾: the ticket and
+  // pages first, shared pages next, a PR chip last (fitStrip in the page script).
   const fold = ` data-fold="${g.app === 'page' ? 1 : g.app === 'shared' ? 2 : 3}"`;
   return `<span class="chip mi mg ${g.app}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }
