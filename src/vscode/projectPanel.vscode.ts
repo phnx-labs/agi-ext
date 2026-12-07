@@ -70,7 +70,7 @@ import * as terminals from './terminals.vscode';
 import { openListedArtifact } from './sessionCardActions';
 import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
-import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
+import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
 import { LEAD_TAB_CSS, renderLeadTab } from '../core/leadView';
 import { leadPanel } from './lead.vscode';
@@ -1749,19 +1749,32 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-reply { margin-top: 8px; cursor: auto; }
   .fc-reply .reply-box textarea { resize: none; min-height: 32px; border-radius: 8px; }
   .fc-reply .reply-box .reply-mic { top: 4px; right: 4px; }
-  /* A card's Made row (C3–C8): every PR with its word, a page by its headline, when each changed,
-     a still dot and bold for what you have not opened, “ for what its latest reply names. */
-  .chip.mi { max-width: 230px; gap: 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
-  a.chip.mi .mn { font-family: var(--vscode-editor-font-family); color: var(--r-text); }
-  .chip.mi .mw { color: var(--r-caption); } .chip.mi.pr-ok .mw { color: var(--r-ok); } .chip.mi.pr-bad .mw { color: var(--r-bad); }
-  .chip.mi .mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .chip.mi .mwhen { color: var(--r-faint); font-size: 10px; flex: none; }
-  .chip.mi.r-new .mt, .chip.mi.r-new .mn, .chip.mi.r-changed .mt, .chip.mi.r-changed .mn { font-weight: 650; color: var(--r-text); }
-  .chip.mi.r-changed .mwhen { color: var(--r-text-2); }
-  .rd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-text); display: inline-block; }
-  .said-q { flex: none; color: var(--r-gold); font-weight: 700; }
-  .mi-pr { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-  .mi-pr .pring { width: 20px; height: 20px; } .mi-pr .pring svg { width: 16px; height: 16px; }
+  /* A card's Made row (approved prototype, 2026-12-07): one chip per app on one line that never
+     scrolls, led by what its latest reply names, then the newest; +N ▾ lists the rest. A title
+     stops at 120 px; what you have not opened is bold with a dot on its icon. */
+  /* Every chip gives way down to its floor: the icon, about two letters (a PR keeps its number), its +N. */
+  .cstrip > .chip.mi { flex: 0 1 auto; max-width: none; min-width: 4em; } .cstrip > .chip.mi:has(.mmore) { min-width: 6.6em; }
+  .cstrip > .chip.mi.pr { min-width: 7.4em; } .cstrip > .chip.mi.pr:has(.mmore) { min-width: 10em; }
+  .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
+  .chip.mi:hover { border-color: var(--r-caption); }
+  .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
+  .chip.mi .mn { flex: none; font-family: var(--vscode-editor-font-family); color: var(--r-text); }
+  .chip.mi .mt { min-width: 2.4em; max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
+  .chip.mi .mw { min-width: 2.4em; overflow: hidden; text-overflow: ellipsis; }
+  .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); }
+  :is(.mgo, .mrow):is(.r-new, .r-changed) :is(.mt, .mn, .mrt) { font-weight: 650; color: var(--r-text); }
+  .mic { position: relative; display: inline-flex; flex: none; }
+  .mic .rd { position: absolute; right: -1px; top: -1px; width: 5px; height: 5px; border-radius: 50%; background: var(--r-gold); box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, var(--vscode-editor-background)); }
+  .chip.mi .pring { width: 18px; height: 18px; } .chip.mi .pring svg { width: 14px; height: 14px; }
+  .mmore { flex: none; } .mmore > summary { list-style: none; display: inline-flex; align-items: center; gap: 2px; height: 14px; padding: 0 3px 0 5px; border-left: 1px solid var(--r-edge); color: var(--r-caption); font-size: 10.5px; cursor: pointer; }
+  .mmore > summary::-webkit-details-marker { display: none; } .mmore > summary:hover, .mmore[open] > summary { color: var(--r-text); }
+  .mmore .car { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+  .mmenu { position: fixed; z-index: 1000; width: 280px; padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
+  .mmenu .mhd { padding: 4px 7px 3px; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--r-caption); }
+  .mmenu .mrow { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border-radius: 6px; color: var(--r-text-2); text-decoration: none; font-size: 11.5px; }
+  .mmenu .mrow:hover, .mmenu .mrow:focus-visible { background: color-mix(in srgb, var(--r-text) 7%, transparent); outline: none; }
+  .mmenu .mrt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mmenu .mra { flex: none; color: var(--r-faint); font-size: 10px; font-family: var(--vscode-editor-font-family); }
   /* Home (⌘⇧K, the approved prototypes of 2026-12-02 and 2026-12-04): one toolbar (Home, the filter,
      Grid | Columns, ?), a Needs you lane pinned first, then the topics as a grid or packed columns. */
   body.board { background: var(--vscode-editor-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }
@@ -1809,10 +1822,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .cmenu .minfo span { flex: none; width: 52px; color: var(--r-faint); }
   body.board .cmenu .minfo b { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   /* Chips scroll sideways under the wheel; an edge fades where more are hidden (never a "+N"). */
-  body.board .card .cbot .cstrip { overscroll-behavior-x: contain; }
-  .cstrip.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
-  .cstrip.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
-  .cstrip.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
   /* A turn that stopped short reads like an ask: Asks or Unfinished, the agent's sentence, "Not done:" first. */
   .card.short .pill.short { color: var(--r-need); border-color: var(--r-need); } .card.short .pill.short i { background: var(--r-need) !important; }
   .card .ask .slead { font-weight: 600; color: var(--r-need); }
@@ -2069,8 +2078,8 @@ ${MADE_CSS}
   .card .ask, .card .line.said { margin-top: 5px; }
   .card .cstrip, .card .thumbs { margin-top: 6px; }
   /* One row of chips that scrolls sideways, never a second row (owner video, 2026-10-17). */
-  .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .cstrip::-webkit-scrollbar { display: none; } .cstrip > * { flex: none; }
+  .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow: hidden; }
+  .cstrip > * { flex: none; }
   .cbot .cstrip { flex: 1; min-width: 0; }
   /* The card's tint is its state: red asks or blocked, green working, yellow idle. */
   .card.st-stuck, .card.st-blocked { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
@@ -2081,6 +2090,7 @@ ${MADE_CSS}
   /* Amber is only for an ask now, so a finished turn is the plain card (owner video, 2026-10-22 8:50 AM). */
   .card.st-idle, .card.st-review { background: var(--r-glass); border-color: var(--r-edge); }
   .card.st-asks:hover, .card.st-stuck:hover, .card.st-blocked:hover, .card.st-working:hover, .card.st-waiting:hover, .card.st-idle:hover, .card.st-review:hover { filter: brightness(1.15); }
+  .card:has(.mmore[open]) { filter: none; } /* a filter would make the card the fixed list's frame */
   .card .age.wait { color: var(--r-bad); font-variant-numeric: tabular-nums; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pill .wait { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -2297,6 +2307,7 @@ ${MADE_CSS}
 </style>
 </head>
 <body${board ? ' class="board"' : ''}>
+${SERVICE_SPRITE}
 <div class="frow" hidden>
   ${board ? BOARD_TITLE : ''}<label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter everything' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off">${board ? '<kbd>⌘F</kbd>' : ''}</label>${board ? BOARD_TOOLS : ''}
 </div>
@@ -2352,7 +2363,7 @@ ${MADE_SCRIPT}
     findWords[current] = findBox.value;
     const groups = [...main.querySelectorAll(':scope > .grp, :scope > .pcol > .grp, :scope > .rgrp, :scope > details, :scope > .lead')];
     const rows = (g) => g.querySelectorAll('.items .card, li.prli, li.tli, .lt');
-    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi[title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
+    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi [data-made-key][title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
     let shown = 0;
     for (const grp of groups) {
       let left = 0;
@@ -2677,12 +2688,6 @@ ${MADE_SCRIPT}
     });
   }
   window.addEventListener('resize', () => { if (BOARD && boardLayout === 'cols') packColumns(); });
-  // A chip row scrolls sideways under the wheel; an edge fades while more is hidden that way.
-  function chipEdges(st) {
-    const max = st.scrollWidth - st.clientWidth;
-    st.classList.toggle('more-r', max > 1 && st.scrollLeft < max - 1);
-    st.classList.toggle('more-l', st.scrollLeft > 1);
-  }
   // A redraw puts the topics back in place to patch them, then packs them again: where the viewer
   // scrolled (along the columns and inside each topic) and the reply they were typing come back.
   function boardHold() {
@@ -2709,7 +2714,6 @@ ${MADE_SCRIPT}
   }
   function boardAfterPatch() {
     applyRailFold(); laneFoldLabel();
-    for (const st of main.querySelectorAll('.card .cstrip')) chipEdges(st);
     if (bpeekKey) { const c = cardByKey(bpeekKey); if (c) fillPeek(c); else closePeek(); }
     for (const [id] of pendingReply) drawReply(id);
   }
@@ -2876,12 +2880,9 @@ ${MADE_SCRIPT}
       m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
     }, true);
     document.addEventListener('scroll', (e) => {
-      if (e.target.classList && e.target.classList.contains('cstrip')) { chipEdges(e.target); return; }
       for (const d of document.querySelectorAll('.cmore[open]')) d.open = false;
     }, true);
     main.addEventListener('wheel', (e) => {
-      const st = e.target.closest && e.target.closest('.card .cstrip');
-      if (st && st.scrollWidth > st.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); st.scrollLeft += e.deltaY; chipEdges(st); return; }
       // Columns: the wheel over a header or a column that cannot scroll moves along the columns.
       const items = e.target.closest && e.target.closest('.pcol .items');
       if (boardLayout !== 'cols' || !(e.target.closest && e.target.closest('.pcol')) || (items && items.scrollHeight > items.clientHeight) || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -3287,6 +3288,11 @@ ${MADE_SCRIPT}
     }
     // A card's ⋯ menu: its summary toggles it; a click anywhere else closes it.
     main.querySelectorAll('.cmore[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+    // A Made chip's +N ▾ toggles its list and does nothing else; any other click closes it, a row's
+    // too, which then opens below as the chip does.
+    const madeMore = e.target.closest('.mmore > summary');
+    main.querySelectorAll('.mmore[open]').forEach((d) => { if (!madeMore || madeMore.parentElement !== d) d.open = false; });
+    if (madeMore) return;
     // ☆/★: a favorite is this viewer's own; every copy of the card turns at once.
     const fav = e.target.closest('[data-fav]');
     if (fav) {
@@ -3603,6 +3609,16 @@ ${MADE_SCRIPT}
     reveal.querySelector('span').textContent = img.classList.contains('in') || img.closest('.th.in') ? 'Attached by you' : 'Made by the agent';
     reveal.style.display = 'block';
   });
+  // A Made chip's list opens under its chip at page level, so neither the row nor a column clips it.
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains('mmore') || !d.open) return;
+    const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+    m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  }, true);
+  document.addEventListener('scroll', () => { for (const d of main.querySelectorAll('.mmore[open]')) d.open = false; }, true);
   document.addEventListener('mousemove', (e) => {
     if (reveal.style.display !== 'block') return;
     reveal.style.left = Math.min(e.clientX + 12, innerWidth - 272) + 'px';
@@ -3611,6 +3627,9 @@ ${MADE_SCRIPT}
   document.addEventListener('keydown', (e) => {
     // While ⌘K is open no key reaches the list behind it; Esc closes it.
     if (!kscrim.hidden) { if (e.key === 'Escape') kclose(); return; }
+    // Esc closes a Made chip's open list before anything else.
+    const madeOpen = e.key === 'Escape' ? main.querySelector('.mmore[open]') : null;
+    if (madeOpen) { madeOpen.open = false; e.stopPropagation(); return; }
     if (e.target && e.target.id === 'lead-input') {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();

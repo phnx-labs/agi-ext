@@ -14,14 +14,14 @@ import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
 import { resolveProject } from '../shared/project';
-import { LINK_ICON, escapeHtml, serviceMark } from '../shared/sessionCards';
+import { escapeHtml, serviceMark, siteMark } from '../shared/sessionCards';
 import { BUILT_IN_AGENTS } from './agents';
 import { PICKABLE_AGENTS } from './panelSettings';
 import type { LaunchTarget } from './launchTarget';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
-import { madeChip, type MadeItem, type PrFact } from './madeRow';
+import { madeChip, madeGroups, type MadeApp, type MadeItem, type PrFact } from './madeRow';
 import { cardUpdateOf, type LatestUpdate } from './sessionUpdates';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 
@@ -1119,10 +1119,12 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const madeImages = folders.flatMap((f) => f.images).slice(0, 3 - attached.length).map((i) => `<a class="th" href="#" data-artifact="${escapeHtml(i.path)}" title="Made by the agent: ${escapeHtml(i.name)}">${thumbImg(i.uri, i.path, i.name)}</a>`);
   const thumbs = [...attached, ...madeImages];
   const folderChip = folders.length ? `<a class="chip" href="#" data-artifact="${escapeHtml((folders[0].files[0] ?? folders[0].images[0]).path)}" title="${escapeHtml(folders.map((f) => f.display).join('\n'))}">${glyph('folder')}${folders.length}</a>` : '';
-  // Every PR with its word and every page by its headline, one row that scrolls sideways (C3–C8).
+  // One chip per app on one line that never scrolls: shared pages, PRs, the ticket, pages and docs (approved prototype, 2026-12-07).
   const items = made?.items;
   const ring = (m: NonNullable<MadeItem['merge']>) => mergeRing(m, opts.mergeWith ?? 'squash');
-  const chips = items ? [...items.filter((i) => i.mention).map((i) => madeChip(i, now, ring)), ticketChip, ...items.filter((i) => !i.mention).map((i) => madeChip(i, now, ring))].join('') : [prs, ticketChip, folderChip].join('');
+  const groups = items ? madeGroups(items) : [];
+  const groupChip = (app: MadeApp) => groups.filter((g) => g.app === app).map((g) => madeChip(g, now, ring)).join('');
+  const chips = items ? [groupChip('shared'), groupChip('pr'), ticketChip, groupChip('page')].join('') : [prs, ticketChip, folderChip].join('');
   const asked = short ? short.atMs : askedAt(s);
   const waited = (state === 'asks' || state === 'stuck' || short) && Number.isFinite(asked) && asked > 0 ? Math.max(0, now - asked) : -1;
   // Background work is named on the pill's hover, never a row of its own (owner, 2026-10-22 12:30 PM).
@@ -1544,7 +1546,7 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
       const hay = `${t.label} ${t.key} ${also} ${who}`.toLowerCase();
       tiles.set(t.key, { ...t, html: `<a class="at" href="#" ${attrs} data-hay="${escapeHtml(hay)}" title="${escapeHtml(also || t.key)}">${preview}<div class="ab">${name ? `<div class="an">${escapeHtml(t.label)}</div>` : ''}${foot(t.at)}</div></a>` });
     };
-    const shared = (url: string) => `<span class="ps">${LINK_ICON}${escapeHtml(railHost(url))}</span>`;
+    const shared = (url: string) => `<span class="ps">${siteMark(url, 'ic')}${escapeHtml(railHost(url))}</span>`;
     for (const i of made.items ?? []) {
       const at = i.atMs ?? 0;
       if (i.kind === 'pr') continue;
