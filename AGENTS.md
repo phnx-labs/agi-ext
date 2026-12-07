@@ -365,15 +365,14 @@ going on, where, and what came out of it" in one look; text explains only what a
   ticket, pages and docs, on one line that never scrolls: each chip is its lead item (what the
   latest reply names, then the newest), which a click opens, a title cut at 120 px, a ready lead
   PR's ring, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
-  A list puts what the session created first (prototype v2, owner 2026-12-07): PRs under
-  "Opened by this session" (`pr`/`prs`, `prFacts[].created`) then "Touched" (`touchedPrs`,
-  mention-only), shared pages under "Created" (its own pages' shares) then "Linked"; a created
-  row and a chip led by one carry a 2px `--r-warn` edge (the "N left" gold) and a touched row is
-  muted, led by its action. A PR row's facts are the row's `prFacts` (`Ready · 4 commits · 23h`,
+  A list is one row per item and nothing else: no headings, no colored edge (owner, 2026-12-07:
+  "do not add this side thingy"). What the session created comes first in bold (`pr`/`prs`,
+  `prFacts[].created`, its own pages' shares), then what it only touched or linked, muted, a PR
+  led by its action. A PR row's facts are the row's `prFacts` (`Ready · 4 commits · 23h`,
   `Closed` alone); an open PR's word stays Review's when its list holds it (ring parity), and a
   PR with no facts yet has no word. The extension never reads a PR for these.
   Short of room, `fitStrip` in the page script moves whole chips into one trailing `+N more ▾`
-  (`.mover`, a `.mmore` like a group's, its list under each app's heading): the ticket and pages
+  (`.mover`, a `.mmore` like a group's, one row per item): the ticket and pages
   first, then a trailing shared group, then gives the lead's title down to its first 8 characters,
   and only then moves a PR chip. No chip is ever a bare icon (owner, 2026-12-07). The last row's hover icons
   show in the machine and age's place (one slot, `.cmeta`), so the row is as wide on hover as at rest.
