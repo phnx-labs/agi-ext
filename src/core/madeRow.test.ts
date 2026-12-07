@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { madeChip, madeGroups, madeItems, prMentions, readState, sharedFace, type MadeInput, type PrFact } from './madeRow';
 import { LINK_ICON, SERVICE_SPRITE, siteMark } from '../shared/sessionCards';
 import { mergeRing, prFacts, parsePrs } from './projectPanel';
+import type { RemotePrFact } from './remoteSessions';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const SINCE = NOW - 7 * 86_400_000;
@@ -19,7 +20,7 @@ const facts = prFacts(parsePrs(JSON.stringify({ repositories: [
 const byUrl = new Map(facts.map((f) => [f.url.toLowerCase(), f]));
 
 const base = (over: Partial<MadeInput> = {}): MadeInput => ({
-  prs: [], touched: [], files: [], said: '', shared: [], fact: (k) => byUrl.get(k), known: facts, opened: () => undefined, since: SINCE, ...over,
+  prs: [], facts: [], touched: [], files: [], said: '', shared: [], fact: (k) => byUrl.get(k), known: facts, opened: () => undefined, since: SINCE, ...over,
 });
 
 test('a PR from Review says its state in words: green only for Ready, red for what blocks it, plain otherwise (C6, C7)', () => {
@@ -50,13 +51,60 @@ test('a bare #N matches only when exactly one known PR has that number', () => {
   expect(prMentions('https://github.com/A/X/pull/5 again', known)).toEqual([url('a/x', 5)]);
 });
 
-test('the row’s own PR speaks when Review has not read it, and a ready one with its head commit merges', () => {
-  const main = { url: url('o/r', 7), number: 7, state: 'open' as const, isDraft: false, checks: 'passing' as const, mergeable: 'mergeable' as const, headSha: 'deadbee' };
-  const [i] = madeItems(base({ main }));
-  expect([i!.word, i!.tone, i!.merge]).toEqual(['Ready', 'ok', { repo: 'o/r', number: 7, sha: 'deadbee' }]);
-  const [merged] = madeItems(base({ main: { ...main, state: 'merged' } }));
-  expect(merged!.tone).toBe('');
-  expect(merged!.merge).toBeUndefined();
+// The row's `prFacts` as agents-cli 1.23.74 sends them: two PRs this session opened (one merged
+// with 3 commits, one open and Ready with 1) and one it reviewed.
+const rowFact = (o: Partial<RemotePrFact> & Pick<RemotePrFact, 'url' | 'number' | 'created'>): RemotePrFact => ({ isDraft: false, checkItems: [], ...o });
+const rowFacts: RemotePrFact[] = [
+  rowFact({ url: url('o/r', 580), number: 580, repo: 'o/r', title: 'The stop judge also judges the goal', state: 'open', checks: 'passing', mergeable: 'mergeable', review: 'approved', headSha: 'feedbee', commits: 1, updatedAtMs: NOW - 23 * 3600_000, created: true }),
+  rowFact({ url: url('o/r', 574), number: 574, repo: 'o/r', title: 'A turn’s verdict survives a resume', state: 'merged', commits: 3, updatedAtMs: NOW - 3600_000, mergedAtMs: NOW - 2 * 3600_000, created: true }),
+  rowFact({ url: url('o/r', 248), number: 248, repo: 'o/r', title: 'Goal chip needs agents-cli 1.23.72', state: 'open', checks: 'passing', mergeable: 'conflicting', commits: 6, updatedAtMs: NOW - 9 * 3600_000, created: false }),
+];
+const factRow = () => madeItems(base({
+  prs: [{ url: url('o/r', 580), ownerRepo: 'o/r', number: 580 }], facts: rowFacts,
+  touched: [{ url: url('o/r', 248), number: 248, repo: 'o/r', action: 'reviewed' }],
+}));
+
+test('the row’s prFacts give each PR its word, commits and last change; a created one leads, a Ready one merges at its head', () => {
+  const items = factRow();
+  // #574 is created only through prFacts (the row's `prs` has #580): both lead, the reviewed one after.
+  expect(items.map((i) => [i.label, i.word, i.tone, i.commits, i.created, i.action ?? null])).toEqual([
+    ['#580', 'Ready', 'ok', 1, true, null], ['#574', 'Merged', 'merged', 3, true, null], ['#248', 'Conflicts', 'bad', 6, false, 'reviewed'],
+  ]);
+  // Its time is when it last changed, or when it merged.
+  expect(items.map((i) => i.atMs)).toEqual([NOW - 23 * 3600_000, NOW - 2 * 3600_000, NOW - 9 * 3600_000]);
+  expect(items[0]!.merge).toEqual({ repo: 'o/r', number: 580, sha: 'feedbee' });
+  expect(items[0]!.tip).toContain('Ready · 1 commit\nOpened by this session');
+  expect(items[2]!.tip).toContain('It reviewed this PR');
+  // A closed PR reads Closed and nothing more.
+  const [closed] = madeItems(base({ prs: [{ url: url('o/r', 9), ownerRepo: 'o/r', number: 9 }], facts: [rowFact({ url: url('o/r', 9), number: 9, state: 'closed', commits: 2, updatedAtMs: NOW - 60_000, created: true })] }));
+  const html = madeChip(madeGroups([closed!])[0]!, NOW, () => '');
+  expect(html).toContain('<span class="mf"><span class="mw">Closed</span></span>');
+});
+
+test('a PR menu lists what this session opened first, gold-edged with its facts, then what it touched, by the action', () => {
+  const [pr] = madeGroups(factRow());
+  const html = madeChip(pr!, NOW, (m) => mergeRing(m, 'squash'));
+  // The chip leads with a PR it opened, so the chip carries the gold edge.
+  expect(html).toStartWith('<span class="chip mi mg pr mine" data-fold="3">');
+  const menu = html.slice(html.indexOf('<div class="mmenu"'));
+  const opened = menu.indexOf('<div class="mhd">Opened by this session · 2</div>'), touched = menu.indexOf('<div class="mhd">Touched · 1</div>');
+  expect(opened).toBeGreaterThan(-1);
+  expect(touched).toBeGreaterThan(opened);
+  expect(menu).toContain('<a class="mrow r-new mine" href="#" role="menuitem" data-url="https://github.com/o/r/pull/580"');
+  expect(menu).toContain('<span class="mrt"><span class="mnum">#580</span> The stop judge also judges the goal</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mcm">1 commit</span><span class="msep">·</span><span class="mra">23h</span></span>');
+  expect(menu).toContain('<span class="mf"><span class="mw pr-merged">Merged</span><span class="msep">·</span><span class="mcm">3 commits</span><span class="msep">·</span><span class="mra">2h</span></span>');
+  // The touched row is muted and leads with what this session did to it.
+  expect(menu.slice(touched)).toContain('<a class="mrow r-new tch"');
+  expect(menu.slice(touched)).toContain('<span class="mf"><span class="mact">reviewed</span><span class="msep">·</span><span class="mw pr-bad">Conflicts</span><span class="msep">·</span><span class="mcm">6 commits</span><span class="msep">·</span><span class="mra">9h</span></span>');
+});
+
+test('a PR agents-cli has not fetched yet still has its row, with no word and nothing in place of one', () => {
+  const items = madeItems(base({ prs: [{ url: url('o/r', 77), ownerRepo: 'o/r', number: 77 }], fact: () => undefined }));
+  expect(items.map((i) => [i.label, i.word, i.commits ?? null, i.atMs ?? null, i.created])).toEqual([['#77', '', null, null, true]]);
+  const html = madeChip(madeGroups(items)[0]!, NOW, () => '');
+  expect(html).toContain('<span class="mrt">#77</span></a>');
+  expect(html).not.toContain('class="mf"');
+  expect(html).not.toMatch(/loading|…/i);
 });
 
 test('a page is its headline, newest first; never opened, changed since opened, or seen (C3, C5)', () => {
@@ -102,12 +150,14 @@ test('one chip per app: its lead is what the reply names, then the newest; +N �
   // Unread is a dot on the icon, never a bullet of its own; the site's mark, never the generic link.
   expect(share).toContain('<span class="mic"><svg class="ic mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#svc-rush"/></svg><i class="rd" aria-hidden="true"></i></span>');
   expect(share).toContain('<summary title="2 more shared pages" aria-label="Show all 3 shared pages">+2');
-  expect(share).toContain('<div class="mhd">Shared pages · 3</div>');
+  // None of these is the session's own page: they are its Linked pages.
+  expect(share).toContain('<div class="mhd">Linked · 3</div>');
+  expect(share).not.toContain('Created ·');
   expect(share.match(/class="mrow /g)).toHaveLength(3);
   expect(share).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
   // The lead PR has its word in its color; the menu names each PR with its title, word and age.
   expect(pr).toContain('<span class="mn">#6800</span><span class="mw pr-bad">Conflicts</span>');
-  expect(pr).toContain('<span class="mrt">#6779 DESIGN.md tokens</span><span class="mw pr-ok">Ready</span><span class="mra">30m</span>');
+  expect(pr).toContain('<span class="mrt"><span class="mnum">#6779</span> DESIGN.md tokens</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mra">30m</span></span>');
   // Only the lead PR's ring rides the chip; #6779 is ready but not the lead.
   expect(pr).not.toContain('data-merge-repo');
   // Local pages open on the session's machine and keep the document icon.
@@ -120,12 +170,12 @@ test('a single item is its chip alone, a ready lead PR with Review’s ring, and
   const [ready] = madeGroups(madeItems(base({ prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }] })));
   const html = madeChip(ready!, NOW, ring);
   // A PR folds last and whole when the row is short of room; a page folds first.
-  expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
+  expect(html).toStartWith('<span class="chip mi mg pr mine" data-fold="3">');
   expect(html).toContain('<span class="mn">#6779</span><span class="mw pr-ok">Ready</span></a>');
   expect(html).toContain('data-merge-repo="phnx-labs/rush" data-merge-number="6779" data-merge-sha="abc1234"');
   expect(html).not.toContain('mmore');
-  const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
-  expect(page).toStartWith('<span class="chip mi mg page" data-fold="1">');
+  const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, created: true, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
+  expect(page).toStartWith('<span class="chip mi mg page mine" data-fold="1">');
   expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span></a>');
   expect(page).toContain('title="x\nChanged since you opened it\nChanged 2m ago"');
 });
@@ -167,6 +217,13 @@ test('shared pages lead the row, newest share first; a link with a page’s fold
   expect(chip).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/home-one-page"');
   expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
   expect(chip).toContain('<span class="mrt">Pricing notes</span>');
+  // The page's own share is Created, gold-edged and first; the other link is Linked, muted.
+  expect(chip).toStartWith('<span class="chip mi mg shared mine"');
+  const menu = chip.slice(chip.indexOf('<div class="mmenu"'));
+  expect(menu.indexOf('<div class="mhd">Created · 1</div>')).toBeGreaterThan(-1);
+  expect(menu.indexOf('<div class="mhd">Linked · 1</div>')).toBeGreaterThan(menu.indexOf('Home, one page'));
+  expect(menu).toContain('<a class="mrow r-new mine" href="#" role="menuitem" data-url="https://share.getrush.ai/me/home-one-page"');
+  expect(menu).toContain('<a class="mrow r-new tch" href="#" role="menuitem" data-url="https://share.getrush.ai/me/pricing-notes"');
   // A page outside .agents/artifacts never takes a share by its folder name.
   const loose = madeItems(base({ files: [{ path: '/repo/notes/index.html', name: 'index.html', editedAtMs: NOW }], shared: [{ url: 'https://share.getrush.ai/me/notes', atMs: NOW }] }));
   expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);
