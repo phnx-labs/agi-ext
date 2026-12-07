@@ -1313,7 +1313,7 @@ class ProjectPanelController {
       const files = [...f.card.artifacts, ...plan].filter((a) => !IMAGE_FILE.test(a.basename)).map((a) => ({ path: a.path, name: a.basename, title: a.title, editedAtMs: a.editedAtMs }));
       const steps = s.timeline?.steps ?? [];
       const said = [s.lastResponse, steps[steps.length - 1]?.text ?? '', s.recap?.text ?? ''].join('\n');
-      made.items = madeItems({ prs: f.card.pullRequests ?? [], main: f.live.prStatus, touched: f.live.touchedPrs ?? [], files, said, shared: f.live.sharedLinks ?? [], fact: (k) => facts.get(k), known, opened: openedAt, since });
+      made.items = madeItems({ prs: f.card.pullRequests ?? [], facts: f.live.prFacts ?? [], touched: f.live.touchedPrs ?? [], files, said, shared: f.live.sharedLinks ?? [], fact: (k) => facts.get(k), known, opened: openedAt, since });
       return made;
     };
     const cards = cardSettings(getSettings(this.context).cards);
@@ -1804,7 +1804,16 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .chip.mi .mn { flex: none; font-family: var(--vscode-editor-font-family); color: var(--r-text); }
   .chip.mi .mt { max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
   .chip.mi .mw { flex: none; }
-  .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); }
+  .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); } :is(.chip.mi, .mmenu) .mw.pr-merged { color: var(--r-merged); }
+  /* What this session made (prototype v2, owner 2026-12-07): a 2px edge in the "N left" badge's
+     gold and a bold title, on its rows and on a chip it leads; what it only touched is muted. */
+  .chip.mi.mine { box-shadow: inset 2px 0 0 var(--r-warn); }
+  .mmenu .mrow.mine { box-shadow: inset 2px 0 0 var(--r-warn); }
+  .mmenu .mrow.mine .mrt { font-weight: 650; color: var(--r-text); }
+  .mmenu .mrow.tch .mrt { font-weight: 400; color: var(--r-caption); }
+  .mmenu .mnum { font-weight: 500; color: var(--r-caption); font-family: var(--vscode-editor-font-family); }
+  .mmenu .mf { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--r-faint); white-space: nowrap; }
+  .mmenu .msep { opacity: .6; } .mmenu .mact { color: var(--r-faint); }
   :is(.mgo, .mrow):is(.r-new, .r-changed) :is(.mt, .mn, .mrt) { font-weight: 650; color: var(--r-text); }
   .mic { position: relative; display: inline-flex; flex: none; }
   .mic .rd { position: absolute; right: -1px; top: -1px; width: 5px; height: 5px; border-radius: 50%; background: var(--r-gold); box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, var(--vscode-editor-background)); }
@@ -1812,12 +1821,13 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .mmore { flex: none; } .mmore > summary { list-style: none; display: inline-flex; align-items: center; gap: 2px; height: 14px; padding: 0 3px 0 5px; border-left: 1px solid var(--r-edge); color: var(--r-caption); font-size: 10.5px; cursor: pointer; }
   .mmore > summary::-webkit-details-marker { display: none; } .mmore > summary:hover, .mmore[open] > summary { color: var(--r-text); }
   .mmore .car { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
-  .mmenu { position: fixed; z-index: 1000; width: 280px; padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
+  .mmenu { position: fixed; z-index: 1000; width: min(420px, calc(100vw - 26px)); padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
   .mmenu .mhd { padding: 4px 7px 3px; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--r-caption); }
   .mmenu .mrow { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border-radius: 6px; color: var(--r-text-2); text-decoration: none; font-size: 11.5px; }
   .mmenu .mrow:hover, .mmenu .mrow:focus-visible { background: color-mix(in srgb, var(--r-text) 7%, transparent); outline: none; }
   .mmenu .mrt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mmenu .mra { flex: none; color: var(--r-faint); font-size: 10px; font-family: var(--vscode-editor-font-family); }
+  .mmenu .mf .mra { font-size: inherit; font-family: inherit; color: inherit; }
   /* Home (⌘⇧K, the approved prototypes of 2026-12-02 and 2026-12-04): one toolbar (Home, the filter,
      Grid | Columns, ?), a Needs you lane pinned first, then the topics as a grid or packed columns. */
   body.board { background: var(--vscode-editor-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }

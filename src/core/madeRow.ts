@@ -9,6 +9,7 @@ import { escapeHtml, serviceMark, siteMark } from '../shared/sessionCards';
 import { ageWords } from '../shared/sessionState';
 import { prVerdict, type RemotePrStatus } from './prStatus';
 import type { PullRequestRef } from './panel.helpers';
+import type { RemotePrFact } from './remoteSessions';
 
 /** A PR as Review's last read of its repository has it (`agents projects prs list`). */
 export interface PrFact {
@@ -41,7 +42,14 @@ export interface MadeItem {
   url?: string;
   path?: string;
   word?: string;
-  tone?: 'ok' | 'bad' | '';
+  tone?: 'ok' | 'bad' | 'merged' | '';
+  /** A PR's commit count, from the row's `prFacts`. */
+  commits?: number;
+  /** This session opened the PR or wrote the page; false for a PR it only acted on or named,
+   *  and a shared link that is not its own page's share. Created items lead every list. */
+  created: boolean;
+  /** What it did to a PR it did not open ("merged", "reviewed", "commented", "edited"). */
+  action?: string;
   merge?: { repo: string; number: number; sha?: string };
   /** A page's shared link, when its replies link the page's own share (same slug as its folder). */
   share?: string;
@@ -81,10 +89,10 @@ export function prMentions(text: string, known: readonly { url: string; slug: st
   return out;
 }
 
-/** The word and color of a PR the session row itself carries (its main PR). */
-function rowVerdict(pr: Pick<RemotePrStatus, 'state' | 'isDraft' | 'checks' | 'mergeable' | 'review'>): { word: string; tone: PrFact['tone'] } {
+/** The word and color of a PR as the row's `prFacts` carry it: Review's words, Merged in its violet. */
+function rowVerdict(pr: Pick<RemotePrStatus, 'state' | 'isDraft' | 'checks' | 'mergeable' | 'review'>): { word: string; tone: NonNullable<MadeItem['tone']> } {
   const v = prVerdict(pr);
-  return { word: v.word, tone: v.word === 'Ready' ? 'ok' : v.tone === 'bad' ? 'bad' : '' };
+  return { word: v.word, tone: v.word === 'Ready' ? 'ok' : v.word === 'Merged' ? 'merged' : v.tone === 'bad' ? 'bad' : '' };
 }
 
 export function readState(atMs: number | undefined, opened: number | undefined, since: number): ReadState {
@@ -94,9 +102,10 @@ export function readState(atMs: number | undefined, opened: number | undefined, 
 }
 
 export interface MadeInput {
-  /** PRs it opened (the card's fields), its main PR as the row carries it, and PRs it acted on. */
+  /** PRs it opened (the card's fields, its main PR included) and PRs it acted on. */
   prs: PullRequestRef[];
-  main?: Pick<RemotePrStatus, 'url' | 'number' | 'state' | 'isDraft' | 'checks' | 'mergeable' | 'review' | 'headSha' | 'title'>;
+  /** The row's `prFacts`: each PR's status, commits and last change as agents-cli read it. */
+  facts: readonly RemotePrFact[];
   touched: { url: string; number: number; repo?: string; action: string }[];
   /** Pages and docs; images are the card's previews, never chips. */
   files: { path: string; name: string; title?: string; editedAtMs?: number }[];
@@ -113,30 +122,39 @@ export interface MadeInput {
 }
 
 export function madeItems(m: MadeInput): MadeItem[] {
-  const prs = new Map<string, { url: string; number: number; repo: string; action?: string }>();
-  const addPr = (url: string, number: number, repo: string, action?: string) => {
+  const prs = new Map<string, { url: string; number: number; repo: string; created: boolean; action?: string }>();
+  const repoOf = (url: string) => url.match(/github\.com\/([\w.-]+\/[\w.-]+)\//)?.[1] ?? '';
+  const addPr = (url: string, number: number, repo: string, created: boolean, action?: string) => {
     const k = url.toLowerCase();
-    if (!prs.has(k)) prs.set(k, { url, number, repo, action });
+    if (!prs.has(k)) prs.set(k, { url, number, repo, created, action });
   };
-  if (m.main) addPr(m.main.url, m.main.number, m.main.url.match(/github\.com\/([\w.-]+\/[\w.-]+)\//)?.[1] ?? '');
-  for (const p of m.prs) addPr(p.url, p.number, p.ownerRepo);
-  for (const t of m.touched) addPr(t.url, t.number, t.repo ?? t.url.match(/github\.com\/([\w.-]+\/[\w.-]+)\//)?.[1] ?? '', t.action);
+  const rowFacts = new Map(m.facts.map((f) => [f.url.toLowerCase(), f]));
+  for (const p of m.prs) addPr(p.url, p.number, p.ownerRepo, true);
+  for (const f of m.facts) if (f.created) addPr(f.url, f.number, f.repo ?? repoOf(f.url), true);
+  for (const t of m.touched) addPr(t.url, t.number, t.repo ?? repoOf(t.url), false, t.action);
   const mentioned = prMentions(m.said, [...m.known, ...[...prs.values()].map((p) => ({ url: p.url, slug: p.repo, number: p.number }))]);
-  for (const k of mentioned) if (!prs.has(k)) { const f = m.fact(k); const mm = k.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/); if (mm) addPr(f?.url ?? k, Number(mm[2]), f?.slug ?? mm[1]!); }
+  for (const k of mentioned) if (!prs.has(k)) { const f = m.fact(k); const mm = k.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/); if (mm) addPr(f?.url ?? k, Number(mm[2]), f?.slug ?? mm[1]!, false); }
   const prItems = [...prs.entries()].map(([k, p]): MadeItem => {
     const f = m.fact(k);
-    const own = m.main && m.main.url.toLowerCase() === k ? m.main : undefined;
-    // Review's list is the newer read; the row's own PR status speaks when the list has no word.
-    const v = f ? { word: f.word, tone: f.tone } : own ? rowVerdict(own) : p.action === 'merged' ? { word: 'Merged', tone: '' as const } : { word: '', tone: '' as const };
-    const sha = f?.headSha ?? own?.headSha;
-    const ready = f ? f.ready : !!own && v.word === 'Ready' && !!own.headSha;
-    const repo = f?.slug ?? p.repo;
-    const title = f?.title || own?.title || '';
+    const rf = rowFacts.get(k);
+    // An open PR's word is Review's when its list holds it, so a chip's Ready is exactly when its
+    // ring merges; a merged or closed PR, or one the list lacks, reads the row's `prFacts`.
+    // A fact with no state says nothing about where the PR stands (as `prAction` reads it).
+    const fromFacts = rf?.state && (rf.state !== 'open' || !f) ? rowVerdict(rf) : undefined;
+    const v = fromFacts ?? (f ? { word: f.word, tone: f.word === 'Merged' ? 'merged' as const : f.tone } : p.action === 'merged' ? { word: 'Merged', tone: 'merged' as const } : { word: '', tone: '' as const });
+    const sha = fromFacts ? rf!.headSha : f?.headSha ?? rf?.headSha;
+    const ready = fromFacts ? v.word === 'Ready' && !!rf!.headSha : !!f?.ready;
+    const repo = f?.slug ?? rf?.repo ?? p.repo;
+    const title = f?.title || rf?.title || '';
+    const atMs = (rf?.state === 'merged' ? rf.mergedAtMs : rf?.updatedAtMs) ?? rf?.updatedAtMs ?? f?.atMs;
+    const commits = rf?.commits;
+    const action = p.created ? undefined : p.action || undefined;
     return {
       kind: 'pr', key: k, url: p.url, label: `#${p.number}`, ...(title ? { name: title } : {}), word: v.word, tone: v.tone,
-      tip: [`${repo}#${p.number}${title ? `: ${title}` : ''}`, v.word, p.action && !f && !own ? `It ${p.action} this PR` : '', ready ? 'Opens on GitHub; the ring merges it' : 'Opens on GitHub'].filter(Boolean).join('\n'),
+      ...(commits ? { commits } : {}), created: p.created, ...(action ? { action } : {}),
+      tip: [`${repo}#${p.number}${title ? `: ${title}` : ''}`, [v.word, commits ? commitWords(commits) : ''].filter(Boolean).join(' · '), p.created ? 'Opened by this session' : action ? `It ${action} this PR` : '', ready ? 'Opens on GitHub; the ring merges it' : 'Opens on GitHub'].filter(Boolean).join('\n'),
       ...(ready && repo ? { merge: { repo, number: p.number, ...(sha ? { sha } : {}) } } : {}),
-      mention: mentioned.includes(k), atMs: f?.atMs, read: readState(f?.atMs, m.opened(k), m.since),
+      mention: mentioned.includes(k), atMs, read: readState(atMs, m.opened(k), m.since),
     };
   });
   // A shared link whose slug names a page's own folder (~/.agents/artifacts/<date>/<slug>/) is that page's share.
@@ -146,7 +164,7 @@ export function madeItems(m: MadeInput): MadeItem[] {
     const share = shares.find((s) => s.slug && s.slug.toLowerCase() === artifactFolder(f.path));
     const atMs = Math.max(f.editedAtMs ?? 0, share?.atMs ?? 0) || undefined;
     return {
-      kind: 'page', key: f.path, path: f.path, label: f.title || f.name,
+      kind: 'page', key: f.path, path: f.path, label: f.title || f.name, created: true,
       tip: `${f.title ? `${f.title}\n` : ''}${f.path}${share ? `\nShared: ${share.url}` : ''}`, mention: !!share?.mention, atMs, read: readState(atMs, m.opened(f.path), m.since),
       ...(share ? { share: share.url } : {}),
     };
@@ -154,7 +172,7 @@ export function madeItems(m: MadeInput): MadeItem[] {
   const own = new Set(pages.flatMap((p) => (p.share ? [p.share.toLowerCase()] : [])));
   const linked = shares.filter((s) => !own.has(s.url.toLowerCase())).map((s): MadeItem => {
     const key = s.url.toLowerCase();
-    return { kind: 'share', key, url: s.url, label: s.label, tip: `${s.label}\n${s.url}`, mention: s.mention, atMs: s.atMs, read: readState(s.atMs, m.opened(key), m.since) };
+    return { kind: 'share', key, url: s.url, label: s.label, created: false, tip: `${s.label}\n${s.url}`, mention: s.mention, atMs: s.atMs, read: readState(s.atMs, m.opened(key), m.since) };
   });
   // Shared pages first, the newest share leading (owner, 2026-12-04: "the most recent ones
   // shown in the beginning"); then PRs its latest reply names, the other PRs, and its pages.
@@ -168,10 +186,16 @@ const DOC = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 
 export const MADE_CARET = '<svg class="car" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>';
 const READ_WORD: Record<ReadState, string> = { new: 'Never opened', changed: 'Changed since you opened it', seen: '' };
 
+/** "1 commit", "4 commits". */
+const commitWords = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
+
 /** The app a Made item lives in; each is one chip on the row, in this order (the approved prototype of 2026-12-07). */
 export type MadeApp = 'shared' | 'pr' | 'page';
 /** Each app's heading in a list; a ticket chip moved into the row's overflow is headed Tickets. */
 export const MADE_APP_WORDS: Record<MadeApp | 'ticket', string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs', ticket: 'Tickets' };
+
+/** Each app's two list headings: what this session made, then what it only acted on or linked. */
+const SECTION_WORDS: Record<MadeApp, [string, string]> = { pr: ['Opened by this session', 'Touched'], shared: ['Created', 'Linked'], page: [MADE_APP_WORDS.page, MADE_APP_WORDS.page] };
 
 /** One app's items, its lead first: what its latest reply names, then `madeItems`' own order. */
 export interface MadeGroup { app: MadeApp; items: MadeItem[] }
@@ -202,16 +226,30 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   const label = (i: MadeItem) => (i.kind === 'pr' ? `<span class="mn">${escapeHtml(i.label)}</span>` : `<span class="mt">${escapeHtml(i.label)}</span>`);
   const word = (i: MadeItem) => (i.word ? `<span class="mw${i.tone ? ` pr-${i.tone}` : ''}">${escapeHtml(i.word)}</span>` : '');
   const body = `<a class="mgo r-${lead.read}" href="#" ${openAttrs(lead)} title="${escapeHtml(tipOf(lead, now))}">${icon(lead)}${label(lead)}${word(lead)}</a>`;
-  const rows = g.items.map((i) => {
-    const title = i.name ? `${i.label} ${i.name}` : i.label;
-    return `<a class="mrow r-${i.read}" href="#" role="menuitem" ${openAttrs(i)} title="${escapeHtml(tipOf(i, now))}">${icon(i)}<span class="mrt">${escapeHtml(title)}</span>${word(i)}${i.atMs ? `<span class="mra">${escapeHtml(ageWords(i.atMs, now))}</span>` : ''}</a>`;
-  }).join('');
-  const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}><div class="mhd">${MADE_APP_WORDS[g.app]} · ${g.items.length}</div>${rows}</div>`;
+  // After the title, one line of facts: what it did to a PR it only touched, the PR's word,
+  // its commits and how long since it changed (`Ready · 4 commits · 23h`); a closed PR is its word.
+  const facts = (i: MadeItem) => {
+    const age = i.atMs ? `<span class="mra">${escapeHtml(ageWords(i.atMs, now))}</span>` : '';
+    const parts = [
+      i.action ? `<span class="mact">${escapeHtml(i.action)}</span>` : '', word(i),
+      ...(i.word === 'Closed' ? [] : [i.commits ? `<span class="mcm">${commitWords(i.commits)}</span>` : '', age]),
+    ].filter(Boolean);
+    return parts.length ? `<span class="mf">${parts.join('<span class="msep">·</span>')}</span>` : '';
+  };
+  const row = (i: MadeItem) => {
+    const title = i.name ? `<span class="mnum">${escapeHtml(i.label)}</span> ${escapeHtml(i.name)}` : escapeHtml(i.label);
+    return `<a class="mrow r-${i.read} ${i.created ? 'mine' : 'tch'}" href="#" role="menuitem" ${openAttrs(i)} title="${escapeHtml(tipOf(i, now))}">${icon(i)}<span class="mrt">${title}</span>${facts(i)}</a>`;
+  };
+  // What this session made leads the list under its own heading, then what it only touched or linked.
+  const mine = g.items.filter((i) => i.created), others = g.items.filter((i) => !i.created);
+  const [mineWords, otherWords] = SECTION_WORDS[g.app];
+  const section = (words: string, items: MadeItem[]) => (items.length ? `<div class="mhd">${escapeHtml(words)} · ${items.length}</div>${items.map(row).join('')}` : '');
+  const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}>${section(mineWords, mine)}${section(otherWords, others)}</div>`;
   const more = rest.length
     ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${MADE_APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${MADE_APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
     : menu(true);
   // When the row is short of room, whole chips move into its one trailing +N ▾: the ticket and
   // pages first, shared pages next, a PR chip last (fitStrip in the page script).
   const fold = ` data-fold="${g.app === 'page' ? 1 : g.app === 'shared' ? 2 : 3}"`;
-  return `<span class="chip mi mg ${g.app}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
+  return `<span class="chip mi mg ${g.app}${lead.created ? ' mine' : ''}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }

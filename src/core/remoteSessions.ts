@@ -297,12 +297,27 @@ export interface RemoteTouchedPr { url: string; number: number; repo?: string; a
 /** A ticket the session acted on without creating it. */
 export interface RemoteTouchedTicket { id: string; action: string }
 interface RemoteSharedLink { url: string; atMs: number }
+/** One PR the session opened or touched as agents-cli last read it (`prFacts`): its status,
+ *  how many commits, when it last changed, and whether this session opened it. */
+export type RemotePrFact = RemotePrStatus & { repo?: string; commits?: number; updatedAtMs?: number; mergedAtMs?: number; created: boolean };
 
 /** A list of touched PRs or tickets, keeping only entries the CLI filled in; absent when none. */
 function normalizeTouched<T>(raw: unknown, one: (o: Record<string, unknown>) => T | undefined): T[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out = raw.flatMap((e) => { const v = e && typeof e === 'object' ? one(e as Record<string, unknown>) : undefined; return v ? [v] : []; });
   return out.length ? out : undefined;
+}
+
+function normalizePrFact(o: Record<string, unknown>): RemotePrFact | undefined {
+  const pr = normalizePrStatus(o);
+  if (!pr) return undefined;
+  const commits = Math.round(asNum(o.commits));
+  const updatedAtMs = asNum(o.updatedAtMs);
+  const mergedAtMs = asNum(o.mergedAtMs);
+  return {
+    ...pr, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), ...(commits > 0 ? { commits } : {}),
+    ...(updatedAtMs > 0 ? { updatedAtMs } : {}), ...(mergedAtMs > 0 ? { mergedAtMs } : {}), created: o.created === true,
+  };
 }
 
 /** Claude's recap as the row carries it (agents-cli `SessionRecap`): `at` is ISO. */
@@ -479,6 +494,9 @@ export interface RemoteSession {
    *  commented, updated); absent until agents-cli sends them. */
   touchedPrs?: RemoteTouchedPr[];
   touchedTickets?: RemoteTouchedTicket[];
+  /** Every PR in `pr`/`prs` (created) and `touchedPrs` as agents-cli last fetched it; a PR not
+   *  fetched yet is missing. Absent on an older CLI. */
+  prFacts?: RemotePrFact[];
   /** Shared pages its replies linked (share.getrush.ai, Claude artifacts), newest first. */
   sharedLinks?: RemoteSharedLink[];
   /** Model id of the latest assistant reply (e.g. `claude-opus-5-5`). Absent when unknown. */
@@ -574,6 +592,7 @@ export interface RawActiveSession {
   createdTickets?: unknown;
   touchedPrs?: unknown;
   touchedTickets?: unknown;
+  prFacts?: unknown;
   sharedLinks?: unknown;
   model?: string;
   owner?: string;
@@ -1361,6 +1380,7 @@ export function normalizeActiveSession(
     createdTickets: Array.isArray(raw.createdTickets) && raw.createdTickets.some((t) => asStr(t)) ? raw.createdTickets.map(asStr).filter(Boolean) : undefined,
     touchedPrs: normalizeTouched(raw.touchedPrs, (o) => { const url = asStr(o.url); const number = Math.round(asNum(o.number)); return url && number > 0 ? { url, number, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), action: asStr(o.action) } : undefined; }),
     touchedTickets: normalizeTouched(raw.touchedTickets, (o) => { const id = asStr(o.id); return id ? { id, action: asStr(o.action) } : undefined; }),
+    prFacts: normalizeTouched(raw.prFacts, normalizePrFact),
     sharedLinks: normalizeTouched(raw.sharedLinks, (o) => { const url = asStr(o.url); const atMs = asNum(o.atMs); return url.startsWith('https://') && atMs > 0 ? { url, atMs } : undefined; }),
     model: asStr(raw.model) || undefined,
     owner: asStr(raw.owner) || undefined,

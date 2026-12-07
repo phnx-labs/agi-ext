@@ -45,7 +45,7 @@ const rows: Row[] = [
 ];
 const madeFor = (s: Row) => ({
   prs: [], ticket: null, folders: [],
-  items: madeItems({
+  items: madeItems({ facts: [],
     prs: s.sessionId === 'b' ? [{ url: url(7), ownerRepo: 'me/x', number: 7 }] : [], touched: [],
     files: s.sessionId === 'c' ? [{ path: '/home/me/.agents/artifacts/p/index.html', name: 'index.html', title: 'A page', editedAtMs: NOW - 60_000 }] : [],
     said: s.sessionId === 'a' ? 'Waiting on you before #7 can go in. Notes: https://share.getrush.ai/me/release-notes.' : s.sessionId === 'c' ? 'Drafted it at https://claude.ai/public/artifacts/ab12-cd' : '',
@@ -463,7 +463,7 @@ test('Review lists the open PRs ready first with their words, a ready one with i
 
 test("past six artifacts, All shows the rest in place; past five PRs, Review's All opens the panel's tab", () => {
   const many = Array.from({ length: 8 }, (_, i) => ({ path: `/home/me/.agents/artifacts/p${i}/index.html`, name: 'index.html', title: `Page ${i}`, editedAtMs: NOW - i * 1000 }));
-  const lots = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({ prs: [], touched: [], files: s.sessionId === 'c' ? many : [], said: '', shared: [], fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000 }) });
+  const lots = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({ facts: [], prs: [], touched: [], files: s.sessionId === 'c' ? many : [], said: '', shared: [], fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000 }) });
   const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages });
   const at = (html.match(/<a class="at( more)?"/g) ?? []);
   expect(at).toHaveLength(8);
@@ -546,7 +546,7 @@ test('the filter narrows the rail too', () => {
 });
 
 test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row opens as the chip does, Esc or a click elsewhere closes it', async () => {
-  const grouped = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({
+  const grouped = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({ facts: [],
     prs: s.sessionId === 'c' ? [{ url: url(7), ownerRepo: 'me/x', number: 7 }, { url: url(8), ownerRepo: 'me/x', number: 8 }] : [], touched: [],
     files: s.sessionId === 'c' ? [{ path: '/home/me/notes.md', name: 'notes.md', editedAtMs: NOW - 60_000 }] : [],
     said: s.sessionId === 'c' ? 'Fix #8 first.' : '',

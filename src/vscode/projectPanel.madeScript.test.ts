@@ -22,7 +22,7 @@ const row = (id: string, i: number, o: Partial<Row> = {}): Row => ({
 const share = (id: string, slug: string, min: number) => ({ url: `https://share.getrush.ai/me/${id}-${slug}`, atMs: NOW - min * 60_000 });
 const madeFor = (s: Row) => ({
   prs: [], ticket: null, folders: [],
-  items: madeItems({
+  items: madeItems({ facts: [],
     prs: [], touched: [], files: [], said: '', shared: [share(s.sessionId, 'one', 1), share(s.sessionId, 'two', 2), share(s.sessionId, 'three', 3)],
     fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000,
   }),
@@ -143,7 +143,7 @@ const noBareIcon = (strip: HTMLElement) => expect(shown(strip).filter((c) => !dr
 const prUrl = (n: number) => `https://github.com/phnx-labs/agents-cli/pull/${n}`;
 const fullMade = (s: Row) => ({
   prs: [], ticket: 'PHNX-4705', folders: [],
-  items: madeItems({
+  items: madeItems({ facts: [],
     prs: [{ url: prUrl(7219), ownerRepo: 'phnx-labs/agents-cli', number: 7219 }, { url: prUrl(243), ownerRepo: 'phnx-labs/agents-cli', number: 243 }],
     touched: [], said: '',
     files: [{ path: '/w/.agents/artifacts/2026-12-07/release-notes/index.html', name: 'index.html', title: 'Release notes', editedAtMs: NOW - 5 * 60_000 }],
@@ -164,7 +164,9 @@ test('chips that do not fit move whole into one +N ▾ whose list names them und
   expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
   expect(shown(strip).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mover']);
   expect(drawnText(mover(strip))).toBe('+4 more');
-  expect(menuOf(strip)).toEqual(['# Pull requests · 2', '#7219 Sixtyfour: finish its setup', '#243', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', 'Release notes']);
+  expect(menuOf(strip)).toEqual(['# Opened by this session · 2', '#7219 Sixtyfour: finish its setup', '#243', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', 'Release notes']);
+  // What this session made keeps its gold edge in the list too.
+  expect(([...mover(strip).querySelectorAll('.mrow.mine')] as unknown as HTMLElement[]).map((r) => r.querySelector('.mrt')!.textContent)).toEqual(['#7219 Sixtyfour: finish its setup', '#243', 'Release notes']);
   // A PR's word keeps its color in the list.
   expect((mover(strip).querySelector('.mrow .mw.pr-bad') as unknown as HTMLElement).textContent).toBe('Conflicts');
   noBareIcon(strip);
@@ -173,7 +175,7 @@ test('chips that do not fit move whole into one +N ▾ whose list names them und
 test('with room for everything there is no +N ▾ and every chip stays in the row', () => {
   sizeStrip(fullStrip(), 2000);
   redraw();
-  expect(shown(fullStrip()).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mg pr', 'chip', 'chip mi mg page']);
+  expect(shown(fullStrip()).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mg pr mine', 'chip', 'chip mi mg page mine']);
   noBareIcon(fullStrip());
   sizeStrip(fullStrip(), 180);
   redraw();
@@ -227,4 +229,41 @@ test('a card with no Made read yet moves its PRs, ticket and folder into +N ▾ 
   expect(shown(strip).map(drawnText)).toEqual(['agents-cli #7219', '+3 more']);
   expect(menuOf(strip)).toEqual(['# Pull requests · 1', 'agi-ext #250', '# Tickets · 1', 'PHNX-4705', '# Pages and docs · 1', '.agents/artifacts/made-row']);
   noBareIcon(strip);
+});
+
+// The row's prFacts (agents-cli 1.23.74): two PRs this session opened, one merged with 3 commits
+// and one Ready with 1, and one it reviewed. Its PR chip's +2 ▾ lists what it opened first, gold-
+// edged with each PR's facts, then what it touched, led by the action.
+test('a PR list shows Opened by this session first with each PR’s facts, then Touched led by the action', async () => {
+  const fact = (n: number, o: object) => ({ url: prUrl(n), number: n, repo: 'phnx-labs/agents-cli', isDraft: false, checkItems: [], ...o });
+  const factsMade = () => ({
+    prs: [], ticket: null, folders: [],
+    items: madeItems({
+      prs: [{ url: prUrl(580), ownerRepo: 'phnx-labs/agents-cli', number: 580 }, { url: prUrl(574), ownerRepo: 'phnx-labs/agents-cli', number: 574 }],
+      facts: [
+        fact(580, { title: 'The stop judge also judges the goal', state: 'open', checks: 'passing', mergeable: 'mergeable', review: 'approved', headSha: 'feedbee', commits: 1, updatedAtMs: NOW - 23 * 3600_000, created: true }),
+        fact(574, { title: 'A turn’s verdict survives a resume', state: 'merged', commits: 3, updatedAtMs: NOW - 3600_000, mergedAtMs: NOW - 2 * 3600_000, created: true }),
+        fact(248, { title: 'Goal chip needs agents-cli 1.23.72', state: 'merged', commits: 1, updatedAtMs: NOW - 9 * 3600_000, mergedAtMs: NOW - 9 * 3600_000, created: false }),
+      ],
+      touched: [{ url: prUrl(248), number: 248, repo: 'phnx-labs/agents-cli', action: 'reviewed' }],
+      files: [], said: '', shared: [], fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000,
+    }),
+  });
+  sizeStrip($('.cstrip'), 2000);
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions([row('p', 0, { lastResponse: `Update ${++tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: factsMade }) });
+  const chip = $('.card[data-session="p"] .chip.mi.pr');
+  expect(chip.classList.contains('mine')).toBe(true);
+  (chip.querySelector('.mmore > summary') as unknown as HTMLElement).click();
+  await settle();
+  const lines = ([...chip.querySelectorAll('.mmenu > *')] as unknown as HTMLElement[]).map((n) => (n.classList.contains('mhd')
+    ? `# ${n.textContent}`
+    : `${n.classList.contains('mine') ? 'gold' : 'muted'} | ${n.querySelector('.mrt')!.textContent} | ${n.querySelector('.mf')!.textContent}`));
+  expect(lines).toEqual([
+    '# Opened by this session · 2',
+    'gold | #580 The stop judge also judges the goal | Ready·1 commit·23h',
+    'gold | #574 A turn’s verdict survives a resume | Merged·3 commits·2h',
+    '# Touched · 1',
+    'muted | #248 Goal chip needs agents-cli 1.23.72 | reviewed·Merged·1 commit·9h',
+  ]);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
 });

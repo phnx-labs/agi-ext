@@ -6,6 +6,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.470] - Unreleased
 
+- A Made row's PR lists say where each PR stands in one line: `#580 The stop judge… · Ready · 4 commits · 23h`,
+  `Merged · 3 commits · 2h`, or only `Closed`, with the time since it last changed (or merged). What the
+  session made comes first and stands out: a PR list reads "Opened by this session" over the PRs it
+  opened, with a gold edge and bold titles, then "Touched" over the PRs it merged, reviewed, commented
+  on or edited, muted and led by that word; a shared-pages list reads "Created" over its own pages, then
+  "Linked". A chip led by something the session made carries the same gold edge. A PR agents-cli has not
+  read yet still shows, without a status. Needs agents-cli 1.23.74 or later, which sends `prFacts` on
+  the session row.
 - The pinned card's Activity shows every update the agent posted, in its place among the steps:
   tinted gold for an Update, amber for Important and red for Blocked (until you write after it),
   with its title in bold and one line of its body, under a day line wherever the day changes.

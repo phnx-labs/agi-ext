@@ -137,6 +137,17 @@ describe('resolveProject', () => {
     expect(at({ touchedPrs: [{ url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', action: 'merged' }, { url: '', number: 8 }] }).touchedPrs).toEqual([{ url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', action: 'merged' }]);
     expect(at({ touchedTickets: [{ id: 'PHNX-3', action: 'commented' }, { action: 'x' }] }).touchedTickets).toEqual([{ id: 'PHNX-3', action: 'commented' }]);
     expect(at({ touchedPrs: [{ url: '' }] }).touchedPrs).toBeUndefined();
+    // prFacts: each PR's status as the PR card reads it, its commits and last change, whether this
+    // session opened it; an entry whose number disagrees with its URL is dropped.
+    expect(at({ prFacts: [
+      { url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', title: 'Seven', state: 'merged', isDraft: false, commits: 3, updatedAtMs: 10, mergedAtMs: 9, author: 'me', headSha: 'abcdef1', checks: 'passing', checkItems: [], mergeable: 'mergeable', reviewDecision: 'APPROVED', created: true },
+      { url: 'https://github.com/o/r/pull/8', number: 8, state: 'open', created: false },
+      { url: 'https://github.com/o/r/pull/9', number: 10, created: true },
+    ] }).prFacts).toEqual([
+      { url: 'https://github.com/o/r/pull/7', number: 7, title: 'Seven', state: 'merged', isDraft: false, review: 'approved', mergeable: 'mergeable', checks: 'passing', checkItems: [], headSha: 'abcdef1', repo: 'o/r', commits: 3, updatedAtMs: 10, mergedAtMs: 9, created: true },
+      { url: 'https://github.com/o/r/pull/8', number: 8, state: 'open', isDraft: false, checkItems: [], created: false },
+    ]);
+    expect(at({}).prFacts).toBeUndefined();
     // Shared pages keep only an https link with the time a reply linked it.
     expect(at({ sharedLinks: [{ url: 'https://share.getrush.ai/me/a', atMs: 5 }, { url: 'javascript:alert(1)', atMs: 6 }, { url: 'https://share.getrush.ai/me/b' }] }).sharedLinks).toEqual([{ url: 'https://share.getrush.ai/me/a', atMs: 5 }]);
   });
