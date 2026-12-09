@@ -95,9 +95,9 @@ test('shareIcons sends each icon once; a page names its place', () => {
 
 describe('stackPins', () => {
   const pin = (url: string) => ({ url, name: url, title: url });
-  test("one site's pins stack where its first pin is, in your order; files, localhost and IPs stand alone", () => {
+  test("one site's pins stack where its first pin is, in your order; hosted sites (github.io) stay apart; files, localhost and IPs stand alone", () => {
     const pins = ['https://publish.buffer.com/channels/a/schedule', 'https://github.com/acme/app', 'file:///Users/me/plan.html', 'https://buffer.com/', 'https://www.publish.buffer.com/channels/b',
-      'http://localhost:3000/', 'http://localhost:5173/', 'http://10.0.0.2/', 'https://news.bbc.co.uk/', 'https://www.bbc.co.uk/sport', 'https://x.com/'].map(pin);
+      'http://localhost:3000/', 'http://localhost:5173/', 'http://10.0.0.2/', 'https://news.bbc.co.uk/', 'https://www.bbc.co.uk/sport', 'https://x.com/', 'https://api.x.ai/', 'https://console.x.ai/', 'https://alice.github.io/a', 'https://bob.github.io/', 'https://alice.github.io/b'].map(pin);
     expect(stackPins(pins).map((s) => [s.site, s.pins.map((p) => p.url)])).toEqual([
       ['buffer.com', ['https://publish.buffer.com/channels/a/schedule', 'https://buffer.com/', 'https://www.publish.buffer.com/channels/b']],
       ['github.com', ['https://github.com/acme/app']],
@@ -107,6 +107,9 @@ describe('stackPins', () => {
       ['', ['http://10.0.0.2/']],
       ['bbc.co.uk', ['https://news.bbc.co.uk/', 'https://www.bbc.co.uk/sport']],
       ['x.com', ['https://x.com/']],
+      ['x.ai', ['https://api.x.ai/', 'https://console.x.ai/']],
+      ['alice.github.io', ['https://alice.github.io/a', 'https://alice.github.io/b']],
+      ['bob.github.io', ['https://bob.github.io/']],
     ]);
   });
 });

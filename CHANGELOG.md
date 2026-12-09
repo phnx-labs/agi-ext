@@ -11,8 +11,9 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   all of them in a panel over the grid, where you rename or unpin one, and nothing under it moves.
   Esc or a click outside closes it. A file, localhost or an IP address stays a tile of its own.
 - Dragging a stack, or ⌥← ⌥→ on it, moves all its pages together.
-- Typing a word in Pages' filter reaches pinned pages too, inside a stack or not: the hint names
-  the page Enter opens ("Enter opens TikTok") and outlines its tile.
+- Typing a word in Pages' filter reaches pinned pages too, inside a stack or not: Enter opens the
+  first pinned page with a word that starts with it, before any Recent match. The hint names it
+  ("Enter opens TikTok") and outlines its tile. Pages inside a stack keep the order you pinned them in.
 
 ## [0.9.479] - Unreleased
 
