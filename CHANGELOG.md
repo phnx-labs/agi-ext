@@ -4,7 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.482] - Unreleased
+## [0.9.483] - Unreleased
+
+- A Pages folder no longer blurs the page. A click on its tile drops it open right under the
+  tile, with a notch pointing at it, in 100 ms; the rest of the page stays as it is. A click
+  outside it, on its tile again, or Esc closes it.
+- Each small icon on a folder's tile is its page: a click on one opens that page straight
+  away, and while the pointer is over it the name under the tile shows that page's name.
+
+## [0.9.482] - 2026-12-09
 
 - A stack in Pages is a folder, as on an iPhone: its tile shows its first four pages small, and
   a click anywhere on it opens the folder. It grows out of the tile to the middle of the tab,

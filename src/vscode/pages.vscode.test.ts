@@ -341,7 +341,7 @@ describe('the Pages webview', () => {
     Object.defineProperty($('#tiles'), 'clientWidth', { configurable: true, value: 1000 });
     state('same');
   });
-  test("one site's pins are one folder: its tile shows them small, a click opens it over a blur, and outside or Esc closes it", () => {
+  test("one site's pins are one folder: its tile shows them small, a click on one opens it, elsewhere drops the folder open under it, and outside or Esc closes it", () => {
     const BUFFER = 'data:image/png;base64,QlVGRkVS';
     const ch = (n: string) => ({ url: `https://publish.buffer.com/channels/${n.toLowerCase()}/schedule`, name: n, title: 'Buffer - Schedule', icon: BUFFER });
     deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', recent: [],
@@ -355,11 +355,20 @@ describe('the Pages webview', () => {
     expect($('#tiles .tile .tname').textContent).toBe('buffer.com5');
     const isOpen = () => !($('#pop') as unknown as HTMLElement).hidden;
     expect(isOpen()).toBe(false);
-    expect(($('#scrim') as unknown as HTMLElement).hidden).toBe(true);
+    expect($('#scrim')).toBeNull();
+    // Each small icon is that page: hovering it puts its name under the tile, and a click opens it without opening the folder.
+    const mini = (i: number) => folder().querySelectorAll('.mi')[i] as unknown as HTMLElement;
+    mini(2).dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }) as unknown as Event);
+    expect($('#tiles .tile .tname').textContent).toBe('buffer.com5TikTok');
+    expect($('#tiles .tile .tname').classList.contains('peeking')).toBe(true);
+    mini(2).dispatchEvent(new window.MouseEvent('mouseout', { bubbles: true }) as unknown as Event);
+    expect($('#tiles .tile .tname').classList.contains('peeking')).toBe(false);
+    click(mini(2));
+    expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/tiktok/schedule', newTab: false });
+    expect(isOpen()).toBe(false);
     click(folder());
     expect(isOpen()).toBe(true);
-    expect(($('#scrim') as unknown as HTMLElement).hidden).toBe(false);
-    expect($('#pop').classList.contains('zoom')).toBe(true);
+    expect($('#pop').classList.contains('drop')).toBe(true);
     expect(folder().getAttribute('aria-expanded')).toBe('true');
     expect($('#pop h3').textContent).toBe('buffer.com5 pages');
     expect([...document.querySelectorAll('#pop .tname')].map((e) => e.textContent)).toEqual(['X', 'LinkedIn', 'TikTok', 'Threads', 'YouTube']);
@@ -377,18 +386,20 @@ describe('the Pages webview', () => {
     key(document.activeElement as unknown as HTMLElement, 'Escape');
     expect(isOpen()).toBe(false);
     expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
-    // A closed folder leaves no zoom behind, so the next open is measured from its tile again.
-    expect($('#pop').classList.contains('zoom')).toBe(false);
-    expect(($('#tiles') as unknown as { inert: boolean }).inert).toBe(false);
+    // A closed folder leaves no animation behind, so the next open drops again.
+    expect($('#pop').classList.contains('drop')).toBe(false);
     // Opened with a pointer, focus stays off its pages, so none shows its ✕.
     folder().dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }) as unknown as Event);
     expect(isOpen()).toBe(true);
     expect((document.activeElement as unknown as HTMLElement).id).toBe('pop');
-    expect(($('#tiles') as unknown as { inert: boolean }).inert).toBe(true);
+    // Its tile, clicked again, closes it.
+    click(folder());
+    expect(isOpen()).toBe(false);
+    click(folder());
     key(document.body as unknown as HTMLElement, 'Escape');
     expect(isOpen()).toBe(false);
-    // A click outside the folder's pages, on the blur or its title, closes it and does nothing else.
-    click(folder()); const n0 = sent.length; click($('#scrim'));
+    // A click outside the folder's pages, on the page or its title, closes it and does nothing else.
+    click(folder()); const n0 = sent.length; click($('h2'));
     expect(isOpen()).toBe(false); expect(sent.length).toBe(n0);
     click(folder()); click($('#pop h3'));
     expect(isOpen()).toBe(false);
