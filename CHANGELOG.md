@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.477] - Unreleased
+
+- A page you open from an agent now shows below the agent instead of to its right. The tab strip
+  keeps all its agent tabs and the terminal keeps its width, so ⌘D no longer rewraps the agent's
+  output; it only gives the agent its height back. A second link, ⌥↑ and ⌥↓ replace the page in
+  the same place.
+- `agents.links.tabs` has a new default, `below`. Set it to `beside` for the page on the right,
+  as in 0.9.475.
+
 ## [0.9.476] - Unreleased
 
 - The pinned card leads with what the agent is doing now. Its title row says the state in words:
