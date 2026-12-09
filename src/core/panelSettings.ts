@@ -204,14 +204,14 @@ export interface PanelSettingsModel {
 /** Settings > A page from an agent opens: the page panel below or right of the agent, or no
  *  panel (a browser tab that comes forward if the page is already open). */
 export const PAGE_PLACES: { value: LinkTabs; label: string }[] = [
-  { value: 'below', label: 'Below the agent' },
   { value: 'beside', label: 'Right of the agent' },
+  { value: 'below', label: 'Below the agent' },
   { value: 'reuse', label: 'In a browser tab' },
 ];
 
 /** The row's choice for an `agents.links.tabs` value: `single` and `new` are browser tabs too. */
 function pagePlace(tabs: LinkTabs | undefined): LinkTabs {
-  return tabs === 'beside' || tabs === 'reuse' ? tabs : tabs === 'single' || tabs === 'new' ? 'reuse' : 'below';
+  return tabs === 'below' || tabs === 'reuse' ? tabs : tabs === 'single' || tabs === 'new' ? 'reuse' : 'beside';
 }
 
 /** Apply one Settings-tab change to the stored settings; null for a key or value it does not know. */

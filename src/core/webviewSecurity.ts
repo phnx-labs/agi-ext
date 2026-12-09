@@ -35,7 +35,7 @@ const ANY_PAGE = '//*/**';
 /** The argument for `workbench.action.browser.open` that shows `url` as an editor tab, or
  *  null when it is not a web page (mailto:, agents:) or the link should leave the editor.
  *  `reuseUrlFilter` picks the tab the browser navigates instead of opening another. */
-export function browserTabArgs(rawUrl: string, target: LinkTarget, tabs: LinkTabs = 'below'): { url: string; reuseUrlFilter?: string } | null {
+export function browserTabArgs(rawUrl: string, target: LinkTarget, tabs: LinkTabs = 'beside'): { url: string; reuseUrlFilter?: string } | null {
   if (target !== 'editor') return null;
   let u: URL;
   try { u = new URL(rawUrl); } catch { return null; }
@@ -55,7 +55,7 @@ export interface LinkOpeners {
 /** Open `rawUrl` (trimmed) as a browser tab when it is a web page and `target` is the editor;
  *  otherwise, or when the editor has no integrated browser or the tab fails to open, outside
  *  the editor. Returns where it went. */
-export async function openWith(rawUrl: string, target: LinkTarget, io: LinkOpeners, tabs: LinkTabs = 'below'): Promise<'tab' | 'external'> {
+export async function openWith(rawUrl: string, target: LinkTarget, io: LinkOpeners, tabs: LinkTabs = 'beside'): Promise<'tab' | 'external'> {
   const url = rawUrl.trim();
   const args = browserTabArgs(url, target, tabs);
   if (args) {

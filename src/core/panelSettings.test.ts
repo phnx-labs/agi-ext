@@ -151,15 +151,16 @@ test('Settings > Pages: a click opens the same tab until it is set to a new one;
   expect(set).toContain('Ctrl-click does the other')
 })
 
-test('A page from an agent opens: the page panel below or right of the agent, or a browser tab, as agents.links.tabs', () => {
+test('A page from an agent opens: the page panel right of or below the agent, or a browser tab, as agents.links.tabs', () => {
   const render = (linkTabs?: 'below' | 'beside' | 'reuse' | 'single' | 'new') => renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, linkTabs, list: LIST })
   const chosen = (html: string) => html.match(/data-setting="links\.tabs"[\s\S]*?<option value="(\w+)" selected/)?.[1]
   const html = render()
   // It sits with the other page rows, under Pull requests, pages and more.
   expect(html.indexOf('A page from an agent opens')).toBeGreaterThan(html.indexOf('A page opens in'))
   expect(html.indexOf('A page from an agent opens')).toBeLessThan(html.indexOf('id="set-devices"'))
-  expect(chosen(html)).toBe('below')
-  expect(chosen(render('beside'))).toBe('beside')
+  // Right of the agent is the default (owner, 2026-12-08: a page below "is very hard to read").
+  expect(chosen(html)).toBe('beside')
+  expect(chosen(render('below'))).toBe('below')
   // single and new are browser tabs too; the row never invents a fourth choice for them.
   expect(chosen(render('single'))).toBe('reuse')
   expect(chosen(render('new'))).toBe('reuse')

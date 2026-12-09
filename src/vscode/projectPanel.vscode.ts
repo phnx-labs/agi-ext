@@ -1035,7 +1035,7 @@ class ProjectPanelController {
       secondaryAgentTitle: this.context.globalState.get<string>(SECONDARY_AGENT_KEY, PICKABLE_AGENTS[1].title),
       modifier: process.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+',
       leadSpeak: vscode.workspace.getConfiguration('agents').get<boolean>('lead.speak', false),
-      linkTabs: vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'below'),
+      linkTabs: vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'beside'),
       list: { view: this.prefs().view, sort: this.prefs().sort, group: this.prefs().group, ended: this.prefs().ended, sections: this.prefs().sections, ordered: this.prefs().order.length > 0 },
     });
   }
@@ -1072,7 +1072,12 @@ class ProjectPanelController {
     }
     // The page panel's place is the editor's own `agents.links.tabs`, the same one its Settings editor shows.
     if (key === 'links.tabs') {
-      if (PAGE_PLACES.some((p) => p.value === value)) await vscode.workspace.getConfiguration('agents').update('links.tabs', value, vscode.ConfigurationTarget.Global);
+      if (!PAGE_PLACES.some((p) => p.value === value)) return;
+      // Written where the value in effect comes from, so a workspace's own choice is the one changed.
+      const config = vscode.workspace.getConfiguration('agents');
+      const set = config.inspect('links.tabs');
+      const target = set?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : set?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      await config.update('links.tabs', value, target);
       return;
     }
     const previous = getSettings(this.context);

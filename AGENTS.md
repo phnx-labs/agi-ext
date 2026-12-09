@@ -133,9 +133,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   A twelfth: the page panel (`src/vscode/pagePanel.vscode.ts`) calls no CLI and reads nothing
   but the one URL it keeps in workspaceState (`agents.pagePanel.open`), so after a restart it
   closes the tab it left and shows that page again in the current placement (`adoptLeftover`).
-  It is one built-in browser tab below the front agent tab (`agents.links.tabs` `below`, the
-  default: a group `workbench.action.newGroupBelow` makes from the agent's, closed with the
-  page) or right of it (`beside`), opened with `openBrowserTab` (`preserveFocus`), showing a page that tab's own link or its pinned card opened; each agent
+  It is one built-in browser tab right of the front agent tab (`agents.links.tabs` `beside`, the
+  default) or below it (`below`: a group `workbench.action.newGroupBelow` makes from the
+  agent's, closed with the page), opened with `openBrowserTab` (`preserveFocus`), showing a page that tab's own link or its pinned card opened; each agent
   tab's pages are `PagePanelState` (`src/core/pagePanel.ts`), in this window's memory only. It
   follows the front tab (`onDidChangeFrontTab`) and never takes focus. Esc hides it only while
   the page has focus, since Esc in an agent tab interrupts the agent; ⌘D (Ctrl+Alt+D, never

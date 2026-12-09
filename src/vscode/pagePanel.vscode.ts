@@ -1,7 +1,7 @@
-// The page panel: one built-in browser tab below the agent tab in front (`agents.links.tabs`
-// `below`, the default) or right of it (`beside`), showing a page that agent's tab or its
-// pinned card opened. Below keeps the tab strip and the terminal's width, so showing and
-// hiding the page never rewraps the agent (owner, 2026-12-08). It follows the front tab: another agent in
+// The page panel: one built-in browser tab right of the agent tab in front (`agents.links.tabs`
+// `beside`, the default) or below it (`below`), showing a page that agent's tab or its
+// pinned card opened. Below keeps the tab strip and the terminal's width but halves the page's
+// height, which the owner found hard to read (2026-12-08), so right is the default. It follows the front tab: another agent in
 // front shows that agent's page, or none. ⌘D hides and shows it, Esc hides it while it has
 // focus, ⌥↑ ⌥↓ flip through the front agent's pages. Each tab's list is `PagePanelState`.
 
@@ -33,6 +33,8 @@ let below: { group: vscode.TabGroup; under: vscode.TabGroup | undefined } | unde
 /** Every group the panel made; one it no longer shows a page in is closed once empty. */
 const made = new Set<vscode.TabGroup>();
 let hidden = false;
+/** Where pages open now; a settings change that leaves it the same moves nothing. */
+let placed: LinkTabs | undefined;
 let memo: vscode.Memento | undefined;
 let saved: string | undefined;
 /** The page a restart closed, shown again for the first agent tab in front. */
@@ -45,7 +47,7 @@ function apiAvailable(): boolean {
 }
 
 function placement(): LinkTabs {
-  return vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'below');
+  return vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'beside');
 }
 
 /** Whether links from agent tabs and the pinned card open in the page panel. */
@@ -112,7 +114,8 @@ function sync(): void {
   void vscode.commands.executeCommand('setContext', KEY_PAGES, front ? state.count(front) : 0);
   const url = pageBeside();
   for (const l of listeners) l(url);
-  if (memo && ours?.url !== saved) { saved = ours?.url; void memo.update(KEY_OPEN, saved); }
+  // While a restart's page waits for an agent tab, the stored URL is still the only copy.
+  if (memo && !restore && ours?.url !== saved) { saved = ours?.url; void memo.update(KEY_OPEN, saved); }
 }
 
 function noteFront(t: vscode.Terminal | undefined): void {
@@ -158,8 +161,9 @@ function display(back?: vscode.Terminal): Promise<void> {
 export function openBeside(from: vscode.Terminal | undefined, url: string, typing = false): boolean {
   const key = keyOf(from);
   if (!key || !pagePanelOn()) return false;
-  state.show(key, url);
+  // noteFront first: a page a restart is holding joins this tab's list, and the clicked one shows.
   noteFront(from);
+  state.show(key, url);
   hidden = false;
   void display(typing ? from : undefined);
   return true;
@@ -223,6 +227,7 @@ function adoptLeftover(context: vscode.ExtensionContext): void {
 }
 
 export function registerPagePanel(context: vscode.ExtensionContext): void {
+  placed = placement();
   adoptLeftover(context);
   noteFront(frontTerminal());
   if (front && state.count(front) > 0) void display();
@@ -239,7 +244,9 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     // Settings > A page from an agent opens: a page showing moves to the new place at once,
     // or closes when the panel is turned off.
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('agents.links.tabs')) void movePagePanel();
+      if (!e.affectsConfiguration('agents.links.tabs') || placement() === placed) return;
+      placed = placement();
+      void movePagePanel();
     }),
     vscode.window.onDidCloseTerminal((t) => {
       const key = keyOf(t);
