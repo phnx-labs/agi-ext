@@ -29,6 +29,18 @@ let pages: Page[] = [];
 const contexts = new Map<string, unknown>();
 const commands = new Map<string, (...a: unknown[]) => unknown>();
 let tabsSetting = 'beside';
+let useModal = 'some';
+/** A tab something else opens while `_workbench.open` runs, ahead of the page's own. */
+let intruder: string | undefined;
+/** The pages in the modal editor, which `closeModalEditor` closes. */
+const modal = new Set<Page>();
+let overlayClosing = false;
+/** The viewer's Esc or ✕: the editor closes the overlay and every page in it, leaving nothing. */
+async function closeOverlay(): Promise<void> {
+  overlayClosing = true;
+  for (const p of [...modal]) if (pages.includes(p)) await p.close();
+  overlayClosing = false;
+}
 let status = '';
 
 const win = {
@@ -82,7 +94,7 @@ function addPage(url: string, home: Group | undefined): Page {
 }
 mock.module('vscode', () => vscodeDouble({
   window: win,
-  workspace: { getConfiguration: () => ({ get: (k: string, d: unknown) => (k === 'links.tabs' ? tabsSetting : d) }), onDidChangeConfiguration: sub('config') },
+  workspace: { getConfiguration: (section?: string) => ({ get: (k: string, d: unknown) => (section === 'workbench.editor' ? (k === 'useModal' ? useModal : d) : k === 'links.tabs' ? tabsSetting : d) }), onDidChangeConfiguration: sub('config') },
   commands: {
     registerCommand: (id: string, cb: (...a: unknown[]) => unknown) => { commands.set(id, cb); return { dispose() { commands.delete(id); } }; },
     executeCommand: async (id: string, key?: unknown, value?: unknown) => {
@@ -92,7 +104,22 @@ mock.module('vscode', () => vscodeDouble({
       if (id === '_workbench.open') {
         const [g, options] = value as [unknown, { viewState: { url: string } }];
         floated.push({ resource: key as never, group: g, options });
-        addPage(options.viewState.url, undefined);
+        if (intruder) addPage(intruder, undefined);
+        const page = addPage(options.viewState.url, undefined);
+        modal.add(page);
+        // As VSCodium 1.135 does: the overlay's last page closed through the API comes straight
+        // back as a copy no one can close.
+        const close = page.close;
+        page.close = async () => {
+          const last = modal.size === 1 && modal.has(page) && !overlayClosing;
+          modal.delete(page);
+          await close();
+          if (last) pages.push({ url: page.url, title: page.url, close: async () => { /* gone from the editor */ } });
+        };
+      }
+      // As the editor does: the overlay closes with every page in it.
+      if (id === 'workbench.action.closeModalEditor') {
+        await closeOverlay();
       }
       // As the editor does: a new empty group right under the active one, made active.
       if (id === 'workbench.action.newGroupBelow') {
@@ -510,16 +537,22 @@ describe('the page panel floating over the agent', () => {
     await commands.get('agents.pagePanel.previous')!();
     expect(shown()).toEqual([TICKET]);
     expect(floated.every((f) => f.group === -4)).toBe(true);
+    // A flip closes the old page alone; hiding closes the overlay, never the last page through
+    // the API (which leaves a copy of it behind in the editor).
+    expect(ran).not.toContain('workbench.action.closeModalEditor');
+    await commands.get('agents.pagePanel.hide')!();
+    expect(ran.filter((c) => c === 'workbench.action.closeModalEditor')).toHaveLength(1);
+    expect(shown()).toEqual([]);
     group.tabs = group.tabs.filter((t) => t !== tabC);
     terminals.unregister(agentC);
   });
 
-  test('Esc or a click outside closes the overlay and hides the page; ⌘D brings it back floating', async () => {
+  test('Esc or the overlay\'s ✕ closes it and hides the page; ⌘D brings it back floating', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
     // The editor closes the modal editor, and the browser tab with it; the agent gets focus back
     // so ⌘D, a terminal key, works.
-    await pages[0]!.close();
+    await closeOverlay();
     expect(panel.pageBeside()).toBeUndefined();
     expect(refocused).toEqual(['CC - plan']);
     expect(contexts.get('agents.pagePanel.shown')).toBe(false);
@@ -531,6 +564,46 @@ describe('the page panel floating over the agent', () => {
     await commands.get('agents.pagePanel.toggle')!();
     expect(shown()).toEqual([]);
     expect(refocused).toEqual(['CC - plan']);
+  });
+
+  test('a browser tab something else opens meanwhile is never taken for the floating page', async () => {
+    // The agent's own browser opens a tab while the overlay opens, before the page's tab.
+    intruder = 'https://example.com/agent-browser';
+    panel.openBeside(agentA, PR);
+    await settle();
+    intruder = undefined;
+    expect(panel.pageBeside()).toBe(PR);
+    await commands.get('agents.pagePanel.hide')!();
+    // Hiding closed the page, not the other tab.
+    expect(shown()).toEqual(['https://example.com/agent-browser']);
+    await pages[0]!.close();
+  });
+
+  test('with workbench.editor.useModal off it says why instead of opening the page over the agent', async () => {
+    useModal = 'off';
+    const warned: string[] = [];
+    const warn = win.showWarningMessage;
+    win.showWarningMessage = (text: string) => { warned.push(text); return undefined as never; };
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    useModal = 'some';
+    win.showWarningMessage = warn;
+    expect(floated).toEqual([]);
+    expect(shown()).toEqual([]);
+    expect(warned[0]).toContain('workbench.editor.useModal');
+  });
+
+  test('leaving floating in Settings gives the agent focus back once the overlay closes', async () => {
+    const setTabs = async (v: string) => { tabsSetting = v; emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' }); await settle(); };
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    refocused.length = 0;
+    await setTabs('beside');
+    expect(opened.at(-1)?.url).toBe(PLAN);
+    expect(refocused).toEqual(['CC - plan']);
+    // One page, right of the agent: the overlay's page left nothing behind.
+    expect(shown()).toEqual([PLAN]);
+    await setTabs('floating');
   });
 
   test('switching to floating moves the page showing beside the agent into the overlay', async () => {
@@ -613,5 +686,29 @@ describe('a restart with no agent tab in front yet', () => {
     expect(stored.get('agents.pagePanel.open')).toBe(TICKET);
     await commands.get('agents.pagePanel.previous')!();
     expect(shown()).toEqual([PLAN]);
+  });
+});
+
+describe('a restart while pages float', () => {
+  test('the stored page waits for ⌘D instead of popping over the agent', async () => {
+    tabsSetting = 'floating';
+    for (const k of Object.keys(on)) on[k] = [];
+    pages = [];
+    groups = [group];
+    renumber();
+    floated.length = 0;
+    stored.set('agents.pagePanel.open', PLAN);
+    await win.openBrowserTab(PLAN, { viewColumn: 1, preserveFocus: true });
+    group.tabs = group.tabs.filter((t) => t.label !== PLAN);
+    group.activeTab = tabA;
+    win.activeTerminal = agentA;
+    const fresh = await import('./pagePanel.vscode.ts?restart-floating');
+    fresh.registerPagePanel({ subscriptions: [], workspaceState } as never);
+    await settle();
+    expect(shown()).toEqual([]);
+    expect(floated).toEqual([]);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([PLAN]);
+    expect(floated).toHaveLength(1);
   });
 });
