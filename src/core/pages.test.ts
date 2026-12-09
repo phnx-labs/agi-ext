@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserFavorites, parseBrowserHistory, pinPage, readPins, renamePin, shareIcons, stackPins, unpinPage, withBrowserFavorites } from './pages';
+import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserFavorites, parseBrowserHistory, pinPage, readPins, renamePin, pinStarred, shareIcons, stackPins, unpinPage, withBrowserFavorites } from './pages';
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'testdata', 'pages', name), 'utf8');
 
@@ -116,19 +116,37 @@ describe('stackPins', () => {
 
 describe("the browser's own favorites", () => {
   test('are read as web and file URLs; anything else, or a broken list, is none', () => {
-    expect(parseBrowserFavorites('["https://publish.buffer.com/home","vscode://x",3,"file:///a.html"]')).toEqual(['https://publish.buffer.com/home', 'file:///a.html']);
+    expect(parseBrowserFavorites('["https://publish.buffer.com/home","vscode://x",3,"file:///a.html","https://publish.buffer.com"]')).toEqual(['https://publish.buffer.com/home', 'file:///a.html', 'https://publish.buffer.com/']);
     expect(parseBrowserFavorites('{"a":1}')).toEqual([]);
     expect(parseBrowserFavorites('not json')).toEqual([]);
     expect(parseBrowserFavorites(null)).toEqual([]);
   });
-  test('join your pins after them, named and drawn from the history; a pinned one is only marked', () => {
+  test('join your pins after them, named and drawn from the history; a pinned one stays a plain pin', () => {
     const pins = [{ url: 'https://publish.buffer.com/home', name: 'Buffer - Home', title: 'Buffer - Home' }, { url: 'https://github.com/acme/app', name: 'RUSH', title: 'acme/app' }];
     const recent = [{ url: 'https://publish.buffer.com/channels/b/schedule', title: 'Buffer - Phoenix - Publish', time: 1, icon: 'data:image/png;base64,QQ==' }];
     expect(withBrowserFavorites(pins, ['https://publish.buffer.com/home', 'https://publish.buffer.com/channels/b/schedule', 'https://unseen.example/'], recent)).toEqual([
-      { ...pins[0], starred: true },
+      pins[0],
       pins[1],
       { url: 'https://publish.buffer.com/channels/b/schedule', name: 'Buffer - Phoenix - Publish', title: 'Buffer - Phoenix - Publish', icon: 'data:image/png;base64,QQ==', starred: true },
       { url: 'https://unseen.example/', name: 'unseen.example', title: 'unseen.example', starred: true },
     ]);
+  });
+});
+
+describe('pinStarred', () => {
+  // Shown: two pins, then three pages starred in the browser.
+  const p = (u: string, starred = false) => ({ url: u, name: u, title: u, ...(starred ? { starred: true as const } : {}) });
+  const shown = [p('P1'), p('P2'), p('A', true), p('B', true), p('C', true)];
+  const urls = (pins: { url: string }[]) => pins.map((x) => x.url);
+  test('a move stores every page in its shown order, so the host draws what the webview moved', () => {
+    expect(urls(pinStarred(shown, null))).toEqual(['P1', 'P2', 'A', 'B', 'C']);
+    expect(pinStarred(shown, null).some((x) => 'starred' in x)).toBe(false);
+    // P1 dropped at the end, and before C: the same order movePin gives the webview's list.
+    expect(urls(movePin(pinStarred(shown, null), 'P1', null))).toEqual(urls(movePin(shown, 'P1', null)));
+    expect(urls(movePin(pinStarred(shown, null), 'P1', 'C'))).toEqual(urls(movePin(shown, 'P1', 'C')));
+  });
+  test('a rename stores the starred pages up to the renamed one, and none after it', () => {
+    expect(urls(pinStarred(shown, 'B'))).toEqual(['P1', 'P2', 'A', 'B']);
+    expect(urls(pinStarred(shown, 'P2'))).toEqual(['P1', 'P2']);
   });
 });
