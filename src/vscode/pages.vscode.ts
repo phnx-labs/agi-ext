@@ -3,8 +3,8 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import {
-  browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserHistory, pinPage, readPins, renamePin,
-  setPinIcon, shareIcons, stackPins, unpinPage, type OpenPage, type PagePin, type PagesClick, type RecentPage,
+  browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserFavorites, parseBrowserHistory, pinPage, readPins, renamePin,
+  setPinIcon, shareIcons, stackPins, unpinPage, withBrowserFavorites, type OpenPage, type PagePin, type PagesClick, type RecentPage,
 } from '../core/pages';
 import { escapeHtml, RUSH_THEME_CSS } from '../shared/sessionCards';
 import { getSettings } from './agentSettings.vscode';
@@ -25,28 +25,46 @@ type Inbound =
 
 /**
  * The built-in browser's history lives in VSCodium's own storage, beside this extension's
- * global storage folder. Read-only, with the runtime's own SQLite; nothing else reads it.
+ * global storage folder, and its ☆ favorites in the window's workspace storage, beside this
+ * extension's folder there. Read-only, with the runtime's own SQLite; nothing else reads them.
  */
-export function readBrowserHistory(globalStorage: Pick<vscode.Uri, 'fsPath'>, remoteName?: string): { recent: RecentPage[]; reason?: string } {
+export function readBrowserHistory(globalStorage: Pick<vscode.Uri, 'fsPath'>, remoteName?: string, workspaceStorage?: Pick<vscode.Uri, 'fsPath'>): { recent: RecentPage[]; favorites: string[]; reason?: string } {
   // A remote window's extension host runs where the code is; the browser's history stays on this machine.
-  if (remoteName) return { recent: [], reason: `Recent shows the built-in browser's history in a local window; this window runs on ${remoteName}.` };
+  if (remoteName) return { recent: [], favorites: [], reason: `Recent shows the built-in browser's history in a local window; this window runs on ${remoteName}.` };
   let sqlite: { DatabaseSync: new (file: string, o: { readOnly: boolean }) => { prepare(sql: string): { get(key: string): { value?: string } | undefined }; close(): void } };
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     sqlite = require('node:sqlite');
   } catch {
-    return { recent: [], reason: "Recent needs an editor whose runtime has SQLite (VSCodium or VS Code 1.117 and later)." };
+    return { recent: [], favorites: [], reason: "Recent needs an editor whose runtime has SQLite (VSCodium or VS Code 1.117 and later)." };
+  }
+  const reader = (folder: Pick<vscode.Uri, 'fsPath'>) => {
+    const conn = new sqlite.DatabaseSync(path.join(path.dirname(folder.fsPath), 'state.vscdb'), { readOnly: true });
+    return { read: (key: string) => conn.prepare('SELECT value FROM ItemTable WHERE key = ?').get(key)?.value ?? null, close: () => conn.close() };
+  };
+  let favorites: string[] = [];
+  // A window with no folder open has no workspace storage, and its favorites are none of ours.
+  if (workspaceStorage) {
+    try {
+      const db = reader(workspaceStorage);
+      try {
+        favorites = parseBrowserFavorites(db.read('workbench.browser.favorites'));
+      } finally {
+        db.close();
+      }
+    } catch {
+      // A workspace whose storage VSCodium has not written yet has no favorites.
+    }
   }
   try {
-    const conn = new sqlite.DatabaseSync(path.join(path.dirname(globalStorage.fsPath), 'state.vscdb'), { readOnly: true });
+    const db = reader(globalStorage);
     try {
-      const read = (key: string) => conn.prepare('SELECT value FROM ItemTable WHERE key = ?').get(key)?.value ?? null;
-      return { recent: parseBrowserHistory(read('browser.history.entries.global'), read('browser.history.favicons.global')) };
+      return { recent: parseBrowserHistory(db.read('browser.history.entries.global'), db.read('browser.history.favicons.global')), favorites };
     } finally {
-      conn.close();
+      db.close();
     }
   } catch (err) {
-    return { recent: [], reason: `The built-in browser's history could not be read (${(err as Error).message}).` };
+    return { recent: [], favorites, reason: `The built-in browser's history could not be read (${(err as Error).message}).` };
   }
 }
 
@@ -221,7 +239,7 @@ export class PagesPanel {
   /** The URL Pages last opened; "same tab" navigates the browser tab still showing it. */
   private lastUrl: string | null = null;
   /** Read when the tab shows or on Refresh; a pin, rename or open reuses it. */
-  private history: { recent: RecentPage[]; reason?: string } = { recent: [] };
+  private history: { recent: RecentPage[]; favorites: string[]; reason?: string } = { recent: [], favorites: [] };
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly modifier: string) {}
 
@@ -251,6 +269,19 @@ export class PagesPanel {
     return readPins(this.context.globalState.get(PINS_KEY));
   }
 
+  /** Your pins and the pages starred in the browser, as the tab draws them. */
+  private shown(): PagePin[] {
+    return withBrowserFavorites(this.pins(), this.history.favorites, this.history.recent);
+  }
+
+  /** A page starred in the browser becomes a pin when you rename or move it, so the name and place are kept. */
+  private pinnedWith(urls: string[]): PagePin[] {
+    return urls.reduce((pins, url) => {
+      const shown = this.shown().find((p) => p.url === url);
+      return shown?.starred ? pinPage(pins, { url, title: shown.title, icon: shown.icon }) : pins;
+    }, this.pins());
+  }
+
   private async savePins(pins: PagePin[]): Promise<void> {
     await this.context.globalState.update(PINS_KEY, pins);
   }
@@ -260,9 +291,9 @@ export class PagesPanel {
   }
 
   private post(reread = false): void {
-    if (reread) this.history = readBrowserHistory(this.context.globalStorageUri, vscode.env.remoteName);
+    if (reread) this.history = readBrowserHistory(this.context.globalStorageUri, vscode.env.remoteName, this.context.storageUri);
     const { recent, icons } = shareIcons(this.history.recent);
-    void this.panel?.webview.postMessage({ type: 'state', pins: this.pins(), recent, icons, reason: this.history.reason, click: this.click(), shortcut: `${this.modifier}B` });
+    void this.panel?.webview.postMessage({ type: 'state', pins: this.shown(), recent, icons, reason: this.history.reason, click: this.click(), shortcut: `${this.modifier}B` });
   }
 
   private async handle(m: Inbound): Promise<void> {
@@ -303,12 +334,12 @@ export class PagesPanel {
         this.post();
         return;
       case 'rename':
-        await this.savePins(renamePin(this.pins(), m.url, m.name));
+        await this.savePins(renamePin(this.pinnedWith([m.url]), m.url, m.name));
         this.post();
         return;
       case 'move':
         // A stack's pins, in order, each moved before the same pin: they land together.
-        await this.savePins(m.urls.reduce((pins, url) => movePin(pins, url, m.before), this.pins()));
+        await this.savePins(m.urls.reduce((pins, url) => movePin(pins, url, m.before), this.pinnedWith(m.before ? [...m.urls, m.before] : m.urls)));
         this.post();
         return;
     }
@@ -483,7 +514,7 @@ const PAGES_SCRIPT = `(() => {
     + (editing === p.url
       ? '<input class="rename" data-rename="' + escapeHtml(p.url) + '" value="' + escapeHtml(p.name) + '" aria-label="Name"><div class="was">' + escapeHtml(p.title) + '</div>'
       : '<div class="tname" data-edit="' + escapeHtml(p.url) + '" title="Click to rename" role="button" tabindex="0">' + escapeHtml(p.name) + '</div>')
-    + '<button class="unpin" data-unpin="' + escapeHtml(p.url) + '" title="Unpin" aria-label="Unpin ' + escapeHtml(p.name) + '">✕</button></div>';
+    + (p.starred ? '' : '<button class="unpin" data-unpin="' + escapeHtml(p.url) + '" title="Unpin" aria-label="Unpin ' + escapeHtml(p.name) + '">✕</button>') + '</div>';
   // A site's pages mostly share its icon, so the three on the face are told apart by their names' letters.
   function stackFace(t) {
     const same = t.pins.every((p) => p.icon === t.pins[0].icon), more = t.pins.length - 3;

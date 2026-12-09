@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserHistory, pinPage, readPins, renamePin, shareIcons, stackPins, unpinPage } from './pages';
+import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserFavorites, parseBrowserHistory, pinPage, readPins, renamePin, shareIcons, stackPins, unpinPage, withBrowserFavorites } from './pages';
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'testdata', 'pages', name), 'utf8');
 
@@ -110,6 +110,25 @@ describe('stackPins', () => {
       ['x.ai', ['https://api.x.ai/', 'https://console.x.ai/']],
       ['alice.github.io', ['https://alice.github.io/a', 'https://alice.github.io/b']],
       ['bob.github.io', ['https://bob.github.io/']],
+    ]);
+  });
+});
+
+describe("the browser's own favorites", () => {
+  test('are read as web and file URLs; anything else, or a broken list, is none', () => {
+    expect(parseBrowserFavorites('["https://publish.buffer.com/home","vscode://x",3,"file:///a.html"]')).toEqual(['https://publish.buffer.com/home', 'file:///a.html']);
+    expect(parseBrowserFavorites('{"a":1}')).toEqual([]);
+    expect(parseBrowserFavorites('not json')).toEqual([]);
+    expect(parseBrowserFavorites(null)).toEqual([]);
+  });
+  test('join your pins after them, named and drawn from the history; a pinned one is only marked', () => {
+    const pins = [{ url: 'https://publish.buffer.com/home', name: 'Buffer - Home', title: 'Buffer - Home' }, { url: 'https://github.com/acme/app', name: 'RUSH', title: 'acme/app' }];
+    const recent = [{ url: 'https://publish.buffer.com/channels/b/schedule', title: 'Buffer - Phoenix - Publish', time: 1, icon: 'data:image/png;base64,QQ==' }];
+    expect(withBrowserFavorites(pins, ['https://publish.buffer.com/home', 'https://publish.buffer.com/channels/b/schedule', 'https://unseen.example/'], recent)).toEqual([
+      { ...pins[0], starred: true },
+      pins[1],
+      { url: 'https://publish.buffer.com/channels/b/schedule', name: 'Buffer - Phoenix - Publish', title: 'Buffer - Phoenix - Publish', icon: 'data:image/png;base64,QQ==', starred: true },
+      { url: 'https://unseen.example/', name: 'unseen.example', title: 'unseen.example', starred: true },
     ]);
   });
 });

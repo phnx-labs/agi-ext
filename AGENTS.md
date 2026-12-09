@@ -119,7 +119,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   Home draws; a pin without an icon fetches the page and its icon once, when it is pinned
   (`resolvePageIcon`); and a page opens only through `workbench.action.browser.open`
   (`browserOpenArgs`, `src/core/pages.ts`). The Pages tab (⌘⇧B, `PagesPanel`) shows the same pins
-  and history full-size, with rename and drag to reorder, one site's pins drawn as one stack (`stackPins`, derived each draw, never stored; a stack's move is one `move` of its urls), and Enter in its filter opening the first pinned page a word starts before Recent; both read the same `pages.pins` (owner, 2026-12-07).
+  and history full-size, with rename and drag to reorder, one site's pins drawn as one stack (`stackPins`, derived each draw, never stored; a stack's move is one `move` of its urls), and Enter in its filter opening the first pinned page a word starts before Recent; the pages starred with the browser's own ☆ show with the pins, read-only from the window's workspace `state.vscdb` (`workbench.browser.favorites`) when Recent is read; both read the same `pages.pins` (owner, 2026-12-07).
   An eleventh: the built-in browser served to agents (`src/vscode/editorBrowser.vscode.ts`) calls
   no CLI. Once `argv.json` enables the `browser` API proposal (Agents: Let Agents Use the
   Built-in Browser, the one command that writes it), each window serves a loopback CDP
