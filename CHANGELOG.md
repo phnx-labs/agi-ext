@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.485] - Unreleased
+## [0.9.485] - 2026-12-09
 
 - Compact shows one line under each card's title: the agent's latest update, or its latest words
   when it has posted none.
