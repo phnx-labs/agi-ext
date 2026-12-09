@@ -1217,7 +1217,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // Asks and Idle are their dots too: the tint already says it, the word only took room (owner, 2026-12-09 9:02, 9:10 AM).
   const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle');
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
-  const pill = short ? (cards.state ? `<span class="pill st-asks short solo" title="${escapeHtml(tip)}" role="img" aria-label="${escapeHtml(short.word)}"><i></i></span>` : '')
+  const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
     : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the

@@ -117,7 +117,7 @@ test('Needs you holds the open ask, then the turns that stopped short, and they 
   expect(d.querySelector('.ask .q')!.textContent).toBe("Not done: I still haven't run Neon.");
   expect($('.lane .card[data-session="e"] .top .pill').textContent).toBe('Asks');
   // The answered one stays where it was, an ordinary idle card.
-  expect($('.grp .card[data-session="f"] .top .pill').textContent).toBe('Idle');
+  expect($('.grp .card[data-session="f"] .top .pill').getAttribute('aria-label')).toBe('Idle');
 });
 
 test('a reply from Needs you sends exactly one message of its kind', () => {

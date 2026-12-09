@@ -127,7 +127,11 @@ test('⇅ > View > Compact draws listed cards as the title row, the latest line 
   expect(listed).toMatch(/class="card st-asks compact/)
   expect(listed).not.toContain('class="thumbs"')
   expect(listed).not.toContain('class="ask')
-  expect(listed).toContain('<span class="pill st-asks"><i></i>Asks</span>')
+  expect(listed).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
+  // One line under the title: a listed compact card draws the update alone when there is one (owner, 2026-12-09 6:13 AM).
+  const posted = renderSessions([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS })
+  expect(posted).toContain('Shipped 1.2')
+  expect(posted).not.toContain('class="line said"')
   // The pinned card is never compact and keeps its answers.
   expect(compact.slice(0, compact.indexOf('data-group'))).not.toContain(' compact')
   const full = at('default')

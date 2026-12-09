@@ -111,22 +111,24 @@ test('the done verdict takes an idle session\'s state word: ✓ Done, Not done w
   expect(verdictChipOf('idle', null)).toBeNull();
 });
 
-test('the goal read wins over the done-check on an idle card and rides beside an ask: ✓ Goal met, or N left; nothing while it works, or for a goal it could not check', () => {
+test('a met goal wins over the done-check on an idle card and rides beside an ask; a goal with items left leaves the done-check, since what is left is the pinned card\'s', () => {
   const at = '2026-12-06T04:00:00Z';
   const done = { state: 'done' as const, gaps: [], at };
   const turn = (goal: object) => ({ kind: 'asks' as const, quote: 'Approve?', choices: [], atMs: 1, goal: goal as never });
   const partly = turn({ state: 'partly', statement: 'Fix the dashboards', left: ['merge #7041', 'release rush/api', 'verify live'], proof: ['CI green'] });
-  expect(verdictChipOf('idle', done, partly)).toEqual({ tone: 'warn', word: '3 left', why: 'Goal: Fix the dashboards\nLeft: merge #7041; release rush/api; verify live\nShown: CI green' });
-  expect(verdictChipOf('asks', null, partly)?.word).toBe('3 left');
+  expect(verdictChipOf('idle', done, partly)?.word).toBe('✓ Done');
+  expect(verdictChipOf('asks', null, partly)).toBeNull();
+  // The count still exists for the pinned card's "Next:" line.
+  expect(goalChipOf(partly.goal as never)).toEqual({ tone: 'warn', word: '3 left', why: 'Goal: Fix the dashboards\nLeft: merge #7041; release rush/api; verify live\nShown: CI green' });
   expect(verdictChipOf('idle', null, turn({ state: 'met', statement: 'Ship 1.2', left: [], proof: ['1.2 on npm'] }))).toEqual({ tone: 'ok', word: '✓ Goal met', why: 'Goal: Ship 1.2\nShown: 1.2 on npm' });
   for (const st of ['working', 'waiting', 'ended'] as const) expect(verdictChipOf(st, done, partly)).toBeNull();
   // Unclear, or partly with nothing named as left: the done-check speaks as before.
   expect(verdictChipOf('idle', done, turn({ state: 'unclear', statement: '', left: [], proof: [] }))?.word).toBe('✓ Done');
-  // A failed done-check outranks a judged "met"; "N left" still shows over it.
+  // A failed done-check outranks a judged "met", and shows under a goal with items left.
   const met = turn({ state: 'met', statement: 'Ship 1.2', left: [], proof: [] });
   const open = { state: 'open' as const, gaps: ['open-pr'], at };
   expect(verdictChipOf('idle', open, met)?.word).toBe('Not done');
-  expect(verdictChipOf('idle', open, partly)?.word).toBe('3 left');
+  expect(verdictChipOf('idle', open, partly)?.word).toBe('Not done');
   expect(goalChipOf(undefined)).toBeNull();
 });
 
