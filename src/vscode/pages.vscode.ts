@@ -415,7 +415,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .pop.zoom { animation: zoom .32s cubic-bezier(.2, .9, .25, 1.06); }
   .pop h3 { margin: 0 0 14px; text-align: center; font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--r-text); }
   .pop h3 span { font-size: 13px; font-weight: 500; color: var(--r-faint); margin-left: 8px; letter-spacing: 0; }
-  .pop .members { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 22px 14px 18px; border-radius: 30px; border: 1px solid var(--r-edge); background: color-mix(in srgb, var(--vscode-editor-background) 78%, transparent); box-shadow: 0 24px 60px rgba(0,0,0,.22); }
+  .pop:focus { outline: none; }
+  .pop .members { box-sizing: border-box; max-height: calc(100vh - max(64px, 14vh) - 72px); overflow-y: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 22px 14px 18px; border-radius: 30px; border: 1px solid var(--r-edge); background: color-mix(in srgb, var(--vscode-editor-background) 78%, transparent); box-shadow: 0 24px 60px rgba(0,0,0,.22); }
   .pop .face { width: 64px; height: 58px; border-radius: 15px; }
   .pop .face img, .pop .face .lt { width: 30px; height: 30px; border-radius: 7px; }
   .pop .tname, .pop .rename { max-width: 96px; width: auto; }
@@ -434,7 +435,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   <div class="tiles" id="tiles"></div>
   <nav class="pager" id="pager" hidden aria-label="Pages of pinned pages"></nav>
   <div class="scrim" id="scrim" hidden></div>
-  <div class="pop" id="pop" role="dialog" aria-modal="true" hidden></div>
+  <div class="pop" id="pop" role="dialog" aria-modal="true" tabindex="-1" hidden></div>
   <h2 id="recentH">Recent<span class="n">from the built-in browser's history</span></h2>
   <div id="recent"></div>
 </main>
@@ -522,13 +523,25 @@ const PAGES_SCRIPT = `(() => {
   function drawPop(shownTiles) {
     const t = openSite && shownTiles.find((x) => x.site === openSite && x.pins.length > 1);
     const pop = $('pop');
-    if (!t) { openSite = null; zoomed = null; pop.hidden = true; $('scrim').hidden = true; pop.innerHTML = ''; return; }
+    // While it is open nothing behind it takes focus or a click, so it is modal as it says.
+    for (const el of document.querySelectorAll('main > *:not(#pop):not(#scrim)')) el.inert = !!t;
+    if (!t) {
+      const was = openSite || zoomed;
+      openSite = null; zoomed = null; pop.classList.remove('zoom'); pop.hidden = true; $('scrim').hidden = true;
+      // A folder that dropped to one page, or left the page, gives focus back to where it was.
+      if (was && pop.contains(document.activeElement)) { const i = tiles().findIndex((x) => x.site === was); if (i >= 0) setTimeout(() => focusPin(i)); }
+      pop.innerHTML = ''; return;
+    }
     pop.setAttribute('aria-label', t.site + ', ' + t.pins.length + ' pages');
+    // A redraw (a rename, an icon arriving) keeps focus on the same page in it.
+    const held = pop.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.open : null;
     pop.innerHTML = '<h3>' + escapeHtml(t.site) + '<span>' + t.pins.length + ' pages</span></h3><div class="members">'
       + t.pins.map((p) => '<div class="tile" data-member="' + escapeHtml(p.url) + '">' + pinFace(p)).join('') + '</div>';
-    $('scrim').hidden = false; pop.hidden = false;
+    if (held) { const f = [...pop.querySelectorAll('.face')].find((x) => x.dataset.open === held); if (f) f.focus(); }
     if (zoomed === t.site) return;
     zoomed = t.site;
+    // Measured with no animation running, so the zoom starts at this tile, not where the last one started.
+    pop.classList.remove('zoom'); $('scrim').hidden = false; pop.hidden = false;
     // Start the zoom at the tile, so the folder visibly comes out of it.
     const face = [...document.querySelectorAll('#tiles .face.stack')].find((x) => x.dataset.stack === t.site);
     if (face) {
@@ -536,11 +549,12 @@ const PAGES_SCRIPT = `(() => {
       pop.style.setProperty('--dx', Math.round(f.left + f.width / 2 - (p.left + p.width / 2)) + 'px');
       pop.style.setProperty('--dy', Math.round(f.top + f.height / 2 - (p.top + p.height / 2)) + 'px');
     }
-    pop.classList.remove('zoom'); void pop.offsetWidth; pop.classList.add('zoom');
+    void pop.offsetWidth; pop.classList.add('zoom');
   }
   function openStack(site, focusFirst) {
     openSite = site; draw();
-    if (focusFirst) { const f = document.querySelector('#pop .face'); if (f) f.focus(); }
+    const f = focusFirst && document.querySelector('#pop .face');
+    if (f) f.focus(); else if (openSite) $('pop').focus();
   }
   function closeStack(refocus) {
     const site = openSite; if (!site) return;
