@@ -48,19 +48,18 @@ const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 deliver({ type: 'tab', tab: 'sessions' });
 deliver({ type: 'html', tab: 'sessions', html: draw() });
 
-test('a click on the agent\'s logo posts one favorite and turns every copy of that card at once, without selecting it (owner video, 2026-11-07 7:19 AM)', () => {
+test('a click on ☆ posts one favorite and turns every copy of that card at once, without selecting it, and a second click unstars it (owner, 2026-12-09 2:26 PM)', () => {
   sent.length = 0;
-  ($$('.lg[data-favlogo="b"]')[0]).click();
+  ($$('.fav[data-favlogo="b"]')[0]).click();
   expect(sent).toEqual([{ type: 'favorite', sessionId: 'b', value: true }]);
-  expect($$('[data-favlogo="b"]').every((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
-  expect($$('.lg[data-favlogo="b"]').every((b) => b.classList.contains('on'))).toBe(true);
+  expect($$('[data-favlogo="b"]').every((b) => b.getAttribute('aria-pressed') === 'true' && b.classList.contains('on'))).toBe(true);
   // The host redraws with the Favorites group; b now shows twice, both starred.
   deliver({ type: 'html', tab: 'sessions', html: draw(['b']) });
   expect($$('[data-group="favorites"] .card').map((c) => c.dataset.session)).toEqual(['b']);
-  expect($$('.card[data-session="b"] .star.on')).toHaveLength(2);
-  // ⋯ > Remove from Favorites does the same.
-  $$('.cmenu [data-favlogo="b"]')[0].click();
+  expect($$('.card[data-session="b"] .fav.on')).toHaveLength(2);
+  ($$('.fav[data-favlogo="b"]')[1]).click();
   expect(sent.at(-1)).toEqual({ type: 'favorite', sessionId: 'b', value: false });
+  expect($$('[data-favlogo="b"]').every((b) => b.getAttribute('aria-pressed') === 'false' && !b.classList.contains('on'))).toBe(true);
 });
 
 test('a click on the pinned title opens a rename box and copies nothing; a stream update keeps what is typed; Enter sends it once', () => {

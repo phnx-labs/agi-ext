@@ -1728,7 +1728,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   /* Selected is its own look, not hover's: a gold rail inside the left edge. */
   .card.sel { background: var(--r-glass-hover); border-color: var(--r-faint); box-shadow: inset 2px 0 0 var(--r-gold-line); }
   /* The front tab's card, pinned above the list (owner, 2026-10-18). */
-  .front-pin { margin: 2px 0 8px; }
+  /* The pinned card stays put while the list scrolls under it (owner, 2026-12-09 12:51 PM); its own boxes still scroll inside it. */
+  .front-pin { margin: -2px -8px 8px; padding: 4px 8px 0; position: sticky; top: -2px; z-index: 6; background: var(--vscode-sideBar-background); box-shadow: 0 10px 12px -12px rgba(0,0,0,.35); }
   /* The pinned card keeps one height for every session: the grip under it sets it (owner video,
      2026-11-07 1:29). Title row, its ask, then recap and steps scrolling inside, what it made in
      one row that scrolls sideways, and the reply box at the bottom. */
@@ -2107,6 +2108,8 @@ ${MADE_CSS}
   .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: breathe 1.6s ease-in-out infinite; }
   .st-stuck.pill { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-stuck i { background: var(--r-bad) !important; }
   .pill.st-review i { background: var(--r-info) !important; }
+  /* A met goal that still asks reads as done: ✓ in the dot's place, no ring (owner, 2026-12-09 12:39 PM). */
+  .pill.st-met i { background: none !important; width: auto; height: auto; animation: none; color: var(--r-ok); font-style: normal; font-weight: 700; font-size: 13px; line-height: 1; } .pill.st-met i::before { content: '✓'; }
   /* Waiting on its own work reads Running: green and breathing. */
   .st-waiting.pill { color: var(--r-ok); } .pill.st-waiting i { background: var(--r-ok) !important; }
   .st-waiting.pill i { animation: breathe 1.6s ease-in-out infinite; }
@@ -2120,6 +2123,8 @@ ${MADE_CSS}
   .top .cpw { position: relative; flex: none; width: 0; align-self: stretch; margin-left: -6px; } .top .cpw > .cpy { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
   /* On hover the slot itself widens, so ⧉ sits outside the title and its hover highlight (owner, 2026-12-04 12:39 PM). */
   .card:is(:hover, :focus-within) .top .cpw { width: 30px; }
+  /* ☆ always shows left of the state, ★ gold once starred; ⧉ shows left of it on hover (owner, 2026-12-09 2:27 PM). */
+  .act.fav::before { content: '☆'; font-size: 14px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
   /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
   .cbot > .age { margin-left: auto; }
   .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
@@ -2153,8 +2158,8 @@ ${MADE_CSS}
   .card.st-asks.u-high, .card.st-asks.u-urgent { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
   .card.st-working, .card.st-waiting { background: color-mix(in srgb, var(--r-ok) 9%, transparent); border-color: color-mix(in srgb, var(--r-ok) 32%, transparent); }
   /* Amber is only for an ask now, so a finished turn is the plain card (owner video, 2026-10-22 8:50 AM). */
-  .card.st-idle, .card.st-review { background: var(--r-glass); border-color: var(--r-edge); }
-  .card.st-asks:hover, .card.st-stuck:hover, .card.st-blocked:hover, .card.st-working:hover, .card.st-waiting:hover, .card.st-idle:hover, .card.st-review:hover { filter: brightness(1.15); }
+  .card.st-idle, .card.st-review, .card.st-met { background: var(--r-glass); border-color: var(--r-edge); }
+  .card.st-asks:hover, .card.st-stuck:hover, .card.st-blocked:hover, .card.st-working:hover, .card.st-waiting:hover, .card.st-idle:hover, .card.st-review:hover, .card.st-met:hover { filter: brightness(1.15); }
   .card:has(.mmore[open]) { filter: none; } /* a filter would make the card the fixed list's frame */
   .card .age.wait { color: var(--r-bad); font-variant-numeric: tabular-nums; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
