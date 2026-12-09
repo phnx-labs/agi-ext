@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.485] - Unreleased
+
+- Compact shows one line under each card's title: the agent's latest update, or its latest words
+  when it has posted none.
+- A listed card's state is its dot alone when it asks (amber, with a ring) or is idle (gray), as
+  it already was while working. The word is on hover.
+- Listed cards no longer show "N left". What is left is the pinned card's "Next:" line;
+  "✓ Goal met" still shows.
+
 ## [0.9.484] - 2026-12-09
 
 - A page from an agent can float over the agent, in the same overlay window Keyboard Shortcuts
