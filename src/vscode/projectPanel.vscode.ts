@@ -1764,7 +1764,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fst.t-ok { color: var(--r-ok); } .fst.t-warn { color: var(--r-warn); } .fst.t-bad, .card.u-high .fst.t-warn, .card.u-urgent .fst.t-warn { color: var(--r-bad); } .fst.t-quiet { color: var(--r-caption); }
   .card.front:not(.u-high):not(.u-urgent) > .top .fst.t-warn + .age.wait { color: var(--r-warn); }
   .fst.t-ok i, .fc-doing i { animation: breathe 1.6s ease-in-out infinite; }
-  /* One lead line by state: what it does now and the tool it runs, the question, or its latest words. */
+  /* What it does now and the tool it runs, or its latest words, under the timeline. */
   .fc-doing { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--r-text); }
   .fc-doing i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-ok); transform: translateY(-1px); }
   .fc-doing span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

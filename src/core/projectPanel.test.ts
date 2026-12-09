@@ -684,7 +684,7 @@ test('the pinned card leads with one line picked by its state: what it does and 
   expect(lead(working)).toBe('<div class="fc-doingnow"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
   expect(head(working)).toContain(`<span class="fst t-ok" role="img" aria-label="Running"><i></i></span><span class="age run" data-since="${NOW - 33_000}"`)
   expect(head(working)).toContain('>33s</span>')
-  // The lead line already says it, so the timeline does not repeat it.
+  // The doing-now line already says it, so the timeline does not repeat it.
   expect(working.slice(working.indexOf('class="fc-act"'), working.indexOf('</ol>'))).not.toContain('Checking whether')
   // Asks: the question and its answers, "Asks" and its wait on the title row.
   const asking = draw({ phase: 'waiting', liveStatus: 'input_required', attention: { ...question, state: 'open' } })
