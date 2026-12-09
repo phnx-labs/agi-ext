@@ -10,8 +10,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   when it has posted none.
 - A listed card's state is its dot alone when it asks (amber, with a ring) or is idle (gray), as
   it already was while working. The word is on hover.
-- Listed cards no longer show "N left". What is left is the pinned card's "Next:" line;
-  "✓ Goal met" still shows.
+- Listed cards no longer show "N left". What is left is the pinned card's "Next:" line, and the
+  Active Session sidebar still counts it; "✓ Goal met" still shows.
 
 ## [0.9.484] - 2026-12-09
 
