@@ -4,6 +4,17 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.488] - 2026-12-09
+
+- Every listed card shows ☆ just left of its status dot; one click stars the session (a gold ★)
+  and a second click unstars it. ⧉ appears to its left on hover. The small ★ on the logo and the
+  one after the title are gone from listed cards, and so is ⋯ > Add to Favorites there; the
+  pinned card still stars from its logo or ⋯.
+- A listed card whose goal is met while it still asks reads as done: a plain card with ✓ where
+  the ringing amber dot was, and no red wait. Its question is on the ✓'s hover, and under it in
+  Default. An ask agents-cli ranks high or urgent stays red, and the pinned card still says Asks.
+- The pinned card stays at the top of the panel while the session list scrolls under it.
+
 ## [0.9.487] - 2026-12-09
 
 - A folder of pages in the Pages tab draws its four small icons apart again, with the tile

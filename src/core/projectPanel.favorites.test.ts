@@ -26,17 +26,20 @@ const draw = (o: { favorites?: string[]; cards?: Partial<typeof DEFAULT_CARD_SET
 const sectionOf = (html: string, key: string) => html.slice(html.indexOf(`data-group="${key}"`), html.indexOf('</section>', html.indexOf(`data-group="${key}"`)))
 const ids = (html: string) => [...html.matchAll(/class="card [^"]*"[^>]*data-session="([^"]+)"/g)].map((m) => m[1])
 
-test('a click on the agent\'s logo stars a session (owner video, 2026-11-07 7:19 AM), and ⋯ says it in words; a favorite shows ★ and leads the list under the pinned card, still in its own group', () => {
+test('a listed card stars with one click on ☆ left of its state, always shown, and unstars on the next; the pinned card stars from its logo and ⋯; a favorite leads the list under the pinned card, still in its own group (owner, 2026-12-09 2:27 PM)', () => {
   const plain = draw()
-  expect(plain).toContain('<button class="lg" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><i class="hx hx-claude"')
-  expect(plain).toContain('<button data-favlogo="starred" aria-pressed="false">Add to Favorites</button>')
-  expect(plain).not.toContain('class="act favq"')
-  expect(plain).not.toContain('class="favitem"')
+  const listed = sectionOf(plain, 'here')
+  expect(listed).toMatch(/<\/button><\/span><button class="act fav" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="pill st-idle solo"/)
+  // The star is said once: no logo button, no ★ after the title and no ⋯ item on a listed card.
+  expect(listed).not.toContain('class="lg')
+  expect(listed).not.toContain('>Add to Favorites</button>')
+  expect(plain.slice(0, plain.indexOf('data-group="here"'))).toContain('<button class="lg" data-favlogo="front" aria-pressed="false" title="Add to Favorites"')
+  expect(plain).toContain('<button data-favlogo="front" aria-pressed="false">Add to Favorites</button>')
   expect(plain).not.toContain('class="star')
   expect(plain).not.toContain('data-group="favorites"')
   const html = draw({ favorites: ['starred', 'asker'] })
-  expect(html).toContain('<button class="lg on" data-favlogo="starred" aria-pressed="true" title="Remove from Favorites" aria-label="Remove from Favorites">')
-  expect(html).toContain('<span class="star on" title="Favorite" aria-label="Favorite">★</span>')
+  expect(html).toContain('<button class="act fav on" data-favlogo="starred" aria-pressed="true" title="Remove from Favorites" aria-label="Remove from Favorites"></button>')
+  expect(html).not.toContain('class="star')
   // Pinned card, then Favorites, then the grouping.
   expect(html.indexOf('front-pin')).toBeLessThan(html.indexOf('data-group="favorites"'))
   expect(html.indexOf('data-group="favorites"')).toBeLessThan(html.indexOf('data-group="here"'))
@@ -55,7 +58,7 @@ test('a click on the agent\'s logo stars a session (owner video, 2026-11-07 7:19
   // Settings > Favorites group off: the stars stay, the group goes.
   const off = draw({ favorites: ['starred'], cards: { favorites: false } })
   expect(off).not.toContain('data-group="favorites"')
-  expect(off).toContain('<span class="star on" title="Favorite" aria-label="Favorite">★</span>')
+  expect(off).toContain('<button class="act fav on" data-favlogo="starred" aria-pressed="true"')
 })
 
 test('a card whose agent has not spoken yet marks your prompt "You:", on the list and on the pinned card', () => {

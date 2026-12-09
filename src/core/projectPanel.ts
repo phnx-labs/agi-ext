@@ -1209,7 +1209,10 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A stopped-short or asking card keeps its own word and pill; only the goal chip rides beside it.
   // A listed card's goal read is "✓ Goal met" only; what is left is the pinned card's "Next:" line (owner, 2026-12-09 8:56 AM).
   const met = s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null;
-  const verdict = opts.blocked || !cards.verdict ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
+  // A listed card whose goal is met while it asks reads as done: a plain card and ✓ for its dot, since
+  // "asks" and "goal met" side by side contradicted each other (owner, 2026-12-09 12:39 PM). An urgent ask stays red.
+  const metAsk = state === 'asks' && !!met && cards.verdict && !opts.blocked && !opts.front && !short && !['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
+  const verdict = opts.blocked || !cards.verdict || metAsk ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
   const replaces = !!verdict && !short && state === 'idle';
   const word = opts.blocked ? 'Blocked' : short ? short.word : replaces ? verdict!.word : SESSION_STATE_WORD[state];
   const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : word;
@@ -1220,6 +1223,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle');
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
   const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
+    : metAsk ? (cards.state ? `<span class="pill st-met solo" title="${escapeHtml(`Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim())}" role="img" aria-label="Goal met"><i></i></span>` : '')
     : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
@@ -1228,7 +1232,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const urgent = s.attention?.state === 'open' ? s.attention.urgencyReason ?? '' : '';
   const ageTip = [waited >= 0 ? `Waiting on you${urgent ? `: ${urgent}` : ''}` : ranWords || tip, state !== 'ended' && counts.total ? `Its own work running: ${pendingWords(s.pending)}` : '', ...cardFacts(s, place, opts)].filter(Boolean).join('\n');
   const age = !cards.age ? ''
-    : waited >= 0 ? `<span class="age wait" data-since="${asked}" title="${escapeHtml(ageTip)}">${agoWords(waited)}</span>`
+    : waited >= 0 ? `<span class="age${metAsk ? "" : " wait"}" data-since="${asked}" title="${escapeHtml(ageTip)}">${agoWords(waited)}</span>`
       : `<span class="age" title="${escapeHtml(ageTip)}">${ageWords(s.lastActivityMs, now)}</span>`;
   // The repository only when it is not the one this window has open.
   const repo = s.cwd ? resolveProject(s.cwd) : '';
@@ -1265,15 +1269,18 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // before the state on a card with a last row, in the age's place on a title-row-only card.
   const brief = [title, `Session ${s.sessionId} on ${place.device}${s.cwd ? ` in ${displayHome(s.cwd)}` : ''}`, plain(s.recap?.text ?? '') || said].filter(Boolean).join('\n');
   const copy = `<button class="act cpy" data-copy="${escapeHtml(brief)}" title="Copy its title, session id, machine and recap" aria-label="Copy session details">${glyph('copy')}</button>`;
-  // A click on the agent's logo stars it (owner video, 2026-11-07 7:19 AM); ★ shows on the logo
-  // and after the title. An ended session's logo stars nothing unless it already is one (owner, 2026-11-06).
+  // A listed card stars with its own ☆ just left of its state: shown on hover, and kept in view once
+  // starred (owner, 2026-12-09 12:40 PM and 2:16 PM). The pinned card and the Sessions tab still star
+  // with a click on the logo (owner video, 2026-11-07 7:19 AM), ★ on the logo and after the title.
+  // An ended session stars nothing unless it already is one (owner, 2026-11-06).
   const favWords = opts.favorite ? 'Remove from Favorites' : 'Add to Favorites';
   const logoMark = harnessLogo(s.agentType);
   const canStar = state !== 'ended' || !!opts.favorite;
-  const logo = logoMark && canStar
+  const fav = canStar && !opts.front && !board ? `<button class="act fav${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}"></button>` : '';
+  const logo = logoMark && canStar && !fav
     ? `<button class="lg${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}">${logoMark}</button>`
     : logoMark;
-  const star = opts.favorite ? `<span class="star on" title="Favorite" aria-label="Favorite">★</span>` : '';
+  const star = opts.favorite && !fav ? `<span class="star on" title="Favorite" aria-label="Favorite">★</span>` : '';
   // A click on a title it can rename edits it in place, on every card (owner video, 2026-11-24
   // 5:00 PM and 5:56 PM: "click on the title and be able to edit the title"); the pinned card's
   // other titles still copy the session, as its ⧉ does. The page keeps what is typed while
@@ -1285,7 +1292,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy its title, session id, machine and recap`)}">${escapeHtml(title)}</span>`
       : `<span class="ttl" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
   // The Sessions tab's ⋯ says where it runs above its actions; the card itself no longer does.
-  const menu = cardMenu(s, place, { favorite: opts.favorite, rename: opts.front && rename.can, star: canStar, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });
+  const menu = cardMenu(s, place, { favorite: opts.favorite, rename: opts.front && rename.can, star: canStar && !fav, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });
   // A listed card's ⋯ and ↗/▶ sit on its last row, so a hover never shortens the title (owner, 2026-11-06).
   // On the Sessions tab they stay in the header, quiet until the card is hovered: peek, copy, ⋯.
   const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}${menu}</span>` : `<span class="acts">${go}${menu}</span>`;
@@ -1294,7 +1301,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A listed card with a last row keeps its title row to the title and state, the age after the
   // machine (owner video, 2026-12-04 9:25 AM); ⧉ shows on hover just before the state, in a slot
   // of no width, so nothing on the row moves (owner, 2026-12-04 9:44 AM: "to the left of asks").
-  const tail = lastRow ? `<span class="cpw">${copy}</span>${vchip}${pill}` : `${vchip}${pill}${age}${copy}${acts}`;
+  const tail = lastRow ? `<span class="cpw">${copy}</span>${fav}${vchip}${pill}` : fav ? `${copy}${fav}${vchip}${pill}${age}${acts}` : `${vchip}${pill}${age}${copy}${acts}`;
   const top = board
     ? `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}${pill}${acts}</div>`
     : `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
@@ -1363,7 +1370,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   `;
   const rank = state === 'asks' && s.attention?.state === 'open' ? urgencyOf(s.attention) : 'normal';
   const urgency = rank === 'high' || rank === 'urgent' ? ` u-${rank}` : '';
-  const cls = `card st-${opts.blocked ? 'blocked' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
+  const cls = `card st-${opts.blocked ? 'blocked' : metAsk ? 'met' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
   // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
   const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said)))}"` : '';
   const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;

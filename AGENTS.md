@@ -326,16 +326,19 @@ going on, where, and what came out of it" in one look; text explains only what a
   2026-12-09 9:02, 9:10 AM); the age ends the last row after the machine
   ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
   owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never shortens:
-  ⧉ shows just before the state in a slot of no width, the title ending early for it while
+  ⧉ shows just before ☆ and the state in a slot of no width, the title ending early for it while
   hovered (owner, 2026-12-04 9:44 AM: "to the left of asks"), and ↗ or ▶ and ⋯ sit on the
   card's last row before the machine, ⋯ last (a card shrunk to its title row keeps the age and
   icons there, ⧉ over its age); they sit inside that row, so a
   card never grows or shifts under the pointer (owner video,
   2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM; owner, 2026-12-03). The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
-  project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). A click on the agent's logo
-  stars it (owner video, 2026-11-07 7:19 AM; ⋯ > Add to Favorites says it in words, and ⌘K's
-  selected row keeps its ☆), and ★ shows on the logo and after a favorite's title; Favorites (the viewer's own, `globalState` by session id) repeat under the pinned card above every group, each still
+  project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). A listed card's
+  ☆ always shows just left of its state, gold ★ once starred, and one click stars or unstars it,
+  ⧉ showing left of it on hover; its ⋯ has no favorite item (owner, 2026-12-09 12:40 PM, 2:16 PM,
+  2:27 PM). The pinned card and Home's cards star with a click on the agent's logo, ★ on the logo
+  and after the title, or ⋯ > Add to Favorites (owner video, 2026-11-07 7:19 AM), and ⌘K's
+  selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id) repeat under the pinned card above every group, each still
   in its own group (owner video, 2026-10-19 1:42 AM). An ended card is its title, its age and
   its latest words: no state pill (its group says Ended), how long it ran on the age's hover,
   and no star unless it is already a favorite; a click opens it in place with ▶ Resume and how
@@ -347,8 +350,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   title row (last on it; on the pinned card as its state in words, below) in place of Idle
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
-  takes that chip's place on a listed card when it is "✓ Goal met", also beside an ask, whose
-  pill stays (`goalChipOf`); what is left is the pinned card's "Next:" line (owner,
+  takes that chip's place on a listed card when it is "✓ Goal met", and an ask whose goal is met
+  (and agents-cli ranks no higher than normal) reads as done instead: a plain card with ✓ in its
+  dot's place, the question on its hover and, in Default, under it (owner, 2026-12-09 12:39 PM:
+  asking and goal met at once contradicted each other); what is left is the pinned card's "Next:" line (owner,
   2026-12-09 8:56 AM: "N left" said nothing on a listed card), and the Active Session sidebar,
   which has no such line, keeps "N left" (`verdictChipOf`).
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
@@ -362,7 +367,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   ★ button on its line; ▾ opens every choice, Other… and Edit the draft (owner video, 2026-11-07
   0:40, 1:17). The front tab's card is the one exception: pinned above everything at one height
   for every session, which the grip under it sets for this window's panel (owner video,
-  2026-11-07 1:29), leading with the goal (owner, 2026-12-08: "the title, then what the user is
+  2026-11-07 1:29), staying at the top while the list scrolls under it (owner, 2026-12-09 12:51 PM), leading with the goal (owner, 2026-12-08: "the title, then what the user is
   trying to do, then the updates"), with no section headings and no labels: its title row (the
   title up to two lines, then its state in words: a breathing green dot and how long this turn has
   run while it works, amber "Asks" and its wait, "✓ Done" or "Not done" and its age once idle;

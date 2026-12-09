@@ -308,7 +308,7 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
   // The age ends the last row, after the machine; ⧉ shows on hover just before the state (owner, 2026-12-04 9:44 AM).
-  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/div>/)
+  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/div>/)
   expect(html).not.toMatch(/<span class="acts">[^]*?data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')
@@ -528,22 +528,23 @@ test('stored preferences keep only values this version knows; older ones get End
   expect(readSessionPrefs({ sort: 'last', v: 4 }).sort).toBe('last')
 })
 
-test('a card leads with its harness logo, which stars it on a click; the model the CLI reported is on the age\'s hover; ⋯ holds only actions', () => {
+test('a card leads with its harness logo; ☆ left of its state stars it in one click; the model the CLI reported is on the age\'s hover; ⋯ holds only actions', () => {
   const html = card(row({ agentType: 'claude', model: 'claude-opus-5-5' }))
-  expect(html).toContain('<div class="top"><button class="lg" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><i class="hx hx-claude" role="img" aria-label="Claude" title="Claude"></i></button><span class="ttl" title="T">')
+  expect(html).toContain('<div class="top"><i class="hx hx-claude" role="img" aria-label="Claude" title="Claude"></i><span class="ttl" title="T">')
+  expect(html).toContain('</button></span><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"></button><span class="pill st-working solo"')
   expect(html).not.toContain('class="mdl"')
   expect(html).toContain('\nModel: claude-opus-5-5')
-  // ⋯: actions only (owner video, 2026-11-07 5:42 AM: "that's just way too much text").
-  expect(html).toContain('<div class="cmenu"><button data-favlogo="s" aria-pressed="false">Add to Favorites</button><button data-copy="s">Copy session id</button>')
+  // ⋯: actions only (owner video, 2026-11-07 5:42 AM: "that's just way too much text"); ☆ already stars it.
+  expect(html).toContain('<div class="cmenu"><button data-copy="s">Copy session id</button>')
   expect(html).not.toContain('<dl>')
   expect(html).not.toContain('class="act favq"')
   const bare = card(row({ agentType: 'amp' }))
   expect(bare).not.toContain('class="hx')
   expect(bare).not.toContain('class="lg"')
   expect(bare).toContain('\nModel: not reported')
-  // A favorite's logo carries ★.
+  // A favorite's ☆ is a gold ★, shown at rest.
   const fav = row({ agentType: 'claude' })
-  expect(renderSessionCard(fav, sessionPlace(fav, HERE), NOW, { selected: false, pinned: false, thumbs: [], made: null, here: HERE, favorite: true })).toContain('<button class="lg on" data-favlogo="s" aria-pressed="true" title="Remove from Favorites"')
+  expect(renderSessionCard(fav, sessionPlace(fav, HERE), NOW, { selected: false, pinned: false, thumbs: [], made: null, here: HERE, favorite: true })).toContain('<button class="act fav on" data-favlogo="s" aria-pressed="true" title="Remove from Favorites"')
 })
 
 test('only a question is your move; an idle turn sits after it and before what works; a crashed process is Ended', () => {
@@ -738,7 +739,7 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   const idle = row({ sessionId: 'i', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5 * 60_000, doneVerdict: open })
   const html = card(idle)
   expect(html).toContain('<span class="sr">Not done</span><span class="cpw"><button class="act cpy"')
-  expect(html).toMatch(/<\/button><\/span><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done<\/span><\/div>/)
+  expect(html).toMatch(/<\/button><\/span><button class="act fav" data-favlogo="i" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done<\/span><\/div>/)
   expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
@@ -762,6 +763,21 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   const asking = card(row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Approve the merge?', choices: [], atMs: NOW - 60_000, goal }, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Approve the merge?' } } }))
   expect(asking).not.toContain(' left</span>')
   expect(asking).toContain('class="pill st-asks solo"')
+  // Its goal met while it asks reads as done: a plain card, ✓ in the dot's place, no red wait
+  // (owner, 2026-12-09 12:39 PM). An urgent ask stays red, and the pinned card keeps "Asks".
+  const met = { state: 'met' as const, statement: 'Publish the post', left: [], proof: ['It is live'] }
+  const metRow = row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Share it on X?', choices: [], atMs: NOW - 60_000, goal: met }, attention: { key: 'k', kind: 'question', state: 'open', openedAt: new Date(NOW - 60_000).toISOString(), question: { text: 'Share it on X?' } } })
+  const metAsk = card(metRow)
+  expect(metAsk).toMatch(/^<div class="card st-met"/)
+  expect(metAsk).toContain('<span class="pill st-met solo" title="Goal met · it asks: Share it on X?" role="img" aria-label="Goal met"><i></i></span>')
+  expect(metAsk).not.toContain('st-asks')
+  expect(metAsk).not.toContain('vchip')
+  expect(metAsk).not.toContain('class="age wait"')
+  const urgent = card({ ...metRow, attention: { ...metRow.attention!, urgency: 'urgent' } })
+  expect(urgent).toContain('class="pill st-asks solo"')
+  expect(urgent).not.toContain('st-met')
+  const pinnedMet = renderSessions([{ ...metRow, tabHere: true, tabIndex: 1 }], NOW, { selectedId: null, frontId: 's', here: HERE, prefs: prefs() })
+  expect(pinnedMet.slice(0, pinnedMet.indexOf('class="vqrow"'))).not.toContain('st-met')
   // Settings > A card shows > Done verdict off: Idle again.
   const off = card(idle, { cards: { ...DEFAULT_CARD_SETTINGS, verdict: false } })
   expect(off).not.toContain('vchip')
@@ -978,9 +994,11 @@ test('a card can shrink to its logo and title: every part turns off on its own (
   expect(top).not.toContain('class="cbot"')
   expect(top).not.toContain('class="cpw"')
   const at = (k: string) => top.indexOf(k)
-  expect(at('<div class="top">')).toBeLessThan(at('class="age"'))
-  expect(at('class="age"')).toBeLessThan(at('class="act cpy"'))
-  expect(at('class="act cpy"')).toBeLessThan(at('<span class="acts">'))
+  // ⧉ shows left of ☆, which sits left of the state (owner, 2026-12-09 2:27 PM).
+  expect(at('<div class="top">')).toBeLessThan(at('class="act cpy"'))
+  expect(at('class="act cpy"')).toBeLessThan(at('class="act fav"'))
+  expect(at('class="act fav"')).toBeLessThan(at('class="age"'))
+  expect(at('class="age"')).toBeLessThan(at('<span class="acts">'))
   // An ask still shows its question and answers with the description off: that is what it needs from you.
   const ask = card(row({ phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }] } }), { cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers', description: false } })
   expect(ask).toContain('data-ask="k" data-undo="0"')
