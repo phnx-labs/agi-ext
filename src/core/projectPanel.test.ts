@@ -308,7 +308,7 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
   // The age ends the last row, after the machine; ⧉ shows on hover just before the state (owner, 2026-12-04 9:44 AM).
-  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="pill st-idle"><i><\/i>Idle<\/span><\/div>/)
+  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/div>/)
   expect(html).not.toMatch(/<span class="acts">[^]*?data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')
@@ -754,18 +754,18 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   expect(card(row({ phase: 'running', liveStatus: 'running', doneVerdict: open }))).not.toContain('vchip')
   expect(card(row({ phase: 'waiting', liveStatus: 'input_required', doneVerdict: open, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Ship?' } } }))).not.toContain('vchip')
   expect(card(row({ phase: 'idle', liveStatus: 'idle' }))).not.toContain('vchip')
-  // The goal chip: on an idle card in place of Idle; beside an ask, whose pill and word stay.
+  // A goal with items left is the pinned card's "Next:" line, never a listed card's chip: the done-check speaks (owner, 2026-12-09 8:56 AM).
   const goal = { state: 'partly' as const, statement: 'Fix the dashboards', left: ['merge #7041', 'release'], proof: [] }
   const idleGoal = card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: open, turnVerdict: { kind: 'done', quote: '', choices: [], atMs: NOW - 60_000, goal } }))
-  expect(idleGoal).toContain('<span class="vchip v-warn" title="Goal: Fix the dashboards\nLeft: merge #7041; release">2 left</span>')
-  expect(idleGoal).not.toContain('Not done')
+  expect(idleGoal).not.toContain(' left</span>')
+  expect(idleGoal).toContain('>Not done</span>')
   const asking = card(row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Approve the merge?', choices: [], atMs: NOW - 60_000, goal }, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Approve the merge?' } } }))
-  expect(asking).toContain('>2 left</span>')
-  expect(asking).toContain('class="pill st-asks"')
+  expect(asking).not.toContain(' left</span>')
+  expect(asking).toContain('class="pill st-asks solo"')
   // Settings > A card shows > Done verdict off: Idle again.
   const off = card(idle, { cards: { ...DEFAULT_CARD_SETTINGS, verdict: false } })
   expect(off).not.toContain('vchip')
-  expect(off).toContain('<span class="pill st-idle"><i></i>Idle</span>')
+  expect(off).toContain('<span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i></i></span>')
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
   const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
