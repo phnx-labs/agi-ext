@@ -1120,8 +1120,8 @@ function timelineItem(cls: string, at: number, mark: string, body: string, tip =
 /** The pinned card's one timeline, newest first, with no heading and no switch (approved
  *  prototype, 2026-12-07): your messages, the agent's words and posts, and its asks. An important
  *  post is bold with ★; an ask you answered stays, struck through, with "you replied". Tools and
- *  reasoning live in the Active Session sidebar. `skip` is the step the lead line already shows;
- *  `asking` leaves out the open ask the lead line holds. */
+ *  reasoning live in the Active Session sidebar. `skip` is the step the doing-now line already shows;
+ *  `asking` leaves out the open ask the card already shows above. */
 function activityTimeline(s: SessionLike, o: { skip?: Step; asking: boolean; pasted?: (path: string) => CardThumb | undefined }): string {
   const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
   const steps = (s.timeline?.steps ?? []).filter((st) => st !== o.skip && plain(st.text)).map((st) => {
@@ -1331,7 +1331,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const nowLine = ask ? '' : doing
       ? `${said ? `<div class="fc-doing"><i></i><span>${escapeHtml(said)}</span></div>` : saidLine(s, said)}${tool ? `<div class="fc-tool">${activityLine(tool)}</div>` : ''}`
       : saidLine(s, said);
-    // The timeline leaves out the step the lead line shows.
+    // The timeline leaves out the step the doing-now line shows.
     const newest = [...steps].reverse().find((st) => st.source !== 'user');
     const skip = !ask && said && newest && plain(newest.text) === said ? newest : undefined;
     // Without the timeline, the newest post keeps its line above the recap.
@@ -1345,9 +1345,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const madeBlock = cards.made !== 'previews'
       ? `<div class="fc-made fc-strip">${chips ? `<div class="cstrip">${chips}</div>` : ''}</div>`
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
-    // Fixed wrappers, so a lead line, a recap or a goal coming and going never shifts the
+    // Fixed wrappers, so a doing-now line, a recap or a goal coming and going never shifts the
     // Made shelf or the timeline to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-now">${nowLine}</div></div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${stateWord}${frontAge}${copy}<span class="fc-acts">${go}${menu}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;

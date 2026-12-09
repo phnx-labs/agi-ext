@@ -2172,13 +2172,11 @@ ${MADE_CSS}
   .card .line { color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .card .line.said { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card .line.said.one { -webkit-line-clamp: 1; margin-top: 2px; }
-  /* The agent's latest update: its level as a colored word, the title, the age (approved prototype, owner 2026-12-06). */
+  /* The agent's latest update: its title alone, bold when important or blocked, red while blocked (owner, 2026-12-08). */
   .card .line.upd { margin-top: 5px; display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--r-text); }
-  .card .line.upd .upd-k { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--r-gold-line); }
-  .card .line.upd b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .card .line.upd .upd-age { flex: none; margin-left: auto; color: var(--r-caption); font-size: 11px; }
-  .card .line.upd.lv-important .upd-k { color: var(--r-warn); }
-  .card .line.upd.lv-blocked .upd-k, .card .line.upd.lv-blocked b { color: var(--r-bad); }
+  .card .line.upd b, .card .line.upd .upd-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .card .line.upd b { font-weight: 600; }
+  .card .line.upd.lv-blocked b { color: var(--r-bad); }
   .card.compact .line.said { -webkit-line-clamp: 1; } .card.compact .ask, .card.compact .line.said { margin-top: 3px; }
   .card .line.live { color: var(--r-caption); margin-top: 3px; } .card .line .cmd { font-family: var(--vscode-editor-font-family); font-size: 11px; } .card .line .tool { font-weight: 600; font-size: 11px; }
   .card .ask { display: block; padding: 6px 8px; border-radius: 6px; background: var(--r-warn-tint); color: var(--r-text); font-size: 12px; line-height: 1.4; cursor: default; }
