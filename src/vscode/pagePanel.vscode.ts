@@ -15,6 +15,8 @@ const KEY_SHOWN = 'agents.pagePanel.shown';
 /** Our tab is the editor's active browser tab; with `activeEditor == 'workbench.editor.browser'` it has focus. */
 const KEY_ACTIVE = 'agents.pagePanel.active';
 const KEY_PAGES = 'agents.pagePanel.pages';
+/** The page our tab shows, kept in workspaceState so a restart can find the tab it left. */
+const KEY_OPEN = 'agents.pagePanel.open';
 
 const state = new PagePanelState();
 const listeners = new Set<(url: string | undefined) => void>();
@@ -31,6 +33,10 @@ let below: { group: vscode.TabGroup; under: vscode.TabGroup | undefined } | unde
 /** Every group the panel made; one it no longer shows a page in is closed once empty. */
 const made = new Set<vscode.TabGroup>();
 let hidden = false;
+let memo: vscode.Memento | undefined;
+let saved: string | undefined;
+/** The page a restart closed, shown again for the first agent tab in front. */
+let restore: string | undefined;
 let queue: Promise<void> = Promise.resolve();
 
 /** The editor lets the extension open browser tabs beside an editor (the `browser` proposal). */
@@ -106,10 +112,12 @@ function sync(): void {
   void vscode.commands.executeCommand('setContext', KEY_PAGES, front ? state.count(front) : 0);
   const url = pageBeside();
   for (const l of listeners) l(url);
+  if (memo && ours?.url !== saved) { saved = ours?.url; void memo.update(KEY_OPEN, saved); }
 }
 
 function noteFront(t: vscode.Terminal | undefined): void {
   front = keyOf(t);
+  if (restore && front) { state.show(front, restore); restore = undefined; }
   const group = vscode.window.tabGroups.activeTabGroup;
   if (group?.activeTab?.input instanceof vscode.TabInputTerminal) { column = group.viewColumn; agentGroup = group; }
 }
@@ -177,6 +185,20 @@ function hidePagePanel(): Promise<void> {
   return display();
 }
 
+/** Closes the page showing and shows it again where `agents.links.tabs` now says. */
+function movePagePanel(): Promise<void> {
+  queue = queue.then(async () => {
+    const was = ours;
+    if (!was) return;
+    ours = undefined;
+    closing.add(was.tab);
+    await was.tab.close();
+    await sweepGroups();
+    sync();
+  }).catch(() => undefined);
+  return pagePanelOn() ? display() : queue;
+}
+
 /** ⌥↑ ⌥↓: the front agent's previous or next page. */
 function flipPagePanel(dir: -1 | 1, back?: vscode.Terminal): Promise<void> {
   if (!front || !state.flip(front, dir)) return Promise.resolve();
@@ -184,8 +206,26 @@ function flipPagePanel(dir: -1 | 1, back?: vscode.Terminal): Promise<void> {
   return display(back);
 }
 
+/** A restart forgets which tab was ours, so the page would stay where it was (right of the
+ *  agent after the 0.9.477 update, owner 2026-12-08 7:55 PM) with ⌘D unable to hide it.
+ *  The tab showing the page we last showed is closed, and the page comes back in the
+ *  current placement for the first agent tab in front. */
+function adoptLeftover(context: vscode.ExtensionContext): void {
+  memo = context.workspaceState;
+  saved = memo?.get<string>(KEY_OPEN);
+  if (!saved || !apiAvailable()) return;
+  const left = vscode.window.browserTabs.filter((t) => t.url === saved);
+  if (left.length === 0) { saved = undefined; void memo?.update(KEY_OPEN, undefined); return; }
+  restore = saved;
+  queue = queue.then(async () => {
+    for (const t of left) { closing.add(t); await t.close(); }
+  }).catch(() => undefined);
+}
+
 export function registerPagePanel(context: vscode.ExtensionContext): void {
+  adoptLeftover(context);
   noteFront(frontTerminal());
+  if (front && state.count(front) > 0) void display();
   const subs: vscode.Disposable[] = [
     vscode.commands.registerCommand('agents.pagePanel.toggle', (from: unknown) => togglePagePanel(pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.hide', () => hidePagePanel()),
@@ -195,6 +235,11 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
       const before = front;
       noteFront(t);
       if (front !== before) void display();
+    }),
+    // Settings > A page from an agent opens: a page showing moves to the new place at once,
+    // or closes when the panel is turned off.
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('agents.links.tabs')) void movePagePanel();
     }),
     vscode.window.onDidCloseTerminal((t) => {
       const key = keyOf(t);

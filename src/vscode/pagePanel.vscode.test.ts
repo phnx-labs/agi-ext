@@ -31,6 +31,7 @@ let status = '';
 const win = {
   activeTerminal: undefined as unknown,
   activeBrowserTab: undefined as unknown,
+  get browserTabs() { return pages; },
   terminals: [] as { name: string }[],
   onDidChangeActiveTerminal: sub('active'),
   onDidCloseTerminal: sub('closeTerminal'),
@@ -43,7 +44,9 @@ const win = {
   },
   openBrowserTab: async (url: string, o: { viewColumn: unknown; preserveFocus: unknown }) => {
     opened.push({ url, ...o });
-    const home = groups.find((g) => g.viewColumn === o.viewColumn);
+    let home = groups.find((g) => g.viewColumn === o.viewColumn);
+    // As the editor does: the column after the last one is a new group on the right.
+    if (!home && o.viewColumn === groups.length + 1) { home = { viewColumn: 0, tabs: [], activeTab: undefined }; groups.push(home); renumber(); }
     const tab: FakeTab = { label: url, input: {} };
     home?.tabs.push(tab);
     const page: Page = {
@@ -71,7 +74,7 @@ const win = {
 };
 mock.module('vscode', () => vscodeDouble({
   window: win,
-  workspace: { getConfiguration: () => ({ get: (k: string, d: unknown) => (k === 'links.tabs' ? tabsSetting : d) }) },
+  workspace: { getConfiguration: () => ({ get: (k: string, d: unknown) => (k === 'links.tabs' ? tabsSetting : d) }), onDidChangeConfiguration: sub('config') },
   commands: {
     registerCommand: (id: string, cb: (...a: unknown[]) => unknown) => { commands.set(id, cb); return { dispose() { commands.delete(id); } }; },
     executeCommand: async (id: string, key?: string, value?: unknown) => {
@@ -111,7 +114,10 @@ terminals.register(agentA, 'CL-1-1', AGENT);
 terminals.register(agentB, 'CL-1-2', AGENT);
 
 const marks: (string | undefined)[] = [];
-panel.registerPagePanel({ subscriptions: [] } as never);
+/** This workspace's workspaceState, kept across the restart the last test simulates. */
+const stored = new Map<string, unknown>();
+const workspaceState = { get: (k: string) => stored.get(k), update: async (k: string, v: unknown) => { stored.set(k, v); } };
+panel.registerPagePanel({ subscriptions: [], workspaceState } as never);
 panel.onDidChangePagePanel((url) => marks.push(url));
 const front = (tab: FakeTab, t: unknown, g: Group = group) => { activeGroup = g; g.activeTab = tab; win.activeTerminal = t; emit('active'); };
 const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -395,6 +401,31 @@ describe('the page panel below the agent (the default)', () => {
     expect(groups).toEqual([group]);
   });
 
+  test('changing where pages open moves the page showing at once; turning the panel off closes it', async () => {
+    const setTabs = async (v: string) => { tabsSetting = v; emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' }); await settle(); };
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    expect(groups[1]!.tabs.map((t) => t.label)).toEqual([PLAN]);
+    await setTabs('beside');
+    // Right of the agent: the next column, and no group left under the agent.
+    expect(opened.at(-1)).toEqual({ url: PLAN, viewColumn: 2, preserveFocus: true });
+    expect(groups.map((g) => g.tabs.map((t) => t.label))).toEqual([['CC - plan', 'CX - ui'], [PLAN]]);
+    await setTabs('below');
+    expect(shown()).toEqual([PLAN]);
+    expect(ran.filter((c) => c === 'workbench.action.newGroupBelow')).toHaveLength(2);
+    await setTabs('reuse');
+    expect(shown()).toEqual([]);
+    expect(groups).toEqual([group]);
+    // Another setting changing moves nothing.
+    tabsSetting = 'below';
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    const before = opened.length;
+    emit('config', { affectsConfiguration: (k: string) => k === 'agents.lead.speak' });
+    await settle();
+    expect(opened).toHaveLength(before);
+  });
+
   test('a group the editor left behind (closeEmptyGroups off) is closed with the page', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
@@ -406,5 +437,30 @@ describe('the page panel below the agent (the default)', () => {
     emit('closeBrowser', page);
     await settle();
     expect(groups).toEqual([group]);
+  });
+});
+
+describe('a restart of the extension host', () => {
+  test('the page it was showing comes back in the current placement, and the tab it left is closed', async () => {
+    tabsSetting = 'beside';
+    front(tabA, agentA);
+    await settle();
+    if (pages.length) await commands.get('agents.pagePanel.hide')!();
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    expect(stored.get('agents.pagePanel.open')).toBe(PLAN);
+    const left = pages[0]!;
+    // The extension host restarts with the new default; the editor keeps the old tab where it was.
+    tabsSetting = 'below';
+    for (const k of Object.keys(on)) on[k] = [];
+    opened.length = 0;
+    const fresh = await import('./pagePanel.vscode.ts?restart');
+    fresh.registerPagePanel({ subscriptions: [], workspaceState } as never);
+    await settle();
+    expect(pages).not.toContain(left);
+    expect(shown()).toEqual([PLAN]);
+    expect(opened.at(-1)).toEqual({ url: PLAN, viewColumn: groups.indexOf(groups.find((g) => g.tabs.some((t) => t.label === PLAN))!) + 1, preserveFocus: true });
+    // It sits under the agent's group, not right of it.
+    expect(groups[groups.indexOf(group) + 1]!.tabs.map((t) => t.label)).toEqual([PLAN]);
   });
 });
