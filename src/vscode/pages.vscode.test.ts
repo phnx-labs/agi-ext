@@ -176,16 +176,16 @@ describe('the Pages webview', () => {
     expect(tile(1).classList.contains('drop-after')).toBe(true);
     drag('drop', tile(1), 'right');
     drag('dragend', tile(1));
-    expect(last()).toEqual({ type: 'move', url: 'https://github.com/acme/app', before: null });
+    expect(last()).toEqual({ type: 'move', urls: ['https://github.com/acme/app'], before: null });
     expect(names()).toEqual(['Plan', 'RUSH']);
     drag('dragstart', tile(1));
     expect(drag('dragover', tile(1), 'left').defaultPrevented).toBe(false);
     drag('drop', tile(0), 'left');
-    expect(last()).toEqual({ type: 'move', url: 'https://github.com/acme/app', before: 'file:///Users/me/plan.html' });
+    expect(last()).toEqual({ type: 'move', urls: ['https://github.com/acme/app'], before: 'file:///Users/me/plan.html' });
     expect(names()).toEqual(['RUSH', 'Plan']);
     const face = $('.face');
     face.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
-    expect(last()).toEqual({ type: 'move', url: 'https://github.com/acme/app', before: null });
+    expect(last()).toEqual({ type: 'move', urls: ['https://github.com/acme/app'], before: null });
     expect(names()).toEqual(['Plan', 'RUSH']);
     expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://github.com/acme/app');
     const sentBefore = sent.length;
@@ -224,7 +224,7 @@ describe('the Pages webview', () => {
     click($('.dot'));
     expect(names()).toEqual(['a', 'b', 'c', 'd']);
     $('.tile:last-child .face').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
-    expect(last()).toEqual({ type: 'move', url: 'https://d.com/', before: 'https://f.com/' });
+    expect(last()).toEqual({ type: 'move', urls: ['https://d.com/'], before: 'https://f.com/' });
     expect(names()).toEqual(['d', 'f']);
     expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://d.com/');
     // ‹ keeps focus where it is after turning the page.
@@ -323,7 +323,7 @@ describe('the Pages webview', () => {
     // ⌥→ still moves the tile, not the focus.
     click($('.dot')); focusFace('https://a.com/'); key(at(), 'ArrowLeft'); expect(at().dataset.open).toBe('https://a.com/');
     at().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
-    expect(last()).toEqual({ type: 'move', url: 'https://a.com/', before: 'https://c.com/' });
+    expect(last()).toEqual({ type: 'move', urls: ['https://a.com/'], before: 'https://c.com/' });
     expect(at().dataset.open).toBe('https://a.com/');
     Object.defineProperty($('#tiles'), 'clientWidth', { configurable: true, value: 1000 });
     state('same');
@@ -372,7 +372,7 @@ describe('the Pages webview', () => {
     // The stack moves whole: ⌥→ takes each of its pages past RUSH, in order.
     const n = sent.length;
     ($('.face.stack') as unknown as HTMLElement).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
-    expect(sent.slice(n)).toEqual(['x', 'linkedin', 'tiktok', 'threads'].map((c) => ({ type: 'move', url: `https://publish.buffer.com/channels/${c}/schedule`, before: null })));
+    expect(sent.slice(n)).toEqual([{ type: 'move', urls: ['x', 'linkedin', 'tiktok', 'threads'].map((c) => `https://publish.buffer.com/channels/${c}/schedule`), before: null }]);
     expect([...document.querySelectorAll('#tiles > .tile')].map((t) => (t as unknown as HTMLElement).dataset.tile)).toEqual(['https://github.com/acme/app', 'https://publish.buffer.com/channels/x/schedule']);
     expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
     // Typing reaches inside it: the hint names the page Enter opens, and its stack is outlined.
@@ -382,6 +382,24 @@ describe('the Pages webview', () => {
     expect((document.querySelector('#tiles .tile.hit') as unknown as HTMLElement).dataset.tile).toBe('https://publish.buffer.com/channels/x/schedule');
     key(q as unknown as HTMLElement, 'Enter');
     expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/tiktok/schedule', newTab: false });
+    q.value = ''; q.dispatchEvent(new window.Event('input') as unknown as Event);
+    state('same');
+  });
+  test('the corner pressed from the keyboard takes focus into the stack; a pointer click leaves it on the corner; typing matches any script', () => {
+    const pin = (n: string, name: string) => ({ url: `https://docs.example.com/${n}`, name, title: name });
+    deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', recent: [], pins: [pin('a', 'Café menu'), pin('b', 'Ünïcode notes'), pin('c', 'Документы')] });
+    click($('.pmore'));
+    expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://docs.example.com/a');
+    key(document.activeElement as unknown as HTMLElement, 'Escape');
+    $('.pmore').dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }) as unknown as Event);
+    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(false);
+    expect((document.activeElement as unknown as HTMLElement).classList.contains('pmore')).toBe(true);
+    key(document.activeElement as unknown as HTMLElement, 'Escape');
+    const q = $('#q') as unknown as HTMLInputElement;
+    q.value = 'доку'; q.dispatchEvent(new window.Event('input') as unknown as Event);
+    expect($('#hint').textContent).toBe('Enter opens Документы');
+    q.value = 'ünï'; q.dispatchEvent(new window.Event('input') as unknown as Event);
+    expect($('#hint').textContent).toBe('Enter opens Ünïcode notes');
     q.value = ''; q.dispatchEvent(new window.Event('input') as unknown as Event);
     state('same');
   });

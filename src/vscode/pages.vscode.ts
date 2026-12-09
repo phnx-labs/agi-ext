@@ -2,7 +2,10 @@
 // A click opens the page in VSCodium's own browser, in the same tab or a new one.
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserHistory, pinPage, readPins, renamePin, setPinIcon, shareIcons, stackPins, type OpenPage, type PagePin, type PagesClick, type RecentPage, unpinPage } from '../core/pages';
+import {
+  browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserHistory, pinPage, readPins, renamePin,
+  setPinIcon, shareIcons, stackPins, unpinPage, type OpenPage, type PagePin, type PagesClick, type RecentPage,
+} from '../core/pages';
 import { escapeHtml, RUSH_THEME_CSS } from '../shared/sessionCards';
 import { getSettings } from './agentSettings.vscode';
 import { getNonce } from './htmlReader';
@@ -18,7 +21,7 @@ type Inbound =
   | { type: 'pin'; url: string; title: string; icon?: string }
   | { type: 'unpin'; url: string }
   | { type: 'rename'; url: string; name: string }
-  | { type: 'move'; url: string; before: string | null };
+  | { type: 'move'; urls: string[]; before: string | null };
 
 /**
  * The built-in browser's history lives in VSCodium's own storage, beside this extension's
@@ -304,7 +307,8 @@ export class PagesPanel {
         this.post();
         return;
       case 'move':
-        await this.savePins(movePin(this.pins(), m.url, m.before));
+        // A stack's pins, in order, each moved before the same pin: they land together.
+        await this.savePins(m.urls.reduce((pins, url) => movePin(pins, url, m.before), this.pins()));
         this.post();
         return;
     }
@@ -499,8 +503,8 @@ const PAGES_SCRIPT = `(() => {
       + t.pins.map((p) => '<div class="tile" data-member="' + escapeHtml(p.url) + '">' + pinFace(p)).join('') + '</div>';
     pop.hidden = false;
     const anchor = [...document.querySelectorAll('#tiles .tile')].find((x) => x.dataset.tile === keyOf(t));
-    const main = document.querySelector('main').getBoundingClientRect(), box = anchor ? anchor.getBoundingClientRect() : main;
-    pop.style.top = Math.round(box.top - main.top + 72) + 'px';
+    const main = document.querySelector('main').getBoundingClientRect(), box = anchor ? anchor.querySelector('.face').getBoundingClientRect() : main;
+    pop.style.top = Math.round(box.bottom - main.top + 8) + 'px';
     pop.style.left = Math.round(Math.max(8, Math.min(box.left - main.left - 8, main.width - pop.offsetWidth - 8))) + 'px';
   }
   function openStack(site, focusFirst) {
@@ -512,11 +516,12 @@ const PAGES_SCRIPT = `(() => {
     openSite = null; draw();
     if (refocus) { const f = [...document.querySelectorAll('.face.stack')].find((x) => x.dataset.site === site); if (f) f.focus(); }
   }
+  function focusCorner(site) { const c = [...document.querySelectorAll('.pmore')].find((x) => x.dataset.stack === site); if (c) c.focus(); }
   // Typing reaches into every stack: the first pin with a word starting with what you typed is what Enter opens.
   function pinHit() {
     const q = $('q').value.trim().toLowerCase();
     if (!q || normalizePageUrl(q)) return null;
-    return state.pins.find((p) => (p.name + ' ' + p.title).toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) || null;
+    return state.pins.find((p) => (p.name + ' ' + p.title).toLowerCase().split(/[^\\p{L}\\p{N}]+/u).some((w) => w.startsWith(q))) || null;
   }
   function draw() {
     const q = $('q').value.trim().toLowerCase();
@@ -554,7 +559,7 @@ const PAGES_SCRIPT = `(() => {
     const r = document.querySelector('.rename'); if (r) { r.focus(); r.select(); }
   }
   function open(url, flip, el) {
-    if (openSite && el && el.closest('#pop')) closeStack(false);
+    if (openSite && el && el.closest('#pop')) closeStack(el.contains(document.activeElement));
     if (el && el.animate) { el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring'); }
     vscode.postMessage({ type: 'open', url, newTab: (state.click === 'new') !== !!flip });
   }
@@ -568,7 +573,8 @@ const PAGES_SCRIPT = `(() => {
     const t = e.target;
     if (t.closest('.rename')) return;
     const st = t.closest('[data-stack]');
-    if (st) { if (openSite === st.dataset.stack) closeStack(false); else openStack(st.dataset.stack, false); return; }
+    // A keyboard press (no pointer, detail 0) carries focus into the stack; a click keeps it on the corner.
+    if (st) { if (openSite === st.dataset.stack) closeStack(true); else { openStack(st.dataset.stack, e.detail === 0); if (e.detail) focusCorner(st.dataset.stack); } return; }
     if (openSite && !t.closest('#pop')) closeStack(false);
     if (t.closest('#pinq')) { pinTyped(); return; }
     if (t.closest('#more')) { showMore(); return; }
@@ -642,7 +648,7 @@ const PAGES_SCRIPT = `(() => {
     if (!moved.length) return;
     state.pins = pins;
     page = pageOf(url);
-    for (const u of moved) vscode.postMessage({ type: 'move', url: u, before });
+    vscode.postMessage({ type: 'move', urls: moved, before });
     draw();
   }
   // Puts a tile before or after the tile it was dropped on.
@@ -711,8 +717,8 @@ const PAGES_SCRIPT = `(() => {
   let lastPer = perPage();
   new ResizeObserver(() => {
     const per = perPage(); if (per === lastPer) return;
-    const first = state.pins[page * lastPer]; lastPer = per;
-    if (first) page = pageOf(first.url);
+    const first = tiles()[page * lastPer]; lastPer = per;
+    if (first) page = pageOf(keyOf(first));
     draw();
   }).observe($('tiles'));
   $('tiles').addEventListener('dragend', () => { dragged = null; clearDrop(); document.querySelectorAll('.tile.dragging').forEach((t) => t.classList.remove('dragging')); });

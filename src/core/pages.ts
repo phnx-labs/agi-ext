@@ -95,10 +95,11 @@ export function stackPins(pins: PagePin[]): PageStack[] {
     }
     const h = u.hostname.replace(/^www\./, '');
     if (!/^https?:$/.test(u.protocol) || !h.includes('.') || /^[\d.]+$|^\[/.test(h)) return '';
-    const p = h.split('.');
-    // A country's second level (co.uk, com.au) belongs to the suffix.
-    const n = p.length > 2 && p[p.length - 1].length === 2 && p[p.length - 2].length <= 3 ? 3 : 2;
-    return p.slice(-n).join('.');
+    const p = h.split('.'), two = p.slice(-2).join('.');
+    // A country's second level (co.uk, com.au) is part of the suffix, and so is a host where each
+    // subdomain is someone else's site (alice.github.io, an app on vercel.app).
+    const suffix = /^(co|com|net|org|gov|edu|ac)\.[a-z]{2}$/.test(two) || /^(github\.io|gitlab\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|herokuapp\.com|fly\.dev|onrender\.com)$/.test(two);
+    return p.slice(suffix ? -3 : -2).join('.');
   };
   const out: PageStack[] = [];
   const bySite = new Map<string, PageStack>();
