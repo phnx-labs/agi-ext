@@ -1,10 +1,12 @@
 // The page panel: one built-in browser tab right of the agent tab in front (`agents.links.tabs`
-// `beside`, the default) or below it (`below`), showing a page that agent's tab or its
-// pinned card opened. Below keeps the tab strip and the terminal's width but halves the page's
-// height, which the owner found hard to read (2026-12-08), so right is the default. It follows the front tab: another agent in
+// `beside`, the default), below it (`below`) or floating over it (`floating`), showing a page that
+// agent's tab or its pinned card opened. Below keeps the tab strip and the terminal's width but
+// halves the page's height, which the owner found hard to read (2026-12-08), so right is the
+// default. Floating resizes nothing, so the agent never rewraps. It follows the front tab: another agent in
 // front shows that agent's page, or none. ⌘D hides and shows it, Esc hides it while it has
 // focus, ⌥↑ ⌥↓ flip through the front agent's pages. Each tab's list is `PagePanelState`.
 
+import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { PagePanelState } from '../core/pagePanel';
 import type { LinkTabs } from '../core/webviewSecurity';
@@ -40,6 +42,8 @@ let saved: string | undefined;
 /** The page a restart closed, shown again for the first agent tab in front. */
 let restore: string | undefined;
 let queue: Promise<void> = Promise.resolve();
+/** The editor's group id for its modal editor part (`MODAL_GROUP` in `editorService.ts`). */
+const MODAL_GROUP = -4;
 
 /** The editor lets the extension open browser tabs beside an editor (the `browser` proposal). */
 function apiAvailable(): boolean {
@@ -53,7 +57,7 @@ function placement(): LinkTabs {
 /** Whether links from agent tabs and the pinned card open in the page panel. */
 export function pagePanelOn(): boolean {
   const p = placement();
-  return apiAvailable() && (p === 'below' || p === 'beside');
+  return apiAvailable() && (p === 'below' || p === 'beside' || p === 'floating');
 }
 
 const alive = (g: vscode.TabGroup) => vscode.window.tabGroups.all.includes(g);
@@ -71,6 +75,42 @@ async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: b
   below = { group, under: agentGroup };
   made.add(group);
   return { viewColumn: group.viewColumn, refocus: true };
+}
+
+/** Floating: the editor's modal editor, the overlay Keyboard Shortcuts opens in (owner,
+ *  2026-12-09). `openBrowserTab` cannot place a tab there, so the page opens through
+ *  `_workbench.open` with the modal group and a browser resource built as `openBrowserTab`
+ *  builds one. Esc or a click outside closes the overlay, and with it the page: that is hiding. */
+async function openFloating(url: string): Promise<vscode.BrowserTab> {
+  const before = new Set(vscode.window.browserTabs);
+  let sub: vscode.Disposable | undefined;
+  const opened = new Promise<vscode.BrowserTab>((resolve) => { sub = vscode.window.onDidOpenBrowserTab(resolve); });
+  try {
+    const resource = vscode.Uri.from({ scheme: 'vscode-browser', path: `/${randomUUID()}` });
+    await vscode.commands.executeCommand('_workbench.open', resource, [MODAL_GROUP, { viewState: { url }, pinned: true }]);
+    const tab = vscode.window.browserTabs.find((t) => !before.has(t));
+    if (tab) return tab;
+    const late = await Promise.race([opened, new Promise<undefined>((r) => setTimeout(() => r(undefined), 2000))]);
+    if (!late) throw new Error('the floating page did not open');
+    return late;
+  } finally {
+    sub?.dispose();
+  }
+}
+
+/** A floating page that closes leaves focus nowhere, so ⌘D (a terminal key) would do nothing:
+ *  the agent behind it gets focus back. */
+function refocusAgent(): void {
+  frontTerminal()?.show(false);
+}
+
+/** With more than one page, says which one shows and how to reach the others: no tab strip lists
+ *  them, and a floating page has no tab at all. */
+function notePosition(key: string): void {
+  const n = state.count(key);
+  if (n < 2) return;
+  const keys = process.platform === 'darwin' ? '⌥↑ ⌥↓' : 'Alt+↑ Alt+↓';
+  vscode.window.setStatusBarMessage(`Page ${state.position(key) + 1} of ${n} for this agent. ${keys} for the others.`, 5000);
 }
 
 /** Closes the groups the panel made that hold none of our page and nothing else. Runs in the
@@ -136,17 +176,23 @@ function display(back?: vscode.Terminal): Promise<void> {
     const old = ours;
     if (old && url && old.url === url && old.key === key) { sync(); return; }
     if (url && key) {
-      const { viewColumn, refocus } = await pageColumn();
-      const tab = await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
+      const floating = placement() === 'floating';
+      const { viewColumn, refocus } = floating ? { viewColumn: undefined, refocus: false } : await pageColumn();
+      const tab = viewColumn === undefined
+        ? await openFloating(url)
+        : await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
       // The viewer closed the old page while this one opened: they hid the panel.
       if (old && ours !== old) { closing.add(tab); await tab.close(); await sweepGroups(); sync(); return; }
       ours = { tab, url, key };
-      (back ?? (refocus ? frontTerminal() : undefined))?.show(false);
+      // A floating page keeps focus: focusing the agent behind it would close the overlay.
+      if (!floating) (back ?? (refocus ? frontTerminal() : undefined))?.show(false);
+      notePosition(key);
     } else {
       ours = undefined;
     }
     // The new page opens before the old one closes, so the column never collapses in between.
     if (old && old.tab !== ours?.tab) { closing.add(old.tab); await old.tab.close(); }
+    if (old && !ours && placement() === 'floating') refocusAgent();
     await sweepGroups();
     sync();
   }).catch((e) => {
@@ -261,6 +307,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         // The viewer closed it: hidden until ⌘D or the next link.
         ours = undefined;
         hidden = true;
+        if (placement() === 'floating') refocusAgent();
         queue = queue.then(sweepGroups).catch(() => undefined);
         sync();
       }),

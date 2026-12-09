@@ -6,6 +6,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.483] - Unreleased
 
+- A page from an agent can float over the agent, in the same overlay window Keyboard Shortcuts
+  opens in: Settings > A page from an agent opens > Floating over the agent. Nothing resizes,
+  so the agent's text never rewraps. Esc or a click outside hides it, ⌘D brings it back, and
+  ⌥↑ ⌥↓ cycle through that agent's pages inside it.
+- With two or more pages for an agent, the status bar says which one shows ("Page 2 of 3")
+  and how to reach the others.
+
 - A Pages folder no longer blurs the page. A click on its tile drops it open right under the
   tile, with a notch pointing at it, in 100 ms; the rest of the page stays as it is. A click
   outside it, on its tile again, or Esc closes it.
