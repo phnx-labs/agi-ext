@@ -78,7 +78,7 @@ test('a click on the title renames a Claude session with a tab here, on the pinn
   }
   expect(pinned({})).toContain('<span class="ttl rn" data-keep data-ttl="T" data-rename="1" title="T\nClick to rename">T</span>')
   expect(pinned({})).toContain('<button data-act="rename">Rename…</button>')
-  expect(pinned({ agentType: 'codex' })).toContain('<span class="ttl cp" data-keep data-ttl="T" data-rename="0" title="T\nClick to copy its title, session id, machine and recap">T</span>')
+  expect(pinned({ agentType: 'codex' })).toContain('<span class="ttl cp" data-keep data-ttl="T" data-rename="0" title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T</span>')
   expect(pinned({ agentType: 'codex' })).not.toContain('data-act="rename"')
   // A listed card renames the same way; ⋯ > Rename stays the pinned card's.
   const listed = (o: Partial<SessionLike>) => renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, ...o })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS })
