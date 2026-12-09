@@ -4,6 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.480] - Unreleased
+
+- Pages (⌘⇧B): your pinned pages from one site are one tile, a stack named by the site
+  (buffer.com, github.com). Its first three pages are on the tile, one click each; its corner opens
+  all of them in a panel over the grid, where you rename or unpin one, and nothing under it moves.
+  Esc or a click outside closes it. A file, localhost or an IP address stays a tile of its own.
+- Dragging a stack, or ⌥← ⌥→ on it, moves all its pages together.
+- Typing a word in Pages' filter reaches pinned pages too, inside a stack or not: the hint names
+  the page Enter opens ("Enter opens TikTok") and outlines its tile.
+
 ## [0.9.479] - Unreleased
 
 - A row of switches between the pinned card and the session list: Minimal, Compact or Default,
@@ -17,13 +27,6 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - The pinned card leads with the goal ("Next: … · N left"), then any open ask with its answers,
   then Claude's recap and the timeline; what the agent is doing now and its command come after
   them. The panel icon that opened the Active Session sidebar is gone from it.
-- Pages (⌘⇧B): your pinned pages from one site are one tile, a stack named by the site
-  (buffer.com, github.com). Its first three pages are on the tile, one click each; its corner opens
-  all of them in a panel over the grid, where you rename or unpin one, and nothing under it moves.
-  Esc or a click outside closes it. A file, localhost or an IP address stays a tile of its own.
-- Dragging a stack, or ⌥← ⌥→ on it, moves all its pages together.
-- Typing a word in Pages' filter reaches pinned pages too, inside a stack or not: the hint names
-  the page Enter opens ("Enter opens TikTok") and outlines its tile.
 
 ## [0.9.478] - Unreleased
 
