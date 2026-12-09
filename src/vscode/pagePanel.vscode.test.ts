@@ -71,7 +71,7 @@ const win = {
   onDidChangeBrowserTabState: sub('browserState'),
   onDidChangeActiveBrowserTab: sub('activeBrowser'),
   setStatusBarMessage: (text: string) => { status = text; return { dispose() { /* gone */ } }; },
-  /** The viewer's pick from the page list (⌥P): what it offered, then the item `choose` names. */
+  /** The viewer's pick from the page list (⌥L): what it offered, then the item `choose` names. */
   showQuickPick: async (items: { label: string; description: string }[], o: { placeHolder: string }) => { offered = { items, placeHolder: o.placeHolder }; return items.find((i) => i.label === choose); },
   showWarningMessage: (text: string) => { throw new Error(text); },
 };
@@ -552,7 +552,7 @@ describe('the page panel floating over the agent', () => {
     terminals.unregister(agentC);
   });
 
-  test('⌥P lists the agent\'s pages by title, and the one picked shows in the overlay', async () => {
+  test('⌥L lists the agent\'s pages by title, and the one picked shows in the overlay', async () => {
     const agentD = term('CC - list');
     const tabD: FakeTab = { label: 'CC - list', input: new TabInputTerminal() };
     homeOf.set('CC - list', group);

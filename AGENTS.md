@@ -143,7 +143,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   and a `vscode-browser:` resource, since `openBrowserTab` takes no such column; the overlay
   holds focus and blocks clicks around it, Esc, its ✕ or ⌘D closes it (hiding), and the agent
   gets focus back (`refocusAgent`). The overlay draws no tabs (VSCodium shows them only under
-  `workbench.editor.useModal: all`, which floats every file too), so ⌥P lists the front agent's
+  `workbench.editor.useModal: all`, which floats every file too), so ⌥L lists the front agent's
   pages in a quick pick by the titles the browser reported (`pickPage`). The overlay's last page is closed with the overlay
   (`workbench.action.closeModalEditor`): disposing it through `BrowserTab.close` makes the editor
   track a copy of it at once that nothing can close. After a reload a floating page waits for ⌘D. Esc hides it only while

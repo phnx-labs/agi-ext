@@ -12,10 +12,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   it already was while working. The word is on hover.
 - Listed cards no longer show "N left". What is left is the pinned card's "Next:" line, and the
   Active Session sidebar still counts it; "✓ Goal met" still shows.
-- ⌥P lists every page an agent opened, by title, with the one showing marked; pick one and it
+- ⌥L lists every page an agent opened, by title, with the one showing marked; pick one and it
   shows, floating or beside the agent. The floating window has no tabs of its own (VSCodium
   draws them there only when every file floats), so this is how to see them all at once. The
-  status bar's "Page 2 of 3" now mentions ⌥P too.
+  status bar's "Page 2 of 3" now mentions ⌥L too.
 
 ## [0.9.484] - 2026-12-09
 
