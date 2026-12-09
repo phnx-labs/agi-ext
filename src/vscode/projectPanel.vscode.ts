@@ -77,7 +77,8 @@ import { LEAD_TAB_CSS, renderLeadTab } from '../core/leadView';
 import { leadPanel } from './lead.vscode';
 import { getNonce } from './htmlReader';
 import { parseTicketView, renderTicketPeek, ticketPrompt } from '../core/ticketPeek';
-import { applyPanelSetting, deviceSettingArgv, parseSettingsDevices, PICKABLE_AGENTS, renderPanelSettings, type DevicesState } from '../core/panelSettings';
+import { applyPanelSetting, deviceSettingArgv, PAGE_PLACES, parseSettingsDevices, PICKABLE_AGENTS, renderPanelSettings, type DevicesState } from '../core/panelSettings';
+import type { LinkTabs } from '../core/webviewSecurity';
 import { cardSettings, PANEL_HEADER, panelHeader, validMergeMethod } from '../core/settings';
 import { FrontHistory } from '../core/frontNav';
 import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSettings.vscode';
@@ -1034,6 +1035,7 @@ class ProjectPanelController {
       secondaryAgentTitle: this.context.globalState.get<string>(SECONDARY_AGENT_KEY, PICKABLE_AGENTS[1].title),
       modifier: process.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+',
       leadSpeak: vscode.workspace.getConfiguration('agents').get<boolean>('lead.speak', false),
+      linkTabs: vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'below'),
       list: { view: this.prefs().view, sort: this.prefs().sort, group: this.prefs().group, ended: this.prefs().ended, sections: this.prefs().sections, ordered: this.prefs().order.length > 0 },
     });
   }
@@ -1066,6 +1068,11 @@ class ProjectPanelController {
     }
     if (key === 'lead.speak' && typeof value === 'boolean') {
       await vscode.workspace.getConfiguration('agents').update('lead.speak', value, vscode.ConfigurationTarget.Global);
+      return;
+    }
+    // The page panel's place is the editor's own `agents.links.tabs`, the same one its Settings editor shows.
+    if (key === 'links.tabs') {
+      if (PAGE_PLACES.some((p) => p.value === value)) await vscode.workspace.getConfiguration('agents').update('links.tabs', value, vscode.ConfigurationTarget.Global);
       return;
     }
     const previous = getSettings(this.context);

@@ -130,7 +130,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   is shared with browser-cli's `editor-discovery.ts` (`src/core/editorBrowser.ts`). The
   command's modal dialogs answer that click (done, quit to apply, or why it refused); the
   window shows nothing on its own.
-  A twelfth: the page panel (`src/vscode/pagePanel.vscode.ts`) calls no CLI and reads nothing.
+  A twelfth: the page panel (`src/vscode/pagePanel.vscode.ts`) calls no CLI and reads nothing
+  but the one URL it keeps in workspaceState (`agents.pagePanel.open`), so after a restart it
+  closes the tab it left and shows that page again in the current placement (`adoptLeftover`).
   It is one built-in browser tab below the front agent tab (`agents.links.tabs` `below`, the
   default: a group `workbench.action.newGroupBelow` makes from the agent's, closed with the
   page) or right of it (`beside`), opened with `openBrowserTab` (`preserveFocus`), showing a page that tab's own link or its pinned card opened; each agent

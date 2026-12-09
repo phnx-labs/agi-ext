@@ -4,6 +4,7 @@
 // `agents devices`. The CLI decides placement; this only draws its verdict.
 
 import { escapeHtml } from '../shared/sessionCards';
+import type { LinkTabs } from './webviewSecurity';
 import { BUILT_IN_AGENTS } from './agents';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import { CARD_PARTS, cardSettings, LIST_PARTS, getQuickLaunchSlot, HOME_PANELS, homePanels, MERGE_METHODS, PANEL_HEADER, panelHeader, type AgentSettings, type CardSettings, type DisplayPreferences, type QuickLaunchSlotKey } from './settings';
@@ -192,10 +193,25 @@ export interface PanelSettingsModel {
   modifier: string;
   /** `agents.lead.speak`, a VS Code setting shared by every window. */
   leadSpeak: boolean;
+  /** `agents.links.tabs`, a VS Code setting: where a page from an agent opens. */
+  linkTabs?: LinkTabs;
   /** Real cards drawn with these settings (`renderCardPreview`), under A card shows. */
   preview?: string;
   /** The session list's View and Sort, this workspace's own (the ⇅ menu's same two choices). */
   list: { view: string; sort: string; group: string; ended: string; sections: string; ordered: boolean };
+}
+
+/** Settings > A page from an agent opens: the page panel below or right of the agent, or no
+ *  panel (a browser tab that comes forward if the page is already open). */
+export const PAGE_PLACES: { value: LinkTabs; label: string }[] = [
+  { value: 'below', label: 'Below the agent' },
+  { value: 'beside', label: 'Right of the agent' },
+  { value: 'reuse', label: 'In a browser tab' },
+];
+
+/** The row's choice for an `agents.links.tabs` value: `single` and `new` are browser tabs too. */
+function pagePlace(tabs: LinkTabs | undefined): LinkTabs {
+  return tabs === 'beside' || tabs === 'reuse' ? tabs : tabs === 'single' || tabs === 'new' ? 'reuse' : 'below';
 }
 
 /** Apply one Settings-tab change to the stored settings; null for a key or value it does not know. */
@@ -294,6 +310,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   <div class="sh">Pull requests and pages</div>
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}
   <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page in Pages (${kbd('B')}) or on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
+  ${row('A page from an agent opens', `A link in an agent tab or on its card; ${m.modifier.startsWith('⌘') ? '⌘D' : 'Ctrl+Alt+D'} hides and shows it`, picker('links.tabs', PAGE_PLACES, pagePlace(m.linkTabs), 'A page from an agent opens'))}
   <div class="sh">Home shows <span class="shsub">a box hidden from its header\u2019s eye comes back here</span></div>
   ${HOME_ROWS.map((r) => toggle(`home.${r.key}`, r.label, r.sub, homePanels(s.home)[r.key])).join('')}
   <div class="sh">More</div>

@@ -150,3 +150,21 @@ test('Settings > Pages: a click opens the same tab until it is set to a new one;
   expect(set).toContain('<option value="new" selected>A new tab</option>')
   expect(set).toContain('Ctrl-click does the other')
 })
+
+test('A page from an agent opens: the page panel below or right of the agent, or a browser tab, as agents.links.tabs', () => {
+  const render = (linkTabs?: 'below' | 'beside' | 'reuse' | 'single' | 'new') => renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, linkTabs, list: LIST })
+  const chosen = (html: string) => html.match(/data-setting="links\.tabs"[\s\S]*?<option value="(\w+)" selected/)?.[1]
+  const html = render()
+  // It sits with the other page rows, under Pull requests, pages and more.
+  expect(html.indexOf('A page from an agent opens')).toBeGreaterThan(html.indexOf('A page opens in'))
+  expect(html.indexOf('A page from an agent opens')).toBeLessThan(html.indexOf('id="set-devices"'))
+  expect(chosen(html)).toBe('below')
+  expect(chosen(render('beside'))).toBe('beside')
+  // single and new are browser tabs too; the row never invents a fourth choice for them.
+  expect(chosen(render('single'))).toBe('reuse')
+  expect(chosen(render('new'))).toBe('reuse')
+  // Every choice is a value the setting accepts.
+  const accepted = manifest.contributes.configuration.properties['agents.links.tabs'].enum
+  for (const v of ['below', 'beside', 'reuse']) expect(html).toContain(`<option value="${v}"`)
+  for (const v of ['below', 'beside', 'reuse']) expect(accepted).toContain(v)
+})
