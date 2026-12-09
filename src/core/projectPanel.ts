@@ -523,7 +523,7 @@ function renameOf(s: SessionLike, place: SessionPlace, state: SessionStateKey): 
 
 /** Claude's own status replies (a usage limit, an API error, an interrupt): they say why it
  *  stopped, never what it did. agents-cli carries them as narration with no mark of their own. */
-const HARNESS_STATUS = /^(you've hit your .*limit|claude ai usage limit|api error|request timed out|prompt is too long|\[request interrupted)/i;
+const HARNESS_STATUS = /^(you[’']ve hit your .*limit|claude (ai )?usage limit|\d+-hour limit reached|credit balance is too low|api error|request timed out|prompt is too long|\[request interrupted)/i;
 /** What ⧉ and a pinned title's click copy, in their tooltips. */
 const COPY_WHAT = 'a handoff: what you asked, where it got to, what it made';
 /** The brief keeps the agent's words as written (underscores, paths, markdown), on one line. */
@@ -545,7 +545,7 @@ export function sessionBrief(s: SessionLike, device: string, localDevice: string
   const recap = oneLine(s.recap?.text ?? '').replace(/^recap:\s*/i, '');
   const got = recap || said.filter((t) => !HARNESS_STATUS.test(t)).slice(-3).map((t) => clipWords(t, 300)).join('\n');
   const items = made?.items?.length
-    ? [...made.items.filter((i) => i.created), ...made.items.filter((i) => !i.created)].map((i) => `- ${i.name ?? i.label}: ${i.url ?? i.share ?? i.path}`)
+    ? [...made.items.filter((i) => i.created), ...made.items.filter((i) => !i.created)].flatMap((i) => { const at = i.url ?? i.share ?? i.path; return at ? [`- ${i.name ?? i.label}: ${at}`] : []; })
     : [...(made?.prs ?? []).map((p) => `- ${p.label}: ${p.url}`), ...(made?.folders ?? []).flatMap((f) => [...f.files, ...f.images]).map((f) => `- ${f.path}`)];
   const ticket = made?.ticket ?? s.ticket;
   return [

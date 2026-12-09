@@ -9,6 +9,7 @@ import {
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
   type SessionHere, type SessionLike, type SessionListPrefs, type CardThumb,
 } from './projectPanel'
+import type { MadeItem } from './madeRow'
 
 // Shapes captured from agents-cli 1.22.123 / linear-cli on 2026-10-08.
 
@@ -1212,4 +1213,20 @@ test('copy keeps a /command prompt, prefers the recap, lists what it made with l
   expect(brief).not.toContain('Opened the PR.')
   expect(brief).toContain('Made:\n- agi-ext #12: https://github.com/phnx-labs/agi-ext/pull/12\n- /h/.agents/artifacts/2026-10-08/login/report.html')
   expect(brief).toEndWith('Full transcript: sessions a1 --markdown')
+})
+
+test('copy lists the Made row created first, a page by its shared link, skips an item with nowhere to open, and treats every limit wording as a stop', () => {
+  const item = (o: Partial<MadeItem>): MadeItem => ({ kind: 'pr', key: o.label!, label: o.label!, tip: '', created: false, mention: false, read: 'seen', ...o } as MadeItem)
+  const made = { prs: [], ticket: null, folders: [], items: [
+    item({ label: 'agi-ext #9', url: 'https://github.com/phnx-labs/agi-ext/pull/9', action: 'reviewed' }),
+    item({ kind: 'page', label: 'Report', path: '/h/.agents/artifacts/r/index.html', share: 'https://share.getrush.ai/u/r', created: true }),
+    item({ kind: 'page', label: 'Nowhere' }),
+  ] }
+  const s = row({ sessionId: 'b2', timeline: { steps: [{ text: 'Wrote the report.' }, { text: 'Claude usage limit reached. Your limit will reset at 3pm.' }] } })
+  const brief = sessionBrief(s, 'zion', 'zion', made)
+  expect(brief).toContain('Made:\n- Report: https://share.getrush.ai/u/r\n- agi-ext #9: https://github.com/phnx-labs/agi-ext/pull/9\n\nFull')
+  expect(brief).toContain('Where it got to:\nWrote the report.\n\nStopped: Claude usage limit reached.')
+  const curly = sessionBrief(row({ sessionId: 'b3', timeline: { steps: [{ text: 'You’ve hit your weekly limit · resets Dec 11' }] } }), 'zion', 'zion', null)
+  expect(curly).not.toContain('Where it got to')
+  expect(curly).toContain('Stopped: You’ve hit your weekly limit')
 })
