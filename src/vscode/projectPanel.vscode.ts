@@ -3392,7 +3392,7 @@ ${MADE_SCRIPT}
       toggleFavorite(fav);
       return;
     }
-    // The agent's logo (or ⋯ > Add to Favorites) stars the session; every copy turns at once.
+    // A listed card's ☆, the pinned card's logo or its ⋯ stars the session; every copy turns at once.
     const favLogo = e.target.closest('[data-favlogo]');
     if (favLogo) {
       e.preventDefault(); e.stopPropagation();
