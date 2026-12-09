@@ -319,7 +319,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
-  The title row is the title and its state; the age ends the last row after the machine
+  The title row is the title and its state, a listed card's state a dot alone (green breathes
+  while it works, amber rings while it asks, gray when idle; the word on hover; owner,
+  2026-12-09 9:02, 9:10 AM); the age ends the last row after the machine
   ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
   owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never shortens:
   ⧉ shows just before the state in a slot of no width, the title ending early for it while
@@ -343,8 +345,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   title row (last on it; on the pinned card as its state in words, below) in place of Idle
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
-  takes that chip's place on a listed card when it names one: "✓ Goal met" or "N left", also
-  beside an ask, whose pill stays (`goalChipOf`); the pinned card reads it as progress instead.
+  takes that chip's place on a listed card when it is "✓ Goal met", also beside an ask, whose
+  pill stays (`goalChipOf`); what is left is only the pinned card's "Next:" line (owner,
+  2026-12-09 8:56 AM: "N left" said nothing on a listed card).
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
   words on a listed card; the pinned card shows every update in its timeline instead
   (below). On a listed card the
@@ -430,8 +433,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   for 6 s (`note`), moving nothing.
 - **View, filter, then sort, in one ⇅ menu** (⋯ > View, Filter and Sort…, or ⇅ in VS Code's row when
   Settings shows it; View and Sort are also in Settings > Session list), with checkmarks,
-  as in the AGI Menu (View: Default, Compact, where a listed card is its title row, the agent's
-  latest update and line and what it made, owner, 2026-10-22 1:02 PM, or Minimal, its title row
+  as in the AGI Menu (View: Default, Compact, where a listed card is its title row, one line (the agent's
+  latest update, else its latest words) and what it made, owner, 2026-10-22 1:02 PM and
+  2026-12-09 6:13 AM, or Minimal, its title row
   alone; the same views and Group by topic are a row of switches between the pinned card and
   the list, `quickSwitches`, owner 2026-12-09; Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
   either way; then Sort: Tab order, Last active, Newest, Name). The one grouping choice is

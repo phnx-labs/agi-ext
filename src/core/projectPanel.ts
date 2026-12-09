@@ -1207,16 +1207,17 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A finished turn the CLI's done-check judged says ✓ Done or Not done on the
   // title row, instead of Idle (owner video, 2026-10-18 8:59 PM: no second idle label, no new row).
   // A stopped-short or asking card keeps its own word and pill; only the goal chip rides beside it.
-  const verdict = opts.blocked || !cards.verdict ? null : short ? goalChipOf(s.turnVerdict?.goal) : verdictChipOf(state, s.doneVerdict, s.turnVerdict);
+  const verdict = opts.blocked || !cards.verdict ? null : short ? (s.turnVerdict?.goal?.state === 'met' ? goalChipOf(s.turnVerdict.goal) : null) : verdictChipOf(state, s.doneVerdict, s.turnVerdict);
   const replaces = !!verdict && !short && state === 'idle';
   const word = opts.blocked ? 'Blocked' : short ? short.word : replaces ? verdict!.word : SESSION_STATE_WORD[state];
   const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : word;
   const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
   const vchip = verdictChipHtml(verdict);
   // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
-  const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting');
+  // Asks and Idle are their dots too: the tint already says it, the word only took room (owner, 2026-12-09 9:02, 9:10 AM).
+  const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle');
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
-  const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
+  const pill = short ? (cards.state ? `<span class="pill st-asks short solo" title="${escapeHtml(tip)}" role="img" aria-label="${escapeHtml(short.word)}"><i></i></span>` : '')
     : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
@@ -1235,7 +1236,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A blocked post is also the open ask agents-cli raised from it, so a card showing that ask draws no second line for it.
   const cardUpd = cards.update ? cardUpdateOf(s) : undefined;
   const upd = cardUpd && !(ask && cardUpd.level === 'blocked') ? updateLine(cardUpd, now) : '';
-  const preview = `${upd}${ask || saidLine(s, said, !!upd)}`;
+  // Compact is one line under the title: the agent's post for you, else its latest words (owner, 2026-12-09 6:13 AM).
+  const preview = opts.compact && upd ? upd : `${upd}${ask || saidLine(s, said, !!upd)}`;
   // What it was started with: a card part, off by default, its words only (owner video, 2026-10-19 1:32 AM).
   const started = cards.firstMessage && s.startedAs && cleanTitle(s.startedAs) !== title ? `<div class="started" title="${escapeHtml(`Started with: ${s.startedAs}`)}">${escapeHtml(plain(s.startedAs))}</div>` : '';
   const strip = cards.chips && chips ? `<div class="cstrip">${chips}</div>` : '';

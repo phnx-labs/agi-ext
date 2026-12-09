@@ -300,8 +300,10 @@ export interface VerdictChip {
  *  steps are left. Nothing while it works or waits, nor for a goal the judge could not check. */
 export function verdictChipOf(state: SessionStateKey, v: DoneVerdict | null | undefined, t?: TurnVerdict | null): VerdictChip | null {
   const goal = state === 'idle' || state === 'asks' ? goalChipOf(t?.goal) : null;
+  // What is left is the pinned card's "Next:" line; a count on a listed card explained nothing (owner, 2026-12-09 8:56 AM).
+  if (goal?.tone === 'warn') return null;
   // A failed done-check is a fact (an open PR, an unverified release); it outranks a judged "met".
-  if (goal && !(goal.tone === 'ok' && state === 'idle' && v?.state === 'open')) return goal;
+  if (goal && !(state === 'idle' && v?.state === 'open')) return goal;
   if (!v || state !== 'idle') return null;
   if (v.state === 'done') return { tone: 'ok', word: '✓ Done', why: 'Idle · its done-check passed' };
   if (v.state === 'open') {
