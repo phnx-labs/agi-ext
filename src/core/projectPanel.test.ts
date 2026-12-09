@@ -5,7 +5,7 @@ import { DEFAULT_CARD_SETTINGS, type CardSettings } from './settings'
 import {
   arrangeSections, moveSection, parsePrs, prFixPrompt, parseProjectDetection, parseProjectList, parseTickets,
   activityLine, onTicket, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
-  sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
+  sessionBrief, sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
   type SessionHere, type SessionLike, type SessionListPrefs, type CardThumb,
 } from './projectPanel'
@@ -337,7 +337,7 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // Its tab is here: the card's own click fronts it, so no ↗; Copy carries what another agent needs.
   expect(html).not.toContain('data-act="focus"')
   expect(card({ ...s, tabHere: false })).toContain('data-act="focus"')
-  expect(html).toContain('data-copy="Health\nSession s on yosemite-m6\nYour trusted publisher is set up correctly."')
+  expect(html).toContain('data-copy="Health\nSession s on yosemite-m6')
   expect(html).toContain('data-act="close"')
   expect(html).toContain('data-here="1"')
   expect(html).toContain('card st-idle sel')
@@ -769,7 +769,7 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
   const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
-  expect(pinned).toContain('title="T\nClick to copy its title, session id, machine and recap">T</span><span class="sr">Not done</span><span class="fst t-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span>')
+  expect(pinned).toContain('title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T</span><span class="sr">Not done</span><span class="fst t-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span>')
   expect(pinned).toContain('<span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6\nTab: tab 1 in this window')
   expect(front(row({ sessionId: 'w', tabHere: true, tabIndex: 1 }))).not.toContain('vchip')
 })
@@ -1167,4 +1167,49 @@ test("Compact keeps the agent's update line; Minimal is the title row alone; the
   expect(head).toContain('data-pref="view" data-value="minimal"><span class="ck">✓</span>Minimal</button>')
   expect(readSessionPrefs({ view: 'tiny', v: 5 }).view).toBe('default')
   expect(readSessionPrefs({ view: 'minimal', v: 5 }).view).toBe('minimal')
+})
+
+// The session from the owner's video (2026-12-09 2:21 PM): it ran into its weekly limit with no recap,
+// and ⧉ copied the limit line as if it were what the agent did.
+test('copy is a handoff: what you asked, where it got to, why it stopped, and how to read the rest; never a limit line as the summary', () => {
+  const s = row({
+    sessionId: 'eedf03ca-1554-4f05-8f22-0865847ca8ba', title: 'X profile post cleanup', agentType: 'claude', cwd: '/home/muqsit/src/github.com/muqsitnawaz/agents',
+    startedAs: 'Clean up the posts on my X profile: delete the drafts and the duplicate threads',
+    userTurns: [{ atMs: 1, text: 'Clean up the posts on my X profile: delete the drafts and the duplicate threads' }],
+    timeline: { steps: [
+      { text: 'Clean up the posts on my X profile', source: 'user' },
+      { text: 'Deleted 14 drafts. **3 duplicate threads** left to remove.', source: 'narration' },
+      { text: "You've hit your weekly limit · resets Dec 11, 8am (America/Los_Angeles)", source: 'narration' },
+    ] },
+    lastResponse: "You've hit your weekly limit · resets Dec 11, 8am (America/Los_Angeles)",
+  })
+  expect(sessionBrief(s, 'yosemite-s0', 'zion', null, '/home/muqsit')).toBe([
+    'X profile post cleanup',
+    'Session eedf03ca-1554-4f05-8f22-0865847ca8ba (claude) on yosemite-s0 in ~/src/github.com/muqsitnawaz/agents',
+    '',
+    'Asked: Clean up the posts on my X profile: delete the drafts and the duplicate threads',
+    '',
+    'Where it got to:',
+    'Deleted 14 drafts. **3 duplicate threads** left to remove.',
+    '',
+    "Stopped: You've hit your weekly limit · resets Dec 11, 8am (America/Los_Angeles)",
+    '',
+    'Full transcript: sessions eedf03ca-1554-4f05-8f22-0865847ca8ba --markdown --host yosemite-s0',
+  ].join('\n'))
+})
+
+test('copy keeps a /command prompt, prefers the recap, lists what it made with links, names a later ask, and reads a local transcript without --host', () => {
+  const s = row({
+    sessionId: 'a1', title: 'Fix login', startedAs: '/continue Fix the login bug', recap: { text: 'Recap: fixed the token refresh; PR open.', at: '2026-10-08T00:00:00Z' },
+    userTurns: [{ atMs: 1, text: '/continue Fix the login bug' }, { atMs: 2, text: 'also add a test' }],
+    timeline: { steps: [{ text: 'Opened the PR.', source: 'narration' }] },
+  })
+  const made = sessionMade({ artifacts: [{ path: '/h/.agents/artifacts/2026-10-08/login/report.html', basename: 'report.html', bucket: 'artifacts', display: '~/.agents/artifacts/2026-10-08/login/report.html' }], pullRequests: [{ ownerRepo: 'phnx-labs/agi-ext', number: 12, url: 'https://github.com/phnx-labs/agi-ext/pull/12' }] })
+  const brief = sessionBrief(s, 'zion', 'zion', made)
+  // A prompt that is a command with words is still what you asked (the session the owner started by pasting a copy into /continue).
+  expect(brief).toContain('Asked: /continue Fix the login bug\nLast asked: also add a test')
+  expect(brief).toContain('Where it got to:\nfixed the token refresh; PR open.')
+  expect(brief).not.toContain('Opened the PR.')
+  expect(brief).toContain('Made:\n- agi-ext #12: https://github.com/phnx-labs/agi-ext/pull/12\n- /h/.agents/artifacts/2026-10-08/login/report.html')
+  expect(brief).toEndWith('Full transcript: sessions a1 --markdown')
 })

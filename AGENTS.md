@@ -490,7 +490,8 @@ going on, where, and what came out of it" in one look; text explains only what a
 - **A click selects and brings its tab forward; it never resumes.** A card click shows the
   session and fronts its tab when the tab is in this window; switching tabs moves the
   selection back. Anything else is an explicit icon: focus (↗, only where the click cannot
-  front it: another window, Ghostty), resume (▶), Copy (title, session id, machine, recap); Close the tab
+  front it: another window, Ghostty), resume (▶), Copy (a handoff for another agent: where it runs, what you asked, where it got to, what
+  it made, and the `sessions <id> --markdown` line that reads the rest; `sessionBrief`); Close the tab
   is in ⋯, out of a stray click's way (with Undo; it asks first only when the agent is working
   or waiting), and multi-select closes several.
 - **Prototype first, with real data.** A visual change starts as a prototype built from the
