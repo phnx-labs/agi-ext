@@ -1,7 +1,8 @@
 // The page panel through its real module: links from two agent tabs, the front tab moving
-// between them, ⌘D, Esc, ⌥↑ ⌥↓, and the viewer closing the tab, beside the agent and below
-// it. The browser tabs and editor groups are the editor's (`openBrowserTab`, `newGroupBelow`,
-// `tabGroups` and their events), drawn by the double.
+// between them, ⌘D, Esc, ⌥↑ ⌥↓, and the viewer closing the tab, beside the agent, below it and
+// floating over it. The browser tabs and editor groups are the editor's (`openBrowserTab`,
+// `newGroupBelow`, `_workbench.open` into the modal group, `tabGroups` and their events),
+// drawn by the double.
 
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { vscodeDouble } from '../testing/vscodeDouble';
@@ -21,6 +22,8 @@ let groups: Group[] = [group];
 let activeGroup = group;
 const renumber = () => groups.forEach((g, i) => { g.viewColumn = i + 1; });
 const opened: { url: string; viewColumn: unknown; preserveFocus: unknown }[] = [];
+/** What `_workbench.open` was asked: the resource, then the group and editor options. */
+const floated: { resource: { scheme: string; path: string }; group: unknown; options: unknown }[] = [];
 const ran: string[] = [];
 let pages: Page[] = [];
 const contexts = new Map<string, unknown>();
@@ -47,39 +50,50 @@ const win = {
     let home = groups.find((g) => g.viewColumn === o.viewColumn);
     // As the editor does: the column after the last one is a new group on the right.
     if (!home && o.viewColumn === groups.length + 1) { home = { viewColumn: 0, tabs: [], activeTab: undefined }; groups.push(home); renumber(); }
-    const tab: FakeTab = { label: url, input: {} };
-    home?.tabs.push(tab);
-    const page: Page = {
-      url, title: url,
-      close: async () => {
-        pages = pages.filter((p) => p !== page);
-        if (home) {
-          home.tabs = home.tabs.filter((t) => t !== tab);
-          if (home.tabs.length === 0 && home !== group) { groups = groups.filter((g) => g !== home); renumber(); }
-        }
-        emit('closeBrowser', page);
-      },
-    };
-    pages.push(page);
-    // As the editor does: the new tab is the active browser tab before the promise resolves.
-    win.activeBrowserTab = page;
-    emit('activeBrowser', page);
-    return page;
+    return addPage(url, home);
   },
+  onDidOpenBrowserTab: sub('openBrowser'),
   onDidCloseBrowserTab: sub('closeBrowser'),
   onDidChangeBrowserTabState: sub('browserState'),
   onDidChangeActiveBrowserTab: sub('activeBrowser'),
   setStatusBarMessage: (text: string) => { status = text; return { dispose() { /* gone */ } }; },
   showWarningMessage: (text: string) => { throw new Error(text); },
 };
+/** A browser tab the editor opened, in `home` (none for the modal editor, which is no group of `tabGroups`). */
+function addPage(url: string, home: Group | undefined): Page {
+  const tab: FakeTab = { label: url, input: {} };
+  home?.tabs.push(tab);
+  const page: Page = {
+    url, title: url,
+    close: async () => {
+      pages = pages.filter((p) => p !== page);
+      if (home) {
+        home.tabs = home.tabs.filter((t) => t !== tab);
+        if (home.tabs.length === 0 && home !== group) { groups = groups.filter((g) => g !== home); renumber(); }
+      }
+      emit('closeBrowser', page);
+    },
+  };
+  pages.push(page);
+  // As the editor does: the new tab is the active browser tab before the promise resolves.
+  win.activeBrowserTab = page;
+  emit('activeBrowser', page);
+  return page;
+}
 mock.module('vscode', () => vscodeDouble({
   window: win,
   workspace: { getConfiguration: () => ({ get: (k: string, d: unknown) => (k === 'links.tabs' ? tabsSetting : d) }), onDidChangeConfiguration: sub('config') },
   commands: {
     registerCommand: (id: string, cb: (...a: unknown[]) => unknown) => { commands.set(id, cb); return { dispose() { commands.delete(id); } }; },
-    executeCommand: async (id: string, key?: string, value?: unknown) => {
-      if (id === 'setContext') { contexts.set(key!, value); return; }
+    executeCommand: async (id: string, key?: unknown, value?: unknown) => {
+      if (id === 'setContext') { contexts.set(key as string, value); return; }
       ran.push(id);
+      // As the editor does: the modal editor group (-4) opens the browser resource over everything.
+      if (id === '_workbench.open') {
+        const [g, options] = value as [unknown, { viewState: { url: string } }];
+        floated.push({ resource: key as never, group: g, options });
+        addPage(options.viewState.url, undefined);
+      }
       // As the editor does: a new empty group right under the active one, made active.
       if (id === 'workbench.action.newGroupBelow') {
         const g: Group = { viewColumn: 0, tabs: [], activeTab: undefined };
@@ -439,6 +453,95 @@ describe('the page panel below the agent', () => {
     made.tabs = [];
     emit('closeBrowser', page);
     await settle();
+    expect(groups).toEqual([group]);
+  });
+});
+
+describe('the page panel floating over the agent', () => {
+  beforeEach(async () => {
+    tabsSetting = 'floating';
+    front(tabA, agentA);
+    await settle();
+    if (pages.length) await commands.get('agents.pagePanel.hide')!();
+    opened.length = 0;
+    floated.length = 0;
+    ran.length = 0;
+    refocused.length = 0;
+    status = '';
+  });
+
+  test('a link opens the page in the modal editor: no group, no column, and the agent keeps its size', async () => {
+    expect(panel.openBeside(agentA, PLAN, true)).toBe(true);
+    await settle();
+    expect(floated).toHaveLength(1);
+    expect(floated[0]!.group).toBe(-4);
+    expect(floated[0]!.resource.scheme).toBe('vscode-browser');
+    expect(floated[0]!.options).toEqual({ viewState: { url: PLAN }, pinned: true });
+    expect(opened).toEqual([]);
+    expect(groups).toEqual([group]);
+    expect(shown()).toEqual([PLAN]);
+    expect(panel.pageBeside()).toBe(PLAN);
+    // Focusing the agent behind the overlay would close it, so the page keeps focus.
+    expect(refocused).toEqual([]);
+  });
+
+  test('more pages cycle in the same overlay with ⌥↑ ⌥↓, and the status bar says which one shows', async () => {
+    // An agent with no pages yet: one page says nothing.
+    const agentC = term('CC - fresh');
+    const tabC: FakeTab = { label: 'CC - fresh', input: new TabInputTerminal() };
+    homeOf.set('CC - fresh', group);
+    group.tabs.push(tabC);
+    terminals.register(agentC, 'CL-1-7', AGENT);
+    front(tabC, agentC);
+    await settle();
+    panel.openBeside(agentC, PLAN);
+    await settle();
+    expect(status).toBe('');
+    panel.openBeside(agentC, PR);
+    await settle();
+    expect(shown()).toEqual([PR]);
+    expect(status).toContain('Page 2 of 2');
+    panel.openBeside(agentC, TICKET);
+    await settle();
+    expect(status).toContain('Page 3 of 3');
+    await commands.get('agents.pagePanel.next')!();
+    expect(shown()).toEqual([PLAN]);
+    expect(status).toContain('Page 1 of 3');
+    await commands.get('agents.pagePanel.previous')!();
+    expect(shown()).toEqual([TICKET]);
+    expect(floated.every((f) => f.group === -4)).toBe(true);
+    group.tabs = group.tabs.filter((t) => t !== tabC);
+    terminals.unregister(agentC);
+  });
+
+  test('Esc or a click outside closes the overlay and hides the page; ⌘D brings it back floating', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    // The editor closes the modal editor, and the browser tab with it; the agent gets focus back
+    // so ⌘D, a terminal key, works.
+    await pages[0]!.close();
+    expect(panel.pageBeside()).toBeUndefined();
+    expect(refocused).toEqual(['CC - plan']);
+    expect(contexts.get('agents.pagePanel.shown')).toBe(false);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([PLAN]);
+    expect(floated).toHaveLength(2);
+    // ⌘D over the page hides it the same way.
+    refocused.length = 0;
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([]);
+    expect(refocused).toEqual(['CC - plan']);
+  });
+
+  test('switching to floating moves the page showing beside the agent into the overlay', async () => {
+    const setTabs = async (v: string) => { tabsSetting = v; emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' }); await settle(); };
+    await setTabs('beside');
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    expect(groups).toHaveLength(2);
+    await setTabs('floating');
+    expect(shown()).toEqual([PLAN]);
+    expect(floated).toHaveLength(1);
     expect(groups).toEqual([group]);
   });
 });

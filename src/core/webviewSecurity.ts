@@ -23,10 +23,10 @@ export type LinkTarget = 'editor' | 'browser';
 
 /** Which browser tab a link lands in: `reuse` brings a tab already showing the page forward,
  *  `single` shows every link in one browser tab, `new` opens a tab per click. */
-/** `below` and `beside` are the page panel (`src/vscode/pagePanel.vscode.ts`) under or right of
- *  the agent, for links an agent tab or its pinned card opens; every other link, and every link
+/** `below`, `beside` and `floating` are the page panel (`src/vscode/pagePanel.vscode.ts`) under,
+ *  right of or over the agent, for links an agent tab or its pinned card opens; every other link, and every link
  *  where the editor has no panel, reuses. */
-export type LinkTabs = 'below' | 'beside' | 'reuse' | 'single' | 'new';
+export type LinkTabs = 'below' | 'beside' | 'floating' | 'reuse' | 'single' | 'new';
 
 /** Matches every http(s) page: the scheme-less filter skips the scheme check, `*` is any
  *  host and `/**` any path (`workbench.action.browser.open` globs each part). */

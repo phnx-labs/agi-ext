@@ -201,17 +201,18 @@ export interface PanelSettingsModel {
   list: { view: string; sort: string; group: string; ended: string; sections: string; ordered: boolean };
 }
 
-/** Settings > A page from an agent opens: the page panel below or right of the agent, or no
- *  panel (a browser tab that comes forward if the page is already open). */
+/** Settings > A page from an agent opens: the page panel right of, below or floating over the
+ *  agent, or no panel (a browser tab that comes forward if the page is already open). */
 export const PAGE_PLACES: { value: LinkTabs; label: string }[] = [
   { value: 'beside', label: 'Right of the agent' },
   { value: 'below', label: 'Below the agent' },
+  { value: 'floating', label: 'Floating over the agent' },
   { value: 'reuse', label: 'In a browser tab' },
 ];
 
 /** The row's choice for an `agents.links.tabs` value: `single` and `new` are browser tabs too. */
 function pagePlace(tabs: LinkTabs | undefined): LinkTabs {
-  return tabs === 'below' || tabs === 'reuse' ? tabs : tabs === 'single' || tabs === 'new' ? 'reuse' : 'beside';
+  return tabs === 'below' || tabs === 'floating' || tabs === 'reuse' ? tabs : tabs === 'single' || tabs === 'new' ? 'reuse' : 'beside';
 }
 
 /** Apply one Settings-tab change to the stored settings; null for a key or value it does not know. */

@@ -22,6 +22,11 @@ export class PagePanelState {
     return pages?.urls[pages.at];
   }
 
+  /** Where the page `tab` shows sits in its list, from 0. */
+  position(tab: string): number {
+    return this.byTab.get(tab)?.at ?? 0;
+  }
+
   /** How many pages `tab` has. */
   count(tab: string): number {
     return this.byTab.get(tab)?.urls.length ?? 0;
