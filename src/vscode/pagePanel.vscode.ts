@@ -88,7 +88,9 @@ async function openFloating(url: string): Promise<vscode.BrowserTab> {
     throw new Error('Floating pages need the editor setting workbench.editor.useModal set to some or all');
   }
   const before = new Set(vscode.window.browserTabs);
-  const fresh = (t: vscode.BrowserTab) => !before.has(t) && t.url === url;
+  // The browser reports a normalized URL (`https://example.com` shows as `https://example.com/`).
+  const href = (u: string) => { try { return new URL(u).href; } catch { return u; } };
+  const fresh = (t: vscode.BrowserTab) => !before.has(t) && href(t.url) === href(url);
   let sub: vscode.Disposable | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const opened = new Promise<vscode.BrowserTab | undefined>((resolve) => {

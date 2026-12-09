@@ -105,7 +105,8 @@ mock.module('vscode', () => vscodeDouble({
         const [g, options] = value as [unknown, { viewState: { url: string } }];
         floated.push({ resource: key as never, group: g, options });
         if (intruder) addPage(intruder, undefined);
-        const page = addPage(options.viewState.url, undefined);
+        // As the browser does: it reports the URL normalized.
+        const page = addPage(new URL(options.viewState.url).href, undefined);
         modal.add(page);
         // As VSCodium 1.135 does: the overlay's last page closed through the API comes straight
         // back as a copy no one can close.
@@ -577,6 +578,13 @@ describe('the page panel floating over the agent', () => {
     // Hiding closed the page, not the other tab.
     expect(shown()).toEqual(['https://example.com/agent-browser']);
     await pages[0]!.close();
+  });
+
+  test('a link without a trailing slash still finds its floating page', async () => {
+    panel.openBeside(agentA, 'https://example.com');
+    await settle();
+    expect(shown()).toEqual(['https://example.com/']);
+    expect(contexts.get('agents.pagePanel.shown')).toBe(true);
   });
 
   test('with workbench.editor.useModal off it says why instead of opening the page over the agent', async () => {
