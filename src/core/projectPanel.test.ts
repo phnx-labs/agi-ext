@@ -669,19 +669,19 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
   // No recap (another harness, or none yet): nothing in its place.
   const plain = renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done with the docs.' })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: prefs() })
   expect(plain).not.toContain('fc-recap')
-  expect(plain).toContain('<div class="fc-now"><div class="line said">Done with the docs.</div></div>')
+  expect(plain).toContain('<div class="fc-doingnow"><div class="line said">Done with the docs.</div></div>')
 })
 
 test('the pinned card leads with one line picked by its state: what it does and the tool it runs while working, the question while it asks, its latest words once idle (approved prototype, 2026-12-07)', () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const base = { sessionId: 'f', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Checking whether the listing went live', at: at(1) }] }, userTurns: [{ atMs: NOW - 33_000 }] }
   const draw = (o: Partial<SessionLike>) => renderSessions([row({ ...base, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs() })
-  const lead = (h: string) => { const ask = h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')); const at = h.indexOf('<div class="fc-now">'); return ask === '<div class="fc-lead"></div>' ? h.slice(at, h.indexOf('</div></div>', at) + 12) : ask }
+  const lead = (h: string) => { const ask = h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')); const at = h.indexOf('<div class="fc-doingnow">'); return ask === '<div class="fc-lead"></div>' ? h.slice(at, h.indexOf('</div></div>', at) + 12) : ask }
   const head = (h: string) => h.slice(h.indexOf('<div class="top">'), h.indexOf('<div class="fc-body">'))
   const question = { key: 'k', kind: 'question', openedAt: at(4), question: { text: 'Submit the form?' }, choices: [{ id: 'yes', label: 'Yes' }] }
   // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
   const working = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173' })
-  expect(lead(working)).toBe('<div class="fc-now"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
+  expect(lead(working)).toBe('<div class="fc-doingnow"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
   expect(head(working)).toContain(`<span class="fst t-ok" role="img" aria-label="Running"><i></i></span><span class="age run" data-since="${NOW - 33_000}"`)
   expect(head(working)).toContain('>33s</span>')
   // The lead line already says it, so the timeline does not repeat it.
@@ -697,12 +697,12 @@ test('the pinned card leads with one line picked by its state: what it does and 
   expect(head(posted)).toContain('<span class="fst t-warn">Asks</span>')
   // Idle with a passing done-check: its latest words, "✓ Done" and its age.
   const idle = draw({ phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 12 * 60_000, doneVerdict: { state: 'done', gaps: [], at: at(12) } })
-  expect(lead(idle)).toBe('<div class="fc-now"><div class="line said">Checking whether the listing went live</div></div>')
+  expect(lead(idle)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
   expect(head(idle)).toMatch(/<span class="fst t-ok" title="Idle · its done-check passed">✓ Done<\/span><span class="age" title="[^"]*">12m<\/span>/)
   // Waiting on its own background work: the green dot, its latest words, no tool and no turn clock.
   const waiting = draw({ phase: 'idle', liveStatus: 'idle', activity: 'Bash: gh pr view 7173', pending: { subagents: [{ label: 'review', startedAt: new Date(NOW - 60_000).toISOString() }] } as SessionLike['pending'] })
   expect(working.includes('class="card st-working') && waiting.includes('class="card st-waiting')).toBe(true)
-  expect(lead(waiting)).toBe('<div class="fc-now"><div class="line said">Checking whether the listing went live</div></div>')
+  expect(lead(waiting)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
   expect(head(waiting)).toContain('<span class="fst t-ok" role="img"')
   expect(head(waiting)).not.toContain('age run')
   // A blocked post while it works: the red Blocked word, never a green running dot.

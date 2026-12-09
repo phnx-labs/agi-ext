@@ -101,7 +101,7 @@ test('the pinned card takes a new recap and step while its reply box keeps the d
   expect(root.querySelector('.card.front .reply-box')!.classList.contains('listening')).toBe(true)
   expect(root.querySelector('.fc-recap')!.textContent).toBe('Second recap.')
   // The newest step is what it is doing now, under the timeline; the one before it moves into the timeline.
-  expect(root.querySelector('.fc-now')!.textContent).toContain('step two')
+  expect(root.querySelector('.fc-doingnow')!.textContent).toContain('step two')
   expect(root.querySelector('.fc-act')!.textContent).toContain('step one')
 })
 
