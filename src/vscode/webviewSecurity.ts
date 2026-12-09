@@ -24,7 +24,7 @@ export async function openLink(url: string, external = false, from?: vscode.Term
   const target: LinkTarget = external ? 'browser' : config.get<LinkTarget>('links.openIn', 'editor');
   if (from && target === 'editor' && browserTabArgs(url.trim(), target) && openBeside(from, url.trim(), typing)) return;
   try {
-    await openWith(url, target, opener, config.get<LinkTabs>('links.tabs', 'below'));
+    await openWith(url, target, opener, config.get<LinkTabs>('links.tabs', 'beside'));
   } catch (e) {
     void vscode.window.showWarningMessage(`Could not open ${url.trim()}: ${e instanceof Error ? e.message : String(e)}`);
   }

@@ -6,8 +6,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.478] - Unreleased
 
-- Settings > Pull requests, pages and more > A page from an agent opens: Below the agent, Right
-  of the agent, or In a browser tab. It is the editor's `agents.links.tabs`, so the editor's own
+- A page you open from an agent shows to its right again, as in 0.9.475: below the agent it only
+  got half the height and was hard to read. `agents.links.tabs` defaults to `beside` again.
+- Settings > Pull requests, pages and more > A page from an agent opens: Right of the agent,
+  Below the agent, or In a browser tab. It is the editor's `agents.links.tabs`, so the editor's own
   Settings shows the same choice. A page that is showing moves at once.
 - After a reload or an extension update, the page panel no longer leaves its page behind where
   it was, where ⌘D could not hide it. The page comes back in the current placement.

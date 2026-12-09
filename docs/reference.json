@@ -843,13 +843,13 @@
             "new"
           ],
           "enumDescriptions": [
-            "A link an agent tab or its pinned card opens shows in one page panel below the agent, which follows the agent tab in front. The tab strip and the terminal keep their width; hiding the page gives the agent its height back. ⌘D (Ctrl+Alt+D) hides and shows it, Esc hides it while it has focus, ⌥↑ ⌥↓ flip through that agent's pages. Other links act as `reuse`, and so does every link in an editor without the `browser` API proposal (Agents: Let Agents Use the Built-in Browser).",
-            "The page panel as `below`, in a column right of the agent instead. It narrows the agent and its tab strip while it shows.",
+            "The page panel as `beside`, under the agent instead: the tab strip and the terminal keep their width, and the page gets half the height.",
+            "A link an agent tab or its pinned card opens shows in one page panel right of the agent, which follows the agent tab in front. ⌘D (Ctrl+Alt+D) hides and shows it, Esc hides it while it has focus, ⌥↑ ⌥↓ flip through that agent's pages. Other links act as `reuse`, and so does every link in an editor without the `browser` API proposal (Agents: Let Agents Use the Built-in Browser).",
             "A page that is already open comes forward; any other link opens a new tab.",
             "Every link shows in one browser tab, replacing the page it showed. Your own browser tabs count too.",
             "Every click opens a new browser tab."
           ],
-          "default": "below",
+          "default": "beside",
           "markdownDescription": "Which integrated browser tab a PR, ticket or other web link opens in, when `#agents.links.openIn#` is `editor`. Default zoom and the browser's other settings are the editor's own: `#workbench.browser.pageZoom#`, `#workbench.browser.newTabPlacement#`."
         },
         "agents.dictation.model": {

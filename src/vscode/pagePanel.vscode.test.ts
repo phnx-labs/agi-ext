@@ -123,7 +123,7 @@ const front = (tab: FakeTab, t: unknown, g: Group = group) => { activeGroup = g;
 const settle = () => new Promise((r) => setTimeout(r, 5));
 const shown = () => pages.map((p) => p.url);
 
-describe('the page panel beside the agent', () => {
+describe('the page panel beside the agent (the default)', () => {
   beforeEach(async () => {
     tabsSetting = 'beside';
     front(tabA, agentA);
@@ -281,7 +281,7 @@ describe('the page panel beside the agent', () => {
   });
 });
 
-describe('the page panel below the agent (the default)', () => {
+describe('the page panel below the agent', () => {
   beforeEach(async () => {
     tabsSetting = 'below';
     front(tabA, agentA);
@@ -416,14 +416,17 @@ describe('the page panel below the agent (the default)', () => {
     await setTabs('reuse');
     expect(shown()).toEqual([]);
     expect(groups).toEqual([group]);
-    // Another setting changing moves nothing.
-    tabsSetting = 'below';
+    // Another setting, or this one written with the value it already has (a workspace override
+    // in effect), moves nothing: no close and reopen.
+    await setTabs('below');
     panel.openBeside(agentA, PLAN);
     await settle();
     const before = opened.length;
     emit('config', { affectsConfiguration: (k: string) => k === 'agents.lead.speak' });
+    emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' });
     await settle();
     expect(opened).toHaveLength(before);
+    expect(shown()).toEqual([PLAN]);
   });
 
   test('a group the editor left behind (closeEmptyGroups off) is closed with the page', async () => {
@@ -462,5 +465,50 @@ describe('a restart of the extension host', () => {
     expect(opened.at(-1)).toEqual({ url: PLAN, viewColumn: groups.indexOf(groups.find((g) => g.tabs.some((t) => t.label === PLAN))!) + 1, preserveFocus: true });
     // It sits under the agent's group, not right of it.
     expect(groups[groups.indexOf(group) + 1]!.tabs.map((t) => t.label)).toEqual([PLAN]);
+  });
+});
+
+describe('a restart with no agent tab in front yet', () => {
+  test('the stored page waits, survives syncs, and a clicked link still shows; the old page is one flip away', async () => {
+    tabsSetting = 'below';
+    for (const k of Object.keys(on)) on[k] = [];
+    pages = [];
+    groups = [group];
+    renumber();
+    // The last session showed PLAN; its tab is still open where the editor kept it.
+    stored.set('agents.pagePanel.open', PLAN);
+    await win.openBrowserTab(PLAN, { viewColumn: 1, preserveFocus: true });
+    const left = pages[0]!;
+    group.tabs = group.tabs.filter((t) => t.label !== PLAN);
+    // A file is in front, so no agent tab yet.
+    group.activeTab = { label: 'notes.md', input: {} };
+    win.activeTerminal = undefined;
+    const fresh = await import('./pagePanel.vscode.ts?restart-no-front');
+    fresh.registerPagePanel({ subscriptions: [], workspaceState } as never);
+    await settle();
+    expect(pages).not.toContain(left);
+    // Changing where pages open syncs the panel; the stored page must survive it.
+    tabsSetting = 'beside';
+    emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' });
+    await settle();
+    tabsSetting = 'below';
+    emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' });
+    await settle();
+    expect(stored.get('agents.pagePanel.open')).toBe(PLAN);
+    // A settings event that leaves the placement as it was moves nothing.
+    const before = opened.length;
+    emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' });
+    await settle();
+    expect(opened).toHaveLength(before);
+    expect(stored.get('agents.pagePanel.open')).toBe(PLAN);
+    // A link in agent B: the clicked page shows, not the restored one.
+    group.activeTab = tabB;
+    win.activeTerminal = agentB;
+    fresh.openBeside(agentB, TICKET, true);
+    await settle();
+    expect(shown()).toEqual([TICKET]);
+    expect(stored.get('agents.pagePanel.open')).toBe(TICKET);
+    await commands.get('agents.pagePanel.previous')!();
+    expect(shown()).toEqual([PLAN]);
   });
 });
