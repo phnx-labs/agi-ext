@@ -377,10 +377,14 @@ describe('the Pages webview', () => {
     key(document.activeElement as unknown as HTMLElement, 'Escape');
     expect(isOpen()).toBe(false);
     expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
+    // A closed folder leaves no zoom behind, so the next open is measured from its tile again.
+    expect($('#pop').classList.contains('zoom')).toBe(false);
+    expect(($('#tiles') as unknown as { inert: boolean }).inert).toBe(false);
     // Opened with a pointer, focus stays off its pages, so none shows its ✕.
     folder().dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }) as unknown as Event);
     expect(isOpen()).toBe(true);
-    expect(document.activeElement?.closest('#pop')).toBeNull();
+    expect((document.activeElement as unknown as HTMLElement).id).toBe('pop');
+    expect(($('#tiles') as unknown as { inert: boolean }).inert).toBe(true);
     key(document.body as unknown as HTMLElement, 'Escape');
     expect(isOpen()).toBe(false);
     // A click outside the folder's pages, on the blur or its title, closes it and does nothing else.
