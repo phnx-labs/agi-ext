@@ -523,7 +523,7 @@ function renameOf(s: SessionLike, place: SessionPlace, state: SessionStateKey): 
 
 /** Claude's own status replies (a usage limit, an API error, an interrupt): they say why it
  *  stopped, never what it did. agents-cli carries them as narration with no mark of their own. */
-const HARNESS_STATUS = /^(you[’']ve hit your .*limit|claude (ai )?usage limit|\d+-hour limit reached|credit balance is too low|api error|request timed out|prompt is too long|\[request interrupted)/i;
+const HARNESS_STATUS = /^(you[’']ve hit your .*limit|claude (ai )?usage limit|\d+-hour limit reached|credit balance is too low|api error\s*(:|\(|$)|request timed out|prompt is too long|\[request interrupted)/i;
 /** What ⧉ and a pinned title's click copy, in their tooltips. */
 const COPY_WHAT = 'a handoff: what you asked, where it got to, what it made';
 /** The brief keeps the agent's words as written (underscores, paths, markdown), on one line. */
@@ -555,7 +555,7 @@ export function sessionBrief(s: SessionLike, device: string, localDevice: string
     lastAsk && lastAsk !== first ? `Last asked: ${clipWords(lastAsk, 300)}` : '',
     got ? `\nWhere it got to:\n${got}` : '',
     stopped ? `\nStopped: ${stopped}` : '',
-    items.length || ticket ? `\nMade:${ticket ? `\n- ticket ${ticket}` : ''}${items.length ? `\n${items.slice(0, 10).join('\n')}` : ''}` : '',
+    items.length || ticket ? `\nMade:${ticket ? `\n- ticket ${ticket}` : ''}${items.length ? `\n${items.slice(0, 10).join('\n')}${items.length > 10 ? `\n- and ${items.length - 10} more` : ''}` : ''}` : '',
     `\nFull transcript: sessions ${s.sessionId} --markdown${device && device !== localDevice ? ` --host ${device}` : ''}`,
   ].filter(Boolean).join('\n');
 }

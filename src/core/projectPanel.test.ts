@@ -1248,3 +1248,13 @@ test('copy lists the Made row created first, a page by its shared link, skips an
   expect(curly).not.toContain('Where it got to')
   expect(curly).toContain('Stopped: You’ve hit your weekly limit')
 })
+
+test('copy keeps a real message that only starts like a status, and says how many Made items it left out', () => {
+  const s = row({ sessionId: 'c4', timeline: { steps: [{ text: 'API error handling added to the client; PR is open.' }] } })
+  expect(sessionBrief(s, 'zion', 'zion', null)).toContain('Where it got to:\nAPI error handling added to the client; PR is open.')
+  expect(sessionBrief(row({ sessionId: 'c5', timeline: { steps: [{ text: 'API Error: 500 {"type":"error"}' }] } }), 'zion', 'zion', null)).toContain('Stopped: API Error: 500')
+  const prs = Array.from({ length: 12 }, (_, n) => ({ label: `r #${n}`, url: `https://github.com/o/r/pull/${n}` }))
+  const brief = sessionBrief(row({ sessionId: 'c6' }), 'zion', 'zion', { prs, ticket: null, folders: [] })
+  expect(brief).toContain('- r #9: https://github.com/o/r/pull/9\n- and 2 more\n')
+  expect(brief).not.toContain('pull/10')
+})
