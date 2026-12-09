@@ -8,8 +8,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 - Pages shows the pages you star with the built-in browser's own ☆ (its address bar) beside the
   ones you pinned, so one star is enough: a Buffer channel starred in the browser joins the
-  buffer.com stack. Unstar it in the browser to remove it; renaming or moving it pins it, and a
-  pinned page keeps its ✕. The browser keeps favorites per folder, so each window shows its own;
+  buffer.com stack. Unstar it in the browser to remove it; renaming it pins it, moving any page pins
+  every starred one where it shows, and a pinned page keeps its ✕. The browser keeps favorites per folder, so each window shows its own;
   Home's Pages box shows only what you pinned.
 
 ## [0.9.480] - 2026-12-09
