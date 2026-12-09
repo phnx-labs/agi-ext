@@ -3,9 +3,9 @@
   "extension": "swarmify.swarm-ext",
   "generatedBy": "bun scripts/gen-docs.ts",
   "counts": {
-    "commands": 146,
+    "commands": 147,
     "settings": 11,
-    "keybindings": 61,
+    "keybindings": 63,
     "menuItems": 63,
     "views": 2,
     "viewContainers": 2,
@@ -599,6 +599,11 @@
         "category": "Agents"
       },
       {
+        "command": "agents.pagePanel.list",
+        "title": "List This Agent's Pages",
+        "category": "Agents"
+      },
+      {
         "command": "agents.project.hideForPage",
         "title": "Hide the Panel While Browsing",
         "category": "Agents: Project"
@@ -873,7 +878,8 @@
         "agents.lead.talk",
         "agents.pagePanel.toggle",
         "agents.pagePanel.previous",
-        "agents.pagePanel.next"
+        "agents.pagePanel.next",
+        "agents.pagePanel.list"
       ]
     },
     "customEditors": [
@@ -1041,6 +1047,17 @@
       {
         "command": "agents.pagePanel.next",
         "key": "alt+down",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
+      },
+      {
+        "command": "agents.pagePanel.list",
+        "args": "terminal",
+        "key": "alt+p",
+        "when": "terminalFocus && agents.activeIsAgent && agents.pagePanel.pages > 1"
+      },
+      {
+        "command": "agents.pagePanel.list",
+        "key": "alt+p",
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
       },
       {

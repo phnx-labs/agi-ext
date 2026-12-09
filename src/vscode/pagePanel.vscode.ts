@@ -4,7 +4,8 @@
 // halves the page's height, which the owner found hard to read (2026-12-08), so right is the
 // default. Floating resizes nothing, so the agent never rewraps. It follows the front tab: another agent in
 // front shows that agent's page, or none. ⌘D hides and shows it, Esc hides it while it has
-// focus, ⌥↑ ⌥↓ flip through the front agent's pages. Each tab's list is `PagePanelState`.
+// focus, ⌥↑ ⌥↓ flip through the front agent's pages and ⌥P lists them to pick one. Each tab's
+// list is `PagePanelState`.
 
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
@@ -42,6 +43,8 @@ let saved: string | undefined;
 /** The page a restart closed, shown again for the first agent tab in front. */
 let restore: string | undefined;
 let queue: Promise<void> = Promise.resolve();
+/** Each page's title as the browser last reported it, for the page list (⌥P). */
+const titles = new Map<string, string>();
 /** The editor's group id for its modal editor part (`MODAL_GROUP` in `editorService.ts`). */
 const MODAL_GROUP = -4;
 
@@ -128,7 +131,7 @@ function refocusAgent(): void {
 function notePosition(key: string): void {
   const n = state.count(key);
   if (n < 2) return;
-  const keys = process.platform === 'darwin' ? '⌥↑ ⌥↓' : 'Alt+↑ Alt+↓';
+  const keys = process.platform === 'darwin' ? '⌥↑ ⌥↓, ⌥P' : 'Alt+↑ Alt+↓, Alt+P';
   vscode.window.setStatusBarMessage(`Page ${state.position(key) + 1} of ${n} for this agent. ${keys} for the others.`, 5000);
 }
 
@@ -279,6 +282,29 @@ function flipPagePanel(dir: -1 | 1, back?: vscode.Terminal): Promise<void> {
   return display(back);
 }
 
+/** ⌥P: the front agent's pages as a list; the one picked shows, where the panel shows pages.
+ *  The floating overlay has no tab strip (VSCodium draws tabs in it only under
+ *  `workbench.editor.useModal: all`, which would float every file too), so this is how to see them all. */
+async function pickPage(back?: vscode.Terminal): Promise<void> {
+  const key = front;
+  const urls = key ? state.pages(key) : [];
+  if (!key || urls.length === 0) {
+    vscode.window.setStatusBarMessage('No pages for this agent yet. Click a link in its tab or its card.', 4000);
+    return;
+  }
+  const at = state.position(key);
+  const items = urls.map((url, i) => {
+    const title = titles.get(url);
+    const bare = url.replace(/^https?:\/\//i, '');
+    return { url, label: title && title !== url ? title : bare, description: [title && title !== url ? bare : '', i === at && ours ? 'showing' : ''].filter(Boolean).join(' · ') };
+  });
+  const picked = await vscode.window.showQuickPick(items, { placeHolder: `Pages for this agent (${urls.length})`, matchOnDescription: true });
+  if (!picked || front !== key) return;
+  state.show(key, picked.url);
+  hidden = false;
+  await display(back);
+}
+
 /** A restart forgets which tab was ours, so the page would stay where it was (right of the
  *  agent after the 0.9.477 update, owner 2026-12-08 7:55 PM) with ⌘D unable to hide it.
  *  The tab showing the page we last showed is closed, and the page comes back in the
@@ -307,6 +333,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('agents.pagePanel.hide', () => hidePagePanel()),
     vscode.commands.registerCommand('agents.pagePanel.previous', (from: unknown) => flipPagePanel(-1, pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.next', (from: unknown) => flipPagePanel(1, pressedIn(from))),
+    vscode.commands.registerCommand('agents.pagePanel.list', (from: unknown) => pickPage(pressedIn(from))),
     onDidChangeFrontTab((t) => {
       const before = front;
       noteFront(t);
@@ -338,6 +365,8 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         sync();
       }),
       vscode.window.onDidChangeBrowserTabState((tab) => {
+        // VSCodium reports a page's title as "Title (address)" (1.135).
+        if (ours?.tab === tab && tab.title) titles.set(tab.url, tab.title.replace(` (${tab.url})`, ''));
         if (ours?.tab !== tab || !/^https?:/i.test(tab.url) || tab.url === ours.url) return;
         state.navigated(ours.key, tab.url);
         ours.url = tab.url;
