@@ -27,6 +27,11 @@ export class PagePanelState {
     return this.byTab.get(tab)?.at ?? 0;
   }
 
+  /** Every page `tab` has, in the order they were opened. */
+  pages(tab: string): readonly string[] {
+    return this.byTab.get(tab)?.urls ?? [];
+  }
+
   /** How many pages `tab` has. */
   count(tab: string): number {
     return this.byTab.get(tab)?.urls.length ?? 0;

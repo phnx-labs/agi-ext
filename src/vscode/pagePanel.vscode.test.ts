@@ -42,6 +42,8 @@ async function closeOverlay(): Promise<void> {
   overlayClosing = false;
 }
 let status = '';
+let offered: { items: { label: string; description: string }[]; placeHolder: string } | undefined;
+let choose: string | undefined;
 
 const win = {
   activeTerminal: undefined as unknown,
@@ -69,6 +71,8 @@ const win = {
   onDidChangeBrowserTabState: sub('browserState'),
   onDidChangeActiveBrowserTab: sub('activeBrowser'),
   setStatusBarMessage: (text: string) => { status = text; return { dispose() { /* gone */ } }; },
+  /** The viewer's pick from the page list (⌥P): what it offered, then the item `choose` names. */
+  showQuickPick: async (items: { label: string; description: string }[], o: { placeHolder: string }) => { offered = { items, placeHolder: o.placeHolder }; return items.find((i) => i.label === choose); },
   showWarningMessage: (text: string) => { throw new Error(text); },
 };
 /** A browser tab the editor opened, in `home` (none for the modal editor, which is no group of `tabGroups`). */
@@ -546,6 +550,56 @@ describe('the page panel floating over the agent', () => {
     expect(shown()).toEqual([]);
     group.tabs = group.tabs.filter((t) => t !== tabC);
     terminals.unregister(agentC);
+  });
+
+  test('⌥P lists the agent\'s pages by title, and the one picked shows in the overlay', async () => {
+    const agentD = term('CC - list');
+    const tabD: FakeTab = { label: 'CC - list', input: new TabInputTerminal() };
+    homeOf.set('CC - list', group);
+    group.tabs.push(tabD);
+    terminals.register(agentD, 'CL-1-8', AGENT);
+    front(tabD, agentD);
+    await settle();
+    // No pages yet: it says so instead of an empty list.
+    offered = undefined;
+    await commands.get('agents.pagePanel.list')!();
+    expect(offered).toBeUndefined();
+    expect(status).toContain('No pages for this agent yet');
+    panel.openBeside(agentD, PLAN);
+    await settle();
+    panel.openBeside(agentD, PR);
+    await settle();
+    panel.openBeside(agentD, TICKET);
+    await settle();
+    // The browser reports the showing page's title once it loads.
+    const page = pages.find((p) => p.url === TICKET)!;
+    // As VSCodium 1.135 does: the address follows the title in parentheses.
+    page.title = `PHNX-4714 Shared-page comments (${TICKET})`;
+    emit('browserState', page);
+    // Esc in the list changes nothing.
+    choose = undefined;
+    await commands.get('agents.pagePanel.list')!();
+    expect(offered!.placeHolder).toBe('Pages for this agent (3)');
+    expect(offered!.items).toEqual([
+      { url: PLAN, label: 'share.getrush.ai/muqsit/plan', description: '' },
+      { url: PR, label: 'github.com/me/agi-ext/pull/257', description: '' },
+      { url: TICKET, label: 'PHNX-4714 Shared-page comments', description: 'linear.app/phnx/issue/PHNX-4714 · showing' },
+    ] as never);
+    expect(shown()).toEqual([TICKET]);
+    choose = 'share.getrush.ai/muqsit/plan';
+    await commands.get('agents.pagePanel.list')!();
+    expect(shown()).toEqual([PLAN]);
+    expect(floated.at(-1)!.group).toBe(-4);
+    expect(status).toContain('Page 1 of 3');
+    // Hidden, a pick brings the page back.
+    await commands.get('agents.pagePanel.hide')!();
+    choose = 'PHNX-4714 Shared-page comments';
+    await commands.get('agents.pagePanel.list')!();
+    expect(shown()).toEqual([TICKET]);
+    expect(offered!.items.every((i) => !i.description.includes('showing'))).toBe(true);
+    await commands.get('agents.pagePanel.hide')!();
+    group.tabs = group.tabs.filter((t) => t !== tabD);
+    terminals.unregister(agentD);
   });
 
   test('Esc or the overlay\'s ✕ closes it and hides the page; ⌘D brings it back floating', async () => {
