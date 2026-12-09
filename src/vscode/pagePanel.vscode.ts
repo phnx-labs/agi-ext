@@ -24,8 +24,12 @@ let ours: { tab: vscode.BrowserTab; url: string; key: string } | undefined;
 const closing = new Set<vscode.BrowserTab>();
 let front: string | undefined;
 let column: vscode.ViewColumn | undefined;
-/** The group the panel made under the agent's, while it holds our page (`below`). */
-let below: vscode.TabGroup | undefined;
+/** The group the front agent tab sits in, noted with `column`. */
+let agentGroup: vscode.TabGroup | undefined;
+/** The group the panel last made (`below`) and the agent group it sits under. */
+let below: { group: vscode.TabGroup; under: vscode.TabGroup | undefined } | undefined;
+/** Every group the panel made; one it no longer shows a page in is closed once empty. */
+const made = new Set<vscode.TabGroup>();
 let hidden = false;
 let queue: Promise<void> = Promise.resolve();
 
@@ -44,26 +48,35 @@ export function pagePanelOn(): boolean {
   return apiAvailable() && (p === 'below' || p === 'beside');
 }
 
-/** Where the next page opens. Below: the group the panel made under the agent's while it
- *  still exists, else a new one, made from the agent's group (the active one) and left without
- *  focus; `refocus` is then whoever should have it back, since making a group focuses it. */
+const alive = (g: vscode.TabGroup) => vscode.window.tabGroups.all.includes(g);
+
+/** Where the next page opens. Below: the group the panel made under the front agent's group
+ *  while it is still there, else a new one split from the agent's group. Splitting focuses the
+ *  new group, so the agent's tab is brought forward first (the split is from the active group)
+ *  and gets focus back once the page opens (`refocus`). */
 async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: boolean }> {
   if (placement() !== 'below') return { viewColumn: column !== undefined ? column + 1 : vscode.ViewColumn.Beside, refocus: false };
-  if (below && vscode.window.tabGroups.all.includes(below)) return { viewColumn: below.viewColumn, refocus: false };
+  if (below && alive(below.group) && below.under === agentGroup) return { viewColumn: below.group.viewColumn, refocus: false };
+  frontTerminal()?.show(false);
   await vscode.commands.executeCommand('workbench.action.newGroupBelow');
-  below = vscode.window.tabGroups.activeTabGroup;
-  return { viewColumn: below.viewColumn, refocus: true };
+  const group = vscode.window.tabGroups.activeTabGroup;
+  below = { group, under: agentGroup };
+  made.add(group);
+  return { viewColumn: group.viewColumn, refocus: true };
 }
 
-/** Closes the group the panel made once our page has left it and nothing else is in it. */
-async function closeBelow(): Promise<void> {
-  const g = below;
-  if (!g || ours) return;
-  below = undefined;
-  if (!vscode.window.tabGroups.all.includes(g) || g.tabs.length > 0) return;
-  // With `workbench.editor.closeEmptyGroups` (the default) the editor removes it too, and
-  // whichever lands second finds no group; either way it is gone.
-  await vscode.window.tabGroups.close(g, true).then(undefined, () => undefined);
+/** Closes the groups the panel made that hold none of our page and nothing else. Runs in the
+ *  queue. With `workbench.editor.closeEmptyGroups` (the default) the editor removes an emptied
+ *  group too, and whichever lands second finds none; either way it is gone. */
+async function sweepGroups(): Promise<void> {
+  for (const g of [...made]) {
+    if (!alive(g)) { made.delete(g); continue; }
+    if (ours && g === below?.group) continue;
+    if (g.tabs.length > 0) continue;
+    made.delete(g);
+    await vscode.window.tabGroups.close(g, true).then(undefined, () => undefined);
+  }
+  if (below && !made.has(below.group)) below = undefined;
 }
 
 function keyOf(t: vscode.Terminal | undefined): string | undefined {
@@ -98,7 +111,7 @@ function sync(): void {
 function noteFront(t: vscode.Terminal | undefined): void {
   front = keyOf(t);
   const group = vscode.window.tabGroups.activeTabGroup;
-  if (group?.activeTab?.input instanceof vscode.TabInputTerminal) column = group.viewColumn;
+  if (group?.activeTab?.input instanceof vscode.TabInputTerminal) { column = group.viewColumn; agentGroup = group; }
 }
 
 /** Makes the panel show what it should: the front agent's current page unless hidden. Runs one
@@ -115,7 +128,7 @@ function display(back?: vscode.Terminal): Promise<void> {
       const { viewColumn, refocus } = await pageColumn();
       const tab = await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
       // The viewer closed the old page while this one opened: they hid the panel.
-      if (old && ours !== old) { closing.add(tab); await tab.close(); await closeBelow(); sync(); return; }
+      if (old && ours !== old) { closing.add(tab); await tab.close(); await sweepGroups(); sync(); return; }
       ours = { tab, url, key };
       (back ?? (refocus ? frontTerminal() : undefined))?.show(false);
     } else {
@@ -123,7 +136,7 @@ function display(back?: vscode.Terminal): Promise<void> {
     }
     // The new page opens before the old one closes, so the column never collapses in between.
     if (old && old.tab !== ours?.tab) { closing.add(old.tab); await old.tab.close(); }
-    await closeBelow();
+    await sweepGroups();
     sync();
   }).catch((e) => {
     void vscode.window.showWarningMessage(`Could not show the page with the agent: ${e instanceof Error ? e.message : String(e)}`);
@@ -196,7 +209,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         // The viewer closed it: hidden until ⌘D or the next link.
         ours = undefined;
         hidden = true;
-        void closeBelow();
+        queue = queue.then(sweepGroups).catch(() => undefined);
         sync();
       }),
       vscode.window.onDidChangeBrowserTabState((tab) => {

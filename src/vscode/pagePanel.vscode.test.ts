@@ -96,11 +96,15 @@ const PR = 'https://github.com/me/agi-ext/pull/257';
 const TICKET = 'https://linear.app/phnx/issue/PHNX-4714';
 
 const refocused: string[] = [];
-const term = (name: string) => ({ name, show: (preserveFocus?: boolean) => { if (preserveFocus === false) refocused.push(name); } }) as never;
+/** Which group each terminal's tab is in: showing a terminal makes its group the active one, as the editor does. */
+const homeOf = new Map<string, Group>();
+const term = (name: string) => ({ name, show: (preserveFocus?: boolean) => { if (preserveFocus === false) refocused.push(name); const g = homeOf.get(name); if (g && groups.includes(g)) activeGroup = g; } }) as never;
 const agentA = term('CC - plan'), agentB = term('CX - ui'), shell = term('zsh');
 const tabA: FakeTab = { label: 'CC - plan', input: new TabInputTerminal() };
 const tabB: FakeTab = { label: 'CX - ui', input: new TabInputTerminal() };
 win.terminals = [agentA, agentB, shell];
+homeOf.set('CC - plan', group);
+homeOf.set('CX - ui', group);
 group.tabs = [tabA, tabB];
 const AGENT = { title: 'Claude', command: 'claude' } as never;
 terminals.register(agentA, 'CL-1-1', AGENT);
@@ -109,7 +113,7 @@ terminals.register(agentB, 'CL-1-2', AGENT);
 const marks: (string | undefined)[] = [];
 panel.registerPagePanel({ subscriptions: [] } as never);
 panel.onDidChangePagePanel((url) => marks.push(url));
-const front = (tab: FakeTab, t: unknown) => { activeGroup = group; group.activeTab = tab; win.activeTerminal = t; emit('active'); };
+const front = (tab: FakeTab, t: unknown, g: Group = group) => { activeGroup = g; g.activeTab = tab; win.activeTerminal = t; emit('active'); };
 const settle = () => new Promise((r) => setTimeout(r, 5));
 const shown = () => pages.map((p) => p.url);
 
@@ -289,8 +293,8 @@ describe('the page panel below the agent (the default)', () => {
     expect(groups).toHaveLength(2);
     expect(opened).toEqual([{ url: PLAN, viewColumn: 2, preserveFocus: true }]);
     expect(groups[1]!.tabs.map((t) => t.label)).toEqual([PLAN]);
-    // Making the group focused it; a card click hands focus to the agent, not the empty group.
-    expect(refocused).toEqual(['CC - plan']);
+    // The agent's tab comes forward so the split is its group's, and gets focus back from the new group.
+    expect(refocused).toEqual(['CC - plan', 'CC - plan']);
     expect(group.tabs).toEqual([tabA, tabB]);
   });
 
@@ -334,6 +338,61 @@ describe('the page panel below the agent (the default)', () => {
     await settle();
     expect(groups).toEqual([group]);
     terminals.unregister(shell);
+  });
+
+  test('the split is from the agent\'s group, even when another group was active', async () => {
+    const other: Group = { viewColumn: 0, tabs: [{ label: 'notes.md', input: {} }], activeTab: undefined };
+    groups.push(other);
+    renumber();
+    front(tabA, agentA);
+    await settle();
+    activeGroup = other; // say, a file you clicked last, then a link on the pinned card
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    expect(groups.map((g) => g.tabs.map((t) => t.label))).toEqual([['CC - plan', 'CX - ui'], [PLAN], ['notes.md']]);
+    await commands.get('agents.pagePanel.hide')!();
+    groups = groups.filter((g) => g !== other);
+    renumber();
+  });
+
+  test('an agent in another group gets its page under its own group, and the old page group closes', async () => {
+    const agentC = term('OC - api');
+    const tabC: FakeTab = { label: 'OC - api', input: new TabInputTerminal() };
+    const right: Group = { viewColumn: 0, tabs: [tabC], activeTab: tabC };
+    groups.push(right);
+    renumber();
+    homeOf.set('OC - api', right);
+    win.terminals = [agentA, agentB, shell, agentC];
+    terminals.register(agentC, 'CL-1-5', AGENT);
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    expect(groups.map((g) => g.tabs.map((t) => t.label))).toEqual([['CC - plan', 'CX - ui'], [PLAN], ['OC - api']]);
+    front(tabC, agentC, right);
+    panel.openBeside(agentC, PR);
+    await settle();
+    expect(groups.map((g) => g.tabs.map((t) => t.label))).toEqual([['CC - plan', 'CX - ui'], ['OC - api'], [PR]]);
+    await commands.get('agents.pagePanel.hide')!();
+    expect(groups.map((g) => g.tabs.map((t) => t.label))).toEqual([['CC - plan', 'CX - ui'], ['OC - api']]);
+    terminals.unregister(agentC);
+    win.terminals = [agentA, agentB, shell];
+    groups = groups.filter((g) => g !== right);
+    renumber();
+  });
+
+  test('closing the page yourself while the next one opens leaves no group behind', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    let release: () => void = () => undefined;
+    const open = win.openBrowserTab;
+    win.openBrowserTab = async (url, o) => { await new Promise<void>((r) => { release = r; }); return open(url, o); };
+    panel.openBeside(agentA, PR);
+    await settle();
+    await pages[0]!.close();
+    release();
+    win.openBrowserTab = open;
+    await settle();
+    expect(shown()).toEqual([]);
+    expect(groups).toEqual([group]);
   });
 
   test('a group the editor left behind (closeEmptyGroups off) is closed with the page', async () => {
