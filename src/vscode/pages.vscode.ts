@@ -410,7 +410,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .face.stack .mi:hover { background: var(--r-glass-hover); outline: 1px solid var(--r-edge-hi); }
   .face.stack[aria-expanded="true"] { border-color: var(--r-gold-line); }
   .tname .cnt { color: var(--r-faint); margin-left: 4px; }
-  .tname .peek:empty, .tname.peeking .site { display: none; }
+  .tname.peeking .site { display: none; }
   .tile.hit .face { border-color: var(--r-gold-line); }
   .pop[hidden] { display: none; }
   .pop { position: absolute; z-index: 5; box-sizing: border-box; width: min(456px, calc(100% - 16px)); padding: 16px 14px 14px; border-radius: 18px; border: 1px solid var(--r-edge-hi); background: var(--vscode-editor-background); box-shadow: 0 12px 30px rgba(0,0,0,.16); transform-origin: var(--nx, 40px) -8px; }
@@ -516,7 +516,7 @@ const PAGES_SCRIPT = `(() => {
   function stackFace(t) {
     const label = 'Open ' + t.site + ', ' + t.pins.length + ' pages';
     return '<button class="face stack" data-stack="' + escapeHtml(t.site) + '" title="' + escapeHtml(t.pins.map((p) => p.name).join(' · ')) + '" aria-label="' + escapeHtml(label) + '" aria-expanded="' + (openSite === t.site) + '">'
-      + t.pins.slice(0, 4).map((p) => '<span class="mi" data-open="' + escapeHtml(p.url) + '" data-name="' + escapeHtml(p.name) + '" title="' + escapeHtml(p.name) + '">' + icon(p, p.name) + '</span>').join('') + '</button>'
+      + t.pins.slice(0, 4).map((p) => '<span class="mi" data-open="' + escapeHtml(p.url) + '" data-name="' + escapeHtml(p.name) + '">' + icon(p, p.name) + '</span>').join('') + '</button>'
       + '<div class="tname" title="' + escapeHtml(t.site) + '"><span class="site">' + escapeHtml(t.site) + '<span class="cnt">' + t.pins.length + '</span></span><span class="peek"></span></div></div>';
   }
   // The open folder drops from its tile, its notch on the tile; nothing under it moves. It closes when its tile leaves the page.
@@ -538,17 +538,19 @@ const PAGES_SCRIPT = `(() => {
     pop.innerHTML = '<h3>' + escapeHtml(t.site) + '<span>' + t.pins.length + ' pages</span></h3><div class="members">'
       + t.pins.map((p) => '<div class="tile" data-member="' + escapeHtml(p.url) + '">' + pinFace(p)).join('') + '</div>';
     if (held) { const f = [...pop.querySelectorAll('.face')].find((x) => x.dataset.open === held); if (f) f.focus(); }
-    // Placed on every draw, so a resize keeps it under its tile: left-aligned with it, inside the page.
-    const face = [...document.querySelectorAll('#tiles .face.stack')].find((x) => x.dataset.stack === t.site);
-    if (face) {
-      const main = document.querySelector('main'), m = main.getBoundingClientRect(), f = face.getBoundingClientRect();
-      const x = f.left - m.left, left = Math.max(8, Math.min(x - 12, main.clientWidth - pop.offsetWidth - 8));
-      pop.style.left = left + 'px'; pop.style.top = (f.bottom - m.top + 12) + 'px';
-      pop.style.setProperty('--nx', Math.round(x + f.width / 2 - left) + 'px');
-    }
+    placePop();
     if (dropped === t.site) return;
     dropped = t.site;
     pop.classList.remove('drop'); void pop.offsetWidth; pop.classList.add('drop');
+  }
+  // Under its tile, left-aligned with it and inside the page; run on every draw and every resize.
+  function placePop() {
+    const pop = $('pop'), face = openSite && [...document.querySelectorAll('#tiles .face.stack')].find((x) => x.dataset.stack === openSite);
+    if (!face || pop.hidden) return;
+    const main = document.querySelector('main'), m = main.getBoundingClientRect(), f = face.getBoundingClientRect();
+    const x = f.left - m.left, left = Math.max(8, Math.min(x - 12, main.clientWidth - pop.offsetWidth - 8));
+    pop.style.left = left + 'px'; pop.style.top = (f.bottom - m.top + 12) + 'px';
+    pop.style.setProperty('--nx', Math.round(x + f.width / 2 - left) + 'px');
   }
   function openStack(site, focusFirst) {
     openSite = site; draw();
@@ -602,7 +604,12 @@ const PAGES_SCRIPT = `(() => {
     const r = document.querySelector('.rename'); if (r) { r.focus(); r.select(); }
   }
   function open(url, flip, el) {
-    if (openSite) closeStack(!!el && el.closest('#pop') !== null && el.contains(document.activeElement));
+    if (openSite) {
+      const stack = el && el.dataset.stack;
+      closeStack(!!el && el.closest('#pop') !== null && el.contains(document.activeElement));
+      // Closing redraws the tiles; the ring goes on the folder tile that is there now.
+      if (stack) el = [...document.querySelectorAll('.face.stack')].find((x) => x.dataset.stack === stack) || el;
+    }
     if (el && el.animate) { el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring'); }
     vscode.postMessage({ type: 'open', url, newTab: (state.click === 'new') !== !!flip });
   }
@@ -766,7 +773,7 @@ const PAGES_SCRIPT = `(() => {
   // A width change (the window, or a scrollbar appearing) re-pages around the first page you were looking at.
   let lastPer = perPage();
   new ResizeObserver(() => {
-    const per = perPage(); if (per === lastPer) return;
+    const per = perPage(); if (per === lastPer) { placePop(); return; }
     const first = tiles()[page * lastPer]; lastPer = per;
     if (first) page = pageOf(keyOf(first));
     draw();
