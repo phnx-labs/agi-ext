@@ -521,6 +521,45 @@ function renameOf(s: SessionLike, place: SessionPlace, state: SessionStateKey): 
   return { can: true, tip: 'Click to rename (Claude /rename)' };
 }
 
+/** Claude's own status replies (a usage limit, an API error, an interrupt): they say why it
+ *  stopped, never what it did. agents-cli carries them as narration with no mark of their own. */
+const HARNESS_STATUS = /^(you've hit your .*limit|claude ai usage limit|api error|request timed out|prompt is too long|\[request interrupted)/i;
+/** What ⧉ and a pinned title's click copy, in their tooltips. */
+const COPY_WHAT = 'a handoff: what you asked, where it got to, what it made';
+/** The brief keeps the agent's words as written (underscores, paths, markdown), on one line. */
+const oneLine = (t: string) => t.replace(/\s+/g, ' ').trim();
+const clipWords = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : t);
+
+/** What ⧉ copies: a handoff another agent can pick the session up from (owner video, 2026-12-09
+ *  2:21 PM). Where it runs, what you asked, where it got to (its recap, else its last words that
+ *  are not a status line), why it stopped when that was a status line, what it made, and how to
+ *  read the whole transcript. */
+export function sessionBrief(s: SessionLike, device: string, localDevice: string, made: SessionMade | null, home = os.homedir()): string {
+  // A prompt that is a command with words ("/continue …") still says what was asked; only the bare command says nothing.
+  const asked = (t = '') => (cleanTitle(t.replace(/^\s*\/[\w:-]+\s+(?=\S)/, '')) ? oneLine(t.replace(INJECTED_NOTE, '').replace(/<\/?agent-message[^>]*>/gi, ' ')) : '');
+  const first = asked(s.startedAs ?? s.userTurns?.[0]?.text ?? s.request?.text);
+  const lastAsk = asked(s.userTurns?.at(-1)?.text);
+  const agentSteps = (s.timeline?.steps ?? []).filter((st) => st.source !== 'user').map((st) => oneLine(st.text)).filter(Boolean);
+  const said = agentSteps.length ? agentSteps : [oneLine(s.lastResponse || '')].filter(Boolean);
+  const stopped = said.at(-1) && HARNESS_STATUS.test(said.at(-1)!) ? said.at(-1)! : '';
+  const recap = oneLine(s.recap?.text ?? '').replace(/^recap:\s*/i, '');
+  const got = recap || said.filter((t) => !HARNESS_STATUS.test(t)).slice(-3).map((t) => clipWords(t, 300)).join('\n');
+  const items = made?.items?.length
+    ? [...made.items.filter((i) => i.created), ...made.items.filter((i) => !i.created)].map((i) => `- ${i.name ?? i.label}: ${i.url ?? i.share ?? i.path}`)
+    : [...(made?.prs ?? []).map((p) => `- ${p.label}: ${p.url}`), ...(made?.folders ?? []).flatMap((f) => [...f.files, ...f.images]).map((f) => `- ${f.path}`)];
+  const ticket = made?.ticket ?? s.ticket;
+  return [
+    cardTitle(s),
+    `Session ${s.sessionId}${s.agentType ? ` (${s.agentType})` : ''} on ${device}${s.cwd ? ` in ${displayHome(s.cwd, home)}` : ''}`,
+    first ? `\nAsked: ${clipWords(first, 500)}` : '',
+    lastAsk && lastAsk !== first ? `Last asked: ${clipWords(lastAsk, 300)}` : '',
+    got ? `\nWhere it got to:\n${got}` : '',
+    stopped ? `\nStopped: ${stopped}` : '',
+    items.length || ticket ? `\nMade:${ticket ? `\n- ticket ${ticket}` : ''}${items.length ? `\n${items.slice(0, 10).join('\n')}` : ''}` : '',
+    `\nFull transcript: sessions ${s.sessionId} --markdown${device && device !== localDevice ? ` --host ${device}` : ''}`,
+  ].filter(Boolean).join('\n');
+}
+
 /** What the agent last said in its own words: the newest step that is not your own message, else its reply. */
 function agentLine(s: SessionLike): string {
   const step = s.timeline?.steps.filter((st) => st.source !== 'user').at(-1);
@@ -1265,10 +1304,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
   const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}</span>` : '';
   const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '';
-  // Copy: what another agent or a message needs to pick this session up. It shows on hover,
+  // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover,
   // before the state on a card with a last row, in the age's place on a title-row-only card.
-  const brief = [title, `Session ${s.sessionId} on ${place.device}${s.cwd ? ` in ${displayHome(s.cwd)}` : ''}`, plain(s.recap?.text ?? '') || said].filter(Boolean).join('\n');
-  const copy = `<button class="act cpy" data-copy="${escapeHtml(brief)}" title="Copy its title, session id, machine and recap" aria-label="Copy session details">${glyph('copy')}</button>`;
+  const copy = `<button class="act cpy" data-copy="${escapeHtml(sessionBrief(s, place.device, opts.here.device, made))}" title="Copy ${COPY_WHAT}" aria-label="Copy a handoff for another agent">${glyph('copy')}</button>`;
   // A listed card stars with its own ☆ just left of its state: shown on hover, and kept in view once
   // starred (owner, 2026-12-09 12:40 PM and 2:16 PM). The pinned card and the Sessions tab still star
   // with a click on the logo (owner video, 2026-11-07 7:19 AM), ★ on the logo and after the title.
@@ -1289,7 +1327,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const ttl = rename.can
     ? `<span class="ttl rn" data-keep data-ttl="${escapeHtml(title)}" data-rename="1" title="${escapeHtml(`${title}\nClick to rename`)}">${escapeHtml(title)}</span>`
     : opts.front
-      ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy its title, session id, machine and recap`)}">${escapeHtml(title)}</span>`
+      ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy ${COPY_WHAT}`)}">${escapeHtml(title)}</span>`
       : `<span class="ttl" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
   // The Sessions tab's ⋯ says where it runs above its actions; the card itself no longer does.
   const menu = cardMenu(s, place, { favorite: opts.favorite, rename: opts.front && rename.can, star: canStar && !fav, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });

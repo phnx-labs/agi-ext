@@ -4,6 +4,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.489] - 2026-12-09
+
+- Copying a session (⧉ on a card, or a click on the pinned card's title) gives another agent
+  enough to pick the work up: the title; the session id, harness, machine and folder; what you
+  asked (and your latest ask, when it differs); where it got to (Claude's recap, else its last
+  three messages); a "Stopped:" line when its last message was a usage limit or an API error;
+  every PR, page and shared link it made, with its URL; and the `sessions <id> --markdown` command
+  that prints the whole transcript, with `--host` for a session on another machine. Before
+  this, a session that hit its weekly limit with no recap copied only that limit line as its
+  summary. The agent's words now keep their underscores ("America/Los_Angeles", not
+  "America/LosAngeles").
+
 ## [0.9.488] - 2026-12-09
 
 - Every listed card shows ☆ just left of its status dot; one click stars the session (a gold ★)
