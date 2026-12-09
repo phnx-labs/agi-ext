@@ -74,6 +74,48 @@ export function movePin(pins: PagePin[], url: string, before: string | null): Pa
   return to === from ? pins : [...rest.slice(0, to), pins[from], ...rest.slice(to)];
 }
 
+/** Pins of one site, drawn as one tile; `site` is empty for a pin that stacks with nothing. */
+export interface PageStack {
+  site: string;
+  pins: PagePin[];
+}
+
+/**
+ * Your pages as Pages draws them: the pins of one site (its domain, so publish.buffer.com and
+ * buffer.com are one) form a stack where that site's first pin is, its pins in your order. A file,
+ * localhost or an IP address stacks with nothing. Self-contained: the webview runs its source.
+ */
+export function stackPins(pins: PagePin[]): PageStack[] {
+  const siteOf = (url: string): string => {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return '';
+    }
+    const h = u.hostname.replace(/^www\./, '');
+    if (!/^https?:$/.test(u.protocol) || !h.includes('.') || /^[\d.]+$|^\[/.test(h)) return '';
+    const p = h.split('.');
+    // A country's second level (co.uk, com.au) belongs to the suffix.
+    const n = p.length > 2 && p[p.length - 1].length === 2 && p[p.length - 2].length <= 3 ? 3 : 2;
+    return p.slice(-n).join('.');
+  };
+  const out: PageStack[] = [];
+  const bySite = new Map<string, PageStack>();
+  for (const pin of pins) {
+    const site = siteOf(pin.url);
+    const stack = site ? bySite.get(site) : undefined;
+    if (stack) {
+      stack.pins.push(pin);
+      continue;
+    }
+    const fresh = { site, pins: [pin] };
+    if (site) bySite.set(site, fresh);
+    out.push(fresh);
+  }
+  return out;
+}
+
 export function setPinIcon(pins: PagePin[], url: string, icon: string): PagePin[] {
   return pins.map((p) => (p.url === url ? { ...p, icon } : p));
 }
