@@ -1,6 +1,7 @@
 // The page panel through its real module: links from two agent tabs, the front tab moving
-// between them, ⌘D, Esc, ⌥↑ ⌥↓, and the viewer closing the tab. The browser tabs are the
-// editor's (`openBrowserTab` and its events), drawn by the double.
+// between them, ⌘D, Esc, ⌥↑ ⌥↓, and the viewer closing the tab, beside the agent and below
+// it. The browser tabs and editor groups are the editor's (`openBrowserTab`, `newGroupBelow`,
+// `tabGroups` and their events), drawn by the double.
 
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { vscodeDouble } from '../testing/vscodeDouble';
@@ -13,8 +14,14 @@ const emit = (k: string, x?: unknown) => { for (const cb of on[k] ?? []) cb(x); 
 
 interface FakeTab { label: string; input: unknown }
 interface Page { url: string; title: string; close(): Promise<void> }
-const group: { viewColumn: number; tabs: FakeTab[]; activeTab: FakeTab | undefined } = { viewColumn: 1, tabs: [], activeTab: undefined };
+interface Group { viewColumn: number; tabs: FakeTab[]; activeTab: FakeTab | undefined }
+const group: Group = { viewColumn: 1, tabs: [], activeTab: undefined };
+/** The editor's groups in order; with the default `closeEmptyGroups`, a group a closed page empties goes away. */
+let groups: Group[] = [group];
+let activeGroup = group;
+const renumber = () => groups.forEach((g, i) => { g.viewColumn = i + 1; });
 const opened: { url: string; viewColumn: unknown; preserveFocus: unknown }[] = [];
+const ran: string[] = [];
 let pages: Page[] = [];
 const contexts = new Map<string, unknown>();
 const commands = new Map<string, (...a: unknown[]) => unknown>();
@@ -27,10 +34,29 @@ const win = {
   terminals: [] as { name: string }[],
   onDidChangeActiveTerminal: sub('active'),
   onDidCloseTerminal: sub('closeTerminal'),
-  tabGroups: { get all() { return [group]; }, get activeTabGroup() { return group; }, onDidChangeTabs: sub('tabs'), onDidChangeTabGroups: sub('groups') },
+  tabGroups: {
+    get all() { return groups; },
+    get activeTabGroup() { return activeGroup; },
+    close: async (g: Group) => { if (!groups.includes(g)) throw new Error('Invalid tab group'); groups = groups.filter((x) => x !== g); renumber(); return true; },
+    onDidChangeTabs: sub('tabs'),
+    onDidChangeTabGroups: sub('groups'),
+  },
   openBrowserTab: async (url: string, o: { viewColumn: unknown; preserveFocus: unknown }) => {
     opened.push({ url, ...o });
-    const page: Page = { url, title: url, close: async () => { pages = pages.filter((p) => p !== page); emit('closeBrowser', page); } };
+    const home = groups.find((g) => g.viewColumn === o.viewColumn);
+    const tab: FakeTab = { label: url, input: {} };
+    home?.tabs.push(tab);
+    const page: Page = {
+      url, title: url,
+      close: async () => {
+        pages = pages.filter((p) => p !== page);
+        if (home) {
+          home.tabs = home.tabs.filter((t) => t !== tab);
+          if (home.tabs.length === 0 && home !== group) { groups = groups.filter((g) => g !== home); renumber(); }
+        }
+        emit('closeBrowser', page);
+      },
+    };
     pages.push(page);
     // As the editor does: the new tab is the active browser tab before the promise resolves.
     win.activeBrowserTab = page;
@@ -48,7 +74,17 @@ mock.module('vscode', () => vscodeDouble({
   workspace: { getConfiguration: () => ({ get: (k: string, d: unknown) => (k === 'links.tabs' ? tabsSetting : d) }) },
   commands: {
     registerCommand: (id: string, cb: (...a: unknown[]) => unknown) => { commands.set(id, cb); return { dispose() { commands.delete(id); } }; },
-    executeCommand: async (id: string, key?: string, value?: unknown) => { if (id === 'setContext') contexts.set(key!, value); },
+    executeCommand: async (id: string, key?: string, value?: unknown) => {
+      if (id === 'setContext') { contexts.set(key!, value); return; }
+      ran.push(id);
+      // As the editor does: a new empty group right under the active one, made active.
+      if (id === 'workbench.action.newGroupBelow') {
+        const g: Group = { viewColumn: 0, tabs: [], activeTab: undefined };
+        groups.splice(groups.indexOf(activeGroup) + 1, 0, g);
+        renumber();
+        activeGroup = g;
+      }
+    },
   },
 }));
 
@@ -73,7 +109,7 @@ terminals.register(agentB, 'CL-1-2', AGENT);
 const marks: (string | undefined)[] = [];
 panel.registerPagePanel({ subscriptions: [] } as never);
 panel.onDidChangePagePanel((url) => marks.push(url));
-const front = (tab: FakeTab, t: unknown) => { group.activeTab = tab; win.activeTerminal = t; emit('active'); };
+const front = (tab: FakeTab, t: unknown) => { activeGroup = group; group.activeTab = tab; win.activeTerminal = t; emit('active'); };
 const settle = () => new Promise((r) => setTimeout(r, 5));
 const shown = () => pages.map((p) => p.url);
 
@@ -232,5 +268,84 @@ describe('the page panel beside the agent', () => {
     terminals.unregister(shell);
     tabsSetting = 'reuse';
     expect(panel.openBeside(agentA, PLAN)).toBe(false);
+  });
+});
+
+describe('the page panel below the agent (the default)', () => {
+  beforeEach(async () => {
+    tabsSetting = 'below';
+    front(tabA, agentA);
+    await settle();
+    if (pages.length) await commands.get('agents.pagePanel.hide')!();
+    opened.length = 0;
+    ran.length = 0;
+    refocused.length = 0;
+  });
+
+  test('a link makes one group under the agent, opens the page there and gives the agent its focus back', async () => {
+    expect(panel.openBeside(agentA, PLAN)).toBe(true);
+    await settle();
+    expect(ran).toEqual(['workbench.action.newGroupBelow']);
+    expect(groups).toHaveLength(2);
+    expect(opened).toEqual([{ url: PLAN, viewColumn: 2, preserveFocus: true }]);
+    expect(groups[1]!.tabs.map((t) => t.label)).toEqual([PLAN]);
+    // Making the group focused it; a card click hands focus to the agent, not the empty group.
+    expect(refocused).toEqual(['CC - plan']);
+    expect(group.tabs).toEqual([tabA, tabB]);
+  });
+
+  test('the next page, a flip and another agent in front reuse that group; nothing makes a second one', async () => {
+    panel.openBeside(agentA, PLAN);
+    panel.openBeside(agentA, PR);
+    await settle();
+    await commands.get('agents.pagePanel.previous')!();
+    panel.openBeside(agentB, TICKET);
+    await settle();
+    expect(ran).toEqual(['workbench.action.newGroupBelow']);
+    expect(groups).toHaveLength(2);
+    // The two links in a row open once: the first run already finds the newer page.
+    expect(opened.map((o) => o.viewColumn)).toEqual([2, 2, 2]);
+    expect(shown()).toEqual([TICKET]);
+  });
+
+  test('⌘D closes the group so the agent has its full height, and brings the page back under it', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(groups).toEqual([group]);
+    expect(contexts.get('agents.pagePanel.shown')).toBe(false);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(groups).toHaveLength(2);
+    expect(shown()).toEqual([PLAN]);
+  });
+
+  test('switching to an agent with no page closes the group; closing the page yourself leaves no empty group', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    terminals.register(shell, 'CL-1-4', AGENT);
+    const tabS: FakeTab = { label: 'zsh', input: new TabInputTerminal() };
+    front(tabS, shell);
+    await settle();
+    expect(groups).toEqual([group]);
+    front(tabA, agentA);
+    await settle();
+    expect(groups).toHaveLength(2);
+    await pages[0]!.close();
+    await settle();
+    expect(groups).toEqual([group]);
+    terminals.unregister(shell);
+  });
+
+  test('a group the editor left behind (closeEmptyGroups off) is closed with the page', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    const made = groups[1]!;
+    // The page leaves its group without the editor removing it.
+    const page = pages[0]!;
+    pages = [];
+    made.tabs = [];
+    emit('closeBrowser', page);
+    await settle();
+    expect(groups).toEqual([group]);
   });
 });

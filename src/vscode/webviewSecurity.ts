@@ -24,7 +24,7 @@ export async function openLink(url: string, external = false, from?: vscode.Term
   const target: LinkTarget = external ? 'browser' : config.get<LinkTarget>('links.openIn', 'editor');
   if (from && target === 'editor' && browserTabArgs(url.trim(), target) && openBeside(from, url.trim(), typing)) return;
   try {
-    await openWith(url, target, opener, config.get<LinkTabs>('links.tabs', 'beside'));
+    await openWith(url, target, opener, config.get<LinkTabs>('links.tabs', 'below'));
   } catch (e) {
     void vscode.window.showWarningMessage(`Could not open ${url.trim()}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -54,7 +54,7 @@ export function registerTerminalLinks(): vscode.Disposable {
     provideTerminalLinks(context) {
       if (!isAgentTerminal(context.terminal)) return [];
       if (vscode.workspace.getConfiguration('agents').get<LinkTarget>('links.openIn', 'editor') !== 'editor') return [];
-      const tooltip = pagePanelOn() ? 'Open beside the agent' : 'Open in the editor';
+      const tooltip = pagePanelOn() ? 'Open with the agent' : 'Open in the editor';
       return webLinksIn(context.line).map((l) => ({ ...l, terminal: context.terminal, tooltip }));
     },
     handleTerminalLink: (link) => openLink(link.url, false, link.terminal, true),
