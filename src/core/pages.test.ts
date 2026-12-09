@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserHistory, pinPage, readPins, renamePin, shareIcons, unpinPage } from './pages';
+import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, parseBrowserHistory, pinPage, readPins, renamePin, shareIcons, stackPins, unpinPage } from './pages';
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'testdata', 'pages', name), 'utf8');
 
@@ -91,4 +91,22 @@ test('shareIcons sends each icon once; a page names its place', () => {
   const out = shareIcons([{ url: 'https://x/1', title: '1', time: 3, icon: a }, { url: 'https://x/2', title: '2', time: 2 }, { url: 'https://y/', title: '3', time: 1, icon: b }, { url: 'https://x/3', title: '4', time: 0, icon: a }]);
   expect(out.icons).toEqual([a, b]);
   expect(out.recent.map((p) => p.icon)).toEqual([0, undefined, 1, 0]);
+});
+
+describe('stackPins', () => {
+  const pin = (url: string) => ({ url, name: url, title: url });
+  test("one site's pins stack where its first pin is, in your order; files, localhost and IPs stand alone", () => {
+    const pins = ['https://publish.buffer.com/channels/a/schedule', 'https://github.com/acme/app', 'file:///Users/me/plan.html', 'https://buffer.com/', 'https://www.publish.buffer.com/channels/b',
+      'http://localhost:3000/', 'http://localhost:5173/', 'http://10.0.0.2/', 'https://news.bbc.co.uk/', 'https://www.bbc.co.uk/sport', 'https://x.com/'].map(pin);
+    expect(stackPins(pins).map((s) => [s.site, s.pins.map((p) => p.url)])).toEqual([
+      ['buffer.com', ['https://publish.buffer.com/channels/a/schedule', 'https://buffer.com/', 'https://www.publish.buffer.com/channels/b']],
+      ['github.com', ['https://github.com/acme/app']],
+      ['', ['file:///Users/me/plan.html']],
+      ['', ['http://localhost:3000/']],
+      ['', ['http://localhost:5173/']],
+      ['', ['http://10.0.0.2/']],
+      ['bbc.co.uk', ['https://news.bbc.co.uk/', 'https://www.bbc.co.uk/sport']],
+      ['x.com', ['https://x.com/']],
+    ]);
+  });
 });

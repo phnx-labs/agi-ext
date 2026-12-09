@@ -2,10 +2,7 @@
 // A click opens the page in VSCodium's own browser, in the same tab or a new one.
 import * as path from 'path';
 import * as vscode from 'vscode';
-import {
-  browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserHistory, pinPage, readPins, renamePin,
-  setPinIcon, shareIcons, unpinPage, type OpenPage, type PagePin, type PagesClick, type RecentPage,
-} from '../core/pages';
+import { browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserHistory, pinPage, readPins, renamePin, setPinIcon, shareIcons, stackPins, type OpenPage, type PagePin, type PagesClick, type RecentPage, unpinPage } from '../core/pages';
 import { escapeHtml, RUSH_THEME_CSS } from '../shared/sessionCards';
 import { getSettings } from './agentSettings.vscode';
 import { getNonce } from './htmlReader';
@@ -325,7 +322,7 @@ export function pagesShell(cspSource: string): string {
 <title>Pages</title>
 <style>
 ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); font-size: 13px; color: var(--r-text); background: var(--vscode-editor-background); }
-  main { max-width: 1100px; margin: 0 auto; padding: 22px 28px 40px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 22px 28px 40px; position: relative; }
   .search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--r-edge); border-radius: 10px; background: var(--r-glass); }
   .search:focus-within { border-color: var(--r-gold-line); }
   .search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--r-text); font: inherit; font-size: 13.5px; }
@@ -377,9 +374,28 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--r-edge-hi); }
   .dot.on::before { background: var(--r-gold-line); }
   .pg:focus-visible, .dot:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  /* A stack: its first three pages one click each, the corner opening all of them above the grid. */
+  .face.stack { display: grid; grid-template-columns: repeat(2, 26px); grid-template-rows: repeat(2, 24px); gap: 3px; place-content: center; cursor: default; }
+  .mini, .pmore { width: 26px; height: 24px; border: 0; padding: 0; border-radius: 6px; background: none; color: inherit; display: grid; place-items: center; cursor: pointer; }
+  .mini img, .mini .lt { width: 20px; height: 20px; border-radius: 5px; font-size: 10px; }
+  .mini:hover, .pmore:hover, .pmore[aria-expanded="true"] { background: var(--r-selected); }
+  .pmore { border: 1px solid var(--r-edge); font-size: 10.5px; font-weight: 600; color: var(--r-text-2); }
+  .pmore img, .pmore .lt { width: 14px; height: 14px; border-radius: 4px; font-size: 8px; }
+  .mini:focus-visible, .pmore:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 0; }
+  .tname .cnt { color: var(--r-faint); margin-left: 4px; }
+  .tile.hit .face { border-color: var(--r-gold-line); }
+  .pop { position: absolute; z-index: 5; width: 372px; max-width: calc(100% - 16px); box-sizing: border-box; padding: 12px 10px 10px; border: 1px solid var(--r-edge-hi); border-radius: 14px; background: var(--vscode-editor-background); box-shadow: 0 14px 36px rgba(0,0,0,.2); animation: popin .14s ease-out; }
+  .pop[hidden] { display: none; }
+  .pop header { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 10px; font-size: 12px; font-weight: 600; color: var(--r-text); }
+  .pop header span { font-weight: 500; color: var(--r-faint); }
+  .pop .members { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 4px; }
+  .pop .face { width: 56px; height: 50px; border-radius: 13px; }
+  .pop .tname, .pop .rename { max-width: 84px; width: auto; }
+  .pop .unpin { right: 2px; }
+  @keyframes popin { from { opacity: 0; transform: translateY(-4px); } }
   .ring { animation: ring .9s ease; }
   @keyframes ring { from { box-shadow: 0 0 0 0 rgba(168,136,74,.55); } to { box-shadow: 0 0 0 10px rgba(168,136,74,0); } }
-  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .ring, .pop { animation: none; } }
 </style>
 </head>
 <body>
@@ -388,6 +404,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   <h2>Your pages<span class="n" id="npin"></span></h2>
   <div class="tiles" id="tiles"></div>
   <nav class="pager" id="pager" hidden aria-label="Pages of pinned pages"></nav>
+  <div class="pop" id="pop" role="dialog" hidden></div>
   <h2 id="recentH">Recent<span class="n">from the built-in browser's history</span></h2>
   <div id="recent"></div>
 </main>
@@ -398,6 +415,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
 
 const ESCAPE = escapeHtml.toString();
 const MOVE_PIN = movePin.toString();
+const STACK_PINS = stackPins.toString();
 const NORMALIZE_URL = normalizePageUrl.toString();
 
 /** The Pages webview's behavior: state in, one message per gesture out. */
@@ -405,18 +423,24 @@ const PAGES_SCRIPT = `(() => {
   const vscode = acquireVsCodeApi();
   const escapeHtml = ${ESCAPE};
   const movePin = ${MOVE_PIN};
+  const stackPins = ${STACK_PINS};
   const normalizePageUrl = ${NORMALIZE_URL};
   // Recent shows 30 pages, and Show more the next 30.
   const RECENT_STEP = 30;
   let shown = RECENT_STEP;
   let state = { pins: [], recent: [], click: 'same', shortcut: '' };
   let editing = null;
+  // Your pages as tiles: one per site's stack (stackPins), keyed by its first pin. The open stack's site, or null.
+  let openSite = null;
+  const tiles = () => stackPins(state.pins);
+  const keyOf = (t) => t.pins[0].url;
+  const tileOf = (url) => tiles().findIndex((t) => t.pins.some((p) => p.url === url));
   // Your pages fill two rows; more go on further pages, ‹ › and the dots between them.
   let page = 0;
   const TILE_W = 104, TILE_GAP = 14, ROWS = 2;
   const perPage = () => ROWS * Math.max(1, Math.floor(($('tiles').clientWidth + TILE_GAP) / (TILE_W + TILE_GAP)));
-  const pageCount = () => Math.max(1, Math.ceil(state.pins.length / perPage()));
-  const pageOf = (url) => Math.floor(Math.max(0, state.pins.findIndex((x) => x.url === url)) / perPage());
+  const pageCount = () => Math.max(1, Math.ceil(tiles().length / perPage()));
+  const pageOf = (url) => Math.floor(Math.max(0, tileOf(url)) / perPage());
   // The pager is redrawn with the page, so the button pressed gets focus back (‹ › again where it is now disabled, the dot otherwise).
   function turnTo(to, from) {
     const focused = !!from && document.activeElement === from;
@@ -451,10 +475,54 @@ const PAGES_SCRIPT = `(() => {
     failUntil = Date.now() + 4000; hint.textContent = text; hint.classList.add('fail');
     failTimer = setTimeout(() => { failUntil = 0; hint.classList.remove('fail'); draw(); }, 4000);
   }
+  const pinFace = (p) => '<button class="face" data-open="' + escapeHtml(p.url) + '" title="' + escapeHtml(p.url) + '" aria-label="Open ' + escapeHtml(p.name) + '">' + icon(p, p.name) + '</button>'
+    + (editing === p.url
+      ? '<input class="rename" data-rename="' + escapeHtml(p.url) + '" value="' + escapeHtml(p.name) + '" aria-label="Name"><div class="was">' + escapeHtml(p.title) + '</div>'
+      : '<div class="tname" data-edit="' + escapeHtml(p.url) + '" title="Click to rename" role="button" tabindex="0">' + escapeHtml(p.name) + '</div>')
+    + '<button class="unpin" data-unpin="' + escapeHtml(p.url) + '" title="Unpin" aria-label="Unpin ' + escapeHtml(p.name) + '">✕</button></div>';
+  // A site's pages mostly share its icon, so the three on the face are told apart by their names' letters.
+  function stackFace(t) {
+    const same = t.pins.every((p) => p.icon === t.pins[0].icon), more = t.pins.length - 3;
+    return '<div class="face stack" tabindex="0" data-site="' + escapeHtml(t.site) + '" role="group" aria-label="' + escapeHtml(t.site) + ', ' + t.pins.length + ' pages">'
+      + t.pins.slice(0, 3).map((p) => '<button class="mini" data-open="' + escapeHtml(p.url) + '" title="' + escapeHtml(p.name) + '" aria-label="Open ' + escapeHtml(p.name) + '">' + icon(same ? {} : p, p.name) + '</button>').join('')
+      + '<button class="pmore" data-stack="' + escapeHtml(t.site) + '" title="All ' + t.pins.length + ' pages from ' + escapeHtml(t.site) + '" aria-label="All ' + t.pins.length + ' pages from ' + escapeHtml(t.site) + '" aria-expanded="' + (openSite === t.site) + '">'
+      + (more > 0 ? '+' + more : icon(t.pins[0], t.site)) + '</button></div>'
+      + '<div class="tname" title="' + escapeHtml(t.site) + '">' + escapeHtml(t.site) + '<span class="cnt">' + t.pins.length + '</span></div></div>';
+  }
+  // The open stack floats under its tile, above the grid; nothing under it moves. It closes when its tile leaves the page.
+  function drawPop(shownTiles) {
+    const t = openSite && shownTiles.find((x) => x.site === openSite && x.pins.length > 1);
+    const pop = $('pop');
+    if (!t) { openSite = null; pop.hidden = true; pop.innerHTML = ''; return; }
+    pop.setAttribute('aria-label', 'Pages from ' + t.site);
+    pop.innerHTML = '<header>' + escapeHtml(t.site) + '<span>' + t.pins.length + ' pages</span></header><div class="members">'
+      + t.pins.map((p) => '<div class="tile" data-member="' + escapeHtml(p.url) + '">' + pinFace(p)).join('') + '</div>';
+    pop.hidden = false;
+    const anchor = [...document.querySelectorAll('#tiles .tile')].find((x) => x.dataset.tile === keyOf(t));
+    const main = document.querySelector('main').getBoundingClientRect(), box = anchor ? anchor.getBoundingClientRect() : main;
+    pop.style.top = Math.round(box.top - main.top + 72) + 'px';
+    pop.style.left = Math.round(Math.max(8, Math.min(box.left - main.left - 8, main.width - pop.offsetWidth - 8))) + 'px';
+  }
+  function openStack(site, focusFirst) {
+    openSite = site; draw();
+    if (focusFirst) { const f = document.querySelector('#pop .face'); if (f) f.focus(); }
+  }
+  function closeStack(refocus) {
+    const site = openSite; if (!site) return;
+    openSite = null; draw();
+    if (refocus) { const f = [...document.querySelectorAll('.face.stack')].find((x) => x.dataset.site === site); if (f) f.focus(); }
+  }
+  // Typing reaches into every stack: the first pin with a word starting with what you typed is what Enter opens.
+  function pinHit() {
+    const q = $('q').value.trim().toLowerCase();
+    if (!q || normalizePageUrl(q)) return null;
+    return state.pins.find((p) => (p.name + ' ' + p.title).toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) || null;
+  }
   function draw() {
     const q = $('q').value.trim().toLowerCase();
     const mod = state.shortcut.startsWith('Ctrl') ? 'Ctrl+' : '⌘';
-    if (Date.now() >= failUntil) $('hint').textContent = state.click === 'same' ? 'Enter opens here · ' + mod + 'Enter in a new tab' : 'Enter opens a new tab · ' + mod + 'Enter here';
+    const hit = pinHit();
+    if (Date.now() >= failUntil) $('hint').textContent = hit ? 'Enter opens ' + hit.name : state.click === 'same' ? 'Enter opens here · ' + mod + 'Enter in a new tab' : 'Enter opens a new tab · ' + mod + 'Enter here';
     $('npin').textContent = state.pins.length ? String(state.pins.length) : '';
     // A typed address you have not pinned gets ☆ beside it, so it pins without opening first.
     const typed = normalizePageUrl($('q').value);
@@ -463,19 +531,16 @@ const PAGES_SCRIPT = `(() => {
     // The filter is for Recent: your pages always show (owner, 2026-11-26 5:58 PM).
     const per = perPage(), pages = pageCount();
     page = Math.min(Math.max(page, 0), pages - 1);
-    const pins = state.pins.slice(page * per, page * per + per);
+    const all = tiles(), shownTiles = all.slice(page * per, page * per + per);
     $('pager').hidden = pages < 2;
     $('tiles').classList.toggle('paged', pages > 1);
     $('pager').innerHTML = pages < 2 ? '' : '<button class="pg" data-page="' + (page - 1) + '"' + (page ? '' : ' disabled') + ' title="Previous" aria-label="Previous">‹</button>'
       + Array.from({ length: pages }, (_, i) => '<button class="dot' + (i === page ? ' on' : '') + '" data-page="' + i + '" aria-label="Page ' + (i + 1) + ' of ' + pages + '"' + (i === page ? ' aria-current="page"' : '') + '></button>').join('')
       + '<button class="pg" data-page="' + (page + 1) + '"' + (page < pages - 1 ? '' : ' disabled') + ' title="Next" aria-label="Next">›</button>';
-    $('tiles').innerHTML = pins.map((p) => '<div class="tile" draggable="' + (editing ? 'false' : 'true') + '" data-tile="' + escapeHtml(p.url) + '">'
-      + '<button class="face" data-open="' + escapeHtml(p.url) + '" title="' + escapeHtml(p.url) + '" aria-label="Open ' + escapeHtml(p.name) + '">' + icon(p, p.name) + '</button>'
-      + (editing === p.url
-        ? '<input class="rename" data-rename="' + escapeHtml(p.url) + '" value="' + escapeHtml(p.name) + '" aria-label="Name"><div class="was">' + escapeHtml(p.title) + '</div>'
-        : '<div class="tname" data-edit="' + escapeHtml(p.url) + '" title="Click to rename" role="button" tabindex="0">' + escapeHtml(p.name) + '</div>')
-      + '<button class="unpin" data-unpin="' + escapeHtml(p.url) + '" title="Unpin" aria-label="Unpin ' + escapeHtml(p.name) + '">✕</button></div>').join('')
+    $('tiles').innerHTML = shownTiles.map((t) => '<div class="tile' + (hit && t.pins.includes(hit) ? ' hit' : '') + '" draggable="' + (editing ? 'false' : 'true') + '" data-tile="' + escapeHtml(keyOf(t)) + '">'
+      + (t.pins.length > 1 ? stackFace(t) : pinFace(t.pins[0]))).join('')
       || '<div class="empty">Pin a page from Recent with ☆, or type its address above and press ☆ there.</div>';
+    drawPop(shownTiles);
     const pinned = new Set(state.pins.map((p) => p.url));
     const matched = state.recent.filter((p) => !pinned.has(p.url) && match(q, p.title, p.url));
     const recent = matched.slice(0, shown), more = Math.min(RECENT_STEP, matched.length - recent.length);
@@ -489,6 +554,7 @@ const PAGES_SCRIPT = `(() => {
     const r = document.querySelector('.rename'); if (r) { r.focus(); r.select(); }
   }
   function open(url, flip, el) {
+    if (openSite && el && el.closest('#pop')) closeStack(false);
     if (el && el.animate) { el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring'); }
     vscode.postMessage({ type: 'open', url, newTab: (state.click === 'new') !== !!flip });
   }
@@ -501,13 +567,16 @@ const PAGES_SCRIPT = `(() => {
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('.rename')) return;
+    const st = t.closest('[data-stack]');
+    if (st) { if (openSite === st.dataset.stack) closeStack(false); else openStack(st.dataset.stack, false); return; }
+    if (openSite && !t.closest('#pop')) closeStack(false);
     if (t.closest('#pinq')) { pinTyped(); return; }
     if (t.closest('#more')) { showMore(); return; }
     const pg = t.closest('[data-page]'); if (pg) { if (!pg.disabled) turnTo(Number(pg.dataset.page), pg); return; }
     const ed = t.closest('[data-edit]'); if (ed) { editing = ed.dataset.edit; draw(); return; }
     const un = t.closest('[data-unpin]'); if (un) { vscode.postMessage({ type: 'unpin', url: un.dataset.unpin }); return; }
     const pn = t.closest('[data-pin]'); if (pn) { const p = state.recent.find((x) => x.url === pn.dataset.pin); if (p) vscode.postMessage({ type: 'pin', url: p.url, title: p.title, icon: p.icon }); return; }
-    const op = t.closest('[data-open]'); if (op) open(op.dataset.open, e.metaKey || e.ctrlKey, op.closest('.face') || op);
+    const op = t.closest('[data-open]'); if (op) open(op.dataset.open, e.metaKey || e.ctrlKey, op.closest('.mini') || op.closest('.face') || op);
   });
   function pinTyped() {
     const url = $('pinq').dataset.url; if (!url || $('pinq').hidden) return;
@@ -524,9 +593,9 @@ const PAGES_SCRIPT = `(() => {
   // Arrow keys walk focus: ← → through your pages in order (turning the page at its edge), ↑ ↓ between
   // the two rows, on into Recent and back up to the search box.
   function focusPin(i) {
-    const p = state.pins[i]; if (!p) return;
+    const t = tiles()[i]; if (!t) return;
     const to = Math.floor(i / perPage()); if (to !== page) { page = to; draw(); }
-    const f = [...document.querySelectorAll('.face')].find((x) => x.dataset.open === p.url); if (f) f.focus();
+    const tile = [...document.querySelectorAll('#tiles .tile')].find((x) => x.dataset.tile === keyOf(t)); if (tile) tile.querySelector('.face').focus();
   }
   function walk(e) {
     const k = e.key;
@@ -534,10 +603,18 @@ const PAGES_SCRIPT = `(() => {
     const t = e.target, rows = [...document.querySelectorAll('.row[data-open]')];
     const firstRow = () => { if (rows[0]) rows[0].focus(); };
     if (t === $('q')) { if (k !== 'ArrowDown') return false; if (state.pins.length) focusPin(page * perPage()); else firstRow(); return true; }
-    const face = t.closest && t.closest('.face');
+    // In an open stack the arrows walk its pages, four to a row.
+    const member = t.closest && t.closest('#pop .face');
+    if (member) {
+      const faces = [...document.querySelectorAll('#pop .face')], n = faces.indexOf(member);
+      const to = n + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 })[k];
+      if (faces[to]) faces[to].focus();
+      return true;
+    }
+    const face = t.closest && t.closest('#tiles .face');
     if (face) {
-      const i = state.pins.findIndex((x) => x.url === face.dataset.open), per = perPage(), cols = per / ROWS;
-      const j = i - page * per, onPage = Math.min(per, state.pins.length - page * per);
+      const count = tiles().length, i = tileOf(face.closest('.tile').dataset.tile), per = perPage(), cols = per / ROWS;
+      const j = i - page * per, onPage = Math.min(per, count - page * per);
       if (k === 'ArrowLeft') focusPin(i - 1);
       else if (k === 'ArrowRight') focusPin(i + 1);
       else if (k === 'ArrowUp') { if (j >= cols) focusPin(i - cols); else $('q').focus(); }
@@ -549,7 +626,7 @@ const PAGES_SCRIPT = `(() => {
     if (row && (k === 'ArrowUp' || k === 'ArrowDown')) {
       const n = rows.indexOf(row) + (k === 'ArrowDown' ? 1 : -1);
       if (rows[n]) rows[n].focus();
-      else if (n < 0) { if (state.pins.length) focusPin(Math.min(state.pins.length, page * perPage() + perPage()) - 1); else $('q').focus(); }
+      else if (n < 0) { if (state.pins.length) focusPin(Math.min(tiles().length, page * perPage() + perPage()) - 1); else $('q').focus(); }
       else { const m = $('more'); if (m) m.focus(); }
       return true;
     }
@@ -557,18 +634,22 @@ const PAGES_SCRIPT = `(() => {
     return false;
   }
   // Drag a tile onto another to put it there; ⌥← ⌥→ on a focused tile moves it past the tile beside it.
+  // A stack moves whole: each of its pins in turn, so they land together in your order.
   function move(url, before) {
-    const pins = movePin(state.pins, url, before); if (pins === state.pins) return;
+    const t = tiles()[tileOf(url)]; if (!t) return;
+    let pins = state.pins; const moved = [];
+    for (const p of t.pins) { const next = movePin(pins, p.url, before); if (next !== pins) { pins = next; moved.push(p.url); } }
+    if (!moved.length) return;
     state.pins = pins;
     page = pageOf(url);
-    vscode.postMessage({ type: 'move', url, before });
+    for (const u of moved) vscode.postMessage({ type: 'move', url: u, before });
     draw();
   }
-  // Puts a pin before or after the tile it was dropped on.
+  // Puts a tile before or after the tile it was dropped on.
   function placeBy(url, target, after) {
-    const i = state.pins.findIndex((x) => x.url === target);
-    const next = after ? state.pins.slice(i + 1).find((x) => x.url !== url) : state.pins[i];
-    move(url, next ? next.url : null);
+    const all = tiles(), i = tileOf(target), self = tileOf(url);
+    const next = after ? all.slice(i + 1).find((_, k) => i + 1 + k !== self) : all[i];
+    move(url, next ? keyOf(next) : null);
   }
   // Turning the page detaches the dragged tile, so its dragend can be lost: a drag counts only while it carries a pin.
   const PIN_DRAG = 'application/x-agents-pin';
@@ -637,16 +718,19 @@ const PAGES_SCRIPT = `(() => {
   $('tiles').addEventListener('dragend', () => { dragged = null; clearDrop(); document.querySelectorAll('.tile.dragging').forEach((t) => t.classList.remove('dragging')); });
   document.addEventListener('keydown', (e) => {
     if (walk(e)) { e.preventDefault(); return; }
-    const face = e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest && e.target.closest('.face');
+    if (e.key === 'Escape' && openSite && !(e.target.closest && e.target.closest('.rename'))) { e.preventDefault(); closeStack(true); return; }
+    const face = e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest && e.target.closest('#tiles .face');
     if (face) {
       e.preventDefault();
-      const url = face.dataset.open, left = e.key === 'ArrowLeft';
-      const beside = (state.pins[state.pins.findIndex((x) => x.url === url) + (left ? -1 : 1)] || {}).url;
+      const url = face.closest('.tile').dataset.tile, left = e.key === 'ArrowLeft';
+      const beside = tiles()[tileOf(url) + (left ? -1 : 1)];
       if (!beside) return;
-      placeBy(url, beside, !left);
-      const back = [...document.querySelectorAll('.face')].find((f) => f.dataset.open === url); if (back) back.focus();
+      placeBy(url, keyOf(beside), !left);
+      focusPin(tileOf(url));
       return;
     }
+    const stack = (e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('stack') ? e.target : null;
+    if (stack) { e.preventDefault(); openStack(stack.dataset.site, true); return; }
     const r = e.target.closest && e.target.closest('.rename');
     if (r) { if (e.key === 'Enter') commit(r); else if (e.key === 'Escape') { editing = null; draw(); } return; }
     const ed = e.target.closest && e.target.closest('[data-edit]');
@@ -662,7 +746,9 @@ const PAGES_SCRIPT = `(() => {
     const v = $('q').value.trim(); if (!v) return;
     const first = document.querySelector('.row[data-open]');
     const looksLikeUrl = /^[a-z][\\w+.-]*:|^[\\w-]+(\\.[\\w-]+)+|^localhost/i.test(v);
-    if (looksLikeUrl || !first) open(v, e.metaKey || e.ctrlKey, null); else open(first.dataset.open, e.metaKey || e.ctrlKey, first);
+    const hit = looksLikeUrl ? null : pinHit();
+    if (hit) open(hit.url, e.metaKey || e.ctrlKey, null);
+    else if (looksLikeUrl || !first) open(v, e.metaKey || e.ctrlKey, null); else open(first.dataset.open, e.metaKey || e.ctrlKey, first);
   });
   window.addEventListener('message', (e) => {
     const m = e.data;

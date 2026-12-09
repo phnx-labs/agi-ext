@@ -328,6 +328,63 @@ describe('the Pages webview', () => {
     Object.defineProperty($('#tiles'), 'clientWidth', { configurable: true, value: 1000 });
     state('same');
   });
+  test("one site's pins are one stack: its first three open in one click, the corner shows them all above the grid", () => {
+    const BUFFER = 'data:image/png;base64,QlVGRkVS';
+    const ch = (n: string) => ({ url: `https://publish.buffer.com/channels/${n.toLowerCase()}/schedule`, name: n, title: 'Buffer - Schedule', icon: BUFFER });
+    deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', recent: [],
+      pins: [ch('X'), { url: 'https://github.com/acme/app', name: 'RUSH', title: 'acme/app' }, ch('LinkedIn'), ch('TikTok'), ch('Threads')] });
+    expect([...document.querySelectorAll('#tiles > .tile')].map((t) => (t as unknown as HTMLElement).dataset.tile)).toEqual(['https://publish.buffer.com/channels/x/schedule', 'https://github.com/acme/app']);
+    // One icon for the whole site, so the face tells its pages apart by letter.
+    expect([...document.querySelectorAll('.stack .mini')].map((m) => m.textContent)).toEqual(['X', 'L', 'T']);
+    expect($('.pmore').textContent).toBe('+1');
+    expect($('.tile .tname').textContent).toBe('buffer.com4');
+    click(document.querySelectorAll('.mini')[2] as unknown as HTMLElement);
+    expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/tiktok/schedule', newTab: false });
+    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
+    click($('.pmore'));
+    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(false);
+    expect($('.pmore').getAttribute('aria-expanded')).toBe('true');
+    expect([...document.querySelectorAll('#pop .tname')].map((e) => e.textContent)).toEqual(['X', 'LinkedIn', 'TikTok', 'Threads']);
+    // The grid under it does not change.
+    expect(document.querySelectorAll('#tiles > .tile').length).toBe(2);
+    // A page opened from it closes it; so does Esc, and a click outside it.
+    click($('#pop .tile:nth-child(4) .face'));
+    expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/threads/schedule', newTab: false });
+    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
+    ($('.face.stack') as unknown as HTMLElement).focus();
+    key($('.face.stack'), 'Enter');
+    expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://publish.buffer.com/channels/x/schedule');
+    key(document.activeElement as unknown as HTMLElement, 'ArrowRight');
+    expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://publish.buffer.com/channels/linkedin/schedule');
+    key(document.activeElement as unknown as HTMLElement, 'Escape');
+    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
+    expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
+    click($('.pmore')); click($('#recentH'));
+    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
+    // Renaming and unpinning a page in the stack work as on any tile.
+    click($('.pmore')); click($('#pop .tile:nth-child(2) .tname'));
+    const input = $('#pop .rename') as unknown as HTMLInputElement;
+    input.value = 'LinkedIn page'; key(input as unknown as HTMLElement, 'Enter');
+    expect(last()).toEqual({ type: 'rename', url: 'https://publish.buffer.com/channels/linkedin/schedule', name: 'LinkedIn page' });
+    click($('#pop .tile:nth-child(3) .unpin'));
+    expect(last()).toEqual({ type: 'unpin', url: 'https://publish.buffer.com/channels/tiktok/schedule' });
+    key($('#pop .face'), 'Escape');
+    // The stack moves whole: ⌥→ takes each of its pages past RUSH, in order.
+    const n = sent.length;
+    ($('.face.stack') as unknown as HTMLElement).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
+    expect(sent.slice(n)).toEqual(['x', 'linkedin', 'tiktok', 'threads'].map((c) => ({ type: 'move', url: `https://publish.buffer.com/channels/${c}/schedule`, before: null })));
+    expect([...document.querySelectorAll('#tiles > .tile')].map((t) => (t as unknown as HTMLElement).dataset.tile)).toEqual(['https://github.com/acme/app', 'https://publish.buffer.com/channels/x/schedule']);
+    expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
+    // Typing reaches inside it: the hint names the page Enter opens, and its stack is outlined.
+    const q = $('#q') as unknown as HTMLInputElement;
+    q.value = 'tik'; q.dispatchEvent(new window.Event('input') as unknown as Event);
+    expect($('#hint').textContent).toBe('Enter opens TikTok');
+    expect((document.querySelector('#tiles .tile.hit') as unknown as HTMLElement).dataset.tile).toBe('https://publish.buffer.com/channels/x/schedule');
+    key(q as unknown as HTMLElement, 'Enter');
+    expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/tiktok/schedule', newTab: false });
+    q.value = ''; q.dispatchEvent(new window.Event('input') as unknown as Event);
+    state('same');
+  });
   test('a hostile title or URL from the history is text, never markup', () => {
     deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', pins: [],
       recent: [{ url: 'https://evil.example/"><img src=x onerror=alert(1)>', title: '<img src=x onerror=alert(1)>', time: Date.now() }] });
