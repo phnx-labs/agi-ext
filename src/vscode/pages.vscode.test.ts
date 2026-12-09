@@ -341,54 +341,67 @@ describe('the Pages webview', () => {
     Object.defineProperty($('#tiles'), 'clientWidth', { configurable: true, value: 1000 });
     state('same');
   });
-  test("one site's pins are one stack: its first three open in one click, the corner shows them all above the grid", () => {
+  test("one site's pins are one folder: its tile shows them small, a click opens it over a blur, and outside or Esc closes it", () => {
     const BUFFER = 'data:image/png;base64,QlVGRkVS';
     const ch = (n: string) => ({ url: `https://publish.buffer.com/channels/${n.toLowerCase()}/schedule`, name: n, title: 'Buffer - Schedule', icon: BUFFER });
     deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', recent: [],
-      pins: [ch('X'), { url: 'https://github.com/acme/app', name: 'RUSH', title: 'acme/app' }, ch('LinkedIn'), ch('TikTok'), ch('Threads')] });
+      pins: [ch('X'), { url: 'https://github.com/acme/app', name: 'RUSH', title: 'acme/app' }, ch('LinkedIn'), ch('TikTok'), ch('Threads'), ch('YouTube')] });
     expect([...document.querySelectorAll('#tiles > .tile')].map((t) => (t as unknown as HTMLElement).dataset.tile)).toEqual(['https://publish.buffer.com/channels/x/schedule', 'https://github.com/acme/app']);
-    // One icon for the whole site, so the face tells its pages apart by letter.
-    expect([...document.querySelectorAll('.stack .mini')].map((m) => m.textContent)).toEqual(['X', 'L', 'T']);
-    expect($('.pmore').textContent).toBe('+1');
-    expect($('.tile .tname').textContent).toBe('buffer.com4');
-    click(document.querySelectorAll('.mini')[2] as unknown as HTMLElement);
-    expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/tiktok/schedule', newTab: false });
-    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
-    click($('.pmore'));
-    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(false);
-    expect($('.pmore').getAttribute('aria-expanded')).toBe('true');
-    expect([...document.querySelectorAll('#pop .tname')].map((e) => e.textContent)).toEqual(['X', 'LinkedIn', 'TikTok', 'Threads']);
+    // The tile is one button showing its first four pages' own icons.
+    const folder = () => $('.face.stack');
+    expect(folder().tagName).toBe('BUTTON');
+    expect(folder().querySelectorAll('.mi img').length).toBe(4);
+    expect(folder().getAttribute('aria-label')).toBe('Open buffer.com, 5 pages');
+    expect($('#tiles .tile .tname').textContent).toBe('buffer.com5');
+    const isOpen = () => !($('#pop') as unknown as HTMLElement).hidden;
+    expect(isOpen()).toBe(false);
+    expect(($('#scrim') as unknown as HTMLElement).hidden).toBe(true);
+    click(folder());
+    expect(isOpen()).toBe(true);
+    expect(($('#scrim') as unknown as HTMLElement).hidden).toBe(false);
+    expect($('#pop').classList.contains('zoom')).toBe(true);
+    expect(folder().getAttribute('aria-expanded')).toBe('true');
+    expect($('#pop h3').textContent).toBe('buffer.com5 pages');
+    expect([...document.querySelectorAll('#pop .tname')].map((e) => e.textContent)).toEqual(['X', 'LinkedIn', 'TikTok', 'Threads', 'YouTube']);
+    expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://publish.buffer.com/channels/x/schedule');
     // The grid under it does not change.
     expect(document.querySelectorAll('#tiles > .tile').length).toBe(2);
-    // A page opened from it closes it; so does Esc, and a click outside it.
+    // A page opened from it closes it.
     click($('#pop .tile:nth-child(4) .face'));
     expect(last()).toEqual({ type: 'open', url: 'https://publish.buffer.com/channels/threads/schedule', newTab: false });
-    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
-    ($('.face.stack') as unknown as HTMLElement).focus();
-    key($('.face.stack'), 'Enter');
-    expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://publish.buffer.com/channels/x/schedule');
+    expect(isOpen()).toBe(false);
+    // Arrows walk its pages; Esc closes it and gives focus back to the folder.
+    click(folder());
     key(document.activeElement as unknown as HTMLElement, 'ArrowRight');
     expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://publish.buffer.com/channels/linkedin/schedule');
     key(document.activeElement as unknown as HTMLElement, 'Escape');
-    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
+    expect(isOpen()).toBe(false);
     expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
-    click($('.pmore')); click($('#recentH'));
-    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(true);
-    // Renaming and unpinning a page in the stack work as on any tile.
-    click($('.pmore')); click($('#pop .tile:nth-child(2) .tname'));
+    // Opened with a pointer, focus stays off its pages, so none shows its ✕.
+    folder().dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }) as unknown as Event);
+    expect(isOpen()).toBe(true);
+    expect(document.activeElement?.closest('#pop')).toBeNull();
+    key(document.body as unknown as HTMLElement, 'Escape');
+    expect(isOpen()).toBe(false);
+    // A click outside the folder's pages, on the blur or its title, closes it and does nothing else.
+    click(folder()); const n0 = sent.length; click($('#scrim'));
+    expect(isOpen()).toBe(false); expect(sent.length).toBe(n0);
+    click(folder()); click($('#pop h3'));
+    expect(isOpen()).toBe(false);
+    // Renaming and unpinning a page in the folder work as on any tile.
+    click(folder()); click($('#pop .tile:nth-child(2) .tname'));
     const input = $('#pop .rename') as unknown as HTMLInputElement;
     input.value = 'LinkedIn page'; key(input as unknown as HTMLElement, 'Enter');
     expect(last()).toEqual({ type: 'rename', url: 'https://publish.buffer.com/channels/linkedin/schedule', name: 'LinkedIn page' });
     click($('#pop .tile:nth-child(3) .unpin'));
     expect(last()).toEqual({ type: 'unpin', url: 'https://publish.buffer.com/channels/tiktok/schedule' });
     key($('#pop .face'), 'Escape');
-    // The stack moves whole: ⌥→ takes each of its pages past RUSH, in order.
+    // The folder moves whole: ⌥→ takes each of its pages past RUSH, in order.
     const n = sent.length;
-    ($('.face.stack') as unknown as HTMLElement).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
-    expect(sent.slice(n)).toEqual([{ type: 'move', urls: ['x', 'linkedin', 'tiktok', 'threads'].map((c) => `https://publish.buffer.com/channels/${c}/schedule`), before: null }]);
+    folder().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }) as unknown as Event);
+    expect(sent.slice(n)).toEqual([{ type: 'move', urls: ['x', 'linkedin', 'tiktok', 'threads', 'youtube'].map((c) => `https://publish.buffer.com/channels/${c}/schedule`), before: null }]);
     expect([...document.querySelectorAll('#tiles > .tile')].map((t) => (t as unknown as HTMLElement).dataset.tile)).toEqual(['https://github.com/acme/app', 'https://publish.buffer.com/channels/x/schedule']);
-    expect((document.activeElement as unknown as HTMLElement).classList.contains('stack')).toBe(true);
-    // Typing reaches inside it: the hint names the page Enter opens, and its stack is outlined.
+    // Typing reaches inside it without opening it: the hint names the page Enter opens, and its folder is outlined.
     const q = $('#q') as unknown as HTMLInputElement;
     q.value = 'tik'; q.dispatchEvent(new window.Event('input') as unknown as Event);
     expect($('#hint').textContent).toBe('Enter opens TikTok');
@@ -398,16 +411,9 @@ describe('the Pages webview', () => {
     q.value = ''; q.dispatchEvent(new window.Event('input') as unknown as Event);
     state('same');
   });
-  test('the corner pressed from the keyboard takes focus into the stack; a pointer click leaves it on the corner; typing matches any script', () => {
+  test('typing matches a pinned page in any script', () => {
     const pin = (n: string, name: string) => ({ url: `https://docs.example.com/${n}`, name, title: name });
     deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', recent: [], pins: [pin('a', 'Café menu'), pin('b', 'Ünïcode notes'), pin('c', 'Документы')] });
-    click($('.pmore'));
-    expect((document.activeElement as unknown as HTMLElement).dataset.open).toBe('https://docs.example.com/a');
-    key(document.activeElement as unknown as HTMLElement, 'Escape');
-    $('.pmore').dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }) as unknown as Event);
-    expect(($('#pop') as unknown as HTMLElement).hidden).toBe(false);
-    expect((document.activeElement as unknown as HTMLElement).classList.contains('pmore')).toBe(true);
-    key(document.activeElement as unknown as HTMLElement, 'Escape');
     const q = $('#q') as unknown as HTMLInputElement;
     q.value = 'доку'; q.dispatchEvent(new window.Event('input') as unknown as Event);
     expect($('#hint').textContent).toBe('Enter opens Документы');

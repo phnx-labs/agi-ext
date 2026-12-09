@@ -4,7 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.481] - Unreleased
+## [0.9.482] - Unreleased
+
+- A stack in Pages is a folder, as on an iPhone: its tile shows its first four pages small, and
+  a click anywhere on it opens the folder. It grows out of the tile to the middle of the tab,
+  over a blur of the page behind, with the site's name above it; a click outside it or Esc
+  closes it. Its pages no longer open straight from the tile (typing a page's name still does),
+  and the corner button is gone.
+
+## [0.9.481] - 2026-12-09
 
 - Pages shows the pages you star with the built-in browser's own ☆ (its address bar) beside the
   ones you pinned, so one star is enough: a Buffer channel starred in the browser joins the
