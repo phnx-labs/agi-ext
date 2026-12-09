@@ -402,30 +402,32 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--r-edge-hi); }
   .dot.on::before { background: var(--r-gold-line); }
   .pg:focus-visible, .dot:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
-  /* A stack is a folder, as on iOS: its tile shows its pages small, and a click opens it over everything, the page behind blurred. */
+  /* A stack is a folder: its tile shows its pages small, a click on one of them opens that page, and a click elsewhere on it drops the folder open under it (owner, 2026-12-09 8:29 AM: option A, 100 ms). */
   .face.stack { display: grid; grid-template-columns: repeat(2, 20px); grid-auto-rows: 20px; gap: 5px; place-content: center; transition: transform .12s ease; }
   .face.stack:active { transform: scale(.94); }
   .face.stack .mi img, .face.stack .mi .lt { width: 20px; height: 20px; border-radius: 5px; font-size: 9px; }
-  .face.stack[aria-expanded="true"] { opacity: 0; }
+  .face.stack .mi { display: grid; place-items: center; border-radius: 6px; }
+  .face.stack .mi:hover { background: var(--r-glass-hover); outline: 1px solid var(--r-edge-hi); }
+  .face.stack[aria-expanded="true"] { border-color: var(--r-gold-line); }
   .tname .cnt { color: var(--r-faint); margin-left: 4px; }
+  .tname .peek:empty, .tname.peeking .site { display: none; }
   .tile.hit .face { border-color: var(--r-gold-line); }
-  .scrim { position: fixed; inset: 0; z-index: 4; background: color-mix(in srgb, var(--vscode-editor-background) 45%, transparent); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); animation: fadein .2s ease-out; }
-  .scrim[hidden], .pop[hidden] { display: none; }
-  .pop { position: fixed; z-index: 5; left: 50%; top: max(64px, 14vh); width: min(456px, calc(100vw - 32px)); transform: translateX(-50%); }
-  .pop.zoom { animation: zoom .32s cubic-bezier(.2, .9, .25, 1.06); }
-  .pop h3 { margin: 0 0 14px; text-align: center; font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--r-text); }
-  .pop h3 span { font-size: 13px; font-weight: 500; color: var(--r-faint); margin-left: 8px; letter-spacing: 0; }
+  .pop[hidden] { display: none; }
+  .pop { position: absolute; z-index: 5; box-sizing: border-box; width: min(456px, calc(100% - 16px)); padding: 16px 14px 14px; border-radius: 18px; border: 1px solid var(--r-edge-hi); background: var(--vscode-editor-background); box-shadow: 0 12px 30px rgba(0,0,0,.16); transform-origin: var(--nx, 40px) -8px; }
+  .pop::before { content: ''; position: absolute; top: -7px; left: calc(var(--nx, 40px) - 7px); width: 12px; height: 12px; background: var(--vscode-editor-background); border-left: 1px solid var(--r-edge-hi); border-top: 1px solid var(--r-edge-hi); border-top-left-radius: 3px; transform: rotate(45deg); }
+  .pop.drop { animation: drop .1s cubic-bezier(.2, .9, .3, 1.1); }
+  .pop h3 { margin: 0 4px 12px; font-size: 13px; font-weight: 600; color: var(--r-text); }
+  .pop h3 span { font-size: 12px; font-weight: 500; color: var(--r-faint); margin-left: 8px; }
   .pop:focus { outline: none; }
-  .pop .members { box-sizing: border-box; max-height: calc(100vh - max(64px, 14vh) - 72px); overflow-y: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 22px 14px 18px; border-radius: 30px; border: 1px solid var(--r-edge); background: color-mix(in srgb, var(--vscode-editor-background) 78%, transparent); box-shadow: 0 24px 60px rgba(0,0,0,.22); }
+  .pop .members { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 6px; }
   .pop .face { width: 64px; height: 58px; border-radius: 15px; }
   .pop .face img, .pop .face .lt { width: 30px; height: 30px; border-radius: 7px; }
   .pop .tname, .pop .rename { max-width: 96px; width: auto; }
   .pop .unpin { right: 4px; }
-  @keyframes zoom { from { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), var(--dy, 0px)) scale(.18); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
-  @keyframes fadein { from { opacity: 0; } }
+  @keyframes drop { from { opacity: 0; transform: translateY(-6px) scale(.96); } }
   .ring { animation: ring .9s ease; }
   @keyframes ring { from { box-shadow: 0 0 0 0 rgba(168,136,74,.55); } to { box-shadow: 0 0 0 10px rgba(168,136,74,0); } }
-  @media (prefers-reduced-motion: reduce) { .ring, .pop.zoom, .scrim { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .ring, .pop.drop { animation: none; } }
 </style>
 </head>
 <body>
@@ -434,8 +436,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   <h2>Your pages<span class="n" id="npin"></span></h2>
   <div class="tiles" id="tiles"></div>
   <nav class="pager" id="pager" hidden aria-label="Pages of pinned pages"></nav>
-  <div class="scrim" id="scrim" hidden></div>
-  <div class="pop" id="pop" role="dialog" aria-modal="true" tabindex="-1" hidden></div>
+  <div class="pop" id="pop" role="dialog" tabindex="-1" hidden></div>
   <h2 id="recentH">Recent<span class="n">from the built-in browser's history</span></h2>
   <div id="recent"></div>
 </main>
@@ -511,23 +512,21 @@ const PAGES_SCRIPT = `(() => {
       ? '<input class="rename" data-rename="' + escapeHtml(p.url) + '" value="' + escapeHtml(p.name) + '" aria-label="Name"><div class="was">' + escapeHtml(p.title) + '</div>'
       : '<div class="tname" data-edit="' + escapeHtml(p.url) + '" title="Click to rename" role="button" tabindex="0">' + escapeHtml(p.name) + '</div>')
     + (p.starred ? '' : '<button class="unpin" data-unpin="' + escapeHtml(p.url) + '" title="Unpin" aria-label="Unpin ' + escapeHtml(p.name) + '">✕</button>') + '</div>';
-  // The folder's tile: its first four pages drawn small, the whole tile one button that opens it.
+  // The folder's tile: its first four pages drawn small. A click on one opens that page; anywhere else on the tile opens the folder.
   function stackFace(t) {
     const label = 'Open ' + t.site + ', ' + t.pins.length + ' pages';
     return '<button class="face stack" data-stack="' + escapeHtml(t.site) + '" title="' + escapeHtml(t.pins.map((p) => p.name).join(' · ')) + '" aria-label="' + escapeHtml(label) + '" aria-expanded="' + (openSite === t.site) + '">'
-      + t.pins.slice(0, 4).map((p) => '<span class="mi">' + icon(p, p.name) + '</span>').join('') + '</button>'
-      + '<div class="tname" title="' + escapeHtml(t.site) + '">' + escapeHtml(t.site) + '<span class="cnt">' + t.pins.length + '</span></div></div>';
+      + t.pins.slice(0, 4).map((p) => '<span class="mi" data-open="' + escapeHtml(p.url) + '" data-name="' + escapeHtml(p.name) + '" title="' + escapeHtml(p.name) + '">' + icon(p, p.name) + '</span>').join('') + '</button>'
+      + '<div class="tname" title="' + escapeHtml(t.site) + '"><span class="site">' + escapeHtml(t.site) + '<span class="cnt">' + t.pins.length + '</span></span><span class="peek"></span></div></div>';
   }
-  // The open folder grows out of its tile to the middle of the tab, over a blur of the page; nothing under it moves. It closes when its tile leaves the page.
-  let zoomed = null;
+  // The open folder drops from its tile, its notch on the tile; nothing under it moves. It closes when its tile leaves the page.
+  let dropped = null;
   function drawPop(shownTiles) {
     const t = openSite && shownTiles.find((x) => x.site === openSite && x.pins.length > 1);
     const pop = $('pop');
-    // While it is open nothing behind it takes focus or a click, so it is modal as it says.
-    for (const el of document.querySelectorAll('main > *:not(#pop):not(#scrim)')) el.inert = !!t;
     if (!t) {
-      const was = openSite || zoomed;
-      openSite = null; zoomed = null; pop.classList.remove('zoom'); pop.hidden = true; $('scrim').hidden = true;
+      const was = openSite || dropped;
+      openSite = null; dropped = null; pop.classList.remove('drop'); pop.hidden = true;
       // A folder that dropped to one page, or left the page, gives focus back to where it was.
       if (was && pop.contains(document.activeElement)) { const i = tiles().findIndex((x) => x.site === was); if (i >= 0) setTimeout(() => focusPin(i)); }
       pop.innerHTML = ''; return;
@@ -535,21 +534,21 @@ const PAGES_SCRIPT = `(() => {
     pop.setAttribute('aria-label', t.site + ', ' + t.pins.length + ' pages');
     // A redraw (a rename, an icon arriving) keeps focus on the same page in it.
     const held = pop.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.open : null;
+    pop.hidden = false;
     pop.innerHTML = '<h3>' + escapeHtml(t.site) + '<span>' + t.pins.length + ' pages</span></h3><div class="members">'
       + t.pins.map((p) => '<div class="tile" data-member="' + escapeHtml(p.url) + '">' + pinFace(p)).join('') + '</div>';
     if (held) { const f = [...pop.querySelectorAll('.face')].find((x) => x.dataset.open === held); if (f) f.focus(); }
-    if (zoomed === t.site) return;
-    zoomed = t.site;
-    // Measured with no animation running, so the zoom starts at this tile, not where the last one started.
-    pop.classList.remove('zoom'); $('scrim').hidden = false; pop.hidden = false;
-    // Start the zoom at the tile, so the folder visibly comes out of it.
+    // Placed on every draw, so a resize keeps it under its tile: left-aligned with it, inside the page.
     const face = [...document.querySelectorAll('#tiles .face.stack')].find((x) => x.dataset.stack === t.site);
     if (face) {
-      const f = face.getBoundingClientRect(), p = pop.getBoundingClientRect();
-      pop.style.setProperty('--dx', Math.round(f.left + f.width / 2 - (p.left + p.width / 2)) + 'px');
-      pop.style.setProperty('--dy', Math.round(f.top + f.height / 2 - (p.top + p.height / 2)) + 'px');
+      const main = document.querySelector('main'), m = main.getBoundingClientRect(), f = face.getBoundingClientRect();
+      const x = f.left - m.left, left = Math.max(8, Math.min(x - 12, main.clientWidth - pop.offsetWidth - 8));
+      pop.style.left = left + 'px'; pop.style.top = (f.bottom - m.top + 12) + 'px';
+      pop.style.setProperty('--nx', Math.round(x + f.width / 2 - left) + 'px');
     }
-    void pop.offsetWidth; pop.classList.add('zoom');
+    if (dropped === t.site) return;
+    dropped = t.site;
+    pop.classList.remove('drop'); void pop.offsetWidth; pop.classList.add('drop');
   }
   function openStack(site, focusFirst) {
     openSite = site; draw();
@@ -603,7 +602,7 @@ const PAGES_SCRIPT = `(() => {
     const r = document.querySelector('.rename'); if (r) { r.focus(); r.select(); }
   }
   function open(url, flip, el) {
-    if (openSite && el && el.closest('#pop')) closeStack(el.contains(document.activeElement));
+    if (openSite) closeStack(!!el && el.closest('#pop') !== null && el.contains(document.activeElement));
     if (el && el.animate) { el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring'); }
     vscode.postMessage({ type: 'open', url, newTab: (state.click === 'new') !== !!flip });
   }
@@ -613,12 +612,18 @@ const PAGES_SCRIPT = `(() => {
     const p = state.pins.find((x) => x.url === url); if (p) p.name = input.value.trim() || p.title;
     draw();
   }
+  // Over one of a folder's small icons, the name under the tile becomes that page's name, so you know what a click opens.
+  const peek = (mi) => { const n = mi.closest('.tile').querySelector('.tname'); n.classList.toggle('peeking', !!mi.dataset.on); n.querySelector('.peek').textContent = mi.dataset.on ? mi.dataset.name : ''; };
+  document.addEventListener('mouseover', (e) => { const mi = e.target.closest && e.target.closest('.mi[data-open]'); if (mi) { mi.dataset.on = '1'; peek(mi); } });
+  document.addEventListener('mouseout', (e) => { const mi = e.target.closest && e.target.closest('.mi[data-open]'); if (mi && !mi.contains(e.relatedTarget)) { delete mi.dataset.on; peek(mi); } });
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('.rename')) return;
+    const mi = t.closest('.mi[data-open]');
+    if (mi) { open(mi.dataset.open, e.metaKey || e.ctrlKey, mi.closest('.face')); return; }
     const st = t.closest('[data-stack]');
     // Opened from the keyboard (no pointer: detail 0), focus moves to its first page; from a click it stays put, so no ✕ shows.
-    if (st) { openStack(st.dataset.stack, e.detail === 0); return; }
+    if (st) { if (openSite === st.dataset.stack) closeStack(true); else openStack(st.dataset.stack, e.detail === 0); return; }
     // A click anywhere but on the folder's pages closes it, as tapping outside an iOS folder does.
     if (openSite && !t.closest('#pop .members')) { closeStack(true); return; }
     if (t.closest('#pinq')) { pinTyped(); return; }
