@@ -4,7 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.480] - Unreleased
+## [0.9.481] - Unreleased
+
+- Pages shows the pages you star with the built-in browser's own ☆ (its address bar) beside the
+  ones you pinned, so one star is enough: a Buffer channel starred in the browser joins the
+  buffer.com stack. Unstar it in the browser to remove it; renaming or moving it pins it.
+
+## [0.9.480] - 2026-12-09
 
 - Pages (⌘⇧B): your pinned pages from one site are one tile, a stack named by the site
   (buffer.com, github.com). Its first three pages are on the tile, one click each; its corner opens

@@ -10,6 +10,8 @@ export interface PagePin {
   title: string;
   /** A data: URI, saved with the pin so it never goes blank; the view draws a letter without one. */
   icon?: string;
+  /** Starred with the built-in browser's own ☆; never stored, set as Pages draws it. */
+  starred?: true;
 }
 
 /** A tab open in the built-in browser, as Home's rail lists it; `icon` is a source the webview may load. */
@@ -119,6 +121,32 @@ export function stackPins(pins: PagePin[]): PageStack[] {
 
 export function setPinIcon(pins: PagePin[], url: string, icon: string): PagePin[] {
   return pins.map((p) => (p.url === url ? { ...p, icon } : p));
+}
+
+/** The built-in browser's own favorites (its address bar's ☆): `workbench.browser.favorites`, a list of URLs in the window's workspace storage (VSCodium 1.143). */
+export function parseBrowserFavorites(json: string | null): string[] {
+  try {
+    const list: unknown = json ? JSON.parse(json) : [];
+    return Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string' && /^(https?|file):/i.test(u)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Your pages as Pages shows them: your pins, then each page starred in the browser that you have
+ * not pinned, named and drawn from its history entry. A starred page is marked so its ✕ is left
+ * out: the browser's ☆ is what removes it.
+ */
+export function withBrowserFavorites(pins: PagePin[], favorites: string[], recent: RecentPage[]): PagePin[] {
+  const starred = new Set(favorites);
+  const pinned = new Set(pins.map((p) => p.url));
+  const extra = [...starred].filter((url) => !pinned.has(url)).map((url): PagePin => {
+    const seen = recent.find((r) => r.url === url);
+    const title = seen?.title ?? hostOf(url);
+    return { url, name: title, title, ...(seen?.icon ? { icon: seen.icon } : {}), starred: true };
+  });
+  return [...pins.map((p) => (starred.has(p.url) ? { ...p, starred: true as const } : p)), ...extra];
 }
 
 /** Pins as stored in globalState; anything malformed is dropped rather than drawn. */

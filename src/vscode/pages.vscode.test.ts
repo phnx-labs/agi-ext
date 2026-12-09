@@ -37,6 +37,19 @@ describe("the built-in browser's history", () => {
     expect(reason).toBeUndefined();
     expect(recent.map((r) => r.url)).toEqual(['https://github.com/acme/app/pulls', 'https://console.example.com/', 'file:///Users/me/plan.html']);
   });
+  test("reads the browser's ☆ favorites from the window's workspace storage; a window with none, or no folder, has none", () => {
+    const ws = join(dir, 'ws');
+    mkdirSync(join(ws, 'swarmify.swarm-ext'), { recursive: true });
+    const db = new Database(join(ws, 'state.vscdb'));
+    db.exec('CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
+    db.prepare('INSERT INTO ItemTable (key, value) VALUES (?, ?)').run('workbench.browser.favorites', '["https://publish.buffer.com/home","https://publish.buffer.com/channels/b/schedule"]');
+    db.close();
+    const ext = { fsPath: join(dir, 'swarmify.swarm-ext') };
+    if (!hasNodeSqlite) return;
+    expect(readBrowserHistory(ext, undefined, { fsPath: join(ws, 'swarmify.swarm-ext') }).favorites).toEqual(['https://publish.buffer.com/home', 'https://publish.buffer.com/channels/b/schedule']);
+    expect(readBrowserHistory(ext, undefined, { fsPath: join(dir, 'no-such-ws', 'swarmify.swarm-ext') }).favorites).toEqual([]);
+    expect(readBrowserHistory(ext).favorites).toEqual([]);
+  });
   test('says why when the storage is not there, and lists nothing', () => {
     const { recent, reason } = readBrowserHistory({ fsPath: join(dir, 'nowhere', 'ext') });
     expect(recent).toEqual([]);
@@ -401,6 +414,13 @@ describe('the Pages webview', () => {
     q.value = 'ünï'; q.dispatchEvent(new window.Event('input') as unknown as Event);
     expect($('#hint').textContent).toBe('Enter opens Ünïcode notes');
     q.value = ''; q.dispatchEvent(new window.Event('input') as unknown as Event);
+    state('same');
+  });
+  test("a page starred in the browser's address bar shows with your pages, with no ✕: the browser's ☆ removes it", () => {
+    deliver({ type: 'state', click: 'same', shortcut: '⌘⇧B', recent: [],
+      pins: [{ url: 'https://github.com/acme/app', name: 'RUSH', title: 'acme/app' }, { url: 'https://publish.buffer.com/home', name: 'Buffer - Home', title: 'Buffer - Home', starred: true }] });
+    expect(document.querySelectorAll('#tiles .unpin').length).toBe(1);
+    expect(($('#tiles .unpin') as unknown as HTMLElement).dataset.unpin).toBe('https://github.com/acme/app');
     state('same');
   });
   test('a hostile title or URL from the history is text, never markup', () => {
