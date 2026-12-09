@@ -134,13 +134,17 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   but the one URL it keeps in workspaceState (`agents.pagePanel.open`), so after a restart it
   closes the tab it left and shows that page again in the current placement (`adoptLeftover`).
   It is one built-in browser tab right of the front agent tab (`agents.links.tabs` `beside`, the
-  default), below it (`below`: a group `workbench.action.newGroupBelow` makes from the
-  agent's, closed with the page) or floating over it (`floating`: the editor's modal editor,
-  reached only through `_workbench.open` with group -4 and a `vscode-browser:` resource, since
-  `openBrowserTab` takes no such column; Esc or a click outside closes it, which is hiding),
-  opened with `openBrowserTab` (`preserveFocus`), showing a page that tab's own link or its pinned card opened; each agent
+  default) or below it (`below`: a group `workbench.action.newGroupBelow` makes from the
+  agent's, closed with the page), opened with `openBrowserTab` (`preserveFocus`), or floating
+  over it (`floating`), showing a page that tab's own link or its pinned card opened; each agent
   tab's pages are `PagePanelState` (`src/core/pagePanel.ts`), in this window's memory only. It
-  follows the front tab (`onDidChangeFrontTab`) and never takes focus. Esc hides it only while
+  follows the front tab (`onDidChangeFrontTab`) and, beside or below, never takes focus.
+  Floating is the editor's modal editor, reached only through `_workbench.open` with group -4
+  and a `vscode-browser:` resource, since `openBrowserTab` takes no such column; the overlay
+  holds focus and blocks clicks around it, Esc, its ✕ or ⌘D closes it (hiding), and the agent
+  gets focus back (`refocusAgent`). The overlay's last page is closed with the overlay
+  (`workbench.action.closeModalEditor`): disposing it through `BrowserTab.close` makes the editor
+  track a copy of it at once that nothing can close. After a reload a floating page waits for ⌘D. Esc hides it only while
   the page has focus, since Esc in an agent tab interrupts the agent; ⌘D (Ctrl+Alt+D, never
   Ctrl+D, which is end-of-input in a terminal) toggles it; ⌘S stays the AGI panel's hide.
 - Both sidebars patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`

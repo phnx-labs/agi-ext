@@ -957,7 +957,7 @@
           "enumDescriptions": [
             "The page panel as `beside`, under the agent instead: the tab strip and the terminal keep their width, and the page gets half the height.",
             "A link an agent tab or its pinned card opens shows in one page panel right of the agent, which follows the agent tab in front. ⌘D (Ctrl+Alt+D) hides and shows it, Esc hides it while it has focus, ⌥↑ ⌥↓ flip through that agent's pages. Other links act as `reuse`, and so does every link in an editor without the `browser` API proposal (Agents: Let Agents Use the Built-in Browser).",
-            "The page panel as `beside`, floating over the agent in the editor's overlay window instead (the one Keyboard Shortcuts opens in), so nothing resizes and the agent never rewraps. Esc or a click outside hides it, and ⌘D brings it back. Needs `#workbench.editor.useModal#` other than `off`.",
+            "The page panel as `beside`, floating over the agent in the editor's overlay window instead (the one Keyboard Shortcuts opens in), so nothing resizes and the agent never rewraps. While it shows it holds focus; Esc, its ✕ or ⌘D hides it, and ⌘D brings it back. Needs `#workbench.editor.useModal#` other than `off`.",
             "A page that is already open comes forward; any other link opens a new tab.",
             "Every link shows in one browser tab, replacing the page it showed. Your own browser tabs count too.",
             "Every click opens a new browser tab."

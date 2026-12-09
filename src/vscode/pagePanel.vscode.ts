@@ -23,7 +23,7 @@ const KEY_OPEN = 'agents.pagePanel.open';
 const state = new PagePanelState();
 const listeners = new Set<(url: string | undefined) => void>();
 /** Our browser tab, the page it was asked to show, and the agent tab it shows it for. */
-let ours: { tab: vscode.BrowserTab; url: string; key: string } | undefined;
+let ours: { tab: vscode.BrowserTab; url: string; key: string; floating: boolean } | undefined;
 /** Tabs we closed ourselves, whose close event is not the viewer hiding the panel. */
 const closing = new Set<vscode.BrowserTab>();
 let front: string | undefined;
@@ -80,22 +80,39 @@ async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: b
 /** Floating: the editor's modal editor, the overlay Keyboard Shortcuts opens in (owner,
  *  2026-12-09). `openBrowserTab` cannot place a tab there, so the page opens through
  *  `_workbench.open` with the modal group and a browser resource built as `openBrowserTab`
- *  builds one. Esc or a click outside closes the overlay, and with it the page: that is hiding. */
+ *  builds one. The overlay blocks clicks around it; Esc, its ✕ or ⌘D closes it, and with it
+ *  the page: that is hiding. The new tab is the one showing `url` that was not open before, so
+ *  a tab an agent's own browser opens meanwhile is never taken for it. */
 async function openFloating(url: string): Promise<vscode.BrowserTab> {
+  if (vscode.workspace.getConfiguration('workbench.editor').get<string>('useModal') === 'off') {
+    throw new Error('Floating pages need the editor setting workbench.editor.useModal set to some or all');
+  }
   const before = new Set(vscode.window.browserTabs);
+  const fresh = (t: vscode.BrowserTab) => !before.has(t) && t.url === url;
   let sub: vscode.Disposable | undefined;
-  const opened = new Promise<vscode.BrowserTab>((resolve) => { sub = vscode.window.onDidOpenBrowserTab(resolve); });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const opened = new Promise<vscode.BrowserTab | undefined>((resolve) => {
+    sub = vscode.window.onDidOpenBrowserTab((t) => { if (fresh(t)) resolve(t); });
+    timer = setTimeout(() => resolve(undefined), 2000);
+  });
   try {
     const resource = vscode.Uri.from({ scheme: 'vscode-browser', path: `/${randomUUID()}` });
     await vscode.commands.executeCommand('_workbench.open', resource, [MODAL_GROUP, { viewState: { url }, pinned: true }]);
-    const tab = vscode.window.browserTabs.find((t) => !before.has(t));
-    if (tab) return tab;
-    const late = await Promise.race([opened, new Promise<undefined>((r) => setTimeout(() => r(undefined), 2000))]);
-    if (!late) throw new Error('the floating page did not open');
-    return late;
+    const tab = vscode.window.browserTabs.find(fresh) ?? await opened;
+    if (!tab) throw new Error('the floating page did not open');
+    return tab;
   } finally {
     sub?.dispose();
+    clearTimeout(timer);
   }
+}
+
+/** Closes one of our tabs. `lastFloating` is the overlay's last page: it closes with the overlay
+ *  (`closeModalEditor`), since disposing it through the API makes the editor track a fresh copy
+ *  of the page at once that no one can close (VSCodium 1.135: open, close, open). */
+async function closeTab(tab: vscode.BrowserTab, lastFloating: boolean): Promise<void> {
+  if (lastFloating) await vscode.commands.executeCommand('workbench.action.closeModalEditor');
+  else await tab.close();
 }
 
 /** A floating page that closes leaves focus nowhere, so ⌘D (a terminal key) would do nothing:
@@ -182,8 +199,8 @@ function display(back?: vscode.Terminal): Promise<void> {
         ? await openFloating(url)
         : await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
       // The viewer closed the old page while this one opened: they hid the panel.
-      if (old && ours !== old) { closing.add(tab); await tab.close(); await sweepGroups(); sync(); return; }
-      ours = { tab, url, key };
+      if (old && ours !== old) { closing.add(tab); await closeTab(tab, floating); await sweepGroups(); sync(); return; }
+      ours = { tab, url, key, floating };
       // A floating page keeps focus: focusing the agent behind it would close the overlay.
       if (!floating) (back ?? (refocus ? frontTerminal() : undefined))?.show(false);
       notePosition(key);
@@ -191,8 +208,10 @@ function display(back?: vscode.Terminal): Promise<void> {
       ours = undefined;
     }
     // The new page opens before the old one closes, so the column never collapses in between.
-    if (old && old.tab !== ours?.tab) { closing.add(old.tab); await old.tab.close(); }
-    if (old && !ours && placement() === 'floating') refocusAgent();
+    // A flip inside the overlay closes the old page while the new one keeps the overlay open.
+    if (old && old.tab !== ours?.tab) { closing.add(old.tab); await closeTab(old.tab, old.floating && !ours?.floating); }
+    // Hidden, or moved out of the overlay by a settings change: the overlay took focus with it.
+    if (old?.floating && ours?.floating !== true) refocusAgent();
     await sweepGroups();
     sync();
   }).catch((e) => {
@@ -242,7 +261,9 @@ function movePagePanel(): Promise<void> {
     if (!was) return;
     ours = undefined;
     closing.add(was.tab);
-    await was.tab.close();
+    await closeTab(was.tab, was.floating);
+    // The overlay took focus with it; a page that shows elsewhere opens without taking it.
+    if (was.floating) refocusAgent();
     await sweepGroups();
     sync();
   }).catch(() => undefined);
@@ -259,7 +280,7 @@ function flipPagePanel(dir: -1 | 1, back?: vscode.Terminal): Promise<void> {
 /** A restart forgets which tab was ours, so the page would stay where it was (right of the
  *  agent after the 0.9.477 update, owner 2026-12-08 7:55 PM) with ⌘D unable to hide it.
  *  The tab showing the page we last showed is closed, and the page comes back in the
- *  current placement for the first agent tab in front. */
+ *  current placement for the first agent tab in front; floating, it waits for ⌘D. */
 function adoptLeftover(context: vscode.ExtensionContext): void {
   memo = context.workspaceState;
   saved = memo?.get<string>(KEY_OPEN);
@@ -267,6 +288,8 @@ function adoptLeftover(context: vscode.ExtensionContext): void {
   const left = vscode.window.browserTabs.filter((t) => t.url === saved);
   if (left.length === 0) { saved = undefined; void memo?.update(KEY_OPEN, undefined); return; }
   restore = saved;
+  // A window reload never pops an overlay over the agent: the page waits for ⌘D.
+  if (placement() === 'floating') hidden = true;
   queue = queue.then(async () => {
     for (const t of left) { closing.add(t); await t.close(); }
   }).catch(() => undefined);
@@ -305,9 +328,10 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         if (closing.delete(tab)) return;
         if (ours?.tab !== tab) return;
         // The viewer closed it: hidden until ⌘D or the next link.
+        const was = ours;
         ours = undefined;
         hidden = true;
-        if (placement() === 'floating') refocusAgent();
+        if (was.floating) refocusAgent();
         queue = queue.then(sweepGroups).catch(() => undefined);
         sync();
       }),
