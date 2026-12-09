@@ -63,7 +63,7 @@ import {
 import type { PrFact } from '../core/madeRow';
 import { SESSION_STATE_WORD, agoWords, relTime, sessionStateOf } from '../shared/sessionState';
 import { readRegistry, registrySnapshot } from './projectRegistry.vscode';
-import { currentAgentPanelSubject, followFrontTerminal, revealAgentPanel, setAgentPanelSubjectFromProject } from './agentPanel.vscode';
+import { currentAgentPanelSubject, followFrontTerminal, setAgentPanelSubjectFromProject } from './agentPanel.vscode';
 import { deliverReply, renameSession } from './sessionReply';
 import { dictationMessage } from './dictation.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
@@ -233,7 +233,6 @@ class ProjectView implements vscode.WebviewViewProvider {
         void view.webview.postMessage({ type: 'replyResult', sessionId: msg.sessionId, ok: !error, ...(error ? { error } : {}) });
       }
       else if (msg.type === 'dictate' || msg.type === 'dictationState') dictationMessage(msg, view.webview);
-      else if (msg.type === 'openSidebar') revealAgentPanel();
       else if (msg.type === 'answer' && typeof msg.key === 'string' && (typeof msg.choice === 'string' || typeof msg.text === 'string')) void this.answer(msg.key, typeof msg.choice === 'string' ? { choice: msg.choice } : { text: msg.text as string });
       else if (msg.type === 'merge' && typeof msg.repo === 'string' && typeof msg.number === 'number') void this.mergeRow(msg.repo, msg.number, typeof msg.sha === 'string' ? msg.sha : undefined);
       else if (msg.type === 'setting' && typeof msg.key === 'string') {
@@ -1679,6 +1678,14 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   main { padding: 2px 8px 12px; overflow: auto; flex: 1; min-height: 0; }
   /* Sessions: outlined cards, compact until hovered or selected (AGENTS.md Design). */
   .shead { display: flex; align-items: center; gap: 8px; margin: 8px 2px 4px; position: relative; }
+  /* The Sessions list's quick switches, its top row (quickSwitches): View as one segmented control, then Groups. */
+  .vqrow { display: flex; align-items: center; gap: 6px; margin: 6px 2px 8px; }
+  .vqrow .vq { display: inline-flex; border: 1px solid var(--r-edge); border-radius: 7px; overflow: hidden; }
+  .vqrow .vq button, .vqrow .gq { font: inherit; font-size: 11px; color: var(--r-caption); background: none; border: 0; padding: 2px 8px; cursor: pointer; }
+  .vqrow .vq button + button { border-left: 1px solid var(--r-edge); }
+  .vqrow .vq button[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); font-weight: 600; }
+  .vqrow .gq { border: 1px solid var(--r-edge); border-radius: 7px; }
+  .vqrow .gq[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); font-weight: 600; }
   .hfind { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; }
   .hfind svg { position: absolute; left: 7px; width: 12px; height: 12px; fill: none; stroke: var(--r-faint); stroke-width: 1.5; pointer-events: none; }
   .hfind input { width: 100%; box-sizing: border-box; height: 24px; padding: 0 9px 0 24px; border-radius: 7px; border: 1px solid var(--r-edge); background: var(--r-glass); color: var(--r-text); font: inherit; font-size: 12px; outline: none; }
@@ -3420,7 +3427,6 @@ ${MADE_SCRIPT}
     // The pinned card's Made shelf: a PR opens on GitHub, a ticket in Issues; files open below.
     const shelfLink = e.target.closest('.fc-made [data-url], .fc-made [data-ticket]');
     if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, pinned: !!shelfLink.closest('.front-pin') }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
-    if (e.target.closest('[data-open-sidebar]')) { e.preventDefault(); e.stopPropagation(); vscode.postMessage({ type: 'openSidebar' }); return; }
     const tab = e.target.closest('.tab');
     if (tab) { choose(tab.dataset.tab); return; }
     // The project button: its menu lists every Linear project (read when it opens).

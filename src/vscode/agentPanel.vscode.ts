@@ -351,11 +351,6 @@ export function setAgentPanelSubjectFromProject(sessionId: string, host?: string
   void activeProvider?.refreshIfVisible();
 }
 
-/** Bring the Active Session sidebar up (the panel icon on the Project panel's pinned card). */
-export function revealAgentPanel(): void {
-  activeProvider?.reveal();
-}
-
 /**
  * Point the sidebar at the focused agent terminal (the other subject trigger).
  * A tab without a session id yet (Codex, Grok) still takes the subject: the

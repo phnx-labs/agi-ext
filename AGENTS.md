@@ -341,32 +341,31 @@ going on, where, and what came out of it" in one look; text explains only what a
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
   words on a listed card; the pinned card shows every update in its timeline instead
   (below). On a listed card the
-  latest words then take one line, and the update line is a colored word (Update gold,
-  Important amber, Blocked red until you write after it), the title and its age (`updateLine`, `cardUpdateOf`; approved prototype,
-  owner 2026-12-06). The panel's Blocked state reads the same field, never activity events.
+  latest words then take one line, and the update line is the post's title alone, bold when
+  important or blocked (blocked until you write after it) and regular for a routine update, with no
+  level word and no age of its own (`updateLine`, `cardUpdateOf`; owner, 2026-12-08). The panel's Blocked state reads the same field, never activity events.
   An ask has no label and no reason row (the tint says it; owner video, 2026-11-07 0:42): the
   question in two lines, which opens to its full text on a click, and the Lead's draft as one
   ★ button on its line; ▾ opens every choice, Other… and Edit the draft (owner video, 2026-11-07
   0:40, 1:17). The front tab's card is the one exception: pinned above everything at one height
   for every session, which the grip under it sets for this window's panel (owner video,
-  2026-11-07 1:29), leading with what the agent is doing now (approved prototype
-  `.agents/artifacts/2026-12-07/front-card-simplify.html`; owner, 2026-12-07: "the most useful
-  information as fast as possible"), with no section headings and no labels: its title row (the
+  2026-11-07 1:29), leading with the goal (owner, 2026-12-08: "the title, then what the user is
+  trying to do, then the updates"), with no section headings and no labels: its title row (the
   title up to two lines, then its state in words: a breathing green dot and how long this turn has
   run while it works, amber "Asks" and its wait, "✓ Done" or "Not done" and its age once idle;
-  ⧉, the panel icon that opens the Active Session sidebar (`data-open-sidebar`) and ⋯ on hover; a
-  click on the title renames a Claude session with a tab here, as on every card, and otherwise
-  copies the session); one lead line picked by `sessionStateOf`, so never an ask once it is past
-  one: what it is doing and the tool it runs while it works (whatever Settings > Command says for
-  listed cards), the question and its answers while it asks, else its latest words; Claude's
-  recap in two lines, its age on hover (owner, 2026-11-27 9:46 AM); the goal read as progress,
-  "Next: <first item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`;
-  the row carries what is left and what was shown, not a done count, so there is no bar); one
-  timeline, newest first, in a box that scrolls (`activityTimeline`): your messages (›), the
-  agent's words and posts (·), an important post bold with ★, an ask (?) and, once you wrote after
-  it, the same ask struck through with "you replied"; tools and reasoning are the Active Session
-  sidebar's; what it made as a listed card's Made row with no label (one chip per app and
-  `+N more ▾`, fitted by `fitStrip`; owner, 2026-12-07: "we don't have to waste space by saying
+  ⧉ and ⋯ on hover, no panel icon; a click on the title renames a Claude session with a tab here,
+  as on every card, and otherwise copies the session); the goal read as progress, "Next: <first
+  item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`; the row
+  carries what is left and what was shown, not a done count, so there is no bar), and while it
+  asks the question and its answers under it; Claude's recap in two lines, its age on hover
+  (owner, 2026-11-27 9:46 AM); one timeline, newest first, in a box that scrolls
+  (`activityTimeline`): your messages (›), the agent's words and posts (·), an important post bold
+  with ★, an ask (?) and, once you wrote after it, the same ask struck through with "you replied";
+  then what it is doing now (picked by `sessionStateOf`, never an ask): its latest words and the
+  tool it runs while it works (whatever Settings > Command says for listed cards), else its latest
+  words; tools and reasoning are the Active Session sidebar's; what it made as a listed card's
+  Made row with no label (one chip per app and `+N more ▾`, fitted by `fitStrip`; owner,
+  2026-12-07: "we don't have to waste space by saying
   made"), or the sidebar's tiles under Settings > What it made > Previews; and a reply box at the
   bottom. It follows the front tab and nothing else: no ‹ › and no place among
   the tabs (owner video, 2026-11-07 0:04); Agents: Next Agent That Needs You (`nextNeedsYou`,
@@ -424,8 +423,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   for 6 s (`note`), moving nothing.
 - **View, filter, then sort, in one ⇅ menu** (⋯ > View, Filter and Sort…, or ⇅ in VS Code's row when
   Settings shows it; View and Sort are also in Settings > Session list), with checkmarks,
-  as in the AGI Menu (View: Default or Compact, where a listed card is its title row, the
-  agent's latest line and what it made, owner, 2026-10-22 1:02 PM; Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
+  as in the AGI Menu (View: Default, Compact, where a listed card is its title row, the agent's
+  latest update and line and what it made, owner, 2026-10-22 1:02 PM, or Minimal, its title row
+  alone; the same views and Group by topic are a row of switches between the pinned card and
+  the list, `quickSwitches`, owner 2026-12-09; Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
   either way; then Sort: Tab order, Last active, Newest, Name). The one grouping choice is
   View > Group by topic (also Settings > Session list > Group), on by default (owner, 2026-11-16: "an option to turn it on or off"):
   a live session joins a group named by its agents-cli `workstream` (the session-title job's

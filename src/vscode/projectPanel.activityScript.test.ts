@@ -37,12 +37,6 @@ const $ = (sel: string) => main.querySelector(sel) as unknown as HTMLElement;
 deliver({ type: 'tab', tab: 'sessions' });
 deliver({ type: 'html', tab: 'sessions', html: renderSessions([a], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
 
-test("the pinned card's panel icon opens the Active Session sidebar and selects nothing", () => {
-  sent.length = 0;
-  $('.front-pin [data-open-sidebar]').click();
-  expect(sent).toEqual([{ type: 'openSidebar' }]);
-});
-
 test('the timeline is newest first and stays at the top through a redraw', () => {
   const rows = [...main.querySelectorAll('.front-pin .fc-act li')].map((li) => li.textContent);
   expect(rows[0]).toContain('Shipped 1.2.3');

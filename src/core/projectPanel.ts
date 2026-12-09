@@ -506,7 +506,7 @@ function updateLine(u: AgentUpdate | undefined, now: number): string {
   if (!u) return '';
   const word = UPDATE_WORD[u.level];
   const tip = `${word} from the agent, ${ageWords(u.atMs, now)} ago\n${u.title}${u.detail ? `\n\n${u.detail}` : ''}`;
-  return `<div class="line upd lv-${u.level}" title="${escapeHtml(tip)}"><span class="upd-k">${word}</span><b>${escapeHtml(u.title)}</b><span class="upd-age">${ageWords(u.atMs, now)}</span></div>`;
+  return `<div class="line upd lv-${u.level}" title="${escapeHtml(tip)}">${u.level === 'milestone' ? `<span class="upd-t">${escapeHtml(u.title)}</span>` : `<b>${escapeHtml(u.title)}</b>`}</div>`;
 }
 
 /** Whether the pinned card's title renames the session, and why not when it cannot:
@@ -533,6 +533,10 @@ type SessionSort = 'tab' | 'last' | 'newest' | 'name';
 
 /** What the viewer chose in the ⇅ menu, plus folded groups and sessions they hid
  *  (each hidden until it moves past the activity it had when hidden). */
+/** How much a listed card shows: everything, its title row plus its update line and what it made, or its title row alone. */
+type SessionView = 'default' | 'compact' | 'minimal';
+const SESSION_VIEWS: readonly SessionView[] = ['minimal', 'compact', 'default'];
+
 export interface SessionListPrefs {
   /** Tab order keeps this window's tabs as its tab bar has them; every other group reads it as Last active. */
   sort: SessionSort;
@@ -547,7 +551,7 @@ export interface SessionListPrefs {
   /** Show only the sessions on today's goal (its ticket id in the title, topic or reply). */
   todayOnly: boolean;
   /** Compact cards are the title row, the agent's latest line and what it made (owner, 2026-10-22 1:02 PM). */
-  view: 'default' | 'compact';
+  view: SessionView;
   /** Topic files a live session under its agents-cli workstream (owner video, 2026-11-14 4:18:
    *  "group by what they are about"); Where it runs keeps the place groups. A session with no
    *  workstream yet stays in its place group either way. */
@@ -595,7 +599,7 @@ export function readSessionPrefs(v: unknown): SessionListPrefs {
     folded: o.v === 3 || o.v === 4 || o.v === 5 ? folded : [...new Set([...folded, ENDED_GROUP, IDLE_GROUP])],
     hidden,
     todayOnly: o.todayOnly === true,
-    view: o.view === 'compact' ? 'compact' : 'default',
+    view: SESSION_VIEWS.includes(o.view as SessionView) ? (o.view as SessionView) : 'default',
     group: o.group === 'place' ? 'place' : 'topic',
     order: [...new Set(strings(o.order))],
     sections: o.sections === 'order' ? 'order' : 'needs',
@@ -796,7 +800,6 @@ const ACT_ICON = {
   merge: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 3 3 5.5 3"/>',
   reconnecting: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13.2 2.6v2.3h-2.3"/>',
   noTab: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2.5 13.5 13.5 2.5"/>',
-  sidebar: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/>',
 };
 function glyph(name: keyof typeof ACT_ICON, cls = 'ic'): string {
   return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true">${ACT_ICON[name]}</svg>`;
@@ -1298,9 +1301,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const endedRow = state === 'ended' && !opts.front
     ? `<div class="ended-x">${s.resumable === false ? '<span>This session cannot be resumed.</span>' : `<button class="rsm" data-act="resume">${glyph('resume')}Resume</button>`}${ranWords ? `<span>${escapeHtml(ranWords)}</span>` : ''}</div>` : '';
   // The front tab's card, pinned above the list at the height you set (owner video, 2026-11-07
-  // 1:29), leading with what the agent is doing now (approved prototype, 2026-12-07): the title
-  // row with its state in words, one lead line picked by that state, Claude's recap and the goal,
-  // one timeline newest first, what it made, and a reply box at the bottom. It follows the front
+  // 1:29): the title row with its state in words, the goal and any open ask, then Claude's recap,
+  // one timeline newest first and what it is doing now (owner, 2026-12-08: the goal, then the
+  // posts), what it made, and a reply box at the bottom. It follows the front
   // tab and nothing else (owner video, 2026-11-07 0:04). Its children never change in number,
   // and the reply box (data-keep) is never patched, so typing survives every update.
   function frontBody(): string {
@@ -1318,19 +1321,22 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       : state === 'asks' ? '<span class="fst t-warn">Asks</span>'
       : `<span class="fst t-${done ? done.tone : opts.blocked || state === 'stuck' ? 'bad' : 'quiet'}"${done ? ` title="${escapeHtml(done.why)}"` : ''}>${escapeHtml(done ? done.word : word)}</span>`;
     const frontAge = doing && cards.age && turnAt > 0 ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
-    // One lead line, picked by its state: the question while it asks, what it is doing and the
+    // The question while it asks leads; otherwise what it is doing and the
     // tool it runs while it works (whatever Settings > Command says for listed cards), else its
     // latest words. Never an ask once it is past one.
     const steps = s.timeline?.steps ?? [];
     const tool = doing && s.activity && !said.startsWith(plain(s.activity).slice(0, 40)) ? s.activity : '';
-    const lead = ask || (doing
+    // What it is doing now, or its latest words, goes under its posts; an open ask stays on top
+    // with the goal, since it carries the answers (owner, 2026-12-08: the goal, then the posts).
+    const nowLine = ask ? '' : doing
       ? `${said ? `<div class="fc-doing"><i></i><span>${escapeHtml(said)}</span></div>` : saidLine(s, said)}${tool ? `<div class="fc-tool">${activityLine(tool)}</div>` : ''}`
-      : saidLine(s, said));
+      : saidLine(s, said);
     // The timeline leaves out the step the lead line shows.
     const newest = [...steps].reverse().find((st) => st.source !== 'user');
     const skip = !ask && said && newest && plain(newest.text) === said ? newest : undefined;
     // Without the timeline, the newest post keeps its line above the recap.
-    const latest = `${cards.activity ? '' : upd}${recapBlock(s, now)}${cards.verdict ? goalLine(s.turnVerdict?.goal) : ''}`;
+    const goalRead = cards.verdict ? goalLine(s.turnVerdict?.goal) : '';
+    const latest = `${cards.activity ? '' : upd}${recapBlock(s, now)}`;
     const timeline = cards.activity ? activityTimeline(s, { skip, asking: !!ask, pasted: opts.pasted }) : '';
     // What it made, as a listed card shows it, with no label: one chip per app and +N more ▾,
     // fitted to the card (owner, 2026-12-07: "we don't have to waste space by saying made").
@@ -1341,10 +1347,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so a lead line, a recap or a goal coming and going never shifts the
     // Made shelf or the timeline to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${lead}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}</div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-now">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const sidebar = `<button class="act" data-open-sidebar title="Open the Active Session sidebar: tools, reasoning and everything it made" aria-label="Open the Active Session sidebar">${glyph('sidebar')}</button>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${stateWord}${frontAge}${copy}<span class="fc-acts">${sidebar}${go}${menu}</span></div>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${stateWord}${frontAge}${copy}<span class="fc-acts">${go}${menu}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `
@@ -1394,11 +1399,22 @@ function sortRows(items: { row: SessionLike; place: SessionPlace }[], sort: Sess
 function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): string {
   const item = (on: boolean, label: string, key: string, value: string) => `<button role="menuitemcheckbox" aria-checked="${on}" data-pref="${key}" data-value="${value}"><span class="ck">${on ? '✓' : ''}</span>${label}</button>`;
   return `<div class="menu" role="menu" hidden>
-    <div class="sec">View</div>${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'place' : 'topic')}<hr>
+    <div class="sec">View</div>${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'place' : 'topic')}<hr>
     <div class="sec">Show</div>${item(p.showOpen, 'Tabs in this window', 'showOpen', String(!p.showOpen))}${item(p.showLeftover, 'Tabs with no agent', 'showLeftover', String(!p.showLeftover))}${item(p.ended !== 'off', 'Ended', 'ended', p.ended === 'off' ? '10' : 'off')}${today ? item(p.todayOnly, `Only today's goal (${escapeHtml(today.id)}, ${today.n})`, 'todayOnly', String(!p.todayOnly)) : ''}<hr>
     <div class="sec">Sort</div>${item(p.sort === 'tab', 'Tab order', 'sort', 'tab')}${item(p.sort === 'last', 'Last active', 'sort', 'last')}${item(p.sort === 'newest', 'Newest', 'sort', 'newest')}${item(p.sort === 'name', 'Name', 'sort', 'name')}<hr>
     <div class="sec">Sections</div>${item(p.sections === 'needs', 'Needs you first', 'sections', 'needs')}${item(p.sections === 'order', 'Your order', 'sections', 'order')}
   </div>`;
+}
+
+/** The Sessions list's quick switches, a row of their own between the pinned card and the
+ *  list (⇅ lives in VS Code's header row), setting the same prefs as ⇅'s View items:
+ *  Minimal, Compact or Default, and grouping by topic on or off. */
+function quickSwitches(p: SessionListPrefs): string {
+  const words: Record<SessionView, string> = { minimal: 'Minimal', compact: 'Compact', default: 'Default' };
+  const tips: Record<SessionView, string> = { minimal: 'Each card is its title row', compact: 'Each card is its title row, its latest update and what it made', default: 'Each card shows everything Settings turns on' };
+  const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}">${words[v]}</button>`).join('');
+  const grouped = p.group === 'topic';
+  return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'place' : 'topic'}" aria-pressed="${grouped}" title="${grouped ? 'Grouped by topic: click to list by where each session runs' : 'Click to group sessions by topic'}">Groups</button></div>`;
 }
 
 /** Every tab's ⇅, in the same place on every tab (owner video, 2026-10-27 1:19 PM: "the view
@@ -1452,7 +1468,9 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
   // The listed copy of the front session asks with its question only: its answers are on the pinned card.
   // Compact: the title row, the agent's latest line and what it made; no ask box, no previews.
-  const shown: CardSettings = prefs.view === 'compact' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false, update: false } : cards;
+  const shown: CardSettings = prefs.view === 'compact' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false }
+    : prefs.view === 'minimal' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false, update: false, description: false, chips: false, machine: false }
+      : cards;
   const listedCards: CardSettings = { ...shown, asks: shown.asks === 'off' ? 'off' : 'question' };
   // A Favorites copy also asks with its question only: the answers stay on its own card.
   // `inline`: a card in the Sessions tab's Needs you, which answers in place.
@@ -1462,7 +1480,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const card = ({ row, place }: { row: SessionLike; place: SessionPlace }, pinned = false, copy = false, inline = false) => renderSessionCard(row, place, now, {
     selected: row.sessionId === opts.selectedId, front: pinned, pinned, here, thumbs: opts.thumbsFor?.(row) ?? [], made: madeOf(row), today: today(row), blocked: blocked(row), project: opts.project, linearName: opts.linearName,
     // The pinned card is where an ask is answered, so it keeps its answers whatever the list shows (owner video, 2026-10-22 8:50 AM).
-    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view === 'compact', shelf: pinned && cards.made === 'previews' ? opts.shelfFor?.(row) : undefined,
+    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view !== 'default', shelf: pinned && cards.made === 'previews' ? opts.shelfFor?.(row) : undefined,
     favorite: !!opts.favorites?.has(row.sessionId), answeredElsewhere: !pinned && (copy || (!!front && row.sessionId === front.row.sessionId)),
     // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676).
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
@@ -1606,7 +1624,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  if (!opts.board) return head + pinned + sections.map(section).join('') + tail;
+  if (!opts.board) return head + pinned + quickSwitches(prefs) + sections.map(section).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
     + sections.map(section).join('') + tail;
