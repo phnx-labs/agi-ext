@@ -1207,7 +1207,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A finished turn the CLI's done-check judged says ✓ Done or Not done on the
   // title row, instead of Idle (owner video, 2026-10-18 8:59 PM: no second idle label, no new row).
   // A stopped-short or asking card keeps its own word and pill; only the goal chip rides beside it.
-  const verdict = opts.blocked || !cards.verdict ? null : short ? (s.turnVerdict?.goal?.state === 'met' ? goalChipOf(s.turnVerdict.goal) : null) : verdictChipOf(state, s.doneVerdict, s.turnVerdict);
+  // A listed card's goal read is "✓ Goal met" only; what is left is the pinned card's "Next:" line (owner, 2026-12-09 8:56 AM).
+  const met = s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null;
+  const verdict = opts.blocked || !cards.verdict ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
   const replaces = !!verdict && !short && state === 'idle';
   const word = opts.blocked ? 'Blocked' : short ? short.word : replaces ? verdict!.word : SESSION_STATE_WORD[state];
   const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : word;

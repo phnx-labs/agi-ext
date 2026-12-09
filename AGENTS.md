@@ -346,8 +346,9 @@ going on, where, and what came out of it" in one look; text explains only what a
   (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
   takes that chip's place on a listed card when it is "✓ Goal met", also beside an ask, whose
-  pill stays (`goalChipOf`); what is left is only the pinned card's "Next:" line (owner,
-  2026-12-09 8:56 AM: "N left" said nothing on a listed card).
+  pill stays (`goalChipOf`); what is left is the pinned card's "Next:" line (owner,
+  2026-12-09 8:56 AM: "N left" said nothing on a listed card), and the Active Session sidebar,
+  which has no such line, keeps "N left" (`verdictChipOf`).
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
   words on a listed card; the pinned card shows every update in its timeline instead
   (below). On a listed card the
