@@ -1214,7 +1214,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const metAsk = state === 'asks' && !!met && cards.verdict && !opts.blocked && !opts.front && !short && !['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
   const verdict = opts.blocked || !cards.verdict || metAsk ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
   const replaces = !!verdict && !short && state === 'idle';
-  const word = opts.blocked ? 'Blocked' : short ? short.word : replaces ? verdict!.word : SESSION_STATE_WORD[state];
+  const word = opts.blocked ? 'Blocked' : short ? short.word : metAsk ? 'Goal met' : replaces ? verdict!.word : SESSION_STATE_WORD[state];
   const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : word;
   const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
   const vchip = verdictChipHtml(verdict);
