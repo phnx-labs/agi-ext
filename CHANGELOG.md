@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.487] - 2026-12-09
+
+- A folder of pages in the Pages tab draws its four small icons apart again, with the tile
+  showing between them. An icon that needs a dark backing (a white favicon, or one that turns
+  white while the system is in dark mode, such as Buffer's) used to grow 6 px past its slot, so
+  four of them fused into one dark block. The backing now fits inside the icon's size
+  everywhere: on a single page's tile, in an open folder, and in Recent.
+
 ## [0.9.486] - 2026-12-09
 
 - ⌥L lists every page an agent opened, by title, with the one showing marked; pick one and it
