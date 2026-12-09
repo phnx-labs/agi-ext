@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import {
   browserOpenArgs, findIconHref, movePin, normalizePageUrl, PAGES_CLICK_DEFAULT, parseBrowserFavorites, parseBrowserHistory, pinPage, readPins, renamePin,
-  setPinIcon, shareIcons, stackPins, unpinPage, withBrowserFavorites, type OpenPage, type PagePin, type PagesClick, type RecentPage,
+  setPinIcon, pinStarred, shareIcons, stackPins, unpinPage, withBrowserFavorites, type OpenPage, type PagePin, type PagesClick, type RecentPage,
 } from '../core/pages';
 import { escapeHtml, RUSH_THEME_CSS } from '../shared/sessionCards';
 import { getSettings } from './agentSettings.vscode';
@@ -274,14 +274,6 @@ export class PagesPanel {
     return withBrowserFavorites(this.pins(), this.history.favorites, this.history.recent);
   }
 
-  /** A page starred in the browser becomes a pin when you rename or move it, so the name and place are kept. */
-  private pinnedWith(urls: string[]): PagePin[] {
-    return urls.reduce((pins, url) => {
-      const shown = this.shown().find((p) => p.url === url);
-      return shown?.starred ? pinPage(pins, { url, title: shown.title, icon: shown.icon }) : pins;
-    }, this.pins());
-  }
-
   private async savePins(pins: PagePin[]): Promise<void> {
     await this.context.globalState.update(PINS_KEY, pins);
   }
@@ -334,12 +326,13 @@ export class PagesPanel {
         this.post();
         return;
       case 'rename':
-        await this.savePins(renamePin(this.pinnedWith([m.url]), m.url, m.name));
+        // A starred page becomes a pin when you rename or move it, so the name and place are kept.
+        await this.savePins(renamePin(pinStarred(this.shown(), m.url), m.url, m.name));
         this.post();
         return;
       case 'move':
         // A stack's pins, in order, each moved before the same pin: they land together.
-        await this.savePins(m.urls.reduce((pins, url) => movePin(pins, url, m.before), this.pinnedWith(m.before ? [...m.urls, m.before] : m.urls)));
+        await this.savePins(m.urls.reduce((pins, url) => movePin(pins, url, m.before), pinStarred(this.shown(), null)));
         this.post();
         return;
     }

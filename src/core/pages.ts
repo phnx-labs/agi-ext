@@ -127,7 +127,7 @@ export function setPinIcon(pins: PagePin[], url: string, icon: string): PagePin[
 export function parseBrowserFavorites(json: string | null): string[] {
   try {
     const list: unknown = json ? JSON.parse(json) : [];
-    return Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string' && /^(https?|file):/i.test(u)) : [];
+    return Array.isArray(list) ? list.flatMap((u) => (typeof u === 'string' && normalizePageUrl(u) ? [normalizePageUrl(u) as string] : [])) : [];
   } catch {
     return [];
   }
@@ -135,8 +135,8 @@ export function parseBrowserFavorites(json: string | null): string[] {
 
 /**
  * Your pages as Pages shows them: your pins, then each page starred in the browser that you have
- * not pinned, named and drawn from its history entry. A starred page is marked so its ✕ is left
- * out: the browser's ☆ is what removes it.
+ * not pinned, named and drawn from its history entry and marked `starred`: its ✕ is left out, since
+ * the browser's ☆ is what removes it.
  */
 export function withBrowserFavorites(pins: PagePin[], favorites: string[], recent: RecentPage[]): PagePin[] {
   const starred = new Set(favorites);
@@ -146,7 +146,17 @@ export function withBrowserFavorites(pins: PagePin[], favorites: string[], recen
     const title = seen?.title ?? hostOf(url);
     return { url, name: title, title, ...(seen?.icon ? { icon: seen.icon } : {}), starred: true };
   });
-  return [...pins.map((p) => (starred.has(p.url) ? { ...p, starred: true as const } : p)), ...extra];
+  return [...pins, ...extra];
+}
+
+/**
+ * The pins to store so a rename or move keeps what Pages showed: the shown pages that are pins,
+ * then the starred ones in their shown order up to `through` (all of them when null), so nothing
+ * drawn before a page that becomes a pin moves behind it.
+ */
+export function pinStarred(shown: PagePin[], through: string | null): PagePin[] {
+  const last = through === null ? shown.length - 1 : shown.findIndex((p) => p.url === through);
+  return shown.flatMap((p, i) => (!p.starred ? [p] : i <= last ? [{ url: p.url, name: p.name, title: p.title, ...(p.icon ? { icon: p.icon } : {}) }] : []));
 }
 
 /** Pins as stored in globalState; anything malformed is dropped rather than drawn. */
