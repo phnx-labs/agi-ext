@@ -373,7 +373,9 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .tile.drop-before::before, .tile.drop-after::after { content: ''; position: absolute; top: 2px; height: 60px; width: 2px; border-radius: 1px; background: var(--r-gold-line); }
   .tile.drop-before::before { left: -8px; } .tile.drop-after::after { right: -8px; }
   .lt { display: inline-grid; place-items: center; color: #fff; font-weight: 700; font-size: 11px; }
-  img.ondark { background: #141829; padding: 3px; }
+  /* The chip sits inside the icon's own size: a content-box pad grew a folder's 20 px minis to 26 px in 20 px tracks, fused into one dark block. */
+  img.ondark { box-sizing: border-box; background: #141829; padding: 3px; }
+  .face.stack .mi img.ondark, .row img.ondark { padding: 2px; }
   .rows { border: 1px solid var(--r-edge); border-radius: 12px; background: var(--r-glass); overflow: hidden; }
   .row { display: grid; grid-template-columns: 16px minmax(0,1fr) auto 26px; gap: 10px; align-items: center; padding: 7px 12px; border-top: 1px solid var(--r-edge); cursor: pointer; }
   .row:first-child { border-top: 0; }
