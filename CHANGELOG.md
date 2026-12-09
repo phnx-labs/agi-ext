@@ -4,6 +4,20 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.479] - Unreleased
+
+- A row of switches between the pinned card and the session list: Minimal, Compact or Default,
+  then Groups. They set the same View and Group by topic as ⇅ and Settings, so the choice is
+  remembered in the same place.
+- New view, Minimal: each listed card is one line, its title, its state and its age.
+- Compact keeps the agent's latest update under the title, as Default does.
+- The update line drops its "Update", "Important" or "Blocked" word and its second age (the age
+  is already at the card's bottom right). An important or blocked post stays bold; a routine
+  update is regular weight.
+- The pinned card leads with the goal ("Next: … · N left"), then any open ask with its answers,
+  then Claude's recap and the timeline; what the agent is doing now and its command come after
+  them. The panel icon that opened the Active Session sidebar is gone from it.
+
 ## [0.9.478] - Unreleased
 
 - A page you open from an agent shows to its right again, as in 0.9.475: below the agent it only
