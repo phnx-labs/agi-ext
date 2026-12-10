@@ -323,9 +323,13 @@ going on, where, and what came out of it" in one look; text explains only what a
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
-  The title row is the title and its state, a listed card's state a dot alone (green breathes
-  while it works, amber rings while it asks, gray when idle; the word on hover; owner,
-  2026-12-09 9:02, 9:10 AM); the age ends the last row after the machine
+  The title row is the title and its state, on every card (the pinned one too) a dot alone in
+  four meanings, its exact words only on hover: green with a heartbeat while it works (waiting on
+  its own work and no transcript too), pulsing amber while it asks (and Home's stopped short), pulsing red when it is
+  blocked, stuck or asks urgently, a still green dot once judged done, still gray otherwise (idle,
+  not done, ready for review, items left); owner, 2026-12-09 9:02 AM-7:01 PM: "not so many types
+  of these, and not with long text", "a clean solid dot can just indicate this agent is done",
+  "it should be a dot ... it fades and comes in as a heartbeat"; the age ends the last row after the machine
   ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
   owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never shortens:
   ⧉ shows just before ☆ and the state in a slot of no width, the title ending early for it while
@@ -347,15 +351,12 @@ going on, where, and what came out of it" in one look; text explains only what a
   sessions hidden · Show" line (owner video, 2026-11-07 1:06, 3:11 AM). A card whose agent has not spoken
   shows your prompt as "You: …", never as its words. Settings > Session list turns the
   Favorites group and the whole list off (only the pinned card; ⌘K finds the rest).
-  A finished turn the CLI's done-check judged carries ✓ Done on its title row (last on it) in
-  place of Idle (`verdictChipOf`, `src/shared/sessionState.ts`); Not done stays a listed card's
-  gray idle dot with the gaps on its hover, since red read as asking something of you and it asks
-  nothing (owner, 2026-12-09 4:00 PM); the pinned card says ✓ Done or Not done as its state in
-  words (below); never a new row, nothing while it works,
-  waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
-  takes that chip's place on a listed card when it is "✓ Goal met", and an ask whose goal is met
-  (and agents-cli ranks no higher than normal) reads as done instead: a plain card with ✓ in its
-  dot's place, the question on its hover and, in Default, under it (owner, 2026-12-09 12:39 PM:
+  A finished turn the CLI's done-check judged (`verdictChipOf`, `src/shared/sessionState.ts`) is
+  that still green dot when done and gray when not, "✓ Done" or "Not done" and its gaps on the
+  hover (owner, 2026-12-09 4:00 PM: red read as asking something of you, and it asks nothing);
+  never a new row, nothing while it works, waits or asks. The judge's goal read
+  (`turnVerdict.goal`) "✓ Goal met" is the same green dot, and an ask whose goal is met
+  (and agents-cli ranks no higher than normal) on a listed card reads as done instead: a plain card with the green dot, the question on its hover and, in Default, under it (owner, 2026-12-09 12:39 PM:
   asking and goal met at once contradicted each other); what is left is the pinned card's "Next:" line (owner,
   2026-12-09 8:56 AM: "N left" said nothing on a listed card), and the Active Session sidebar,
   which has no such line, keeps "N left" (`verdictChipOf`).
@@ -372,8 +373,8 @@ going on, where, and what came out of it" in one look; text explains only what a
   for every session, which the grip under it sets for this window's panel (owner video,
   2026-11-07 1:29), staying at the top while the list scrolls under it (owner, 2026-12-09 12:51 PM), leading with the goal (owner, 2026-12-08: "the title, then what the user is
   trying to do, then the updates"), with no section headings and no labels: its title row (the
-  title up to two lines, then its state in words: a breathing green dot and how long this turn has
-  run while it works, amber "Asks" and its wait, "✓ Done" or "Not done" and its age once idle;
+  title up to two lines, then its state as the same dot as a listed card, with how long this turn
+  has run while it works, its wait while it asks, and its age once idle;
   ⧉ and ⋯ on hover, no panel icon; a click on the title renames a Claude session with a tab here,
   as on every card, and otherwise copies the session); the goal read as progress, "Next: <first
   item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`; the row
@@ -404,8 +405,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   card's row (`madeGroups`, `madeChip`, the approved prototype of 2026-12-07) is one chip per
   app, in order shared pages (share.getrush.ai and Claude artifacts, by `siteMark`), PRs, the
   ticket, pages and docs, on one line that never scrolls: each chip is its lead item (what the
-  latest reply names, then the newest), which a click opens, a title cut at 120 px, a ready lead
-  PR's ring, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
+  latest reply names, then the newest), which a click opens, a title cut at 120 px, a PR's state
+  as the cards' dots with no word (still green merged, a heartbeat while checks run, red when it
+  needs a fix, gray otherwise, a closed one's number struck, its word on the dot's hover; owner,
+  2026-12-09), a ready lead PR's ring in the dot's place, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
   A list is one row per item and nothing else: no headings, no colored edge (owner, 2026-12-07:
   "do not add this side thingy"). What the session created comes first in bold (`pr`/`prs`,
   `prFacts[].created`, its own pages' shares), then what it only touched or linked, muted, a PR
@@ -425,8 +428,8 @@ going on, where, and what came out of it" in one look; text explains only what a
 - **Show, don't label.** App icons (VSCodium, Ghostty) plus the workspace name (`agents`,
   `agents-cli`), never "This window" or "Window 2". Thumbnails for images, chips for PRs and
   tickets, a tint for state. The tint is not the only signal: the word is in the card's
-  tooltip and read to screen readers, and ⌘K's pill says it beside the age (Settings > State;
-  owner, 2026-10-22 12:30 PM). Background work is named on the pill's hover, never its own row.
+  tooltip and read to screen readers, and ⌘K's row shows the same dot beside the age, an ended row
+  dimmed with "Ended" on its age's hover (Settings > State; owner, 2026-10-22 12:30 PM, 2026-12-09). Background work is named on the pill's hover, never its own row.
 - **Inputs are not outputs.** What the user attached is part of their message and is marked
   "attached". Artifacts are what the agent made: PRs, folders under `.agents/artifacts/`,
   plans, pages, rendered images. A count of edited files is neither.
@@ -435,7 +438,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   drop shadows (shadows are for menus, popovers and the floating reply, which sits over the
   panel). Hover shifts tone in place; nothing lifts.
   Gaps inside a card are at most half the gap between cards.
-- **Motion only for liveness and arrival.** The Working dot breathes, a question's dot rings
+- **Motion only for liveness and arrival.** The Working dot beats like a heart, a question's dot rings
   slowly, and a question that just arrived glows three times; everything stops under
   `prefers-reduced-motion`. Nothing flashes for as long as it waits. The one answer to a
   click: what was clicked to open rings once and is busy until the host's `opened` (owner

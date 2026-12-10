@@ -9,7 +9,7 @@ import * as os from 'os';
 import { extractLinearTicketId, isHostFallbackLabel } from './utils';
 import { isDerivedSessionName, normalizeHost } from './remoteSessions';
 import { ticketFace } from './ticketFaces';
-import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, goalChipOf, verdictChipHtml, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnGoal, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
+import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, goalChipOf, dotLookOf, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnGoal, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
 import { nextNeedsYou, type FrontMemory } from './frontNav';
@@ -1242,32 +1242,25 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const counts = pendingCounts(s.pending);
   // The card's tint says its state (red asks or blocked, green working, yellow idle); the
   // word stays in its tooltip and for screen readers, and on the card when Settings asks.
-  // A finished turn the CLI's done-check judged says ✓ Done or Not done on the
-  // title row, instead of Idle (owner video, 2026-10-18 8:59 PM: no second idle label, no new row).
-  // A stopped-short or asking card keeps its own word and pill; only the goal chip rides beside it.
-  // A listed card's goal read is "✓ Goal met" only; what is left is the pinned card's "Next:" line (owner, 2026-12-09 8:56 AM).
+  // A finished turn the CLI's done-check or goal read judged is a still green dot when done, gray
+  // otherwise, its verdict on the hover; what is left is the pinned card's "Next:" line.
   const met = s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null;
-  // A listed card whose goal is met while it asks reads as done: a plain card and ✓ for its dot, since
+  // A listed card whose goal is met while it asks reads as done: a plain card and a still green dot, since
   // "asks" and "goal met" side by side contradicted each other (owner, 2026-12-09 12:39 PM). An urgent ask stays red.
   const metAsk = state === 'asks' && !!met && cards.verdict && !opts.blocked && !opts.front && !short && !['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
-  const judged = opts.blocked || !cards.verdict || metAsk ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
-  // A listed card's "Not done" is its gray idle dot with the why on its hover: red read as
-  // asking something of you, and it asks nothing (owner, 2026-12-09 4:00 PM). The pinned card keeps the words.
-  const notDone = !opts.front && judged?.tone === 'bad' ? judged : null;
-  const verdict = notDone ? null : judged;
-  const replaces = !!verdict && !short && state === 'idle';
-  const word = opts.blocked ? 'Blocked' : short ? short.word : metAsk ? 'Goal met' : replaces ? verdict!.word : SESSION_STATE_WORD[state];
-  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : notDone?.why ?? word;
-  const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
-  const vchip = verdictChipHtml(verdict);
-  // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
-  // Asks and Idle are their dots too: the tint already says it, the word only took room (owner, 2026-12-09 9:02, 9:10 AM).
-  // No transcript is a gray dot too, its words on hover (owner, 2026-12-09 4:22 PM: "too long").
-  const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle' || state === 'unknown');
-  // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
-  const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
-    : metAsk ? (cards.state ? `<span class="pill st-met solo" title="${escapeHtml(`Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim())}" role="img" aria-label="Goal met"><i></i></span>` : '')
-    : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(notDone?.why ?? word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
+  // An idle card's verdict is its word (✓ Done, Not done, ✓ Goal met), said on its dot's hover.
+  const verdict = opts.blocked || !cards.verdict || short || state !== 'idle' ? null : verdictChipOf(state, s.doneVerdict, met);
+  const word = opts.blocked ? 'Blocked' : short ? short.word : metAsk ? 'Goal met' : verdict ? verdict.word : SESSION_STATE_WORD[state];
+  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : verdict ? verdict.why : word;
+  // One dot says the state on every card, the pinned one too, its words only on hover: green while it
+  // works (a heartbeat), amber while it asks, red when it is blocked or asks urgently, still green once
+  // judged done, gray otherwise (owner, 2026-12-09 4:10-7:01 PM: "not so many types of these, and not
+  // with long text"; "a clean solid dot can just indicate this agent is done").
+  const urgentAsk = state === 'asks' && ['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
+  const look = dotLookOf(state, { blocked: opts.blocked, urgent: urgentAsk, done: metAsk || verdict?.tone === 'ok', short: !!short });
+  const why = metAsk ? `Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim()
+    : short || verdict ? tip : counts.total && state !== 'ended' ? `${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}` : word;
+  const pill = cards.state && state !== 'ended' ? `<span class="pill st-${look} solo" title="${escapeHtml(why)}" role="img" aria-label="${escapeHtml(why.split('\n')[0]!)}"><i></i></span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
   // rest of what ⋯ used to list; the card's color already says it needs you (owner video,
@@ -1337,9 +1330,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A listed card with a last row keeps its title row to the title and state, the age after the
   // machine (owner video, 2026-12-04 9:25 AM); ⧉ shows on hover just before the state, in a slot
   // of no width, so nothing on the row moves (owner, 2026-12-04 9:44 AM: "to the left of asks").
-  const tail = lastRow ? `<span class="cpw">${copy}</span>${fav}${vchip}${pill}` : `${copy}${fav}${vchip}${pill}${age}${acts}`;
+  const tail = lastRow ? `<span class="cpw">${copy}</span>${fav}${pill}` : `${copy}${fav}${pill}${age}${acts}`;
   const top = board
-    ? `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${fav}${vchip}${pill}${acts}</div>`
+    ? `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${fav}${pill}${acts}</div>`
     : `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
   const bottom = !board ? (lastRow ? `<div class="cbot">${strip}<span class="cmeta">${acts}${host || age ? `<span class="cwhere">${host}${age}</span>` : ''}</span></div>` : '')
     : strip ? `<div class="cbot">${strip}${age}</div>` : stepsHere || !age ? '' : `<div class="cbot">${age}</div>`;
@@ -1363,11 +1356,6 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const running = (state === 'working' || state === 'waiting') && !opts.blocked;
     const doing = running && state === 'working';
     const done = state === 'idle' && cards.verdict && !opts.blocked ? verdictChipOf(state, s.doneVerdict) : null;
-    const stateWord = !cards.state || state === 'ended' ? ''
-      : running ? `<span class="fst t-ok" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
-      : state === 'asks' ? '<span class="fst t-warn">Asks</span>'
-      : state === 'unknown' && !opts.blocked ? `<span class="fst t-quiet" title="${escapeHtml(word)}" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
-      : `<span class="fst t-${done ? done.tone : opts.blocked || state === 'stuck' ? 'bad' : 'quiet'}"${done ? ` title="${escapeHtml(done.why)}"` : ''}>${escapeHtml(done ? done.word : word)}</span>`;
     const frontAge = doing && cards.age && turnAt > 0 ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
     // The question while it asks leads; otherwise what it is doing and the
     // tool it runs while it works (whatever Settings > Command says for listed cards), else its
@@ -1397,7 +1385,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Made shelf or the timeline to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${copy}${fav}${stateWord}${frontAge}<span class="fc-acts">${go}${menu}</span></div>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${copy}${fav}${pill}${frontAge}<span class="fc-acts">${go}${menu}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `
@@ -2241,12 +2229,15 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     // 2026-11-05 3:24 AM: "show it directly under the agent's icon … do not show the name").
     const app = where ? `<span class="kapp${reach === 'none' ? ' far' : ''}" title="${escapeHtml(place.kind === 'window' ? `${where} window` : where)}" role="img" aria-label="${escapeHtml(where)}">${placeIcon(place, here)}</span>` : '';
     const star = `<button class="kstar" data-fav="${escapeHtml(s.sessionId)}" aria-pressed="${fav}" title="${fav ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${fav ? 'Remove from Favorites' : 'Add to Favorites'}">${fav ? '★' : '☆'}</button>`;
+    // Its state is the cards' dot, the word on hover (owner, 2026-12-09); an ended row is dimmed, "Ended" on its age's hover.
+    const look = dotLookOf(state, { urgent: ['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null)), done: state === 'idle' && verdictChipOf(state, s.doneVerdict, s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null)?.tone === 'ok' });
+    const dot = state === 'ended' ? '' : `<span class="pill st-${look} solo" title="${escapeHtml(SESSION_STATE_WORD[state])}" role="img" aria-label="${escapeHtml(SESSION_STATE_WORD[state])}"><i></i></span>`;
     // Opened in place by Enter when its agent runs where nothing here can bring it forward.
     const inPlace = reach === 'none' && far && state !== 'ended'
       ? `<div class="kopen" hidden><p>Running in ${escapeHtml(far)} with no tab here, so ⌘K answers it here and never resumes it.</p>${paletteAsk(s)}</div>` : '';
     return `<div class="krow${state === 'ended' ? ' ended' : ''}" role="option" aria-selected="false" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-said="${escapeHtml(paletteSaid(s))}">`
       + `${harnessLogo(s.agentType)}<span class="kt">${escapeHtml(title)}</span>`
-      + `<span class="kmeta"><span class="pill st-${state}"><i></i>${escapeHtml(SESSION_STATE_WORD[state])}</span><span class="kw">${escapeHtml(age)}</span>${star}</span>`
+      + `<span class="kmeta">${dot}<span class="kw"${state === 'ended' ? ' title="Ended"' : ''}>${escapeHtml(age)}</span>${star}</span>`
       + `${app}${chips.length ? `<span class="ksub">${chips.join('')}</span>` : ''}${note ? `<span class="knote${chips.length ? ' kalt' : ''}">${escapeHtml(note)}</span>` : ''}${inPlace}</div>`;
   }).join('');
 }

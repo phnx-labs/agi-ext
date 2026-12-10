@@ -113,9 +113,12 @@ test('Needs you holds the open ask, then the turns that stopped short, and they 
   expect(shown().sort()).toEqual(['b', 'c', 'f']);
   expect($('.lane .lh .n').textContent).toBe('3');
   const d = $('.lane .card[data-session="d"]');
-  expect(d.querySelector('.top .pill')!.textContent).toBe('Unfinished');
+  // Every state is a dot with its words on hover: a stop short pulses amber as an ask does.
+  expect(d.querySelector('.top .pill')!.className).toBe('pill st-asks solo');
+  expect(d.querySelector('.top .pill')!.getAttribute('aria-label')).toBe('Unfinished · its last turn left work undone');
+  expect(d.querySelector('.top .pill')!.textContent).toBe('');
   expect(d.querySelector('.ask .q')!.textContent).toBe("Not done: I still haven't run Neon.");
-  expect($('.lane .card[data-session="e"] .top .pill').textContent).toBe('Asks');
+  expect($('.lane .card[data-session="e"] .top .pill').getAttribute('aria-label')).toBe('Asks · its last turn ended on a question');
   // The answered one stays where it was, an ordinary idle card.
   expect($('.grp .card[data-session="f"] .top .pill').getAttribute('aria-label')).toBe('Idle');
 });
@@ -127,7 +130,8 @@ test('a reply from Needs you sends exactly one message of its kind', () => {
   expect(sent.filter((m) => m.type === 'focus' || m.type === 'reply')).toEqual([]);
   deliver({ type: 'answered', key: 'k-a', error: null });
   expect($('.lane .card[data-session="a"] .asend').textContent).toBe('Sent“Yes”');
-  expect($('.lane .card[data-session="a"] .top .pill').textContent).toBe('Working');
+  expect($('.lane .card[data-session="a"] .top .pill').className).toBe('pill st-working solo');
+  expect($('.lane .card[data-session="a"] .top .pill').getAttribute('aria-label')).toBe('Working');
   sent.length = 0;
   const input = $('.lane .card[data-session="d"] [data-reply-input]') as unknown as HTMLInputElement;
   input.value = 'go ahead';
@@ -560,7 +564,7 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: grouped, board: true, mergeWith: 'squash', review: reviewFacts, issues }) });
   const card = $('.grp .card[data-session="c"]');
   const chips = [...card.querySelectorAll('.cstrip > .chip.mi')] as unknown as HTMLElement[];
-  expect(chips.map((c) => [c.classList[3], c.querySelector('.mgo')!.textContent])).toEqual([['shared', 'Goal chip zion'], ['pr', '#8Failing'], ['page', 'notes.md']]);
+  expect(chips.map((c) => [c.classList[3], c.querySelector('.mgo')!.textContent])).toEqual([['shared', 'Goal chip zion'], ['pr', '#8'], ['page', 'notes.md']]);
   expect(card.querySelector('.said-q')).toBeNull();
   expect(card.querySelector('.cstrip')!.textContent).not.toContain('“');
   const shared = chips[0]!, more = shared.querySelector('.mmore') as unknown as HTMLDetailsElement;

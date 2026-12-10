@@ -1738,7 +1738,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
   /* Everything after the title centres on its first 17 px line, so the dot, ☆, the age and the icons line up (owner, 2026-12-09 4:01 PM). */
-  .card.front > .top > :is(.fst, .age, .act, .vchip, .fc-acts) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top .fc-acts .act { height: 17px; }
+  .card.front > .top > :is(.pill, .age, .act, .fc-acts) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top .fc-acts .act { height: 17px; }
   .card.front > .top .ttl { line-height: 17px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card.front .ttl.cp { cursor: copy; border-radius: 4px; } .card.front .ttl.cp:hover { background: var(--r-glass-hover); }
   /* A renamable title hugs its words, so the rest of the row still selects the card. */
@@ -1761,11 +1761,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
   .fc-grip:hover::before { background: var(--r-gold-line); }
   /* The title row says the state in words (approved prototype, 2026-12-07): a breathing dot while it works, Asks, ✓ Done. */
-  .fst { flex: none; display: inline-flex; align-items: center; gap: 4px; margin: 1px 4px 0 0; font-size: 11px; font-weight: 600; white-space: nowrap; }
-  .fst i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .fst.t-ok { color: var(--r-ok); } .fst.t-warn { color: var(--r-warn); } .fst.t-bad, .card.u-high .fst.t-warn, .card.u-urgent .fst.t-warn { color: var(--r-bad); } .fst.t-quiet { color: var(--r-caption); }
-  .card.front:not(.u-high):not(.u-urgent) > .top .fst.t-warn + .age.wait { color: var(--r-warn); }
-  .fst.t-ok i, .fc-doing i { animation: breathe 1.6s ease-in-out infinite; }
+  .card.front:not(.u-high):not(.u-urgent) > .top .pill.st-asks + .age.wait { color: var(--r-warn); }
+  .fc-doing i { animation: heartbeat 1.4s ease-in-out infinite; }
   /* What it does now and the tool it runs, or its latest words, under the timeline. */
   .fc-doing { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--r-text); }
   .fc-doing i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-ok); transform: translateY(-1px); }
@@ -1888,7 +1885,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .cmenu .minfo b { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   /* Chips scroll sideways under the wheel; an edge fades where more are hidden (never a "+N"). */
   /* A turn that stopped short reads like an ask: Asks or Unfinished, the agent's sentence, "Not done:" first. */
-  .card.short .pill.short { color: var(--r-need); border-color: var(--r-need); } .card.short .pill.short i { background: var(--r-need) !important; }
   .card .ask .slead { font-weight: 600; color: var(--r-need); }
   /* Needs you answers in place: the choices (keys 1–9) and one reply line; once sent, the card says so. */
   body.board .lane .ask .amore { display: block; } body.board .lane .ask .alt { display: none; }
@@ -2103,14 +2099,13 @@ ${MADE_CSS}
   .pill i { background: var(--r-faint); } .pill i { width: 6px; height: 6px; border-radius: 50%; display: block; }
   .pill.solo { padding: 0 4px; border: 0; }
   .st-asks.pill { color: var(--r-warn); border-color: var(--r-warn); } .pill.st-asks i { background: var(--r-warn) !important; }
-  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: breathe 1.6s ease-in-out infinite; }
+  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: heartbeat 1.4s ease-in-out infinite; }
   .st-stuck.pill { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-stuck i { background: var(--r-bad) !important; }
   .pill.st-review i { background: var(--r-info) !important; }
   /* A met goal that still asks reads as done: ✓ in the dot's place, no ring (owner, 2026-12-09 12:39 PM). */
-  .pill.st-met i { background: none !important; width: auto; height: auto; animation: none; color: var(--r-ok); font-style: normal; font-weight: 700; font-size: 13px; line-height: 1; } .pill.st-met i::before { content: '✓'; }
+  .pill.st-met i { background: var(--r-ok) !important; }
+  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: var(--r-ok); animation: heartbeat 1.4s ease-in-out infinite; } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { display: none; }
   /* Waiting on its own work reads Running: green and breathing. */
-  .st-waiting.pill { color: var(--r-ok); } .pill.st-waiting i { background: var(--r-ok) !important; }
-  .st-waiting.pill i { animation: breathe 1.6s ease-in-out infinite; }
   .fx { display: inline-flex; gap: 2px; flex: none; } .fx span { font-size: 10.5px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: var(--r-well); }
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
@@ -2140,9 +2135,8 @@ ${MADE_CSS}
   .cmenu { width: 200px; padding: 4px; }
   .cmenu button { display: block; width: 100%; padding: 4px 6px; text-align: left; font: inherit; font-size: 11.5px; border: 0; border-radius: 5px; background: none; color: var(--r-text); cursor: pointer; } .cmenu button:hover { background: var(--r-glass-hover); }
   .cmenu button.danger { margin-top: 3px; border-top: 1px solid var(--r-edge); border-radius: 0 0 5px 5px; } .cmenu button.copied::after { content: ' ✓'; color: var(--r-faint); }
-  .pill.st-blocked { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-blocked i { background: var(--r-bad) !important; }
-  .st-ended.pill { opacity: .8; }
   @keyframes breathe { 50% { opacity: .25; } }
+  @keyframes heartbeat { 0%, 100% { opacity: .3; transform: scale(.8); } 15% { opacity: 1; transform: scale(1.15); } 30% { opacity: .55; transform: scale(.95); } 45% { opacity: 1; transform: scale(1.1); } 70% { opacity: .3; transform: scale(.8); } }
   /* A card always shows the same preview; hover only reveals its icons, so nothing moves. */
   .card .ask, .card .line.said { margin-top: 5px; }
   .card .cstrip, .card .thumbs { margin-top: 6px; }
@@ -2163,8 +2157,8 @@ ${MADE_CSS}
   .card .age.wait { color: var(--r-bad); font-variant-numeric: tabular-nums; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pill .wait { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .pill.st-asks i, .pill.st-stuck i, .pill.st-blocked i { position: relative; overflow: visible; }
-  .pill.st-stuck i::after, .pill.st-blocked i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--r-bad); opacity: 0; animation: askring 2.4s ease-out infinite; }
+  .pill.st-asks i, .pill.st-stuck i { position: relative; overflow: visible; }
+  .pill.st-stuck i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--r-bad); opacity: 0; animation: askring 2.4s ease-out infinite; }
   .pill.st-asks i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--r-warn); opacity: 0; animation: askring 2.4s ease-out infinite; }
   @keyframes askring { 0% { transform: scale(.4); opacity: .7; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
   /* A question that just arrived: the card glows three times, then rests. */
@@ -2370,7 +2364,7 @@ ${MADE_CSS}
   .kql { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
   .kql figure { margin: 0; text-align: center; max-width: 94vw; } .kql img { max-width: 94vw; max-height: 82vh; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .kql figcaption { color: #fff; font-size: 11.5px; margin-top: 6px; }
-  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .fst.t-ok i, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-working.pill i, .chip.mi .pd-run, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
 </style>
 </head>
 <body${board ? ' class="board"' : ''}>
@@ -2881,7 +2875,7 @@ ${MADE_SCRIPT}
     if (!BOARD || !card || card.classList.contains('replied')) return;
     card.classList.add('replied'); card.removeAttribute('data-h');
     const pill = card.querySelector('.top .pill');
-    if (pill) { pill.className = 'pill st-working'; pill.innerHTML = '<i></i>Working'; }
+    if (pill) { pill.className = 'pill st-working solo'; pill.title = 'Working'; pill.setAttribute('aria-label', 'Working'); }
   }
   function syncPeekSend() {
     if (!bpeekKey) return;
@@ -3618,7 +3612,7 @@ ${MADE_SCRIPT}
   // just turned on rings once where it appeared.
   const PIN_ONLY = new Set(['activity']);
   const ASK_PARTS = new Set(['asks', 'options', 'question', 'answerUndo']);
-  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-recap', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill, .fst', verdict: '.vchip, .fc-goal', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
+  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-recap', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip, .fc-goal', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
   const cpv = { mode: 'list', i: 0, hl: null, rang: null };
   function partOf(el) { const k = el && el.dataset && el.dataset.setting; return k && k.startsWith('cards.') ? k.slice(6) : null; }
   function cpvPane(box) { return box.querySelector('[data-cpv-pane="' + cpv.mode + '"]'); }
