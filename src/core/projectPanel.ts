@@ -1259,14 +1259,19 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const word = opts.blocked ? 'Blocked' : short ? short.word : metAsk ? 'Goal met' : replaces ? verdict!.word : SESSION_STATE_WORD[state];
   const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : notDone?.why ?? word;
   const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
-  const vchip = verdictChipHtml(verdict);
-  // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
-  // Asks and Idle are their dots too: the tint already says it, the word only took room (owner, 2026-12-09 9:02, 9:10 AM).
-  const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle');
-  // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
-  const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
-    : metAsk ? (cards.state ? `<span class="pill st-met solo" title="${escapeHtml(`Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim())}" role="img" aria-label="Goal met"><i></i></span>` : '')
-    : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(notDone?.why ?? word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
+  // One dot says the state on every card, in five looks, its words only on hover: green while it
+  // works, amber while it asks, red when it is blocked, stuck or asks urgently, ✓ once judged done,
+  // gray otherwise (owner, 2026-12-09 4:10 PM: "not so many types of these, and not with long text").
+  const urgentAsk = state === 'asks' && ['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
+  const look = opts.blocked || state === 'stuck' || urgentAsk ? 'stuck'
+    : (state === 'asks' && !metAsk) || short ? 'asks'
+    : metAsk || (state === 'idle' && judged?.tone === 'ok') ? 'met'
+    : state === 'working' || state === 'waiting' || state === 'unknown' ? 'working'
+    : 'idle';
+  const why = metAsk ? `Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim()
+    : short ? tip : judged && state === 'idle' ? judged.why : counts.total && state !== 'ended' ? `${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}` : word;
+  const vchip = '';
+  const pill = cards.state && state !== 'ended' ? `<span class="pill st-${look} solo" title="${escapeHtml(why)}" role="img" aria-label="${escapeHtml(why.split('\n')[0]!)}"><i></i></span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
   // rest of what ⋯ used to list; the card's color already says it needs you (owner video,
@@ -1362,10 +1367,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const running = (state === 'working' || state === 'waiting') && !opts.blocked;
     const doing = running && state === 'working';
     const done = state === 'idle' && cards.verdict && !opts.blocked ? verdictChipOf(state, s.doneVerdict) : null;
-    const stateWord = !cards.state || state === 'ended' ? ''
-      : running ? `<span class="fst t-ok" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
-      : state === 'asks' ? '<span class="fst t-warn">Asks</span>'
-      : `<span class="fst t-${done ? done.tone : opts.blocked || state === 'stuck' ? 'bad' : 'quiet'}"${done ? ` title="${escapeHtml(done.why)}"` : ''}>${escapeHtml(done ? done.word : word)}</span>`;
+    const stateWord = pill;
     const frontAge = doing && cards.age && turnAt > 0 ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
     // The question while it asks leads; otherwise what it is doing and the
     // tool it runs while it works (whatever Settings > Command says for listed cards), else its

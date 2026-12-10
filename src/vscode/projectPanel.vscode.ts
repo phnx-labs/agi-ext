@@ -1738,7 +1738,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
   /* Everything after the title centres on its first 17 px line, so the dot, ☆, the age and the icons line up (owner, 2026-12-09 4:01 PM). */
-  .card.front > .top > :is(.fst, .age, .act, .vchip, .fc-acts) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top .fc-acts .act { height: 17px; }
+  .card.front > .top > :is(.fst, .pill, .age, .act, .vchip, .fc-acts) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top .fc-acts .act { height: 17px; }
   .card.front > .top .ttl { line-height: 17px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card.front .ttl.cp { cursor: copy; border-radius: 4px; } .card.front .ttl.cp:hover { background: var(--r-glass-hover); }
   /* A renamable title hugs its words, so the rest of the row still selects the card. */

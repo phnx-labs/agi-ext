@@ -221,7 +221,9 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   const [lead, ...rest] = g.items as [MadeItem, ...MadeItem[]];
   const icon = (i: MadeItem) => `<span class="mic">${iconOf(i)}${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}</span>`;
   const label = (i: MadeItem) => (i.kind === 'pr' ? `<span class="mn">${escapeHtml(i.label)}</span>` : `<span class="mt">${escapeHtml(i.label)}</span>`);
-  const word = (i: MadeItem) => (i.word ? `<span class="mw${i.tone ? ` pr-${i.tone}` : ''}">${escapeHtml(i.word)}</span>` : '');
+  // A PR chip says one of six words; the exact state is on its hover (owner, 2026-12-09 4:10 PM).
+  const short = (w: string) => (({ 'Checks passed': 'Open', 'Checks running': 'Open', 'Needs review': 'Open', 'Changes requested': 'Fix', Conflicts: 'Fix', Failing: 'Fix' } as Record<string, string>)[w] ?? w);
+  const word = (i: MadeItem) => (i.word ? `<span class="mw${i.tone ? ` pr-${i.tone}` : ''}"${short(i.word) !== i.word ? ` title="${escapeHtml(i.word)}"` : ''}>${escapeHtml(short(i.word))}</span>` : '');
   const body = `<a class="mgo r-${lead.read}" href="#" ${openAttrs(lead)} title="${escapeHtml(tipOf(lead, now))}">${icon(lead)}${label(lead)}${word(lead)}</a>`;
   // After the title, one line of facts: what it did to a PR it only touched, the PR's word,
   // its commits and how long since it changed (`Ready · 4 commits · 23h`); a closed PR is its word.
