@@ -329,8 +329,10 @@ in the same PR. Never loosen a guarding test to get a change through.
    while it asks (red when blocked, stuck or urgent), still green once done, still gray
    otherwise (`dotLookOf`, `src/shared/sessionState.ts`). The exact words go only in the dot's
    hover and `aria-label`. No word beside the dot, no ring around a working dot, no new chip or
-   pill type. A PR chip uses the same dots (`madeChip`). Guards: `sessionState.test.ts` ("four
-   dots"), `projectPanel.design.test.ts` (rule 1).
+   pill type. A PR chip uses the same colors and heartbeat (`madeChip`): green when merged, a
+   heartbeat while checks run, red when it needs a fix, gray otherwise; a ready PR shows its
+   merge ring in the dot's place. Guards: `sessionState.test.ts` ("four dots"),
+   `projectPanel.design.test.ts` (rule 1).
 2. **Hover reveals; it never moves anything.** Hover icons keep their slot at rest and only turn
    visible, so a title keeps its width and a card its height. Never toggle `display` on hover.
    Guard: `projectPanel.design.test.ts` (rule 2).
@@ -340,8 +342,10 @@ in the same PR. Never loosen a guarding test to get a change through.
    the session id and folder; ☆; ↗ or ▶), and close or hide goes through multi-select. Only
    the pinned card has ⋯, with Rename and Close the tab or Hide. Guards:
    `projectPanel.menuScript.test.ts`, `projectPanel.askScript.test.ts`,
-   `projectPanel.favorites.test.ts`.
-4. **Motion only for liveness**, and all of it stops under `prefers-reduced-motion`. Guard:
+   `projectPanel.favorites.test.ts` (⋯, ⧉, ☆), and `projectPanel.test.ts` ("started:" and the
+   pinned timeline's labels).
+4. **Motion only for liveness and arrival:** the dots' heartbeat and pulse, a new ask's glow,
+   the ring on what you clicked. Each of these stops under `prefers-reduced-motion`. Guard:
    `projectPanel.design.test.ts` (rule 4).
 5. **A different taste is a setting, not a new default.** What a card shows is configurable:
    Settings > Cards turns each part off (`CARD_PARTS`, `src/core/settings.ts`), the view is
