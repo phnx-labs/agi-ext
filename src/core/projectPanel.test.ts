@@ -591,14 +591,14 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(html.indexOf('<div class="front-pin">')).toBeLessThan(html.indexOf('class="card'))
   expect(html).toMatch(/class="card st-working sel front"/)
-  // One title row: the logo, the title, its state (a breathing dot and how long the turn has run), ⧉ and ⋯; no ‹ ›, no tab number, no panel icon (owner video, 2026-11-07; owner, 2026-12-08).
+  // One title row: the logo, the title, its state (the heartbeat dot and how long the turn has run), ⧉ and ⋯; no ‹ ›, no tab number, no panel icon (owner video, 2026-11-07; owner, 2026-12-08).
   expect(html).toContain('<div class="top"><span class="ttl cp" data-keep data-ttl="T" data-rename="0"')
-  expect(html).toMatch(/<span class="sr">Running<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="live"[^>]*><\/button><span class="fst t-ok" role="img" aria-label="Running"><i><\/i><\/span><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window/)
+  expect(html).toMatch(/<span class="sr">Running<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="live"[^>]*><\/button><span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i><\/i><\/span><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window/)
   expect(html).not.toContain('data-open-sidebar')
   expect(html).not.toContain('fc-step')
   expect(html).not.toContain('fc-where')
   expect(html).not.toContain('Tab 1 of 1')
-  expect(html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='))).not.toContain('class="pill')
+  expect(html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='))).toContain('class="pill st-working solo"')
   // Its fixed wrappers: the ask, then a box that scrolls (recap, steps), then Made and the reply box; the grip under it sets the height.
   expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')
   expect(html).toContain('<div class="fc-grip" role="separator"')
@@ -653,7 +653,7 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
     attention: { key: 'zion/q/1', kind: 'question', state: 'open', openedAt: at(5), question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] }, timeline: { steps, earlier: { steps: 12 } } })
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
   const html = renderSessions([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
-  const order = ['class="ttl', '<span class="fst t-warn">Asks</span><span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
+  const order = ['class="ttl', '<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span><span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
   expect(order.every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toMatch(/class="card st-asks front"/)
   expect(html).toContain('data-choice="yes"')
@@ -684,7 +684,7 @@ test('the pinned card leads with one line picked by its state: what it does and 
   // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
   const working = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173' })
   expect(lead(working)).toBe('<div class="fc-doingnow"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
-  expect(head(working)).toContain(`<span class="fst t-ok" role="img" aria-label="Running"><i></i></span><span class="age run" data-since="${NOW - 33_000}"`)
+  expect(head(working)).toContain(`<span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i></i></span><span class="age run" data-since="${NOW - 33_000}"`)
   expect(head(working)).toContain('>33s</span>')
   // The doing-now line already says it, so the timeline does not repeat it.
   expect(working.slice(working.indexOf('class="fc-act"'), working.indexOf('</ol>'))).not.toContain('Checking whether')
@@ -693,23 +693,23 @@ test('the pinned card leads with one line picked by its state: what it does and 
   expect(lead(asking)).toContain('data-ask="k"')
   expect(lead(asking)).toContain('Submit the form?')
   expect(lead(asking)).not.toContain('fc-doing')
-  expect(head(asking)).toMatch(/<span class="fst t-warn">Asks<\/span><span class="age wait" data-since="\d+"[^>]*>4m<\/span>/)
-  // The ask an agent raised with a blocked post still reads Asks on the pinned card.
+  expect(head(asking)).toMatch(/<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i><\/i><\/span><span class="age wait" data-since="\d+"[^>]*>4m<\/span>/)
+  // The ask an agent raised with a blocked post still reads as the ask on the pinned card.
   const posted = draw({ phase: 'waiting', liveStatus: 'input_required', attention: { ...question, state: 'open' }, updates: [{ title: 'Submit the form?', detail: '', atMs: NOW - 4 * 60_000, level: 'blocked' }] })
-  expect(head(posted)).toContain('<span class="fst t-warn">Asks</span>')
-  // Idle with a passing done-check: its latest words, "✓ Done" and its age.
+  expect(head(posted)).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
+  // Idle with a passing done-check: its latest words, the still green dot and its age.
   const idle = draw({ phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 12 * 60_000, doneVerdict: { state: 'done', gaps: [], at: at(12) } })
   expect(lead(idle)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
-  expect(head(idle)).toMatch(/<span class="fst t-ok" title="Idle · its done-check passed">✓ Done<\/span><span class="age" title="[^"]*">12m<\/span>/)
+  expect(head(idle)).toMatch(/<span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i><\/i><\/span><span class="age" title="[^"]*">12m<\/span>/)
   // Waiting on its own background work: the green dot, its latest words, no tool and no turn clock.
   const waiting = draw({ phase: 'idle', liveStatus: 'idle', activity: 'Bash: gh pr view 7173', pending: { subagents: [{ label: 'review', startedAt: new Date(NOW - 60_000).toISOString() }] } as SessionLike['pending'] })
   expect(working.includes('class="card st-working') && waiting.includes('class="card st-waiting')).toBe(true)
   expect(lead(waiting)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
-  expect(head(waiting)).toContain('<span class="fst t-ok" role="img"')
+  expect(head(waiting)).toContain('<span class="pill st-working solo"')
   expect(head(waiting)).not.toContain('age run')
-  // A blocked post while it works: the red Blocked word, never a green running dot.
+  // A blocked post while it works: the red dot, never the green heartbeat.
   const blocked = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173', updates: [{ title: 'Need the key', detail: '', atMs: NOW - 60_000, level: 'blocked' }], userTurns: [{ atMs: NOW - 5 * 60_000 }] })
-  expect(head(blocked)).toContain('<span class="fst t-bad">Blocked</span>')
+  expect(head(blocked)).toContain('<span class="pill st-stuck solo" title="Blocked" role="img" aria-label="Blocked"><i></i></span>')
   expect(blocked).not.toContain('class="fc-doing"')
   // No start known yet: no turn clock rather than a nonsense one.
   expect(head(draw({ phase: 'running', liveStatus: 'running', userTurns: [], startedAtMs: undefined, lastActivityMs: 0 }))).not.toContain('age run')
@@ -734,19 +734,19 @@ test("the pinned card's goal reads as progress: the next item and how many are l
   expect(draw(undefined)).not.toContain('fc-goal')
   expect(draw(goal, { verdict: false })).not.toContain('fc-goal')
 })
-test('a finished turn shows ✓ Done on the title row; Not done is a listed card\'s gray idle dot with the why on its hover, and words on the pinned card; nothing while it works or asks, or with no verdict', () => {
+test('a finished turn is a still green dot when done and gray when not, its verdict on the hover, on listed and pinned cards; nothing while it works or asks, or with no verdict', () => {
   const at = new Date(NOW - 5 * 60_000).toISOString()
   const open = { state: 'open' as const, gaps: ['open-pr', 'keep-moving'], at }
   const idle = row({ sessionId: 'i', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5 * 60_000, doneVerdict: open })
   const html = card(idle)
   // Red read as asking something of you; it asks nothing (owner, 2026-12-09 4:00 PM).
-  expect(html).toContain('<span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle"><i></i></span></div>')
+  expect(html).toContain('<span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i></i></span></div>')
   expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
   expect(html).not.toContain('vchip')
   expect(html).not.toContain('Not done')
-  expect(card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'done', gaps: [], at } }))).toContain('<span class="vchip v-ok" title="Idle · its done-check passed">✓ Done</span>')
+  expect(card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'done', gaps: [], at } }))).toContain('<span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i></i></span>')
   // Unchecked: plain Idle, exactly as with no verdict (owner, 2026-10-19 2:23 AM).
   const unchecked = card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'unchecked', gaps: [], at } }))
   expect(unchecked).not.toContain('vchip')
@@ -763,18 +763,18 @@ test('a finished turn shows ✓ Done on the title row; Not done is a listed card
   const asking = card(row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Approve the merge?', choices: [], atMs: NOW - 60_000, goal }, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Approve the merge?' } } }))
   expect(asking).not.toContain(' left</span>')
   expect(asking).toContain('class="pill st-asks solo"')
-  // Its goal met while it asks reads as done: a plain card, ✓ in the dot's place, no red wait
-  // (owner, 2026-12-09 12:39 PM). An urgent ask stays red, and the pinned card keeps "Asks".
+  // Its goal met while it asks reads as done: a plain card, the still green dot, no red wait
+  // (owner, 2026-12-09 12:39 PM). An urgent ask stays the red dot, and the pinned card keeps the ask.
   const met = { state: 'met' as const, statement: 'Publish the post', left: [], proof: ['It is live'] }
   const metRow = row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Share it on X?', choices: [], atMs: NOW - 60_000, goal: met }, attention: { key: 'k', kind: 'question', state: 'open', openedAt: new Date(NOW - 60_000).toISOString(), question: { text: 'Share it on X?' } } })
   const metAsk = card(metRow)
   expect(metAsk).toMatch(/^<div class="card st-met"/)
-  expect(metAsk).toContain('<span class="pill st-met solo" title="Goal met · it asks: Share it on X?" role="img" aria-label="Goal met"><i></i></span>')
+  expect(metAsk).toContain('<span class="pill st-met solo" title="Goal met · it asks: Share it on X?" role="img" aria-label="Goal met · it asks: Share it on X?"><i></i></span>')
   expect(metAsk).not.toContain('st-asks')
   expect(metAsk).not.toContain('vchip')
   expect(metAsk).not.toContain('class="age wait"')
   const urgent = card({ ...metRow, attention: { ...metRow.attention!, urgency: 'urgent' } })
-  expect(urgent).toContain('class="pill st-asks solo"')
+  expect(urgent).toContain('class="pill st-stuck solo"')
   expect(urgent).not.toContain('st-met')
   const pinnedMet = renderSessions([{ ...metRow, tabHere: true, tabIndex: 1 }], NOW, { selectedId: null, frontId: 's', here: HERE, prefs: prefs() })
   expect(pinnedMet.slice(0, pinnedMet.indexOf('class="vqrow"'))).not.toContain('st-met')
@@ -785,7 +785,7 @@ test('a finished turn shows ✓ Done on the title row; Not done is a listed card
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
   const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
-  expect(pinned).toMatch(/title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T<\/span><span class="sr">Not done<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav"[^>]*><\/button><span class="fst t-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done<\/span>/)
+  expect(pinned).toMatch(/title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T<\/span><span class="sr">Not done<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav"[^>]*><\/button><span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i><\/i><\/span>/)
   expect(pinned).toContain('<span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6\nTab: tab 1 in this window')
   expect(front(row({ sessionId: 'w', tabHere: true, tabIndex: 1 }))).not.toContain('vchip')
 })
@@ -879,7 +879,7 @@ test('a session whose agent posted blocked leads its urgency, as Blocked', () =>
   const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
   expect(html.indexOf('data-session="session_stuck"')).toBeLessThan(html.indexOf('data-session="ask"'))
   expect(html).toMatch(/class="card st-blocked"[^>]*data-session="session_stuck"/)
-  expect(html).toContain('<span class="pill st-blocked"><i></i>Blocked</span>')
+  expect(html).toContain('<span class="pill st-stuck solo" title="Blocked" role="img" aria-label="Blocked"><i></i></span>')
   const answered = rows.map((r) => (r.sessionId === 'session_stuck' ? { ...r, userTurns: [{ atMs: NOW - 1000 }] } : r))
   expect(renderSessions(answered, NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('st-blocked')
 })
@@ -901,7 +901,7 @@ test('an idle session with background work is Running (owner video, 2026-10-22 8
   const waiting = row({ sessionId: 'w', phase: 'idle', liveStatus: 'idle', pending: { shells: [SHELL], subagents: [{ id: 'a', description: 'Watch reels' }] } })
   const html = card(waiting)
   expect(html).toMatch(/^<div class="card st-waiting"/)
-  expect(html).toContain('<span class="pill st-waiting solo" title="Running, with its own work running: 1 subagent, 1 shell\n⑂ Watch reels\n▸ Poll prod until the segment closes · 6m" role="img" aria-label="Running"><i></i></span>')
+  expect(html).toContain('<span class="pill st-working solo" title="Running, with its own work running: 1 subagent, 1 shell\n⑂ Watch reels\n▸ Poll prod until the segment closes · 6m" role="img" aria-label="Running, with its own work running: 1 subagent, 1 shell"><i></i></span>')
   expect(html).not.toContain('class="meta"')
   expect(html).toContain('data-busy="1"')
   const idle = row({ sessionId: 'y', phase: 'idle', liveStatus: 'idle' })
@@ -1258,10 +1258,10 @@ test('copy keeps a real message that only starts like a status, and says how man
   expect(brief).not.toContain('pull/10')
 })
 
-test('a session with no transcript is a gray dot with its words on hover, listed and pinned, never a long pill (owner, 2026-12-09 4:22 PM)', () => {
+test('a session with no transcript is the working dot with its words on hover, listed and pinned, never a long pill (owner, 2026-12-09 4:22 PM)', () => {
   const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'unknown', tabHere: true, tabIndex: 1 })
-  expect(card(s)).toContain('<span class="pill st-unknown solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
+  expect(card(s)).toContain('<span class="pill st-working solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
   const pinned = renderSessions([s], NOW, { selectedId: null, frontId: 'u', here: HERE, prefs: prefs() })
-  expect(pinned).toContain('<span class="fst t-quiet" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
+  expect(pinned).toContain('<span class="pill st-working solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
   expect(pinned).not.toContain('Running · no transcript')
 })

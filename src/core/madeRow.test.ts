@@ -166,8 +166,8 @@ test('one chip per app: its lead is what the reply names, then the newest; +N �
   expect(share).not.toContain(' mine"');
   expect(share.match(/class="mrow /g)).toHaveLength(3);
   expect(share).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
-  // The lead PR has its word in its color; the menu names each PR with its title, word and age.
-  expect(pr).toContain('<span class="mn">#6800</span><span class="mw pr-bad">Conflicts</span>');
+  // The lead PR is the cards' red dot with its word on hover; the menu names each PR with its title, word and age.
+  expect(pr).toContain('<span class="mn">#6800</span><i class="pd pd-fix" title="Conflicts" role="img" aria-label="Conflicts"></i></a>');
   expect(pr).toContain('<span class="mrt"><span class="mnum">#6779</span> DESIGN.md tokens</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mra">30m</span></span>');
   // Only the lead PR's ring rides the chip; #6779 is ready but not the lead.
   expect(pr).not.toContain('data-merge-repo');
@@ -182,7 +182,8 @@ test('a single item is its chip alone, a ready lead PR with Review’s ring, and
   const html = madeChip(ready!, NOW, ring);
   // A PR folds last and whole when the row is short of room; a page folds first.
   expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
-  expect(html).toContain('<span class="mn">#6779</span><span class="mw pr-ok">Ready</span></a>');
+  // A ready lead PR's merge ring takes its dot's place.
+  expect(html).toContain('<span class="mn">#6779</span></a>');
   expect(html).toContain('data-merge-repo="phnx-labs/rush" data-merge-number="6779" data-merge-sha="abc1234"');
   expect(html).not.toContain('mmore');
   const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, created: true, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);

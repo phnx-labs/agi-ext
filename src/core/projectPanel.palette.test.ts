@@ -43,7 +43,7 @@ test('a row: logo and title, then state, age in one unit and ☆ on the right; w
   expect(html).toContain('data-here="1" data-reach="here" data-title="Body alignment" data-ids="abcdef12-3456 abcdef12"')
   expect(html).toContain('<i class="hx hx-claude"')
   expect(html).toContain('<span class="kt">Body alignment</span>')
-  expect(html).toContain('<span class="kmeta"><span class="pill st-idle"><i></i>Idle</span><span class="kw">1m</span><button class="kstar" data-fav="abcdef12-3456" aria-pressed="true"')
+  expect(html).toContain('<span class="kmeta"><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i></i></span><span class="kw">1m</span><button class="kstar" data-fav="abcdef12-3456" aria-pressed="true"')
   expect(html).not.toContain('tab 3')
   expect(html).not.toContain('class="kapp')
   expect(html).toContain('data-url="https://github.com/o/r/pull/4325"')
@@ -55,11 +55,12 @@ test('a row: logo and title, then state, age in one unit and ☆ on the right; w
   expect(renderPalette([entry({ sessionId: 'n', recap: { text: 'Fixed the hips.', at: '' } })], NOW, new Set(), HERE)).toContain('<span class="knote">Fixed the hips.</span>')
   // The model is not on the row.
   expect(html).not.toContain('claude-opus')
-  // An ended session is dimmed and says so; an ask shows its wait.
+  // An ended session is dimmed with no dot, "Ended" on its age's hover; an ask shows its dot and its wait.
   const ended = renderPalette([entry({ sessionId: 'e', phase: 'done', liveStatus: 'closed' })], NOW, new Set(), HERE)
   expect(ended).toContain('<div class="krow ended"')
-  expect(ended).toContain('<span class="pill st-ended"><i></i>Ended</span>')
-  expect(renderPalette([entry({ sessionId: 'q', ...ask('k', 'normal', 125_000) })], NOW, new Set(), HERE)).toContain('Asks</span><span class="kw">2m</span>')
+  expect(ended).not.toContain('class="pill')
+  expect(ended).toContain('<span class="kw" title="Ended">')
+  expect(renderPalette([entry({ sessionId: 'q', ...ask('k', 'normal', 125_000) })], NOW, new Set(), HERE)).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span><span class="kw">2m</span>')
   expect(renderPalette([entry({ sessionId: 'd', lastActivityMs: NOW - 28 * 3_600_000 })], NOW, new Set(), HERE)).toContain('<span class="kw">28h</span>')
 })
 

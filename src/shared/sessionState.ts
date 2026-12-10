@@ -138,6 +138,19 @@ export function ballOf(key: SessionStateKey): SessionBall {
 }
 
 /** The words a state shows. */
+/** The one dot every card, ⌘K row and pinned card shows for its state, its words only on hover:
+ *  `working` beats like a heart, `asks` pulses amber, `stuck` pulses red, `met` is a still green
+ *  dot once judged done, `idle` a still gray one (owner, 2026-12-09 4:10-7:01 PM). */
+export type DotLook = 'working' | 'asks' | 'stuck' | 'met' | 'idle';
+
+export function dotLookOf(state: SessionStateKey, f: { blocked?: boolean; urgent?: boolean; done?: boolean; short?: boolean } = {}): DotLook {
+  if (f.blocked || state === 'stuck' || (state === 'asks' && f.urgent)) return 'stuck';
+  if (f.done) return 'met';
+  if (state === 'asks' || f.short) return 'asks';
+  if (state === 'working' || state === 'waiting' || state === 'unknown') return 'working';
+  return 'idle';
+}
+
 export const SESSION_STATE_WORD: Record<SessionStateKey, string> = {
   asks: 'Asks',
   stuck: 'Blocked',
