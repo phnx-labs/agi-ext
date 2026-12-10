@@ -26,15 +26,14 @@ const draw = (o: { favorites?: string[]; cards?: Partial<typeof DEFAULT_CARD_SET
 const sectionOf = (html: string, key: string) => html.slice(html.indexOf(`data-group="${key}"`), html.indexOf('</section>', html.indexOf(`data-group="${key}"`)))
 const ids = (html: string) => [...html.matchAll(/class="card [^"]*"[^>]*data-session="([^"]+)"/g)].map((m) => m[1])
 
-test('a listed card stars with one click on ☆ left of its state, always shown, and unstars on the next; the pinned card stars from its logo and ⋯; a favorite leads the list under the pinned card, still in its own group (owner, 2026-12-09 2:27 PM)', () => {
+test('every card stars with one click on ☆ left of its state, shown on hover and kept once starred, and unstars on the next; the logo is only the logo; a favorite leads the list under the pinned card, still in its own group (owner, 2026-12-09 4:00 PM)', () => {
   const plain = draw()
   const listed = sectionOf(plain, 'here')
   expect(listed).toMatch(/<\/button><\/span><button class="act fav" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="pill st-idle solo"/)
-  // The star is said once: no logo button, no ★ after the title and no ⋯ item on a listed card.
-  expect(listed).not.toContain('class="lg')
-  expect(listed).not.toContain('>Add to Favorites</button>')
-  expect(plain.slice(0, plain.indexOf('data-group="here"'))).toContain('<button class="lg" data-favlogo="front" aria-pressed="false" title="Add to Favorites"')
-  expect(plain).toContain('<button data-favlogo="front" aria-pressed="false">Add to Favorites</button>')
+  // The star is said once: no logo button, no ★ after the title or on the logo, and no ⋯ item, the pinned card included.
+  expect(plain).not.toContain('class="lg')
+  expect(plain).not.toContain('>Add to Favorites</button>')
+  expect(plain.slice(0, plain.indexOf('data-group="here"'))).toMatch(/<span class="sr">Idle<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="front" aria-pressed="false"/)
   expect(plain).not.toContain('class="star')
   expect(plain).not.toContain('data-group="favorites"')
   const html = draw({ favorites: ['starred', 'asker'] })

@@ -4,6 +4,17 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.490] - 2026-12-09
+
+- ☆ shows only while you hover a card, beside ⧉, and stays as a gold ★ once the session is
+  starred. The pinned card uses the same ☆, so the agent logo is just a logo again (no small ★
+  under it, no click to star) and ⋯ no longer has Add to Favorites.
+- A listed card whose done-check found work still open now shows its gray idle dot, with what is
+  left on the dot's hover, instead of a red "Not done" pill. Red is kept for cards that are
+  blocked or ask something urgent. The pinned card still says "Not done".
+- The pinned card's title row lines up: the state dot, ☆, the age and the hover icons all sit on
+  the title's first line.
+
 ## [0.9.489] - 2026-12-09
 
 - Copying a session (⧉ on a card, or a click on the pinned card's title) gives another agent

@@ -1736,8 +1736,9 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .card.front { cursor: default; height: var(--fc-h, 340px); box-sizing: border-box; display: flex; flex-direction: column; }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
-  .card.front > .top .hx, .card.front > .top .lg { margin-top: 1px; }
-  .card.front > .top .vchip, .card.front > .top .age, .card.front > .top .cpy { margin-top: 1px; }
+  .card.front > .top .hx { margin-top: 1px; }
+  /* Everything after the title centres on its first 17 px line, so the dot, ☆, the age and the icons line up (owner, 2026-12-09 4:01 PM). */
+  .card.front > .top > :is(.fst, .age, .act, .vchip, .fc-acts) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top .fc-acts .act { height: 17px; }
   .card.front > .top .ttl { line-height: 17px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card.front .ttl.cp { cursor: copy; border-radius: 4px; } .card.front .ttl.cp:hover { background: var(--r-glass-hover); }
   /* A renamable title hugs its words, so the rest of the row still selects the card. */
@@ -2090,9 +2091,6 @@ ${MADE_CSS}
   /* On a card shrunk to its title row ⧉ takes the age's place, top right, on hover (owner video, 2026-11-07 7:05 AM). */
   .top .cpy { display: none; flex: none; } .card:is(:hover, :focus-within) .top .cpy { display: grid; } .card:is(:hover, :focus-within) .top .age { display: none; }
   /* The agent's logo stars the session (owner video, 2026-11-07 7:19 AM). */
-  .lg { position: relative; flex: none; display: inline-grid; place-items: center; padding: 1px; margin: -1px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
-  .lg:hover { background: var(--r-glass-hover); } .lg:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-  .lg.on::after { content: '★'; position: absolute; right: -5px; bottom: -5px; font-size: 8px; line-height: 1; color: var(--r-gold-line); }
   .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; }
   /* The last row's icons and its machine and age share one slot, the icons showing in their place on hover, so the Made row is the same width at rest and on hover. */
   .cbot .cmeta { display: grid; flex: none; margin-left: auto; align-items: center; justify-items: end; } .cbot .cmeta > * { grid-area: 1 / 1; }
@@ -2123,8 +2121,9 @@ ${MADE_CSS}
   .top .cpw { position: relative; flex: none; width: 0; align-self: stretch; margin-left: -6px; } .top .cpw > .cpy { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
   /* On hover the slot itself widens, so ⧉ sits outside the title and its hover highlight (owner, 2026-12-04 12:39 PM). */
   .card:is(:hover, :focus-within) .top .cpw { width: 30px; }
-  /* ☆ always shows left of the state, ★ gold once starred; ⧉ shows left of it on hover (owner, 2026-12-09 2:27 PM). */
+  /* ☆ shows left of the state on hover as ⧉ does, and stays as a gold ★ once starred (owner, 2026-12-09 4:00 PM). */
   .act.fav::before { content: '☆'; font-size: 14px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
+  .top .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top .fav { display: grid; }
   /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
   .cbot > .age { margin-left: auto; }
   .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
@@ -2232,7 +2231,6 @@ ${MADE_CSS}
   .card .top .hx { width: 14px; height: 14px; border-radius: 3px; }
   .card .top .fork { flex: none; display: inline-flex; color: var(--r-caption); }
   /* ☆ on hover, ★ kept on a favorite; it always holds its place, so the row never moves. */
-  .star { flex: none; font-size: 13px; line-height: 1; color: var(--r-gold-line); }
   .fav-ic { color: var(--r-gold-line); font-size: 13px; }
   .card .line.said.you b { font-weight: 600; color: var(--r-caption); margin-right: 2px; }
   .ttl-edit { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; font-size: 12.5px; padding: 0 4px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-focusBorder); border-radius: 4px; outline: none; }
@@ -2825,7 +2823,7 @@ ${MADE_SCRIPT}
     const short = !!c.querySelector('.ask.short .slead');
     const was = bpeek.querySelector('[data-peek-input]');
     const typed = was ? { value: was.value, focused: document.activeElement === was, at: [was.selectionStart, was.selectionEnd] } : null;
-    bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .lg')?.innerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
+    bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .hx')?.outerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
       + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (machine ? '<span>·</span><span>' + esc(machine.textContent) + '</span>' : '') + '</div>'
       + (q ? '<div><h4>' + (short ? 'Where it stopped' : 'It is asking') + '</h4><div class="stop">' + q.innerHTML + '</div></div>' : '')
       + (answers ? '<div class="preply">' + (q ? '' : '<h4>Reply</h4>') + '<div class="opts"></div><label class="rin"><input data-peek-input aria-label="Reply" placeholder="Reply to ' + esc(c.dataset.title) + '" spellcheck="false" autocomplete="off"><kbd aria-hidden="true">↵</kbd></label><div class="asend" hidden></div></div>' : '')
@@ -3392,7 +3390,7 @@ ${MADE_SCRIPT}
       toggleFavorite(fav);
       return;
     }
-    // A listed card's ☆, the pinned card's logo or its ⋯ stars the session; every copy turns at once.
+    // ☆ stars the session; every copy of its card turns at once.
     const favLogo = e.target.closest('[data-favlogo]');
     if (favLogo) {
       e.preventDefault(); e.stopPropagation();
