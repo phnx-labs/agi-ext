@@ -200,4 +200,6 @@ test('a PR or ticket number in any form, and a state word, find a session', () =
   expect(paletteMatch(doc, 'wider idle')).toBe(3)
   expect(paletteMatch(doc, 'asks')).toBeNull()
   expect(paletteMatch({ ...doc, state: 'working' }, 'running')).toBe(3)
+  // Object's own keys are words like any other, never a state.
+  for (const q of ['constructor', '__proto__', 'tostring']) expect(paletteMatch(doc, q)).toBeNull()
 })

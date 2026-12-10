@@ -472,7 +472,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   window's tabs headed by the editor's icon and the workspace ("agi-ext 5"; owner, 2026-10-22
   1:01 PM). With the toggle off the panel is one list with no headers (`flatList`): the starred
   sessions on top, each once, in their order, then the rest by the sort, the ended last; a saved
-  `group: 'place'` reads as off (owner, 2026-12-10). The extension never names a topic. Group headers carry the icon, the name and a count; a colored dot only ever
+  `group: 'place'` reads as off (owner, 2026-12-10). Home's grid keeps one column per place with the toggle off, since a column is how it lays sessions out. The extension never names a topic. Group headers carry the icon, the name and a count; a colored dot only ever
   says an agent's state, never beside a machine or as a header's summary, and a working agent is its
   dot without the word (owner video, 2026-10-27 9:24 AM). There is no group of asks: a session that asks is
   a red card leading its own group, by urgency, then wait; then finished turns, then what

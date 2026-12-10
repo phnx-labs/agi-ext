@@ -19,7 +19,7 @@ const HERE = { device: 'zion', localHost: 'this-mac', workspace: 'agi-ext', edit
 const FOLDERS = ['/Users/me/src/agi-ext'];
 const HTML = renderPalette([
   { row: row('aaaaaaaa-1', { title: 'Body alignment', tabHere: true, tabIndex: 2 }), made: null, images: [{ uri: 'vscode-resource:/a.png', path: '/h/.agents/.history/attachments/a.png', label: 'a.png' }] },
-  { row: row('bbbbbbbb-2', { title: 'MCP server plan', phase: 'running', liveStatus: 'running' }), made: null, images: [] },
+  { row: row('bbbbbbbb-2', { title: 'MCP server plan', phase: 'running', liveStatus: 'running', branch: 'feat/zebra-stripes' }), made: null, images: [] },
   { row: row('cccccccc-3', { title: 'Old ended', phase: 'done', liveStatus: 'closed', recap: { text: 'Shipped it.', at: '' }, lastResponse: 'The Apps tab says none, so trying Intuit\'s older app dashboard.' }), made: null, images: [] },
   { row: row('99999999-9', { title: 'Rush pricing page', cwd: '/home/me/src/rush', lastResponse: 'Opened agents #282 for the pricing copy.' }), made: { prs: [{ label: 'agents #282', url: 'https://github.com/o/agents/pull/282' }], ticket: null, folders: [] }, images: [] },
 ], NOW, new Set(), HERE, FOLDERS);
@@ -136,6 +136,15 @@ test('a word only said in the session finds it and shows where; clearing gives t
   type('');
   expect($('.krow[data-title="Old ended"] .knote').textContent).toBe('Shipped it.');
   expect($('.krow[data-title="Old ended"] mark')).toBeNull();
+  // A match only in what the row does not draw (its branch) becomes its second line, marked.
+  type('zebra');
+  expect(shown()).toEqual(['MCP server plan']);
+  expect($('.krow[data-title="MCP server plan"] .knote mark.khit')!.textContent).toBe('zebra');
+  type('');
+  expect($('.krow[data-title="MCP server plan"] mark')).toBeNull();
+  // A word that is one of Object's own keys filters like any other instead of stopping the filter.
+  type('constructor');
+  expect(shown()).toEqual([]);
   key('Escape');
 });
 

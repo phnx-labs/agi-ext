@@ -2322,8 +2322,9 @@ export function paletteMatch(doc: { ids: string; title: string; text: string; sa
   const title = doc.title.toLowerCase();
   if (title.startsWith(q)) return 1;
   if (words.every((w) => title.includes(w))) return 2;
-  const states: Record<string, string[]> = { asks: ['asks', 'stuck'], ask: ['asks', 'stuck'], asking: ['asks', 'stuck'], running: ['working', 'waiting'], working: ['working', 'waiting'], waiting: ['waiting'], idle: ['idle', 'review'], ended: ['ended'], stuck: ['stuck'] };
-  const known = (w: string) => refs.includes(w) || (states[w] ?? []).includes(doc.state ?? '');
+  // A Map, so a typed word like "constructor" is no state rather than Object's own property.
+  const states = new Map<string, string[]>([['asks', ['asks', 'stuck']], ['ask', ['asks', 'stuck']], ['asking', ['asks', 'stuck']], ['running', ['working', 'waiting']], ['working', ['working', 'waiting']], ['waiting', ['waiting']], ['idle', ['idle', 'review']], ['ended', ['ended']], ['stuck', ['stuck']]]);
+  const known = (w: string) => refs.includes(w) || (states.get(w) ?? []).includes(doc.state ?? '');
   const hay = title + ' ' + doc.text.toLowerCase() + ' ' + doc.ids.toLowerCase();
   if (words.every((w) => hay.includes(w) || known(w))) return 3;
   const said = hay + ' ' + (doc.said ?? '').toLowerCase();
