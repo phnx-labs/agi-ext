@@ -1765,7 +1765,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fst i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .fst.t-ok { color: var(--r-ok); } .fst.t-warn { color: var(--r-warn); } .fst.t-bad, .card.u-high .fst.t-warn, .card.u-urgent .fst.t-warn { color: var(--r-bad); } .fst.t-quiet { color: var(--r-caption); }
   .card.front:not(.u-high):not(.u-urgent) > .top .fst.t-warn + .age.wait { color: var(--r-warn); }
-  .fst.t-ok i, .fc-doing i { animation: breathe 1.6s ease-in-out infinite; }
+  .fst.t-ok i, .fc-doing i { animation: heartbeat 1.4s ease-in-out infinite; }
   /* What it does now and the tool it runs, or its latest words, under the timeline. */
   .fc-doing { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--r-text); }
   .fc-doing i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-ok); transform: translateY(-1px); }
@@ -2103,15 +2103,15 @@ ${MADE_CSS}
   .pill i { background: var(--r-faint); } .pill i { width: 6px; height: 6px; border-radius: 50%; display: block; }
   .pill.solo { padding: 0 4px; border: 0; }
   .st-asks.pill { color: var(--r-warn); border-color: var(--r-warn); } .pill.st-asks i { background: var(--r-warn) !important; }
-  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: none !important; box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--r-ok); } .st-working.pill i { animation: breathe 1.6s ease-in-out infinite; }
+  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: heartbeat 1.4s ease-in-out infinite; }
   .st-stuck.pill { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-stuck i { background: var(--r-bad) !important; }
   .pill.st-review i { background: var(--r-info) !important; }
   /* A met goal that still asks reads as done: ✓ in the dot's place, no ring (owner, 2026-12-09 12:39 PM). */
   .pill.st-met i { background: var(--r-ok) !important; }
-  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: none; box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--r-ok); } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { display: none; }
+  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: var(--r-ok); animation: heartbeat 1.4s ease-in-out infinite; } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { display: none; }
   /* Waiting on its own work reads Running: green and breathing. */
   .st-waiting.pill { color: var(--r-ok); } .pill.st-waiting i { background: var(--r-ok) !important; }
-  .st-waiting.pill i { animation: breathe 1.6s ease-in-out infinite; }
+  .st-waiting.pill i { animation: heartbeat 1.4s ease-in-out infinite; }
   .fx { display: inline-flex; gap: 2px; flex: none; } .fx span { font-size: 10.5px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: var(--r-well); }
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
@@ -2144,6 +2144,7 @@ ${MADE_CSS}
   .pill.st-blocked { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-blocked i { background: var(--r-bad) !important; }
   .st-ended.pill { opacity: .8; }
   @keyframes breathe { 50% { opacity: .25; } }
+  @keyframes heartbeat { 0%, 100% { opacity: .3; transform: scale(.8); } 15% { opacity: 1; transform: scale(1.15); } 30% { opacity: .55; transform: scale(.95); } 45% { opacity: 1; transform: scale(1.1); } 70% { opacity: .3; transform: scale(.8); } }
   /* A card always shows the same preview; hover only reveals its icons, so nothing moves. */
   .card .ask, .card .line.said { margin-top: 5px; }
   .card .cstrip, .card .thumbs { margin-top: 6px; }
@@ -2371,7 +2372,7 @@ ${MADE_CSS}
   .kql { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
   .kql figure { margin: 0; text-align: center; max-width: 94vw; } .kql img { max-width: 94vw; max-height: 82vh; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .kql figcaption { color: #fff; font-size: 11.5px; margin-top: 6px; }
-  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .fst.t-ok i, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .chip.mi .pd-run, .fst.t-ok i, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
 </style>
 </head>
 <body${board ? ' class="board"' : ''}>
