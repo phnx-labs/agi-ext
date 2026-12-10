@@ -221,8 +221,8 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   const [lead, ...rest] = g.items as [MadeItem, ...MadeItem[]];
   const icon = (i: MadeItem) => `<span class="mic">${iconOf(i)}${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}</span>`;
   const label = (i: MadeItem) => (i.kind === 'pr' ? `<span class="mn${i.word === 'Closed' ? ' closed' : ''}">${escapeHtml(i.label)}</span>` : `<span class="mt">${escapeHtml(i.label)}</span>`);
-  // A PR chip says its state with the cards' dots, no word: solid green merged, a green ring while
-  // checks run, solid red when it needs a fix, gray otherwise, a closed one's number struck; a
+  // A PR chip says its state with the cards' dots, no word: solid green merged, a green heartbeat
+  // while checks run, solid red when it needs a fix, gray otherwise, a closed one's number struck; a
   // ready one keeps its merge ring. The word is on the hover and in the ▾ list (owner, 2026-12-09).
   const look = (w: string) => (w === 'Merged' ? 'merged' : w === 'Checks running' ? 'run' : ['Failing', 'Conflicts', 'Changes requested'].includes(w) ? 'fix' : w === 'Closed' ? 'closed' : 'open');
   const word = (i: MadeItem) => (i.word ? `<span class="mw${i.tone ? ` pr-${i.tone}` : ''}">${escapeHtml(i.word)}</span>` : '');
