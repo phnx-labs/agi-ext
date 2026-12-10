@@ -1257,3 +1257,11 @@ test('copy keeps a real message that only starts like a status, and says how man
   expect(brief).toContain('- r #9: https://github.com/o/r/pull/9\n- and 2 more\n')
   expect(brief).not.toContain('pull/10')
 })
+
+test('a session with no transcript is a gray dot with its words on hover, listed and pinned, never a long pill (owner, 2026-12-09 4:22 PM)', () => {
+  const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'unknown', tabHere: true, tabIndex: 1 })
+  expect(card(s)).toContain('<span class="pill st-unknown solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
+  const pinned = renderSessions([s], NOW, { selectedId: null, frontId: 'u', here: HERE, prefs: prefs() })
+  expect(pinned).toContain('<span class="fst t-quiet" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
+  expect(pinned).not.toContain('Running · no transcript')
+})

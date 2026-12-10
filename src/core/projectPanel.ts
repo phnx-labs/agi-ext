@@ -1262,7 +1262,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const vchip = verdictChipHtml(verdict);
   // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
   // Asks and Idle are their dots too: the tint already says it, the word only took room (owner, 2026-12-09 9:02, 9:10 AM).
-  const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle');
+  // No transcript is a gray dot too, its words on hover (owner, 2026-12-09 4:22 PM: "too long").
+  const dotOnly = !opts.blocked && (state === 'working' || state === 'waiting' || state === 'asks' || state === 'idle' || state === 'unknown');
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
   const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
     : metAsk ? (cards.state ? `<span class="pill st-met solo" title="${escapeHtml(`Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim())}" role="img" aria-label="Goal met"><i></i></span>` : '')
@@ -1365,6 +1366,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const stateWord = !cards.state || state === 'ended' ? ''
       : running ? `<span class="fst t-ok" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
       : state === 'asks' ? '<span class="fst t-warn">Asks</span>'
+      : state === 'unknown' && !opts.blocked ? `<span class="fst t-quiet" title="${escapeHtml(word)}" role="img" aria-label="${escapeHtml(word)}"><i></i></span>`
       : `<span class="fst t-${done ? done.tone : opts.blocked || state === 'stuck' ? 'bad' : 'quiet'}"${done ? ` title="${escapeHtml(done.why)}"` : ''}>${escapeHtml(done ? done.word : word)}</span>`;
     const frontAge = doing && cards.age && turnAt > 0 ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
     // The question while it asks leads; otherwise what it is doing and the
