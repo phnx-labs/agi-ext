@@ -176,7 +176,7 @@ export function onDidChangePagePanel(listener: (url: string | undefined) => void
 
 /** The page the panel shows beside the front agent, if any. */
 export function pageBeside(): string | undefined {
-  return ours && ours.key === front ? ours.url : undefined;
+  return ours && ours.key === tabFront ? ours.url : undefined;
 }
 
 function syncActive(): void {
@@ -197,7 +197,8 @@ function sync(): void {
 
 function noteFront(t: PageOwner | undefined): void {
   front = keyOf(t);
-  if (restore && front) { state.show(front, restore); restore = undefined; }
+  // A restart's page is the first agent tab's, never a card's session elsewhere.
+  if (restore && front && !(t && 'sessionId' in t)) { state.show(front, restore); restore = undefined; }
   noteColumn();
 }
 
@@ -377,6 +378,17 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
       if (!e.affectsConfiguration('agents.links.tabs') || placement() === placed) return;
       placed = placement();
       void movePagePanel();
+    }),
+    // A session whose card opened pages now has a tab here: its pages are that tab's.
+    terminals.onSessionBindingChanged(() => {
+      for (const e of terminals.getAllTerminals()) {
+        const from = e.sessionId ? `session:${e.sessionId}` : undefined;
+        if (!from || state.count(from) === 0) continue;
+        state.adopt(from, e.id);
+        if (front === from) front = e.id;
+        if (ours?.key === from) ours.key = e.id;
+      }
+      sync();
     }),
     vscode.window.onDidCloseTerminal((t) => {
       const key = keyOf(t);

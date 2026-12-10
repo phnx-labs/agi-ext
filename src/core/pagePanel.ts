@@ -57,6 +57,17 @@ export class PagePanelState {
     }
   }
 
+  /** Moves every page of `from` to the end of `to`'s list, the one `from` showed becoming `to`'s
+   *  current page; `from` is forgotten. A session whose card opened pages gets a tab here. */
+  adopt(from: string, to: string): void {
+    const pages = this.byTab.get(from);
+    if (!pages) return;
+    const current = pages.urls[pages.at];
+    for (const url of pages.urls) this.show(to, url);
+    if (current) this.show(to, current);
+    this.byTab.delete(from);
+  }
+
   /** Forgets a tab that closed. */
   forget(tab: string): void {
     this.byTab.delete(tab);
