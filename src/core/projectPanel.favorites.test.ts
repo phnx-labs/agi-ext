@@ -29,11 +29,11 @@ const ids = (html: string) => [...html.matchAll(/class="card [^"]*"[^>]*data-ses
 test('every card stars with one click on ☆ left of its state, shown on hover and kept once starred, and unstars on the next; the logo is only the logo; a favorite leads the list under the pinned card, still in its own group (owner, 2026-12-09 4:00 PM)', () => {
   const plain = draw()
   const listed = sectionOf(plain, 'here')
-  expect(listed).toMatch(/<\/button><button class="act fav" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><\/span><span class="pill st-idle solo"/)
+  expect(listed).toMatch(/<\/button><\/span><span class="rt"><button class="act fav" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="ra">[\s\S]*?<\/span><span class="pill st-idle solo"/)
   // The star is said once: no logo button, no ★ after the title or on the logo, and no ⋯ item, the pinned card included.
   expect(plain).not.toContain('class="lg')
   expect(plain).not.toContain('>Add to Favorites</button>')
-  expect(plain.slice(0, plain.indexOf('data-group="here"'))).toMatch(/<span class="sr">Idle<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="front" aria-pressed="false"/)
+  expect(plain.slice(0, plain.indexOf('data-group="here"'))).toMatch(/<span class="sr">Idle<\/span><span class="cpw"><button class="act cpy"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav" data-favlogo="front" aria-pressed="false"/)
   expect(plain).not.toContain('class="star')
   expect(plain).not.toContain('data-group="favorites"')
   const html = draw({ favorites: ['starred', 'asker'] })
@@ -46,8 +46,8 @@ test('every card stars with one click on ☆ left of its state, shown on hover a
   expect(favs).toContain('<b>Favorites</b> <span class="n">2</span>')
   // A group header is its icon, name and count; no row of colored dots (owner video, 2026-10-27 9:24 AM).
   expect(html).not.toContain('class="dots"')
-  // An ask leads, as in every group; a copy asks with its question only, so its answers exist once.
-  expect(ids(favs)).toEqual(['asker', 'starred'])
+  // Favorites keep the order they were starred or dragged into (owner, 2026-12-09); a copy asks with its question only, so its answers exist once.
+  expect(ids(favs)).toEqual(['starred', 'asker'])
   expect(favs).toContain('Ship it?')
   expect(favs).not.toContain('data-choice')
   expect(ids(sectionOf(html, 'here'))).toEqual(['asker', 'front', 'starred'])
@@ -158,10 +158,12 @@ test('an ended card is its title, age and words: no pill, no ☆, how long it ra
   expect(html).toContain('<div class="ended-x"><button class="rsm" data-act="resume">')
   const top = html.slice(html.indexOf('class="top"'), html.indexOf('</div>', html.indexOf('class="top"')))
   expect(top).not.toContain('class="acts"')
+  // ▶ sits on the last row before the machine; a listed card has no ⋯.
   const acts = html.slice(html.indexOf('<span class="acts">'), html.indexOf('class="hst"'))
   expect(acts).toContain('data-act="resume"')
   expect(acts).not.toContain('class="cmore')
   expect(html.indexOf('<span class="acts">')).toBeGreaterThan(html.indexOf('class="cbot"'))
+  expect(html).not.toContain('class="cmore')
   // A favorite that ended keeps ★ so it can be unstarred.
   expect(card(['gone'])).toContain('data-favlogo="gone" aria-pressed="true"')
 })
