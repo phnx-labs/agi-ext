@@ -7,9 +7,11 @@ mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const css = shell('vscode-webview:').match(/<style[^>]*>([\s\S]*?)<\/style>/)![1]!;
 const plainCss = css.replace(/\/\*[\s\S]*?\*\//g, '');
-const rules = [...plainCss.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sels: m[1]!.split(',').map((x) => x.trim()), body: m[2]! }));
+// A selector list split on its top-level commas, never those inside :is(…).
+const split = (list: string) => { const out: string[] = []; let depth = 0, cur = ''; for (const ch of list) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && !depth) { out.push(cur.trim()); cur = ''; } else cur += ch; } return [...out, cur.trim()]; };
+const rules = [...plainCss.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sels: split(m[1]!), body: m[2]! }));
 const reduced = [...plainCss.matchAll(/@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)].map((m) => m[1]!).join(' ');
-const rule = (sel: string) => [...plainCss.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1]!.split(',').some((s) => s.trim() === sel)).map((m) => m[2]!).join(';');
+const rule = (sel: string) => [...plainCss.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => split(m[1]!).includes(sel)).map((m) => m[2]!).join(';');
 
 test('rule 1: working is a solid green dot that beats like a heart, with no ring; done is the same green, still', () => {
   expect(rule('.st-working.pill i')).toContain('animation: heartbeat');
@@ -29,7 +31,13 @@ test('rule 4: the dots, a new ask\'s glow and the clicked ring all stop under pr
 });
 
 test('rule 2: hover reveals icons in a slot they always hold, so the title never changes width', () => {
-  expect(rule('.top .hov > *')).toContain('visibility: hidden');
-  expect(rule('.top .hov > *')).not.toContain('display: none');
-  expect(css).not.toMatch(/:hover[^{}]*\.top \.hov[^{}]*\{[^}]*display:/);
+  // ⧉ (and ↗ or ▶ on a title-row-only card) before the three slots, and ☆ in the star's slot.
+  for (const sel of ['.top .cpw > *', '.rt .fav:not(.on)']) {
+    expect(rule(sel)).toContain('visibility: hidden');
+    expect(rule(sel)).not.toContain('display');
+  }
+  // Nothing on a listed card's title row toggles display on hover.
+  const hovered = rules.filter((r) => r.sels.some((x) => /:hover/.test(x) && /\.top \.cpw|\.rt /.test(x)));
+  expect(hovered.length).toBeGreaterThan(0);
+  for (const r of hovered) expect(r.body).not.toMatch(/display\s*:/);
 });
