@@ -1355,7 +1355,6 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // A blocked post outranks both (the card is red), so it reads Blocked.
     const running = (state === 'working' || state === 'waiting') && !opts.blocked;
     const doing = running && state === 'working';
-    const done = state === 'idle' && cards.verdict && !opts.blocked ? verdictChipOf(state, s.doneVerdict) : null;
     const frontAge = doing && cards.age && turnAt > 0 ? `<span class="age run" data-since="${turnAt}" title="${escapeHtml(ageTip)}">${agoWords(Math.max(0, now - turnAt))}</span>` : age;
     // The question while it asks leads; otherwise what it is doing and the
     // tool it runs while it works (whatever Settings > Command says for listed cards), else its
@@ -2230,8 +2229,10 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const app = where ? `<span class="kapp${reach === 'none' ? ' far' : ''}" title="${escapeHtml(place.kind === 'window' ? `${where} window` : where)}" role="img" aria-label="${escapeHtml(where)}">${placeIcon(place, here)}</span>` : '';
     const star = `<button class="kstar" data-fav="${escapeHtml(s.sessionId)}" aria-pressed="${fav}" title="${fav ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${fav ? 'Remove from Favorites' : 'Add to Favorites'}">${fav ? '★' : '☆'}</button>`;
     // Its state is the cards' dot, the word on hover (owner, 2026-12-09); an ended row is dimmed, "Ended" on its age's hover.
-    const look = dotLookOf(state, { urgent: ['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null)), done: state === 'idle' && verdictChipOf(state, s.doneVerdict, s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null)?.tone === 'ok' });
-    const dot = state === 'ended' ? '' : `<span class="pill st-${look} solo" title="${escapeHtml(SESSION_STATE_WORD[state])}" role="img" aria-label="${escapeHtml(SESSION_STATE_WORD[state])}"><i></i></span>`;
+    const verdict = state === 'idle' ? verdictChipOf(state, s.doneVerdict, s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null) : null;
+    const look = dotLookOf(state, { urgent: ['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null)), done: verdict?.tone === 'ok' });
+    const stateWords = verdict?.why ?? SESSION_STATE_WORD[state];
+    const dot = state === 'ended' ? '' : `<span class="pill st-${look} solo" title="${escapeHtml(stateWords)}" role="img" aria-label="${escapeHtml(stateWords)}"><i></i></span>`;
     // Opened in place by Enter when its agent runs where nothing here can bring it forward.
     const inPlace = reach === 'none' && far && state !== 'ended'
       ? `<div class="kopen" hidden><p>Running in ${escapeHtml(far)} with no tab here, so ⌘K answers it here and never resumes it.</p>${paletteAsk(s)}</div>` : '';

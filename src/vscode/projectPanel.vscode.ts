@@ -2104,7 +2104,7 @@ ${MADE_CSS}
   .pill.st-review i { background: var(--r-info) !important; }
   /* A met goal that still asks reads as done: ✓ in the dot's place, no ring (owner, 2026-12-09 12:39 PM). */
   .pill.st-met i { background: var(--r-ok) !important; }
-  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: var(--r-ok); animation: heartbeat 1.4s ease-in-out infinite; } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { display: none; }
+  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: var(--r-ok); animation: heartbeat 1.4s ease-in-out infinite; } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { width: 0; height: 0; margin: 0; }
   /* Waiting on its own work reads Running: green and breathing. */
   .fx { display: inline-flex; gap: 2px; flex: none; } .fx span { font-size: 10.5px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: var(--r-well); }
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
