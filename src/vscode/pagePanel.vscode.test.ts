@@ -139,6 +139,7 @@ mock.module('vscode', () => vscodeDouble({
 
 const panel = await import('./pagePanel.vscode');
 const terminals = await import('./terminals.vscode');
+const { openWebviewUrl } = await import('./webviewSecurity');
 
 const PLAN = 'https://share.getrush.ai/muqsit/plan';
 const PR = 'https://github.com/me/agi-ext/pull/257';
@@ -515,6 +516,30 @@ describe('the page panel floating over the agent', () => {
     expect(panel.pageBeside()).toBe(PLAN);
     // Focusing the agent behind the overlay would close it, so the page keeps focus.
     expect(refocused).toEqual([]);
+  });
+
+  test('a link on any card floats like the pinned card\'s: a listed card\'s agent, and a session with no tab here', async () => {
+    terminals.setSessionId(agentB, 'sess-b');
+    // Agent A is in front; the link is on agent B's listed card.
+    await openWebviewUrl(PR, false, panel.cardPageOwner('sess-b'));
+    await settle();
+    expect(floated.map((f) => f.group)).toEqual([-4]);
+    expect(opened).toEqual([]);
+    expect(shown()).toEqual([PR]);
+    // A remote or ended session's card opens in the same overlay, as that session's own list.
+    await openWebviewUrl(TICKET, false, panel.cardPageOwner('remote-1'));
+    await settle();
+    expect(floated.map((f) => f.group)).toEqual([-4, -4]);
+    expect(opened).toEqual([]);
+    expect(shown()).toEqual([TICKET]);
+    expect(contexts.get('agents.pagePanel.pages')).toBe(1);
+    // Agent B keeps its page: in front, ⌘D shows it.
+    await commands.get('agents.pagePanel.hide')!();
+    front(tabB, agentB);
+    await settle();
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([PR]);
+    await commands.get('agents.pagePanel.hide')!();
   });
 
   test('more pages cycle in the same overlay with ⌥↑ ⌥↓, and the status bar says which one shows', async () => {

@@ -136,7 +136,8 @@ test('a PR chip or a card rings and stays busy until the host\'s answer, with no
   const pr = $$('[data-group="here"] .card[data-session="b"] [data-url]')[0];
   sent.length = 0;
   pr.click();
-  expect(sent).toEqual([{ type: 'open', url: 'https://github.com/me/x/pull/12', external: false, pinned: false }]);
+  // A listed card's link is its session's, so it opens where the pinned card's would (owner video, 2026-12-09 3:59 PM).
+  expect(sent).toEqual([{ type: 'open', url: 'https://github.com/me/x/pull/12', external: false, sessionId: 'b' }]);
   expect(rang.at(-1)).toBe(pr);
   const page = $$('[data-group="here"] .card[data-session="b"] [data-artifact]')[0];
   page.click();
@@ -218,13 +219,13 @@ test('a listed card dragged onto another topic\'s section asks agents-cli to mov
   expect(hnote.textContent).toContain('Can\'t reach yosemite-s1');
 });
 
-test('a link on the pinned card is the front agent\'s (pinned), and the page beside it stays marked through redraws', () => {
+test('a link on the pinned card is its session\'s, and the page beside it stays marked through redraws', () => {
   const drawB = () => renderSessions(rows, NOW, { selectedId: 'b', frontId: 'b', here: HERE, prefs: DEFAULT_SESSION_PREFS, favorites: new Set(), madeFor });
   deliver({ type: 'html', tab: 'sessions', html: drawB() });
   const pr = $('.front-pin .fc-made [data-url]');
   sent.length = 0;
   pr.click();
-  expect(sent).toEqual([{ type: 'open', url: 'https://github.com/me/x/pull/12', external: false, pinned: true }]);
+  expect(sent).toEqual([{ type: 'open', url: 'https://github.com/me/x/pull/12', external: false, sessionId: 'b' }]);
   deliver({ type: 'beside', url: 'https://github.com/me/x/pull/12' });
   expect($$('.front-pin .beside').length).toBeGreaterThan(0);
   expect($$('[data-group="here"] .beside')).toHaveLength(0);

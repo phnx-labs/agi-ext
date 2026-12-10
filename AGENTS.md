@@ -136,8 +136,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   It is one built-in browser tab right of the front agent tab (`agents.links.tabs` `beside`, the
   default) or below it (`below`: a group `workbench.action.newGroupBelow` makes from the
   agent's, closed with the page), opened with `openBrowserTab` (`preserveFocus`), or floating
-  over it (`floating`), showing a page that tab's own link or its pinned card opened; each agent
-  tab's pages are `PagePanelState` (`src/core/pagePanel.ts`), in this window's memory only. It
+  over it (`floating`), showing a page that tab's own link or any card of its session opened
+  (pinned, listed, Home, ⌘K or the Active Session sidebar: the page's `sessionId`, resolved by
+  `cardPageOwner`); each agent tab's pages, and those of a session with no tab here, are
+  `PagePanelState` (`src/core/pagePanel.ts`), in this window's memory only. It
   follows the front tab (`onDidChangeFrontTab`) and, beside or below, never takes focus.
   Floating is the editor's modal editor, reached only through `_workbench.open` with group -4
   and a `vscode-browser:` resource, since `openBrowserTab` takes no such column; the overlay

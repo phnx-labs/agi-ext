@@ -12,7 +12,7 @@ import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
 import { madeShelf, requestImageThumbs, sessionCardFields } from '../core/sessionCardFields';
 import { frontTerminal, onDidChangeFrontTab, terminalTabNumbers } from './frontTab.vscode';
-import { onDidChangePagePanel, pageBeside } from './pagePanel.vscode';
+import { cardPageOwner, onDidChangePagePanel, pageBeside } from './pagePanel.vscode';
 import { normalizeHost } from '../shared/project';
 import type { RemoteSession } from '../core/remoteSessions';
 import { sessionStreamDemand } from '../monitor/sessionDemand';
@@ -126,7 +126,7 @@ const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attach
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; pinned?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
 }
 
 interface TabState {
@@ -177,8 +177,8 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'tab' && typeof msg.tab === 'string' && (TABS as readonly string[]).includes(msg.tab)) void this.show(msg.tab as TabId);
       // The Sessions tab: the card under the pointer is the panel's pinned card until the pointer leaves.
       else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined);
-      // A link on the pinned card is the front agent's: it opens in the page panel beside it.
-      else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true, msg.pinned === true ? frontTerminal() : undefined));
+      // A link on any card (pinned, listed, ⌘K, Home) is its session's: it opens in the page panel.
+      else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true, cardPageOwner(msg.sessionId)));
       // The Sessions tab's rail: an open page comes forward in the built-in browser.
       else if (msg.type === 'page' && typeof msg.url === 'string') opened(frontOpenPage(msg.url));
       // Home's pinned and recent pages open in the built-in browser; ☆ pins one, ✕ unpins it.
@@ -3298,6 +3298,12 @@ ${MADE_SCRIPT}
   // 'opened', so nothing silently waits (owner video, 2026-10-19 12:58 AM); no words.
   // The ring is a Web Animation, not a class: the redraw a click causes rewrites the card's
   // classes, and an animation on the node outlives that.
+  // The session a link belongs to: its card, a ⌘K row or a Home artifact tile. The host opens
+  // the link with that session's agent, in the page panel when Settings puts pages there.
+  function linkSession(el) {
+    const owner = el.closest('[data-session], [data-art-session]');
+    return owner ? owner.dataset.session || owner.dataset.artSession : undefined;
+  }
   function opening(el) {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && el.animate) el.animate([
       { boxShadow: '0 0 0 0 color-mix(in srgb, var(--r-gold-line) 70%, transparent)' },
@@ -3426,7 +3432,7 @@ ${MADE_SCRIPT}
     }
     // The pinned card's Made shelf: a PR opens on GitHub, a ticket in Issues; files open below.
     const shelfLink = e.target.closest('.fc-made [data-url], .fc-made [data-ticket]');
-    if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, pinned: !!shelfLink.closest('.front-pin') }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
+    if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(shelfLink) }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
     const tab = e.target.closest('.tab');
     if (tab) { choose(tab.dataset.tab); return; }
     // The project button: its menu lists every Linear project (read when it opens).
@@ -3580,7 +3586,7 @@ ${MADE_SCRIPT}
     const page = e.target.closest('[data-page]');
     if (page) { e.preventDefault(); opening(page); vscode.postMessage({ type: 'page', url: page.dataset.page }); return; }
     const a = e.target.closest('a');
-    if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, pinned: !!a.closest('.front-pin') }); return; }
+    if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(a) }); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, reopens it the same way: the tab joins the agent still running.
@@ -4016,7 +4022,7 @@ ${MADE_SCRIPT}
     const ql = e.target.closest('[data-ql]');
     if (ql) { e.preventDefault(); kql.querySelector('img').src = ql.dataset.ql; kql.querySelector('figcaption').textContent = ql.dataset.name + ' \u00b7 attached by you \u00b7 space or esc closes'; kql.hidden = false; return; }
     const url = e.target.closest('[data-url]');
-    if (url) { e.preventDefault(); opening(url); kclose(); vscode.postMessage({ type: 'open', url: url.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
+    if (url) { e.preventDefault(); opening(url); kclose(); vscode.postMessage({ type: 'open', url: url.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(url) }); return; }
     const art = e.target.closest('[data-artifact]');
     if (art && row) { e.preventDefault(); opening(art); kclose(); vscode.postMessage({ type: 'artifact', sessionId: row.dataset.session, host: row.dataset.host, path: art.dataset.artifact }); return; }
     if (row) kpick(row);

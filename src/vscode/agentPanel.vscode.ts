@@ -38,6 +38,7 @@ import { BUILT_IN_AGENTS } from '../core/agents';
 import { getExpandedAgentName } from '../core/utils';
 import { harnessLogoCss } from './theme.vscode';
 import { openWebviewUrl } from './webviewSecurity';
+import { cardPageOwner } from './pagePanel.vscode';
 import { getNonce } from './htmlReader';
 import { todoProgressFromItems, type TodoProgress } from '../core/session.activity';
 import type { PullRequestRef } from '../core/panel.helpers';
@@ -539,7 +540,8 @@ class AgentPanelProvider implements vscode.WebviewViewProvider {
         return;
       case 'openUrl':
         if (typeof msg.url === 'string') {
-          openWebviewUrl(msg.url, msg.external === true);
+          // The sidebar shows one session; its links open with that session's agent.
+          openWebviewUrl(msg.url, msg.external === true, cardPageOwner(this.snapshot.fullSessionId));
         }
         return;
       case 'openSourceControl':
