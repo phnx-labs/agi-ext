@@ -72,11 +72,11 @@ test('a listed card has no ⋯: ⧉ copies its handoff, session id included, and
   deliver({ type: 'html', tab: 'sessions', html: draw() });
   expect(document.querySelector('.card .cmore')).toBeNull();
   sent.length = 0;
-  click('.card[data-session="a"] .top .hov [data-copy]');
+  click('.card[data-session="a"] .top .cpw [data-copy]');
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ type: 'copy' });
   expect((sent[0] as { text: string }).text).toContain('Session a');
-  expect(el('.card[data-session="a"] .top .hov [data-copy]').classList.contains('copied')).toBe(true);
+  expect(el('.card[data-session="a"] .top .cpw [data-copy]').classList.contains('copied')).toBe(true);
   expect(el('.hnote').hidden).toBe(true);
 });
 
@@ -130,7 +130,7 @@ test("filtering hides cards, never a matching card's icons; each tab's words com
   const box = el('.hfind [data-find]') as unknown as HTMLInputElement;
   box.value = 'a';
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
-  const icons = el('.card[data-session="a"] .top .hov');
+  const icons = el('.card[data-session="a"] .top .cpw');
   expect(icons.style.display).toBe('');
   // Review has no words: no field; back on Sessions the words and the field return.
   deliver({ type: 'choose', tab: 'prs' });

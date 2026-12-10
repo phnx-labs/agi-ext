@@ -308,8 +308,8 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // The tint says the state; Settings > State off leaves the word to screen readers. The title row
   // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
-  // The title row ends in three slots, ☆, the age (⋯ over it on hover) and the dot; ⧉ shows on hover just before them (approved prototype, 2026-12-09).
-  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="ra"><span class="age"[^>]*>22m<\/span><details class="cmore">[\s\S]*?<\/details><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/span><\/div>/)
+  // The title row ends in three slots, ☆, the age and the dot; ⧉ keeps its slot just before them, seen on hover (approved prototype, 2026-12-09).
+  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="ra"><span class="age"[^>]*>22m<\/span><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/span><\/div>/)
   expect(html).not.toMatch(/<span class="acts">[^]*?data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')

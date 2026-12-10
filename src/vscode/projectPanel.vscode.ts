@@ -2116,10 +2116,10 @@ ${MADE_CSS}
   .cbot .acts { align-self: center; margin-block: -8px; }
   /* ⧉ (and ↗ or ▶ on a card with no last row) keep their slot before the three at rest, unseen, so a hover never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly"). */
   .top .cpw { display: flex; flex: none; gap: 0; } .top .cpw > * { visibility: hidden; } .card:is(:hover, :focus-within) .top .cpw > * { visibility: visible; }
-  /* Three fixed slots end every title row, the pinned card's and ⌘K's too: ☆ or ★, the age (⋯ in its place on hover), and the dot at the right edge, so every dot lines up in one column (approved prototype, 2026-12-09). */
+  /* Three fixed slots end every title row, the pinned card's and ⌘K's too: ☆ or ★, the age (the pinned card's ⋯ in its place on hover), and the dot at the right edge, so every dot lines up in one column (approved prototype, 2026-12-09). */
   .top .rt { display: grid; grid-template-columns: var(--slot-star) var(--slot-age) var(--slot-dot); align-items: center; justify-items: center; flex: none; margin-right: -4px; }
   .rt .ra { display: grid; justify-items: end; align-items: center; width: 100%; } .rt .ra > * { grid-area: 1 / 1; }
-  .rt .ra .cmore { visibility: hidden; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra .cmore { visibility: visible; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra .age { visibility: hidden; }
+  .rt .ra .cmore { visibility: hidden; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra .cmore { visibility: visible; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra:has(.cmore) .age { visibility: hidden; }
   .rt .pill.solo { padding: 0; } .rt .pill i, .kmeta .pill i { width: 7px; height: 7px; }
   /* Glyphs a third smaller than before, each still a 22 px click target (owner video, 2026-12-09 0:30). */
   .rt .act, .top .cpw .act { width: 22px; height: 20px; } .rt .cmore > summary { font-size: 12px; letter-spacing: 1px; } .top .cpw .act .ic { width: 12px; height: 12px; }
