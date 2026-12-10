@@ -520,12 +520,27 @@ describe('the page panel floating over the agent', () => {
 
   test('a link on any card floats like the pinned card\'s: a listed card\'s agent, and a session with no tab here', async () => {
     terminals.setSessionId(agentB, 'sess-b');
-    // Agent A is in front; the link is on agent B's listed card.
+    // Agent A, in front, has a page of its own from its pinned card.
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    await commands.get('agents.pagePanel.hide')!();
+    floated.length = 0;
+    // The link is on agent B's listed card.
     await openWebviewUrl(PR, false, panel.cardPageOwner('sess-b'));
     await settle();
     expect(floated.map((f) => f.group)).toEqual([-4]);
     expect(opened).toEqual([]);
     expect(shown()).toEqual([PR]);
+    // The editor reports agent A's tab again (the overlay was the active editor a moment): the
+    // front tab did not change, so B's page stays and A's never replaces it.
+    const page: FakeTab = { label: PR, input: {} };
+    group.activeTab = page;
+    emit('tabs');
+    group.activeTab = tabA;
+    emit('tabs');
+    await settle();
+    expect(shown()).toEqual([PR]);
+    expect(floated).toHaveLength(1);
     // A remote or ended session's card opens in the same overlay, as that session's own list.
     await openWebviewUrl(TICKET, false, panel.cardPageOwner('remote-1'));
     await settle();
