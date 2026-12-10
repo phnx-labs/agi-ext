@@ -11,7 +11,7 @@
 //   running                                                  -> working  (Running)
 //   closed, or the process is gone (orphaned, crashed,
 //     abandoned, failed): nothing about whether it succeeded -> ended    (Ended)
-//   unknown: alive, no transcript the CLI could read          -> unknown  (Running · no transcript)
+//   unknown: alive, no transcript the CLI could read          -> unknown  (No transcript)
 
 export type SessionStateKey = 'asks' | 'stuck' | 'review' | 'idle' | 'working' | 'waiting' | 'ended' | 'unknown';
 
@@ -145,7 +145,7 @@ export const SESSION_STATE_WORD: Record<SessionStateKey, string> = {
   idle: 'Idle',
   working: 'Running',
   waiting: 'Running',
-  unknown: 'Running · no transcript',
+  unknown: 'No transcript',
   ended: 'Ended',
 };
 

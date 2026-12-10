@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.491] - 2026-12-09
+
+- A session agents-cli sees running but whose transcript it cannot read is a gray dot on its
+  card, in the list, on Home and on the pinned card, instead of the long "Running · no
+  transcript" pill. Hover the dot for "No transcript"; ⌘K says "No transcript" too.
+
 ## [0.9.490] - 2026-12-09
 
 - ☆ shows only while you hover a card, beside ⧉, and stays as a gold ★ once the session is
