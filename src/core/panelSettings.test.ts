@@ -44,7 +44,7 @@ test('In the header: Review on, the rest off until checked (owner, 2026-11-05 2:
   expect(DEFAULT_CARD_SETTINGS.made).toBe('chips')
   expect(applyPanelSetting(base, 'cards.made', 'previews')?.cards?.made).toBe('previews')
   expect(applyPanelSetting(base, 'cards.made', 'tiles')).toBeNull()
-  const html = renderPanelSettings({ settings: { ...base, header: { prs: false, search: true } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: { view: 'compact', sort: 'name', group: 'place', ended: '25', sections: 'order', ordered: true } })
+  const html = renderPanelSettings({ settings: { ...base, header: { prs: false, search: true } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: { view: 'compact', sort: 'name', group: 'off', ended: '25', sections: 'order', ordered: true } })
   expect(html).toContain('<input type="checkbox" data-setting="header.prs">')
   expect(html).toContain('<input type="checkbox" data-setting="header.search" checked>')
   for (const k of ['lead', 'tickets', 'sort', 'pick']) expect(html).toContain(`<input type="checkbox" data-setting="header.${k}">`)
@@ -52,7 +52,7 @@ test('In the header: Review on, the rest off until checked (owner, 2026-11-05 2:
   expect(html).toContain('<option value="name" selected>Name</option>')
   expect(html).toContain('data-setting="list.view"')
   expect(html).toContain('data-setting="list.group"')
-  expect(html).toContain('<option value="place" selected>By where it runs</option>')
+  expect(html).toContain('<option value="off" selected>Off</option>')
   // Ended is a Settings choice (owner, 2026-11-16 2:44 AM), and a moved order can be reset.
   expect(html).toMatch(/data-setting="list\.ended"[^>]*>.*<option value="25" selected>Last 25<\/option>/)
   expect(html).toContain('<button class="rbtn" data-reset-order>Reset</button>')
