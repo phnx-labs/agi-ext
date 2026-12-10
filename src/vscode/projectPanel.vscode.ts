@@ -3968,22 +3968,28 @@ ${MADE_SCRIPT}
   function khighlight(r, t, q) {
     const words = t === null ? [] : paletteWords(q).filter((w) => w.length > 1 || /[0-9]/.test(w));
     let n = r.querySelector('.knote');
-    // The second line shows what was said, marked, only when that is where it matched.
-    const cut = t === 4 ? saidSnippet(r.dataset.said || '', q) : null;
-    if (cut) {
-      if (!n) { n = document.createElement('span'); n.className = 'knote'; r.insertBefore(n, r.querySelector('.kopen')); }
-      if (n.dataset.was === undefined) n.dataset.was = n.dataset.plain ?? n.textContent;
-      n.classList.add('why');
-      n.dataset.plain = cut.before + cut.hit + cut.after;
-    } else if (n && n.dataset.was !== undefined) {
+    if (n && n.dataset.was !== undefined) {
       n.dataset.plain = n.dataset.was; delete n.dataset.was; n.classList.remove('why');
       if (!n.dataset.plain) { n.remove(); n = null; }
     }
+    let shown = false;
     for (const el of r.querySelectorAll('.kt, .chip .mn, .chip .kc, .knote')) {
       const hit = kmarkText(el, words);
+      shown = shown || hit;
       const chip = el.closest('.chip');
       if (chip && hit) { const strip = chip.parentElement; strip.scrollLeft = Math.max(0, chip.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
     }
+    // Matched in text the row does not show (what was said, a branch, a path): that piece is its
+    // second line, marked the same way; nothing says why in words.
+    if (shown || !words.length || (t !== 3 && t !== 4)) return;
+    const typed = words.join(' ');
+    const cut = saidSnippet(r.dataset.said || '', typed) || saidSnippet(r.dataset.text || '', typed);
+    if (!cut) return;
+    if (!n) { n = document.createElement('span'); n.className = 'knote'; r.insertBefore(n, r.querySelector('.kopen')); }
+    n.dataset.was = n.dataset.plain ?? n.textContent;
+    n.classList.add('why');
+    n.dataset.plain = cut.before + cut.hit + cut.after;
+    kmarkText(n, words);
   }
   // The strip's fades say which side holds more.
   function kfade(strip) {
