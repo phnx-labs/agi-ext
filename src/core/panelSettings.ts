@@ -58,7 +58,7 @@ const CARD_PART_ROWS: Record<(typeof CARD_PARTS)[number], { label: string; sub: 
 /** What Sessions lists under the pinned card. */
 const LIST_PART_ROWS: Record<(typeof LIST_PARTS)[number], { label: string; sub: string }> = {
   list: { label: 'Show the session list', sub: 'Off leaves only the front tab’s card and its ask; ⌘K finds every other session' },
-  favorites: { label: 'Favorites group', sub: 'Sessions you starred (click an agent’s logo), on top as well as in their own group' },
+  favorites: { label: 'Favorites group', sub: 'Sessions you starred (☆ on a card), on top in the order you drag them into; with Groups on, also in their own group' },
   finishedGroups: { label: 'Ready for review and Idle groups', sub: 'Finished sessions with no tab here in groups of their own; off lists them in their place, after what asks' },
 };
 
@@ -285,7 +285,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${row('View', 'Compact: a listed card is its title, its latest update and what it made. Minimal: its title row', picker('list.view', [{ value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }, { value: 'minimal', label: 'Minimal' }], m.list.view, 'View'))}
   ${row('Sort', 'Sessions that ask always lead', picker('list.sort', [{ value: 'tab', label: 'Tab order' }, { value: 'last', label: 'Last active' }, { value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name' }], m.list.sort, 'Sort'))}
   <div class="sh">Sections</div>
-  ${row('Group', 'By topic: what each session is about, as agents-cli names it', picker('list.group', [{ value: 'topic', label: 'By topic' }, { value: 'place', label: 'By where it runs' }], m.list.group, 'Group'))}
+  ${row('Group', 'By topic: what each session is about, as agents-cli names it. Off: one list, starred sessions first', picker('list.group', [{ value: 'topic', label: 'By topic' }, { value: 'off', label: 'Off' }], m.list.group, 'Group'))}
   ${row('Order', 'Needs you first: a section with a session that asks moves to the top', picker('list.sections', [{ value: 'needs', label: 'Needs you first' }, { value: 'order', label: 'Your order' }], m.list.sections, 'Order'))}
   ${listToggle('favorites')}
   ${listToggle('finishedGroups')}

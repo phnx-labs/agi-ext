@@ -3,7 +3,7 @@
 // ended sessions last and dimmed; each row aligns its details right and shows what it
 // made and what you attached instead of the model.
 import { expect, test } from 'bun:test'
-import { paletteMatch, paletteOrder, renderPalette, saidSnippet, sessionMade, type PaletteEntry, type SessionHere, type SessionLike } from './projectPanel'
+import { inThisWindow, paletteMatch, paletteOrder, renderPalette, saidSnippet, sessionMade, type PaletteEntry, type SessionHere, type SessionLike } from './projectPanel'
 
 const HERE: SessionHere = { device: 'zion', localHost: 'this-mac', workspace: 'agi', editor: 'vscodium', editorName: 'VSCodium', icons: {} }
 
@@ -39,11 +39,11 @@ test('a row: logo and title, then state, age in one unit and ☆ on the right; w
   }, {
     made: { prs: [{ label: '#4325', url: 'https://github.com/o/r/pull/4325' }], ticket: null, folders: [{ name: 'plan', display: '~/plan', files: [{ name: 'plan.html', path: '/h/plan/plan.html' }], images: [] }] },
     images: [{ uri: 'vscode-resource:/h/.agents/.history/attachments/a.png', path: '/h/.agents/.history/attachments/a.png', label: 'a.png' }],
-  })], NOW, new Set(['abcdef12-3456']), HERE)
+  })], NOW, new Set(['abcdef12-3456']), HERE, [])
   expect(html).toContain('data-here="1" data-reach="here" data-title="Body alignment" data-ids="abcdef12-3456 abcdef12"')
   expect(html).toContain('<i class="hx hx-claude"')
   expect(html).toContain('<span class="kt">Body alignment</span>')
-  expect(html).toContain('<span class="kmeta"><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i></i></span><span class="kw">1m</span><button class="kstar" data-fav="abcdef12-3456" aria-pressed="true"')
+  expect(html).toMatch(/<span class="kmeta"><button class="kstar" data-fav="abcdef12-3456" aria-pressed="true"[^>]*>★<\/button><span class="kw">1m<\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/span>/)
   expect(html).not.toContain('tab 3')
   expect(html).not.toContain('class="kapp')
   expect(html).toContain('data-url="https://github.com/o/r/pull/4325"')
@@ -52,19 +52,19 @@ test('a row: logo and title, then state, age in one unit and ☆ on the right; w
   expect(html).toContain('<img data-thumb="vscode-resource:/h/.agents/.history/attachments/a.png"')
   // With chips on the row, the recap waits for a match to explain; without, it is the row's second line.
   expect(html).toContain('<span class="knote kalt">Fixed the hips.</span>')
-  expect(renderPalette([entry({ sessionId: 'n', recap: { text: 'Fixed the hips.', at: '' } })], NOW, new Set(), HERE)).toContain('<span class="knote">Fixed the hips.</span>')
+  expect(renderPalette([entry({ sessionId: 'n', recap: { text: 'Fixed the hips.', at: '' } })], NOW, new Set(), HERE, [])).toContain('<span class="knote">Fixed the hips.</span>')
   // The model is not on the row.
   expect(html).not.toContain('claude-opus')
   // An ended session is dimmed with no dot, "Ended" on its age's hover; an ask shows its dot and its wait.
-  const ended = renderPalette([entry({ sessionId: 'e', phase: 'done', liveStatus: 'closed' })], NOW, new Set(), HERE)
+  const ended = renderPalette([entry({ sessionId: 'e', phase: 'done', liveStatus: 'closed' })], NOW, new Set(), HERE, [])
   expect(ended).toContain('<div class="krow ended"')
   expect(ended).not.toContain('class="pill')
   // A judged row says its verdict on the dot's hover, as a card does: still green when done.
-  const doneRow = renderPalette([entry({ sessionId: 'v', phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'done', gaps: [], at: new Date(NOW).toISOString() } })], NOW, new Set(), HERE)
+  const doneRow = renderPalette([entry({ sessionId: 'v', phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'done', gaps: [], at: new Date(NOW).toISOString() } })], NOW, new Set(), HERE, [])
   expect(doneRow).toContain('<span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i></i></span>')
   expect(ended).toContain('<span class="kw" title="Ended">')
-  expect(renderPalette([entry({ sessionId: 'q', ...ask('k', 'normal', 125_000) })], NOW, new Set(), HERE)).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span><span class="kw">2m</span>')
-  expect(renderPalette([entry({ sessionId: 'd', lastActivityMs: NOW - 28 * 3_600_000 })], NOW, new Set(), HERE)).toContain('<span class="kw">28h</span>')
+  expect(renderPalette([entry({ sessionId: 'q', ...ask('k', 'normal', 125_000) })], NOW, new Set(), HERE, [])).toContain('<span class="kw">2m</span><span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
+  expect(renderPalette([entry({ sessionId: 'd', lastActivityMs: NOW - 28 * 3_600_000 })], NOW, new Set(), HERE, [])).toContain('<span class="kw">28h</span>')
 })
 
 test('a row carries every PR, page and image, names a page by its title and finds the session by it (owner, 2026-11-11 11:18 PM)', () => {
@@ -72,7 +72,7 @@ test('a row carries every PR, page and image, names a page by its title and find
   const html = renderPalette([entry({ sessionId: 'mk', title: 'Alerts - Better sign ups' }, {
     made: { prs: [1, 2, 3, 4, 5].map((n) => ({ label: `agents #${n}`, url: `https://github.com/o/agents/pull/${n}` })), ticket: null,
       folders: [1, 2, 3].map((n) => ({ name: `p${n}`, display: `~/p${n}`, files: [page(n)], images: [] })) },
-  })], NOW, new Set(), HERE)
+  })], NOW, new Set(), HERE, [])
   // Nothing is capped out of the strip.
   expect(html.match(/data-url="/g)?.length).toBe(5)
   expect(html.match(/data-artifact="/g)?.length).toBe(3)
@@ -117,11 +117,11 @@ test('what was said matches last; the row carries your prompts, the question, th
     recap: { text: 'We are adding QuickBooks. The Intuit app is half set up.', at: '2026-10-19T01:00:00Z' },
     timeline: { steps: [{ text: 'oldest step' }, ...['a', 'b', 'c'].map((t) => ({ text: `step ${t}` })), { text: 'Trying [Intuit](https://x)\'s older app dashboard.' }] },
     lastResponse: 'Trying [Intuit](https://x)\'s older app dashboard.',
-  })], NOW, new Set(), HERE)
+  })], NOW, new Set(), HERE, [])
   const said = html.match(/data-said="([^"]*)"/)![1]
   expect(said).toBe('Trying Intuit&#39;s older app dashboard. · It&#39;s clicked · step c · step b · step a · We are adding QuickBooks. The Intuit app is half set up. · Add QuickBooks to Rush')
   // Each piece and the whole are capped, the oldest dropped first: the latest reply stays.
-  const long = renderPalette([entry({ lastResponse: 'newest Intuit', timeline: { steps: Array.from({ length: 4 }, (_, i) => ({ text: String(i).repeat(900) })) }, recap: { text: 'r'.repeat(900), at: '' }, userTurns: Array.from({ length: 4 }, (_, i) => ({ atMs: i, text: 'u' + String(i).repeat(900) })), startedAs: 'first prompt' })], NOW, new Set(), HERE)
+  const long = renderPalette([entry({ lastResponse: 'newest Intuit', timeline: { steps: Array.from({ length: 4 }, (_, i) => ({ text: String(i).repeat(900) })) }, recap: { text: 'r'.repeat(900), at: '' }, userTurns: Array.from({ length: 4 }, (_, i) => ({ atMs: i, text: 'u' + String(i).repeat(900) })), startedAs: 'first prompt' })], NOW, new Set(), HERE, [])
   const longSaid = long.match(/data-said="([^"]*)"/)![1]
   expect(longSaid.length).toBe(2000)
   expect(longSaid.startsWith('newest Intuit · ')).toBe(true)
@@ -132,7 +132,7 @@ test('what was said matches last; the row carries your prompts, the question, th
 // characters into the agent's reply, past a 300-character cut.
 test('your last messages and a long latest reply are searched too', () => {
   const docOf = (o: Partial<SessionLike>) => {
-    const m = renderPalette([entry(o)], NOW, new Set(), HERE).match(/data-title="([^"]*)" data-ids="([^"]*)" data-text="([^"]*)" data-said="([^"]*)"/)!
+    const m = renderPalette([entry(o)], NOW, new Set(), HERE, []).match(/data-title="([^"]*)" data-ids="([^"]*)" data-text="([^"]*)" data-refs="[^"]*" data-state="[^"]*" data-said="([^"]*)"/)!
     return { title: m[1], ids: m[2], text: m[3], said: m[4] }
   }
   const turns = ['first', 'Wait for the intuit. I put the client ID in 1Password.', 'go', 'ok', 'yes'].map((text, i) => ({ atMs: i, text }))
@@ -157,7 +157,7 @@ test('a machine never carries a dot, alive or ended', () => {
   const html = renderPalette([
     entry({ sessionId: 'live-ask', title: 'Merged changes verification', host: 'yosemite-s0', pidAlive: true, ...ask('k9', 'normal', 60_000) }),
     entry({ sessionId: 'gone', title: 'Gone', host: 'yosemite-s0', phase: 'done', liveStatus: 'closed' }),
-  ], NOW, new Set(), HERE)
+  ], NOW, new Set(), HERE, [])
   const rowOf = (id: string) => html.split('<div class="krow').find((r) => r.includes(`data-session="${id}"`)) ?? ''
   expect(rowOf('live-ask')).toContain('<span class="kw">1m</span>')
   // It runs where nothing here shows it: the app is an icon under the logo, named only on hover
@@ -171,12 +171,33 @@ test('a machine never carries a dot, alive or ended', () => {
 // Owner, 2026-11-05 3:24 AM: "show it directly under the agent's icon … do not show the name".
 test('the app a session runs in is its own icon under the agent logo, named only on hover', () => {
   const here = { ...HERE, icons: { ghostty: 'vscode-resource:/ext/assets/apps/ghostty.png', vscodium: 'vscode-resource:/ext/assets/apps/vscodium.png' } }
-  const html = renderPalette([entry({ sessionId: 'gh', title: 'In Ghostty', host: 'this-mac', pidAlive: true, terminalApp: 'Ghostty' })], NOW, new Set(), here)
+  const html = renderPalette([entry({ sessionId: 'gh', title: 'In Ghostty', host: 'this-mac', pidAlive: true, terminalApp: 'Ghostty' })], NOW, new Set(), here, [])
   expect(html).toContain('<span class="kapp far" title="Ghostty" role="img" aria-label="Ghostty"><img class="appic" src="vscode-resource:/ext/assets/apps/ghostty.png" alt="Ghostty"></span>')
   expect(html).not.toContain('>Ghostty<')
   // Typing the app's name still finds the row.
   expect(html).toMatch(/data-text="[^"]*Ghostty/)
   // Another window: this editor's icon, its workspace on hover.
-  const win = renderPalette([entry({ sessionId: 'w', title: 'Elsewhere', host: 'this-mac', pidAlive: true, observers: [{ device: 'zion', viewingIn: 'VSCodium tab 4', workspaceDir: '/Users/me/src/agents-cli' }] } as Partial<SessionLike>)], NOW, new Set(), here)
+  const win = renderPalette([entry({ sessionId: 'w', title: 'Elsewhere', host: 'this-mac', pidAlive: true, observers: [{ device: 'zion', viewingIn: 'VSCodium tab 4', workspaceDir: '/Users/me/src/agents-cli' }] } as Partial<SessionLike>)], NOW, new Set(), here, [])
   expect(win).toContain('<span class="kapp" title="agents-cli window" role="img" aria-label="agents-cli"><img class="appic" src="vscode-resource:/ext/assets/apps/vscodium.png" alt="VSCodium"></span>')
+})
+
+// Owner, 2026-12-09: "this search is showing me sessions from the other workspace window".
+test('a session is this window\'s when its tab is here, or it started in one of the window\'s folders and no other window shows it', () => {
+  const folders = ['/Users/me/src/agi-ext']
+  expect(inThisWindow({ cwd: '/elsewhere' }, { kind: 'here' }, folders)).toBe(true)
+  // The same checkout on a fleet box, and a worktree under it, count.
+  expect(inThisWindow({ cwd: '/home/me/src/agi-ext' }, { kind: 'ended' }, folders)).toBe(true)
+  expect(inThisWindow({ cwd: '/home/me/src/agi-ext/.agents/worktrees/x' }, { kind: 'terminal' }, folders)).toBe(true)
+  expect(inThisWindow({ cwd: '/home/me/src/agi-ext-2' }, { kind: 'terminal' }, folders)).toBe(false)
+  expect(inThisWindow({ cwd: '/home/me/src/agi-ext' }, { kind: 'window' }, folders)).toBe(false)
+  expect(inThisWindow({}, { kind: 'ended' }, folders)).toBe(false)
+})
+
+test('a PR or ticket number in any form, and a state word, find a session', () => {
+  const doc = { ids: 'abc', title: 'Wider panel', text: 'agi-ext #282', refs: '282 PHNX-4714', state: 'idle' }
+  for (const q of ['282', '#282', 'pr 282', 'PR #282', 'phnx-4714']) expect(paletteMatch(doc, q)).toBe(1)
+  expect(paletteMatch(doc, 'idle')).toBe(3)
+  expect(paletteMatch(doc, 'wider idle')).toBe(3)
+  expect(paletteMatch(doc, 'asks')).toBeNull()
+  expect(paletteMatch({ ...doc, state: 'working' }, 'running')).toBe(3)
 })

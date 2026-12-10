@@ -30,6 +30,8 @@ import {
   prFixPrompt,
   renderPrsProgress,
   paletteMatch,
+  paletteWords,
+  moveFavorite,
   PALETTE_FUZZY,
   saidSnippet,
   renderPalette,
@@ -126,7 +128,7 @@ const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attach
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown; target?: unknown; after?: unknown;
 }
 
 interface TabState {
@@ -200,6 +202,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'image' && typeof msg.path === 'string') opened(this.controller.openImage(msg.path));
       else if (msg.type === 'select' && typeof msg.sessionId === 'string') opened(this.controller.select(msg.sessionId, host, msg.focus === true ? (msg.answer === true ? 'always' : 'card') : 'no'));
       else if (msg.type === 'favorite' && typeof msg.sessionId === 'string' && typeof msg.value === 'boolean') void this.controller.setFavorite(msg.sessionId, msg.value);
+      else if (msg.type === 'moveFavorite' && typeof msg.sessionId === 'string' && typeof msg.target === 'string') void this.controller.moveFavorite(msg.sessionId, msg.target, msg.after === true);
       else if (msg.type === 'rename' && typeof msg.sessionId === 'string' && typeof msg.name === 'string') this.controller.rename(msg.sessionId, msg.name);
       else if (msg.type === 'setTopic' && typeof msg.sessionId === 'string' && typeof msg.topic === 'string') {
         const from = typeof msg.from === 'string' ? msg.from : '';
@@ -1122,10 +1125,17 @@ class ProjectPanelController {
     return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
   }
 
+  /** ☆ adds a session to the bottom of the starred ones; ★ takes it out. */
   async setFavorite(sessionId: string, on: boolean): Promise<void> {
     const favs = this.favorites();
     if (on) favs.add(sessionId); else favs.delete(sessionId);
     await this.context.globalState.update(FAVORITES_KEY, [...favs]);
+    void this.redrawSessions();
+  }
+
+  /** A starred card dropped before or after another starred one; the stored list is the order every view draws. */
+  async moveFavorite(sessionId: string, target: string, after: boolean): Promise<void> {
+    await this.context.globalState.update(FAVORITES_KEY, moveFavorite([...this.favorites()], sessionId, target, after));
     void this.redrawSessions();
   }
 
@@ -1346,7 +1356,8 @@ class ProjectPanelController {
   }
 
   /** ⌘K's rows: every session the store holds (live and ended, any project), with its
-   *  tab here, what it made and the images you attached (`renderPalette`). Nothing is read. */
+   *  tab here, what it made and the images you attached (`renderPalette`), each marked this
+   *  window's or another's by the window's folders (`inThisWindow`). Nothing is read. */
   palette(webview: vscode.Webview): string {
     const tabNumbers = terminalTabNumbers();
     const previewUri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f)).toString();
@@ -1357,7 +1368,7 @@ class ProjectPanelController {
       const card = sessionCardFields(r, { sessionId: r.sessionId, home: os.homedir(), remoteDevice, previewUri: remoteDevice ? undefined : previewUri });
       return { row, made: sessionMade(card), images: requestImageThumbs(r, { home: os.homedir(), remoteDevice, exists: (f) => fs.existsSync(f), previewUri }) };
     });
-    return renderPalette(entries, Date.now(), this.favorites(), this.here(webview));
+    return renderPalette(entries, Date.now(), this.favorites(), this.here(webview), (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath));
   }
 
   /** Enter in ⌘K (the approved prototype's kpick): a tab here comes forward as a card click
@@ -1580,7 +1591,8 @@ export function shell(cspSource: string, logoCss = '', board = false): string {
 <meta http-equiv="Content-Security-Policy"
   content="default-src 'none'; img-src ${cspSource} data:; connect-src ${cspSource}; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${n}';" />
 <style>
-${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); font-size: 12px; color: var(--r-text);
+${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px; }
+  body { margin: 0; font-family: var(--vscode-font-family); font-size: 12px; color: var(--r-text);
     background: var(--vscode-sideBar-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }
   body.loading main { opacity: 0.55; }
   section { padding: 8px 0; border-bottom: 1px solid var(--r-edge); }
@@ -1738,7 +1750,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
   /* Everything after the title centres on its first 17 px line, so the dot, ☆, the age and the icons line up (owner, 2026-12-09 4:01 PM). */
-  .card.front > .top > :is(.pill, .age, .act, .fc-acts) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top .fc-acts .act { height: 17px; }
+  .card.front > .top > :is(.rt, .cpw) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top :is(.rt, .cpw) .act { height: 17px; }
   .card.front > .top .ttl { line-height: 17px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card.front .ttl.cp { cursor: copy; border-radius: 4px; } .card.front .ttl.cp:hover { background: var(--r-glass-hover); }
   /* A renamable title hugs its words, so the rest of the row still selects the card. */
@@ -1749,7 +1761,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .grp.drop { outline: 1px dashed var(--r-gold-line); outline-offset: 2px; border-radius: 8px; }
   .grp.drop > .gh::after { content: 'Move here'; margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--r-gold-line); }
   .gneed { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--r-warn); }
-  .fc-acts { display: none; gap: 2px; flex: none; } .card.front:is(:hover, :focus-within, :has(.cmore[open])) .fc-acts { display: flex; }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
   /* What the card's height leaves (its grip sets it) scrolls as one box: the recap, the goal and the timeline under them. */
@@ -1761,7 +1772,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
   .fc-grip:hover::before { background: var(--r-gold-line); }
   /* The title row says the state in words (approved prototype, 2026-12-07): a breathing dot while it works, Asks, ✓ Done. */
-  .card.front:not(.u-high):not(.u-urgent) > .top .pill.st-asks + .age.wait { color: var(--r-warn); }
+  .card.front.st-asks:not(.u-high):not(.u-urgent) > .top .age.wait { color: var(--r-warn); }
   .fc-doing i { animation: heartbeat 1.4s ease-in-out infinite; }
   /* What it does now and the tool it runs, or its latest words, under the timeline. */
   .fc-doing { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--r-text); }
@@ -2077,14 +2088,12 @@ ${MADE_CSS}
   .card .ttl { flex: 1; min-width: 0; font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .age { font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); flex: none; }
   .acts { display: none; gap: 2px; flex: none; }
-  /* The pinned card's ⧉ takes its age's place on hover (owner video, 2026-11-07 7:05 AM). */
-  .top > .cpy { display: none; flex: none; } .card:is(:hover, :focus-within) .top > .cpy { display: grid; } .card:is(:hover, :focus-within) .top > .age { display: none; }
-  /* The agent's logo stars the session (owner video, 2026-11-07 7:19 AM). */
+  /* On a card shrunk to its title row ⧉ takes the age's place, top right, on hover (owner video, 2026-11-07 7:05 AM). */
   .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; }
   /* The last row's icons and its machine and age share one slot, the icons showing in their place on hover, so the Made row is the same width at rest and on hover. */
   .cbot .cmeta { display: grid; flex: none; margin-left: auto; align-items: center; justify-items: end; } .cbot .cmeta > * { grid-area: 1 / 1; }
   .cbot .cwhere { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
-  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .cwhere { visibility: hidden; }
+  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .cwhere { visibility: hidden; }
   .act { width: 22px; height: 20px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 5px; color: var(--r-caption); cursor: pointer; padding: 0; }
   .act:hover { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .act .ic { width: 13px; height: 13px; stroke-width: 1.6; }
@@ -2103,20 +2112,26 @@ ${MADE_CSS}
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
   .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
   .cbot .hst { flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
-  /* The icons that show on hover sit inside the bottom row, and on a title-row-only card ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
+  /* ↗ or ▶ shows on hover inside the bottom row, over the machine, so a card never grows or shifts under the pointer (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
-  /* A listed card's title row ends in ⧉ and ☆ (and a title-row-only card's ↗/▶), then its state.
-     The icons keep their small slot at rest, unseen but for a starred ★, so a hover or a star
-     never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does the size change
-     so weirdly", "make this more compact"). */
-  .top .tr { display: flex; align-items: center; gap: 6px; flex: none; }
-  .top .hov { display: flex; align-items: center; }
-  .top .hov > * { visibility: hidden; } .top .hov > .fav.on, .card:is(:hover, :focus-within) .top .hov > * { visibility: visible; }
-  .top .hov .act { width: 18px; height: 18px; border-radius: 4px; } .top .hov .act .ic { width: 12px; height: 12px; } .top .hov .act.fav::before { font-size: 13px; }
-  /* ☆ shows left of the state on hover as ⧉ does, and stays as a gold ★ once starred (owner, 2026-12-09 4:00 PM). */
-  .act.fav::before { content: '☆'; font-size: 14px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
+  /* ⧉ (and ↗ or ▶ on a card with no last row) keep their slot before the three at rest, unseen, so a hover never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly"). */
+  .top .cpw { display: flex; flex: none; gap: 0; } .top .cpw > * { visibility: hidden; } .card:is(:hover, :focus-within) .top .cpw > * { visibility: visible; }
+  /* Three fixed slots end every title row, the pinned card's and ⌘K's too: ☆ or ★, the age (⋯ in its place on hover), and the dot at the right edge, so every dot lines up in one column (approved prototype, 2026-12-09). */
+  .top .rt { display: grid; grid-template-columns: var(--slot-star) var(--slot-age) var(--slot-dot); align-items: center; justify-items: center; flex: none; margin-right: -4px; }
+  .rt .ra { display: grid; justify-items: end; align-items: center; width: 100%; } .rt .ra > * { grid-area: 1 / 1; }
+  .rt .ra .cmore { visibility: hidden; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra .cmore { visibility: visible; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra .age { visibility: hidden; }
+  .rt .pill.solo { padding: 0; } .rt .pill i, .kmeta .pill i { width: 7px; height: 7px; }
+  /* Glyphs a third smaller than before, each still a 22 px click target (owner video, 2026-12-09 0:30). */
+  .rt .act, .top .cpw .act { width: 22px; height: 20px; } .rt .cmore > summary { font-size: 12px; letter-spacing: 1px; } .top .cpw .act .ic { width: 12px; height: 12px; }
+  /* ☆ shows on hover in the star's slot, and stays as a gold ★ once starred (owner, 2026-12-09 4:00 PM). */
+  .act.fav::before { content: '☆'; font-size: 13px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
   .top > .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top > .fav { display: grid; }
-  /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
+  .rt .fav:not(.on) { visibility: hidden; } .card:is(:hover, :focus-within) .rt .fav { visibility: visible; }
+  /* A starred card in the one list (or Favorites) drags among the starred: its grip shows on hover, and a line marks where it lands. */
+  .card[data-reorder] { position: relative; } .card[data-reorder] .grip { position: absolute; left: 0; top: 9px; width: 9px; font-size: 10px; line-height: 12px; letter-spacing: -2px; color: var(--r-faint); cursor: grab; opacity: 0; text-align: center; }
+  .card[data-reorder]:hover .grip { opacity: 1; }
+  .card.over-before { box-shadow: 0 -2px 0 var(--r-gold-line); } .card.over-after { box-shadow: 0 2px 0 var(--r-gold-line); }
+  /* Home's cards keep the age at the end of their last row. */
   .cbot > .age { margin-left: auto; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
@@ -2324,7 +2339,7 @@ ${MADE_CSS}
   .krow:hover { background: var(--r-glass-hover); } .krow[aria-selected="true"] { background: var(--r-selected, var(--r-glass-hover)); box-shadow: inset 2px 0 0 var(--r-gold-line); }
   .krow .hx { width: 14px; height: 14px; border-radius: 3px; grid-row: 1; }
   .krow .kt { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
-  .kstar { flex: none; width: 20px; height: 20px; margin-right: -4px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--r-faint); font-size: 13px; line-height: 20px; cursor: pointer; opacity: 0; }
+  .kstar { flex: none; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--r-faint); font-size: 12px; line-height: 20px; cursor: pointer; opacity: 0; }
   .krow:hover .kstar, .krow[aria-selected="true"] .kstar, .kstar:focus-visible, .kstar[aria-pressed="true"] { opacity: 1; }
   .kstar[aria-pressed="true"] { color: var(--r-text-2); } .kstar:hover { background: var(--r-glass-hover); color: var(--r-text); }
   .krow .kapp { grid-column: 1; grid-row: 2; display: grid; place-items: center; width: 16px; height: 16px; }
@@ -2337,7 +2352,9 @@ ${MADE_CSS}
   .kask [data-ask-input] { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 4px 7px; border: 1px solid var(--r-edge); border-radius: 5px; background: var(--r-glass); color: var(--r-text); font: inherit; font-size: 11.5px; outline: none; }
   .kask [data-ask-input]:focus { border-color: var(--vscode-focusBorder); }
   .ksep { padding: 10px 10px 4px; font-size: 10.5px; letter-spacing: .04em; color: var(--r-caption); border-top: 1px solid var(--r-edge); margin-top: 4px; }
-  .krow .kmeta { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; justify-self: end; max-width: 100%; white-space: nowrap; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); }
+  /* The same three slots as a card's title row: ☆, the age, the dot at the right edge. */
+  .krow .kmeta { grid-column: 3; display: grid; grid-template-columns: var(--slot-star) var(--slot-age) var(--slot-dot); align-items: center; justify-items: center; justify-self: end; white-space: nowrap; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); }
+  .krow .kmeta .kw { justify-self: end; }
   /* A row's PRs, pages and images scroll sideways; the edge that hides more fades (owner, 2026-11-11 11:18 PM). */
   .krow .ksub { grid-column: 2 / 4; display: flex; align-items: center; gap: 5px; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; white-space: nowrap; font-size: 11.5px; color: var(--r-caption); }
   .krow .ksub::-webkit-scrollbar { display: none; }
@@ -2345,12 +2362,14 @@ ${MADE_CSS}
   .krow .ksub.fl { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
   .krow .ksub.fl.fr { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
   .krow .ksub > * { flex: none; }
-  .krow .chip.hit { border-color: var(--r-gold-line); color: var(--r-text); }
-  .krow .chip[data-page] { max-width: 220px; } .krow .chip .kc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .krow .chip[data-page] { max-width: 220px; } .krow .chip .kc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .krow .knote { grid-column: 2 / 4; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--r-caption); }
   .krow .knote.kalt:not(.why) { display: none; }
-  .krow .knote mark { background: none; color: var(--r-gold); font-weight: 600; }
-  .krow .kmeta .pill { flex: none; } .krow .kmeta .kw { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* What was typed, marked where the row shows it, as a browser's find marks it (owner, 2026-12-09). */
+  .krow mark.khit { background: #ffe14d; color: #1f1c16; border-radius: 2px; padding: 0 1px; }
+  .kother { order: 90; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px; padding: 7px 10px; border: 1px dashed var(--r-edge); border-radius: 8px; background: none; color: var(--r-caption); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+  .kother b { color: var(--r-text); font-weight: 600; } .kother:hover { background: var(--r-glass-hover); }
+  .krow .kmeta .pill { flex: none; }
   /* ⌘K palette rows. */
   .krow.ended { opacity: .55; }
   .kth { display: block; width: 46px; height: 28px; border-radius: 4px; overflow: hidden; border: 1px solid var(--r-edge); outline: 1.5px dashed var(--r-faint); outline-offset: 1px; background: var(--r-well); cursor: zoom-in; }
@@ -2371,7 +2390,7 @@ ${SERVICE_SPRITE}
 <div class="sctl">${tabHead(null)}</div>
 <span class="hnote" role="status" aria-live="polite" hidden></span>
 <main role="tabpanel"><div class="empty">Loading…</div></main>
-<div class="kscrim" hidden><div class="kpal" role="dialog" aria-label="Search sessions"><input id="kq" placeholder="Search sessions" autocomplete="off" spellcheck="false" aria-controls="klist"><div class="klist" id="klist" role="listbox"></div><div class="kfoot">Favorites, then asks, running, idle; ended last · ↑↓ ↵ · esc</div></div></div>
+<div class="kscrim" hidden><div class="kpal" role="dialog" aria-label="Search sessions"><input id="kq" placeholder="Search sessions" autocomplete="off" spellcheck="false" aria-controls="klist"><div class="klist" id="klist" role="listbox"></div><div class="kfoot">This window's sessions · asks first · ↑↓ ↵ · esc</div></div></div>
 <div class="kql" hidden><figure><img alt=""><figcaption></figcaption></figure></div>${board ? BOARD_OVERLAYS : ''}
 <script nonce="${n}">
   const vscode = acquireVsCodeApi();
@@ -2629,23 +2648,45 @@ ${MADE_SCRIPT}
   });
   // Drag a listed card onto another topic's section: one setTopic, and the card moves when the
   // stream reports the new topic (PHNX-4676). Only sections named by a topic take a drop.
+  // A starred card (data-reorder) drags among the starred cards beside it instead: one
+  // moveFavorite, and the card moves at once (owner, 2026-12-09: "drag a starred card").
   let dragged = null;
-  const dropOn = (e) => { const g = e.target.closest && e.target.closest('section.grp[data-topic]'); return dragged && g && g.dataset.topic !== dragged.from ? g : null; };
-  const clearDrop = () => main.querySelectorAll('section.grp.drop').forEach((g) => g.classList.remove('drop'));
+  const dropOn = (e) => { const g = e.target.closest && e.target.closest('section.grp[data-topic]'); return dragged && !dragged.reorder && g && g.dataset.topic !== dragged.from ? g : null; };
+  const clearDrop = () => { main.querySelectorAll('section.grp.drop').forEach((g) => g.classList.remove('drop')); main.querySelectorAll('.over-before, .over-after').forEach((c) => c.classList.remove('over-before', 'over-after')); };
+  const reorderOn = (e) => {
+    const c = dragged && dragged.reorder && e.target.closest && e.target.closest('.card[data-reorder]');
+    if (!c || c === dragged.card || c.parentElement !== dragged.card.parentElement) return null;
+    const r = c.getBoundingClientRect();
+    return { card: c, after: e.clientY > r.top + r.height / 2 };
+  };
   main.addEventListener('dragstart', (e) => {
     const card = e.target.closest && e.target.closest('.card[draggable="true"]'); if (!card) return;
     const from = card.closest('section.grp');
-    dragged = { card, sessionId: card.dataset.session, from: (from && from.dataset.topic) || '' };
+    dragged = { card, sessionId: card.dataset.session, from: (from && from.dataset.topic) || '', reorder: card.dataset.reorder === '1' };
     card.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.dataset.title || '');
   });
   main.addEventListener('dragover', (e) => {
+    const spot = reorderOn(e);
+    if (spot) {
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      const cls = spot.after ? 'over-after' : 'over-before';
+      if (!spot.card.classList.contains(cls)) { clearDrop(); spot.card.classList.add(cls); }
+      return;
+    }
     const g = dropOn(e); if (!g) return;
     e.preventDefault(); e.dataTransfer.dropEffect = 'move';
     if (!g.classList.contains('drop')) { clearDrop(); g.classList.add('drop'); }
   });
   main.addEventListener('dragleave', (e) => { const g = e.target.closest && e.target.closest('section.grp.drop'); if (g && !g.contains(e.relatedTarget)) g.classList.remove('drop'); });
   main.addEventListener('drop', (e) => {
+    const spot = reorderOn(e);
+    if (spot) {
+      e.preventDefault(); clearDrop();
+      spot.card.parentElement.insertBefore(dragged.card, spot.after ? spot.card.nextSibling : spot.card);
+      vscode.postMessage({ type: 'moveFavorite', sessionId: dragged.sessionId, target: spot.card.dataset.session, after: spot.after });
+      return;
+    }
     const g = dropOn(e); if (!g) return;
     e.preventDefault(); clearDrop();
     vscode.postMessage({ type: 'setTopic', sessionId: dragged.sessionId, topic: g.dataset.topic, from: dragged.from });
@@ -3855,6 +3896,7 @@ ${MADE_SCRIPT}
   });
   // ⌘K: the host sends the rows (\`renderPalette\`) when it opens and as the stream moves;
   // the page filters them as you type and keeps what you typed and selected.
+  ${paletteWords}
   ${paletteMatch}
   ${saidSnippet}
   const kscrim = document.querySelector('.kscrim'), kq = document.getElementById('kq'), klist = document.getElementById('klist'), kql = document.querySelector('.kql');
@@ -3866,45 +3908,82 @@ ${MADE_SCRIPT}
     for (const r of klist.querySelectorAll('.krow')) r.setAttribute('aria-selected', String(r.dataset.session === kpicked));
   }
   // Rows rank by how well they match (paletteMatch), then keep the host's order; the best
-  // 60 show, and the footer says how many more the words would need to narrow.
+  // 60 show, and the footer says how many more the words would need to narrow. Only this
+  // window's sessions list; another window's matches wait behind one line that opens them
+  // (owner, 2026-12-09: "this search is showing me sessions from the other workspace window").
+  let kother = false;
   function kfilter() {
-    const ranked = [...klist.querySelectorAll('.krow')].map((r, i) => ({ r, i, t: paletteMatch({ ids: r.dataset.ids, title: r.dataset.title, text: r.dataset.text, said: r.dataset.said }, kq.value) }));
-    const hits = ranked.filter((x) => x.t !== null).sort((a, b) => a.t - b.t || a.i - b.i);
-    const shownSet = new Set(hits.slice(0, 60).map((x) => x.r));
-    for (const x of ranked) { x.r.hidden = !shownSet.has(x.r); x.r.style.order = String(x.t ?? 0); kwhy(x.r, x.r.hidden ? null : x.t, kq.value); }
-    for (const el of klist.querySelectorAll('.kempty:not(.kwait), .kmore, .ksep')) el.remove();
+    const ranked = [...klist.querySelectorAll('.krow')].map((r, i) => ({ r, i, other: r.dataset.scope === 'other', t: paletteMatch({ ids: r.dataset.ids, title: r.dataset.title, text: r.dataset.text, said: r.dataset.said, refs: r.dataset.refs, state: r.dataset.state }, kq.value) }));
+    const hits = ranked.filter((x) => x.t !== null && !x.other).sort((a, b) => a.t - b.t || a.i - b.i);
+    const typed = !!kq.value.trim();
+    const away = typed ? ranked.filter((x) => x.t !== null && x.other).sort((a, b) => a.t - b.t || a.i - b.i) : [];
+    const shownSet = new Set([...hits.slice(0, 60), ...(kother ? away.slice(0, 60) : [])].map((x) => x.r));
+    for (const x of ranked) { x.r.hidden = !shownSet.has(x.r); x.r.style.order = String(x.other ? 91 + (x.t ?? 0) : x.t ?? 0); khighlight(x.r, x.r.hidden ? null : x.t, kq.value); }
+    for (const el of klist.querySelectorAll('.kempty:not(.kwait), .kmore, .ksep, .kother')) el.remove();
     // Rows found only by a typo-tolerant match come after every direct one, under their own heading.
     const fuzzy = hits.slice(0, 60).filter((x) => x.t === ${PALETTE_FUZZY}).length;
-    if (fuzzy) { const d = document.createElement('div'); d.className = 'ksep'; d.style.order = '${PALETTE_FUZZY}'; d.textContent = (fuzzy === hits.slice(0, 60).length ? 'No exact match \u00b7 close matches for \u201c' : 'Close matches for \u201c') + kq.value.trim() + '\u201d'; klist.prepend(d); }
-    if (!hits.length && !klist.dataset.waiting) { const d = document.createElement('div'); d.className = 'kempty'; d.textContent = kq.value.trim() ? 'Nothing matches \u201c' + kq.value.trim() + '\u201d' : 'No sessions yet'; klist.append(d); }
-    if (hits.length > 60) { const d = document.createElement('div'); d.className = 'kempty kmore'; d.style.order = '99'; d.textContent = (hits.length - 60) + ' more \u00b7 type to narrow'; klist.append(d); }
+    if (fuzzy) { const d = document.createElement('div'); d.className = 'ksep'; d.style.order = '${PALETTE_FUZZY}'; d.textContent = (fuzzy === hits.slice(0, 60).length ? 'No exact match · close matches for “' : 'Close matches for “') + kq.value.trim() + '”'; klist.prepend(d); }
+    if (!hits.length && !away.length && !klist.dataset.waiting) { const d = document.createElement('div'); d.className = 'kempty'; d.textContent = typed ? 'Nothing matches “' + kq.value.trim() + '”' : 'No sessions in this window yet'; klist.append(d); }
+    if (hits.length > 60) { const d = document.createElement('div'); d.className = 'kempty kmore'; d.style.order = '89'; d.textContent = (hits.length - 60) + ' more · type to narrow'; klist.append(d); }
+    if (away.length) {
+      const b = document.createElement('button'); b.className = 'kother'; b.style.order = '90'; b.setAttribute('aria-expanded', String(kother));
+      const n = document.createElement('span'); const strong = document.createElement('b');
+      strong.textContent = away.length + (away.length === 1 ? ' match' : ' matches'); n.append(strong, ' in other windows');
+      const act = document.createElement('span'); act.textContent = kother ? 'Hide ↑' : 'Show ↓';
+      b.append(n, act); klist.append(b);
+    }
     for (const strip of klist.querySelectorAll('.krow:not([hidden]) .ksub')) kfade(strip);
     kmark();
   }
-  // Why a row matched, where its recap line sits: the page it made whose title or path
-  // holds the words (its chip marked and scrolled into view), or what was said in it.
-  // The line goes back to the recap when the words change.
-  function kpage(r, q) {
-    const words = q.trim().toLowerCase().split(/\\s+/).filter(Boolean);
-    if (!words.length || words.every((w) => r.dataset.title.toLowerCase().includes(w))) return null;
-    return [...r.querySelectorAll('.chip[data-page]')].find((c) => words.every((w) => c.dataset.page.toLowerCase().includes(w))) || null;
-  }
-  function kwhy(r, t, q) {
-    for (const c of r.querySelectorAll('.chip.hit')) c.classList.remove('hit');
-    const page = t !== null && t <= 3 ? kpage(r, q) : null;
-    const cut = page ? saidSnippet(page.textContent, q) || { before: page.textContent, hit: '', after: '' } : t === 4 ? saidSnippet(r.dataset.said || '', q) : null;
-    let n = r.querySelector('.knote');
-    if (!cut) {
-      if (n && n.dataset.was !== undefined) { n.textContent = n.dataset.was; delete n.dataset.was; n.classList.remove('why'); if (!n.textContent) n.remove(); }
-      return;
+  klist.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.kother')) { kother = !kother; kfilter(); kq.focus(); } });
+  // What was typed is marked where the row shows it, as a browser's find does: the title, a PR's
+  // or page's chip (scrolled into view), the line under it. A row matched only by what was said
+  // in it shows that snippet on its second line, marked the same way; nothing says why in words.
+  function kmarkText(el, words) {
+    if (el.dataset.plain === undefined) el.dataset.plain = el.textContent;
+    const text = el.dataset.plain;
+    const lower = text.toLowerCase();
+    const spans = [];
+    for (const w of words) {
+      for (const cand of /^[0-9]+$/.test(w) ? ['#' + w, w] : [w]) {
+        let at = lower.indexOf(cand), found = false;
+        while (at >= 0) { spans.push([at, at + cand.length]); found = true; at = lower.indexOf(cand, at + cand.length); }
+        if (found) break;
+      }
     }
-    if (!n) { n = document.createElement('span'); n.className = 'knote'; r.insertBefore(n, r.querySelector('.kopen')); }
-    if (n.dataset.was === undefined) n.dataset.was = n.textContent;
-    n.classList.add('why');
-    const m = document.createElement('mark');
-    m.textContent = cut.hit;
-    n.replaceChildren(page ? 'Made \u00b7 ' : '', cut.before, m, cut.after);
-    if (page) { page.classList.add('hit'); const strip = page.parentElement; strip.scrollLeft = Math.max(0, page.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
+    if (!spans.length) { if (el.textContent !== text || el.children.length) el.textContent = text; return false; }
+    spans.sort((a, b) => a[0] - b[0]);
+    const parts = []; let pos = 0;
+    for (const [a, b] of spans) {
+      if (b <= pos) continue;
+      const from = Math.max(a, pos);
+      if (from > pos) parts.push(text.slice(pos, from));
+      const m = document.createElement('mark'); m.className = 'khit'; m.textContent = text.slice(from, b); parts.push(m);
+      pos = b;
+    }
+    parts.push(text.slice(pos));
+    el.replaceChildren(...parts);
+    return true;
+  }
+  function khighlight(r, t, q) {
+    const words = t === null ? [] : paletteWords(q).filter((w) => w.length > 1 || /[0-9]/.test(w));
+    let n = r.querySelector('.knote');
+    // The second line shows what was said, marked, only when that is where it matched.
+    const cut = t === 4 ? saidSnippet(r.dataset.said || '', q) : null;
+    if (cut) {
+      if (!n) { n = document.createElement('span'); n.className = 'knote'; r.insertBefore(n, r.querySelector('.kopen')); }
+      if (n.dataset.was === undefined) n.dataset.was = n.dataset.plain ?? n.textContent;
+      n.classList.add('why');
+      n.dataset.plain = cut.before + cut.hit + cut.after;
+    } else if (n && n.dataset.was !== undefined) {
+      n.dataset.plain = n.dataset.was; delete n.dataset.was; n.classList.remove('why');
+      if (!n.dataset.plain) { n.remove(); n = null; }
+    }
+    for (const el of r.querySelectorAll('.kt, .chip .mn, .chip .kc, .knote')) {
+      const hit = kmarkText(el, words);
+      const chip = el.closest('.chip');
+      if (chip && hit) { const strip = chip.parentElement; strip.scrollLeft = Math.max(0, chip.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
+    }
   }
   // The strip's fades say which side holds more.
   function kfade(strip) {
@@ -3954,7 +4033,7 @@ ${MADE_SCRIPT}
     if (open) { const fresh = klist.querySelector('.krow[data-session="' + CSS.escape(open.dataset.session) + '"]'); if (fresh) { fresh.replaceWith(open); if (typing) typing.focus(); } }
     observeThumbs(klist);
     // Reopened, ⌘K keeps what you last typed, selected, so it never vanishes and typing replaces it.
-    if (was) { kscrim.hidden = false; kpicked = null; }
+    if (was) { kscrim.hidden = false; kpicked = null; kother = false; }
     kfilter();
     if (was) { kq.focus(); kq.select(); }
     const sel = klist.querySelector('.krow[aria-selected="true"]');
