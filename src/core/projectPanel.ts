@@ -788,9 +788,9 @@ export interface SessionListOptions {
   todayId?: string;
   /** The shortcut the search icon names ("⌘K", "Ctrl+K"). */
   searchKey?: string;
-  /** The project shown, so a card filed under another name says so in its ⋯ menu. */
+  /** The project shown, so a card filed under another name says so on its age's hover. */
   project?: string;
-  /** The project's Linear project, named in a card's ⋯ menu. */
+  /** The project's Linear project, named on a card's age's hover. */
   linearName?: string;
   /** How a card shows an open ask (Settings, Session cards). */
   cards?: CardSettings;
@@ -1029,8 +1029,9 @@ function shortBlock(v: StoppedShort, inline?: string): string {
 
 /** What the Sessions tab's peek shows beyond the card, only what the row carries: when it was
  *  last active, its tokens, how long it ran, its tool calls, subagents, files changed, its last words. */
-function peekFacts(s: SessionLike, said: string): Record<string, number | string> {
+function peekFacts(s: SessionLike, said: string, machine: string): Record<string, number | string> {
   const out: Record<string, number | string> = {};
+  if (machine) out.machine = machine;
   if (s.lastActivityMs) out.last = s.lastActivityMs;
   if (typeof s.tokenCount === 'number') out.tokens = s.tokenCount;
   if (typeof s.durationMs === 'number') out.ran = s.durationMs;
@@ -1071,14 +1072,13 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
 /** The card's ⋯ menu: actions only. Rename (the pinned card's Claude session), Favorites
  *  (for a harness with no logo to click), the session id and folder to copy, then Close the
  *  tab, or Hide for a card with no tab, out of a stray click's way (owner video, 2026-10-17). */
-function cardMenu(s: SessionLike, place: SessionPlace, opts: { rename?: boolean; where?: { folder: string; machine: string } }): string {
+/** The pinned card's ⋯: Rename, then Close the tab or Hide. A listed card has no ⋯: ⧉ copies the
+ *  session id and folder with the rest of the handoff, and multi-select closes or hides (owner
+ *  video, 2026-12-09 7:59 PM: "we don't really need this extensive menu"). */
+function cardMenu(place: SessionPlace, opts: { rename?: boolean }): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
-  const w = opts.where;
-  const info = w ? `<div class="minfo">${w.folder ? `<div><span>Folder</span><b title="${escapeHtml(w.folder)}">${escapeHtml(w.folder)}</b></div>` : ''}<div><span>Machine</span><b>${escapeHtml(w.machine)}</b></div></div>` : '';
-  const items = info + [
+  const items = [
     opts.rename ? '<button data-act="rename">Rename…</button>' : '',
-    `<button data-copy="${escapeHtml(s.sessionId)}">Copy session id</button>`,
-    s.cwd ? `<button data-copy="${escapeHtml(s.cwd)}">Copy folder</button>` : '',
     hasTab ? '<button class="danger" data-act="close">Close the tab</button>' : '<button data-act="hide">Hide until it does something new</button>',
   ].join('');
   return `<details class="cmore"><summary class="act" title="More" aria-label="More">⋯</summary><div class="cmenu">${items}</div></details>`;
@@ -1320,17 +1320,16 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : opts.front
       ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy ${COPY_WHAT}`)}">${escapeHtml(title)}</span>`
       : `<span class="ttl" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
-  // The Sessions tab's ⋯ says where it runs above its actions; the card itself no longer does.
-  const menu = cardMenu(s, place, { rename: opts.front && rename.can, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });
-  // A listed card's ⋯ and ↗/▶ sit on its last row, so a hover never shortens the title (owner, 2026-11-06).
-  // On the Sessions tab they stay in the header, quiet until the card is hovered: peek, copy, ⋯.
-  const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}${menu}</span>` : `<span class="acts">${go}${menu}</span>`;
+  // On Home the header's icons stay in view, quiet until the card is hovered: peek and copy. A
+  // listed card's ↗/▶ sit on its last row, or float with ⧉ on a title-row-only card.
+  const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}</span>` : go ? `<span class="acts">${go}</span>` : '';
   // A card shrunk to its title row (no chips, no machine) keeps its icons there, the age giving way on hover.
   const lastRow = board ? !!strip : !!(strip || host);
-  // A listed card with a last row keeps its title row to the title and state, the age after the
-  // machine (owner video, 2026-12-04 9:25 AM); ⧉ shows on hover just before the state, in a slot
-  // of no width, so nothing on the row moves (owner, 2026-12-04 9:44 AM: "to the left of asks").
-  const tail = lastRow ? `<span class="cpw">${copy}</span>${fav}${pill}` : `${copy}${fav}${pill}${age}${acts}`;
+  // The title row ends in its state (and, on a title-row-only card, its age). ⧉, ☆ and that
+  // card's ↗/▶ float over the title's end just left of the state, its tail fading under them, so
+  // a hover or a star never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does
+  // the size change so weirdly"); a starred ★ stays there at rest.
+  const tail = `<span class="tr"><span class="hov">${copy}${lastRow ? '' : go}${fav}</span>${pill}${lastRow ? '' : age}</span>`;
   const top = board
     ? `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${fav}${pill}${acts}</div>`
     : `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
@@ -1384,7 +1383,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Made shelf or the timeline to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${copy}${fav}${pill}${frontAge}<span class="fc-acts">${go}${menu}</span></div>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${copy}${fav}${pill}${frontAge}<span class="fc-acts">${go}${cardMenu(place, { rename: rename.can })}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `
@@ -1396,7 +1395,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const urgency = rank === 'high' || rank === 'urgent' ? ` u-${rank}` : '';
   const cls = `card st-${opts.blocked ? 'blocked' : metAsk ? 'met' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
   // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
-  const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said)))}"` : '';
+  const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said, cards.machine ? place.device : '')))}"` : '';
   const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;
   // data-key pairs the card with its node across a redraw; data-h skips one whose markup is unchanged.
   return `<div class="${cls}" ${attrs} data-key="${escapeHtml(`${s.sessionId}@${s.host}`)}" data-h="${fieldsHash(cls + attrs + body)}">${body}</div>`;
