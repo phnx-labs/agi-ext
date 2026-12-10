@@ -318,6 +318,39 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
 The owner runs hundreds of sessions and catches up by glancing. Every surface answers "what is
 going on, where, and what came out of it" in one look; text explains only what a picture can't.
 
+### Design rules (do not revert)
+
+Each rule was set by the owner over many rounds of review, and each one makes running many
+agents at once easier to scan. Do not undo one as a side effect of other work. Change a rule only
+when the owner asks, quote them with the date in the change, and update the test that guards it
+in the same PR. Never loosen a guarding test to get a change through.
+
+1. **State is one dot, in four looks.** Green with a heartbeat while it works, pulsing amber
+   while it asks (red when blocked, stuck or urgent), still green once done, still gray
+   otherwise (`dotLookOf`, `src/shared/sessionState.ts`). The exact words go only in the dot's
+   hover and `aria-label`. No word beside the dot, no ring around a working dot, no new chip or
+   pill type. A PR chip uses the same dots (`madeChip`). Guards: `sessionState.test.ts` ("four
+   dots"), `projectPanel.design.test.ts` (rule 1).
+2. **Hover reveals; it never moves anything.** Hover icons keep their slot at rest and only turn
+   visible, so a title keeps its width and a card its height. Never toggle `display` on hover.
+   Guard: `projectPanel.design.test.ts` (rule 2).
+3. **Say each thing once, in the fewest words.** One star, one state, one age (three
+   characters at most). No labels such as "Made", "recap", "IMPORTANT" or "started:". A
+   listed card has no ⋯ menu: its actions are icons (⧉ copies a handoff that already carries
+   the session id and folder; ☆; ↗ or ▶), and close or hide goes through multi-select. Only
+   the pinned card has ⋯, with Rename and Close the tab or Hide. Guards:
+   `projectPanel.menuScript.test.ts`, `projectPanel.askScript.test.ts`,
+   `projectPanel.favorites.test.ts`.
+4. **Motion only for liveness**, and all of it stops under `prefers-reduced-motion`. Guard:
+   `projectPanel.design.test.ts` (rule 4).
+5. **A different taste is a setting, not a new default.** What a card shows is configurable:
+   Settings > Cards turns each part off (`CARD_PARTS`, `src/core/settings.ts`), the view is
+   Minimal, Compact or Default, and grouping by topic is a switch. When someone wants it
+   another way, add or extend one of these options. Keep the owner's default, and never fork a
+   surface's look away from the others.
+6. **Show the owner a rendered prototype first**, built from real cards, before changing
+   anything visual (see "Prototype first, with real data" below).
+
 - **Glance, then detail, with nothing moving.** A card always shows the same preview: the
   harness logo and title, its state as the card's tint (amber asks, red blocked or stuck or an
   ask agents-cli ranks high or urgent (owner video, 2026-11-07 6:49 AM), green

@@ -136,3 +136,20 @@ test('the verdict escapes what the CLI wrote and carries no outside name, so a w
   const carried = new Function(`${verdictChipHtml}\nreturn verdictChipHtml;`)() as typeof verdictChipHtml;
   expect(carried({ tone: 'ok', word: '✓ Done', why: 'ok' })).toBe('<span class="vchip v-ok" title="ok">✓ Done</span>');
 });
+
+// Design rule 1 (AGENTS.md): a session's state is one of four dots, never a word or a fifth look.
+test('every state maps to one of four dots: working, needs you (amber, or red when blocked or urgent), done, idle', async () => {
+  const { dotLookOf } = await import('./sessionState');
+  const states = ['asks', 'stuck', 'review', 'idle', 'working', 'waiting', 'ended', 'unknown'] as const;
+  const looks = new Set(states.flatMap((s) => [dotLookOf(s), dotLookOf(s, { urgent: true }), dotLookOf(s, { blocked: true }), dotLookOf(s, { done: true }), dotLookOf(s, { short: true })]));
+  expect([...looks].sort()).toEqual(['asks', 'idle', 'met', 'stuck', 'working']);
+  expect(dotLookOf('working')).toBe('working');
+  expect(dotLookOf('waiting')).toBe('working');
+  expect(dotLookOf('asks')).toBe('asks');
+  expect(dotLookOf('asks', { urgent: true })).toBe('stuck');
+  expect(dotLookOf('idle', { blocked: true })).toBe('stuck');
+  expect(dotLookOf('idle', { done: true })).toBe('met');
+  expect(dotLookOf('idle', { short: true })).toBe('asks');
+  expect(dotLookOf('review')).toBe('idle');
+  expect(dotLookOf('idle')).toBe('idle');
+});
