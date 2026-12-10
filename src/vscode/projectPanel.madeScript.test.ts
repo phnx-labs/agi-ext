@@ -106,7 +106,7 @@ test('a row opens its page, is reported seen, and closes the list', async () => 
   sent.length = 0;
   (list('b').querySelectorAll('.mrow')[1] as unknown as HTMLElement).click();
   const second = 'https://share.getrush.ai/me/b-two';
-  expect(sent).toEqual([{ type: 'seen', key: second } as never, { type: 'open', url: second, external: false, pinned: false }]);
+  expect(sent).toEqual([{ type: 'seen', key: second } as never, { type: 'open', url: second, external: false, sessionId: 'b' }]);
   expect(list('b').open).toBe(false);
 });
 
@@ -201,7 +201,7 @@ test('a row in the +N ▾ list is reported seen, then opens, and the list closes
   await settle();
   sent.length = 0;
   (mover(strip).querySelectorAll('.mrow')[0] as unknown as HTMLElement).click();
-  expect(sent).toEqual([{ type: 'seen', key: prUrl(7219) } as never, { type: 'open', url: prUrl(7219), external: false, pinned: false }]);
+  expect(sent).toEqual([{ type: 'seen', key: prUrl(7219) } as never, { type: 'open', url: prUrl(7219), external: false, sessionId: 'f' }]);
   expect($$('.mmore[open]')).toHaveLength(0);
   (mover(strip).querySelector('summary') as unknown as HTMLElement).click();
   await settle();

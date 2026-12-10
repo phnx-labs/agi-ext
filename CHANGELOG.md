@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.492] - 2026-12-09
+
+- A link on any session card now opens where Settings > A page from an agent opens says
+  (floating over the agent, right of it or below it), as one on the pinned card always did.
+  Before, a page, PR or ticket on a listed card, in its `+N ▾` list, on Home, in ⌘K or in the
+  Active Session sidebar opened as an ordinary editor tab. The page joins that session's own
+  pages (⌥↑ ⌥↓, ⌥L), including a session on another machine or one that ended.
+
 ## [0.9.491] - 2026-12-09
 
 - A session agents-cli sees running but whose transcript it cannot read is a gray dot on its

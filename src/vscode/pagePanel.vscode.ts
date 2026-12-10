@@ -1,6 +1,6 @@
 // The page panel: one built-in browser tab right of the agent tab in front (`agents.links.tabs`
 // `beside`, the default), below it (`below`) or floating over it (`floating`), showing a page that
-// agent's tab or its pinned card opened. Below keeps the tab strip and the terminal's width but
+// agent's tab or any of its cards opened. Below keeps the tab strip and the terminal's width but
 // halves the page's height, which the owner found hard to read (2026-12-08), so right is the
 // default. Floating resizes nothing, so the agent never rewraps. It follows the front tab: another agent in
 // front shows that agent's page, or none. ⌘D hides and shows it, Esc hides it while it has
@@ -149,7 +149,18 @@ async function sweepGroups(): Promise<void> {
   if (below && !made.has(below.group)) below = undefined;
 }
 
-function keyOf(t: vscode.Terminal | undefined): string | undefined {
+/** Whose pages a link joins: an agent tab here, or a session with no tab in this window
+ *  (remote or ended), whose pages are its own list for as long as it is the one shown. */
+export type PageOwner = vscode.Terminal | { sessionId: string };
+
+/** A card's links belong to its session: its agent tab when this window has one. */
+export function cardPageOwner(sessionId: unknown): PageOwner | undefined {
+  if (typeof sessionId !== 'string' || !sessionId) return undefined;
+  return terminals.getBySessionId(sessionId)?.terminal ?? { sessionId };
+}
+
+function keyOf(t: PageOwner | undefined): string | undefined {
+  if (t && 'sessionId' in t) return `session:${t.sessionId}`;
   return t && terminals.isAgentTerminal(t) ? terminals.getByTerminal(t)?.id : undefined;
 }
 
@@ -180,7 +191,7 @@ function sync(): void {
   if (memo && !restore && ours?.url !== saved) { saved = ours?.url; void memo.update(KEY_OPEN, saved); }
 }
 
-function noteFront(t: vscode.Terminal | undefined): void {
+function noteFront(t: PageOwner | undefined): void {
   front = keyOf(t);
   if (restore && front) { state.show(front, restore); restore = undefined; }
   const group = vscode.window.tabGroups.activeTabGroup;
@@ -226,17 +237,18 @@ function display(back?: vscode.Terminal): Promise<void> {
   return queue;
 }
 
-/** Opens `url` in the page panel for the agent tab `from`; false when that is not an agent
- *  tab here or the panel is off, so the caller opens it the usual way. `typing` says the click
- *  came from that tab, which keeps its focus. */
-export function openBeside(from: vscode.Terminal | undefined, url: string, typing = false): boolean {
+/** Opens `url` in the page panel for `from`, an agent tab or a card's session; false when that
+ *  is a tab that runs no agent or the panel is off, so the caller opens it the usual way. The
+ *  page shows at once even when `from` is not the tab in front; the next front tab takes the
+ *  panel back. `typing` says the click came from that agent tab, which keeps its focus. */
+export function openBeside(from: PageOwner | undefined, url: string, typing = false): boolean {
   const key = keyOf(from);
   if (!key || !pagePanelOn()) return false;
   // noteFront first: a page a restart is holding joins this tab's list, and the clicked one shows.
   noteFront(from);
   state.show(key, url);
   hidden = false;
-  void display(typing ? from : undefined);
+  void display(typing && !('sessionId' in from!) ? from : undefined);
   return true;
 }
 

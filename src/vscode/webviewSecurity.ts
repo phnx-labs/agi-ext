@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { browserTabArgs, isAllowedExternalUrl, openWith, webLinksIn, type LinkTabs, type LinkTarget, type TextLink } from '../core/webviewSecurity';
 import { isAgentTerminal } from './terminals.vscode';
-import { openBeside, pagePanelOn } from './pagePanel.vscode';
+import { openBeside, pagePanelOn, type PageOwner } from './pagePanel.vscode';
 
 /** VS Code's integrated browser (1.10x+, VSCodium included): opens a page as an editor tab. */
 const BROWSER_OPEN = 'workbench.action.browser.open';
@@ -15,11 +15,11 @@ const opener = {
 };
 
 /** Open a link the extension trusts. A web page opens as an editor tab in the integrated
- *  browser, in the tab `agents.links.tabs` picks; one an agent tab (`from`) or its pinned
- *  card opened goes to the page panel beside it (`beside`, `src/vscode/pagePanel.vscode.ts`).
+ *  browser, in the tab `agents.links.tabs` picks; one an agent tab or a session's card opened
+ *  (`from`) goes to the page panel (`openBeside`, `src/vscode/pagePanel.vscode.ts`).
  *  `external` (a ⌘, Ctrl or ⌥ click), the `agents.links.openIn` setting, an editor without the
  *  browser, or any other scheme opens it outside the editor as before. Never rejects. */
-export async function openLink(url: string, external = false, from?: vscode.Terminal, typing = false): Promise<void> {
+export async function openLink(url: string, external = false, from?: PageOwner, typing = false): Promise<void> {
   const config = vscode.workspace.getConfiguration('agents');
   const target: LinkTarget = external ? 'browser' : config.get<LinkTarget>('links.openIn', 'editor');
   if (from && target === 'editor' && browserTabArgs(url.trim(), target) && openBeside(from, url.trim(), typing)) return;
@@ -33,7 +33,7 @@ export async function openLink(url: string, external = false, from?: vscode.Term
 // Open a webview-supplied URL, but only if it parses and carries an allowed scheme (see
 // src/core/webviewSecurity). Silently drops empty/non-string values; warns on a blocked
 // scheme so the drop is visible rather than mysterious.
-export function openWebviewUrl(rawUrl: unknown, external = false, from?: vscode.Terminal): Promise<void> {
+export function openWebviewUrl(rawUrl: unknown, external = false, from?: PageOwner): Promise<void> {
   if (!isAllowedExternalUrl(rawUrl)) {
     if (typeof rawUrl === 'string' && rawUrl) {
       void vscode.window.showWarningMessage('Blocked opening a URL with a disallowed scheme.');
