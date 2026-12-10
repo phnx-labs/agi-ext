@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.494] - 2026-12-09
+## [0.9.494] - 2026-12-10
 
 - A card's title keeps its width on hover: ⧉ and ☆ hold a small slot just before the state,
   unseen at rest but for a starred ★, so the title no longer shortens or jumps when you point
@@ -13,6 +13,25 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   close a tab or hide a card, ⌘- or Shift-click it (or Shift+Enter on a focused card) and use the bar, which now appears from one
   selected card. The pinned card keeps ⋯ with Rename and Close the tab (or Hide), and Home's
   peek names the machine.
+- ⌘K searches this window's sessions only: the ones with a tab here or started in one of its
+  folders. A search that also matches sessions from other windows ends in one "N matches in
+  other windows" line, which shows them when clicked. The footer reads "This window's sessions
+  · asks first".
+- ⌘K finds a session by a PR or ticket number in any form (`282`, `#282`, `pr 282`,
+  `PHNX-4714`) and by a state word (`asks`, `running`, `idle`, `ended`). What you typed is
+  highlighted in yellow wherever the row shows it (the title, a PR or page chip, the line
+  under it), as a browser's find does. A row matched only by something it does not show,
+  such as one of your prompts, shows that text on its second line with the match highlighted.
+- Turning Groups off now gives one list instead of grouping by workspace. Starred sessions
+  come first, each once, with no header or divider, then the rest in the list's sort, ended
+  last. A saved "By where it runs" choice reads as off.
+- Drag a starred card up or down among the starred ones to reorder them (a grip shows on
+  hover). The order is saved and used everywhere: the one list, the Favorites group and ⌘K.
+  ☆ on a card's hover adds it to the bottom of the starred ones.
+- Every card's title row ends in the same three slots: ☆ or ★, the age, and the state dot at
+  the right edge, so the dots line up in one column. Every card now shows its age there (how
+  long it has waited, if it asks). The same slots are on the pinned card, whose ⋯ takes the
+  age's place on hover, and on ⌘K's rows; the pinned card's icons are smaller.
 
 ## [0.9.493] - 2026-12-09
 

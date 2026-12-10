@@ -1750,7 +1750,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
   /* Everything after the title centres on its first 17 px line, so the dot, ☆, the age and the icons line up (owner, 2026-12-09 4:01 PM). */
-  .card.front > .top > :is(.rt, .cpw) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top :is(.rt, .cpw) .act { height: 17px; }
+  .card.front > .top > :is(.rt, .cpw) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top :is(.rt, .cpw) .act { width: 22px; height: 22px; margin-block: -2.5px; }
   .card.front > .top .ttl { line-height: 17px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card.front .ttl.cp { cursor: copy; border-radius: 4px; } .card.front .ttl.cp:hover { background: var(--r-glass-hover); }
   /* A renamable title hugs its words, so the rest of the row still selects the card. */

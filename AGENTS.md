@@ -197,8 +197,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   closed one, owner video, 2026-10-22), brings the tab this window binds to the session
   forward wherever its agent runs (`select`; Settings > Card click "Only show it" keeps it; ⌘K
   always fronts it), and a click spawns or resumes nothing. ⌘K is the Project panel's own overlay
-  (`ProjectView.openPalette`, `renderPalette`): sessions only, from the store's rows, any
-  project, live and ended; it reads nothing, and its thumbnails are the request's pasted
+  (`ProjectView.openPalette`, `renderPalette`): sessions only, from the store's rows, live and
+  ended, listing only those started in this window's workspace folders (`inThisWindow`); a match
+  in any other window collapses into one "N matches in other windows" line that opens in place
+  (owner, 2026-12-10); it reads nothing, and its thumbnails are the request's pasted
   images looked up as above. Its Enter is a card's gesture made explicit (`paletteGo`, the
   approved prototype's kpick): a tab here comes forward, a live session elsewhere comes
   forward where it runs as its ↗ does, and only an ended one resumes, as its ▶ does; one that
@@ -206,8 +208,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   place with its question to answer (`paletteReach`). A row carries no tab number and no
   device, and its age in one unit (owner, 2026-11-04 9:49 PM); every PR, page and image it made
   in one strip that scrolls sideways, a page by the title the row carries, and it is found by
-  those titles and paths, the matched page's chip outlined with a "Made ·" line (owner,
-  2026-11-11 11:18 PM); the app it runs in is that app's
+  those titles and paths, by a PR or ticket number in any form (`282`, `#282`, `pr 282`,
+  `PHNX-4714`) and by a state word (`asks`, `running`, `idle`; `paletteWords`, `paletteMatch`);
+  the match is marked in place in yellow as a browser's find does, never explained on a line of
+  its own, and a match in text the row does not show becomes its second line (owner,
+  2026-12-10); the app it runs in is that app's
   icon under the agent's logo, its name only on hover (owner, 2026-11-05 3:24 AM); a word
   one edit away matches only after every direct match, under "Close matches" (`PALETTE_FUZZY`). A session
   whose agent the CLI sees running (`pidAlive`) with no tab on this machine is never resumed:
@@ -329,22 +334,28 @@ going on, where, and what came out of it" in one look; text explains only what a
   blocked, stuck or asks urgently, a still green dot once judged done, still gray otherwise (idle,
   not done, ready for review, items left); owner, 2026-12-09 9:02 AM-7:01 PM: "not so many types
   of these, and not with long text", "a clean solid dot can just indicate this agent is done",
-  "it should be a dot ... it fades and comes in as a heartbeat"; the age ends the last row after the machine
-  ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
-  owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never changes width:
-  ⧉ and ☆ (and ↗ or ▶ on a card shrunk to its title row) keep a small slot just before the state,
-  unseen at rest but for a starred ★, and a card with a last row keeps its ↗ or ▶ there before
-  the machine, so a card never grows or shifts under the pointer (owner, 2026-12-04 9:44 AM: "to
-  the left of asks"; owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly").
+  "it should be a dot ... it fades and comes in as a heartbeat". Every title row (every view,
+  the pinned card and ⌘K's rows) ends in three fixed slots, from the right edge in: the dot, the
+  age (its wait while it asks, else since its last activity; at most three characters,
+  `agoWords`, the exact wait on the card's hover) and the star, so every card's right edge lines
+  up (owner, 2026-12-10). Hover only reveals icons, so the title never changes width: ☆ shows in
+  the star's slot, ⧉ (and ↗ or ▶ on a card shrunk to its title row) keep a small slot just
+  before the three, unseen at rest, and a card with a last row keeps its ↗ or ▶ there before
+  the machine, so a card never grows or shifts under the pointer (owner, 2026-12-04 9:44 AM;
+  owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly").
   A listed card has no ⋯: ⧉'s handoff already carries the session id and folder, and ⌘- or
   Shift-click selects it for the bar that closes its tab or hides it (owner video, 2026-12-09
-  7:59 PM: "we don't really need this extensive menu"). The age's hover holds the
+  7:59 PM: "we don't really need this extensive menu"); the pinned card's ⋯ shows in its age's
+  slot on hover. The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
   project. Every card,
-  the pinned one too, stars with one ☆ just left of its state, ⧉ left of it: shown on hover as ⧉
-  is, kept in view as a gold ★ once starred, and one click stars or unstars it; the logo is only
+  the pinned one too, stars with one ☆ in its star slot: shown on hover, kept in view as a gold ★
+  once starred, and one click stars or unstars it; the logo is only
   the logo and no menu has a favorite item (owner, 2026-12-09 12:40 PM, 2:27 PM, 4:00-4:01 PM). ⌘K's
-  selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id) repeat under the pinned card above every group, each still
+  selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id, in the
+  order starred: ☆ adds one at the bottom, and a starred card drags before or after another
+  with the grip its hover shows, `moveFavorite`, owner 2026-12-10) keep that order in every
+  view; with groups on they repeat under the pinned card above every group, each still
   in its own group (owner video, 2026-10-19 1:42 AM). An ended card is its title, its age and
   its latest words: no state pill (its group says Ended), how long it ran on the age's hover,
   and no star unless it is already a favorite; a click opens it in place with ▶ Resume and how
@@ -457,9 +468,11 @@ going on, where, and what came out of it" in one look; text explains only what a
   View > Group by topic (also Settings > Session list > Group), on by default (owner, 2026-11-16: "an option to turn it on or off"):
   a live session joins a group named by its agents-cli `workstream` (the session-title job's
   name for what it is about, e.g. "Rush Mac", headed by its first letter on a tile), topics
-  first; a session with no workstream yet, an Ended one, and every session with the toggle off
-  group by where they live, this window's tabs headed by the editor's icon and the
-  workspace ("agi-ext 5"; owner, 2026-10-22 1:01 PM). The extension never names a topic. Group headers carry the icon, the name and a count; a colored dot only ever
+  first; a session with no workstream yet and an Ended one group by where they live, this
+  window's tabs headed by the editor's icon and the workspace ("agi-ext 5"; owner, 2026-10-22
+  1:01 PM). With the toggle off the panel is one list with no headers (`flatList`): the starred
+  sessions on top, each once, in their order, then the rest by the sort, the ended last; a saved
+  `group: 'place'` reads as off (owner, 2026-12-10). The extension never names a topic. Group headers carry the icon, the name and a count; a colored dot only ever
   says an agent's state, never beside a machine or as a header's summary, and a working agent is its
   dot without the word (owner video, 2026-10-27 9:24 AM). There is no group of asks: a session that asks is
   a red card leading its own group, by urgency, then wait; then finished turns, then what
