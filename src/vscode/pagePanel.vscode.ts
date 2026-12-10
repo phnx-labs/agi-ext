@@ -27,7 +27,11 @@ const listeners = new Set<(url: string | undefined) => void>();
 let ours: { tab: vscode.BrowserTab; url: string; key: string; floating: boolean } | undefined;
 /** Tabs we closed ourselves, whose close event is not the viewer hiding the panel. */
 const closing = new Set<vscode.BrowserTab>();
+/** Whose pages the panel shows: the front agent tab's, or the session whose card opened a link. */
 let front: string | undefined;
+/** The front tab's agent as `onDidChangeFrontTab` last reported it. Only a change of it takes the
+ *  panel back from a card's session; the editor reports the same tab again after an overlay. */
+let tabFront: string | undefined;
 let column: vscode.ViewColumn | undefined;
 /** The group the front agent tab sits in, noted with `column`. */
 let agentGroup: vscode.TabGroup | undefined;
@@ -194,6 +198,10 @@ function sync(): void {
 function noteFront(t: PageOwner | undefined): void {
   front = keyOf(t);
   if (restore && front) { state.show(front, restore); restore = undefined; }
+  noteColumn();
+}
+
+function noteColumn(): void {
   const group = vscode.window.tabGroups.activeTabGroup;
   if (group?.activeTab?.input instanceof vscode.TabInputTerminal) { column = group.viewColumn; agentGroup = group; }
 }
@@ -347,6 +355,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
   placed = placement();
   adoptLeftover(context);
   noteFront(frontTerminal());
+  tabFront = front;
   if (front && state.count(front) > 0) void display();
   const subs: vscode.Disposable[] = [
     vscode.commands.registerCommand('agents.pagePanel.toggle', (from: unknown) => togglePagePanel(pressedIn(from))),
@@ -356,6 +365,9 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('agents.pagePanel.list', (from: unknown) => pickPage(pressedIn(from))),
     onDidChangeFrontTab((t) => {
       const before = front;
+      const was = tabFront;
+      tabFront = keyOf(t);
+      if (tabFront === was) { noteColumn(); return; }
       noteFront(t);
       if (front !== before) void display();
     }),
