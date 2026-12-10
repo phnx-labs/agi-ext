@@ -20,7 +20,7 @@ const FOLDERS = ['/Users/me/src/agi-ext'];
 const HTML = renderPalette([
   { row: row('aaaaaaaa-1', { title: 'Body alignment', tabHere: true, tabIndex: 2 }), made: null, images: [{ uri: 'vscode-resource:/a.png', path: '/h/.agents/.history/attachments/a.png', label: 'a.png' }] },
   { row: row('bbbbbbbb-2', { title: 'MCP server plan', phase: 'running', liveStatus: 'running', branch: 'feat/zebra-stripes' }), made: null, images: [] },
-  { row: row('cccccccc-3', { title: 'Old ended', phase: 'done', liveStatus: 'closed', recap: { text: 'Shipped it.', at: '' }, lastResponse: 'The Apps tab says none, so trying Intuit\'s older app dashboard.' }), made: null, images: [] },
+  { row: row('cccccccc-3', { title: 'Old ended', phase: 'done', liveStatus: 'closed', recap: { text: 'Shipped it.', at: '' }, lastResponse: 'The Apps tab says none, so trying Intuit\'s older app dashboard.' }), made: { prs: [{ label: 'agi-ext #12', url: 'https://github.com/o/agi-ext/pull/12' }], ticket: null, folders: [] }, images: [] },
   { row: row('99999999-9', { title: 'Rush pricing page', cwd: '/home/me/src/rush', lastResponse: 'Opened agents #282 for the pricing copy.' }), made: { prs: [{ label: 'agents #282', url: 'https://github.com/o/agents/pull/282' }], ticket: null, folders: [] }, images: [] },
 ], NOW, new Set(), HERE, FOLDERS);
 
@@ -135,13 +135,20 @@ test('a word only said in the session finds it and shows where; clearing gives t
   type('mcp');
   type('');
   expect($('.krow[data-title="Old ended"] .knote').textContent).toBe('Shipped it.');
-  expect($('.krow[data-title="Old ended"] mark')).toBeNull();
+  expect(!!$('.krow[data-title="Old ended"] mark')).toBe(false);
   // A match only in what the row does not draw (its branch) becomes its second line, marked.
   type('zebra');
   expect(shown()).toEqual(['MCP server plan']);
   expect($('.krow[data-title="MCP server plan"] .knote mark.khit')!.textContent).toBe('zebra');
   type('');
-  expect($('.krow[data-title="MCP server plan"] mark')).toBeNull();
+  expect(!!$('.krow[data-title="MCP server plan"] mark')).toBe(false);
+  // A row with chips keeps its recap hidden until the recap is where it matched.
+  expect($('.krow[data-title="Old ended"] .knote').classList.contains('kalt')).toBe(true);
+  type('shipped');
+  expect($('.krow[data-title="Old ended"] .knote').classList.contains('why')).toBe(true);
+  expect($('.krow[data-title="Old ended"] .knote mark.khit')!.textContent).toBe('Shipped');
+  type('');
+  expect($('.krow[data-title="Old ended"] .knote').classList.contains('why')).toBe(false);
   // A word that is one of Object's own keys filters like any other instead of stopping the filter.
   type('constructor');
   expect(shown()).toEqual([]);
@@ -166,7 +173,7 @@ test('a page title finds the session that made it; the words are marked on its c
   // New words clear the old marks.
   type('alerts');
   expect([...document.querySelectorAll(r + ' mark.khit')].map((m) => m.textContent)).toEqual(['Alerts', 'alerts']);
-  expect($(r + ' .chip mark')).toBeNull();
+  expect(!!$(r + ' .chip mark')).toBe(false);
   // A strip that holds more than fits fades on that side before anyone scrolls it.
   const strip = $(r + ' .ksub');
   Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 600 });
@@ -201,7 +208,7 @@ test('only this window\'s sessions list; another window\'s matches wait behind o
   deliver({ type: 'palette', html: HTML, waiting: false });
   type('');
   expect(shown()).not.toContain('Rush pricing page');
-  expect($('.kother')).toBeNull();
+  expect(!!$('.kother')).toBe(false);
   for (const q of ['282', '#282', 'pr 282']) {
     type(q);
     expect(shown()).toEqual([]);
@@ -210,7 +217,7 @@ test('only this window\'s sessions list; another window\'s matches wait behind o
   $('.kother').click();
   expect(shown()).toEqual(['Rush pricing page']);
   expect($('.krow[data-title="Rush pricing page"] .chip mark.khit').textContent).toBe('#282');
-  expect($('.krow[data-title="Rush pricing page"] .knote.why')).toBeNull();
+  expect(!!$('.krow[data-title="Rush pricing page"] .knote.why')).toBe(false);
   expect($('.kother').getAttribute('aria-expanded')).toBe('true');
   key('Escape');
 });
