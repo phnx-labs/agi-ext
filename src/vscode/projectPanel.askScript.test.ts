@@ -100,15 +100,14 @@ test('by default an answer goes at once; from the list it selects its agent with
   expect(ask().querySelector('.asend')!.textContent).toBe('Sending “Yes, publish from zion”…');
 });
 
-test('Close and Hide in a card\'s ⋯ menu do what the old × did, and the menu closes', () => {
+test('a listed card with no tab here hides from multi-select, its ⋯ gone (owner video, 2026-12-09 7:59 PM)', () => {
   deliver({ type: 'html', tab: 'sessions', html: draw(null) });
-  const card = document.querySelector('.card[data-tab="0"]') as unknown as HTMLElement;
-  const more = card.querySelector('.cmore') as unknown as HTMLDetailsElement;
-  more.open = true;
+  const card = document.querySelector('.grp .card[data-tab="0"]') as unknown as HTMLElement;
+  expect(card.querySelector('.cmore')).toBeNull();
+  card.dispatchEvent(new window.MouseEvent('click', { bubbles: true, metaKey: true }) as unknown as Event);
   const from = sent.length;
-  (more.querySelector('[data-act="hide"]') as unknown as HTMLElement).click();
+  (document.querySelector('.bulk [data-bulk="close"]') as unknown as HTMLElement).click();
   expect(sent.slice(from)).toEqual([{ type: 'hide', targets: [{ sessionId: card.dataset.session!, host: card.dataset.host! }] }]);
-  expect(more.open).toBe(false);
 });
 
 

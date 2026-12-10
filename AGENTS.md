@@ -331,18 +331,19 @@ going on, where, and what came out of it" in one look; text explains only what a
   of these, and not with long text", "a clean solid dot can just indicate this agent is done",
   "it should be a dot ... it fades and comes in as a heartbeat"; the age ends the last row after the machine
   ("s1 10h"), at most three characters (`agoWords`; the exact wait is on the card's hover;
-  owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never shortens:
-  ⧉ shows just before ☆ and the state in a slot of no width, the title ending early for it while
-  hovered (owner, 2026-12-04 9:44 AM: "to the left of asks"), and ↗ or ▶ and ⋯ sit on the
-  card's last row before the machine, ⋯ last (a card shrunk to its title row keeps the age and
-  icons there, ⧉ over its age); they sit inside that row, so a
-  card never grows or shifts under the pointer (owner video,
-  2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM; owner, 2026-12-03). The age's hover holds the
+  owner video, 2026-12-04 9:25 AM). Hover only reveals icons, so the title never changes width:
+  ⧉ and ☆ (and ↗ or ▶ on a card shrunk to its title row) keep a small slot just before the state,
+  unseen at rest but for a starred ★, and a card with a last row keeps its ↗ or ▶ there before
+  the machine, so a card never grows or shifts under the pointer (owner, 2026-12-04 9:44 AM: "to
+  the left of asks"; owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly").
+  A listed card has no ⋯: ⧉'s handoff already carries the session id and folder, and ⌘- or
+  Shift-click selects it for the bar that closes its tab or hides it (owner video, 2026-12-09
+  7:59 PM: "we don't really need this extensive menu"). The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
-  project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). Every card,
+  project. Every card,
   the pinned one too, stars with one ☆ just left of its state, ⧉ left of it: shown on hover as ⧉
   is, kept in view as a gold ★ once starred, and one click stars or unstars it; the logo is only
-  the logo and ⋯ has no favorite item (owner, 2026-12-09 12:40 PM, 2:27 PM, 4:00-4:01 PM). ⌘K's
+  the logo and no menu has a favorite item (owner, 2026-12-09 12:40 PM, 2:27 PM, 4:00-4:01 PM). ⌘K's
   selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id) repeat under the pinned card above every group, each still
   in its own group (owner video, 2026-10-19 1:42 AM). An ended card is its title, its age and
   its latest words: no state pill (its group says Ended), how long it ran on the age's hover,
@@ -375,7 +376,7 @@ going on, where, and what came out of it" in one look; text explains only what a
   trying to do, then the updates"), with no section headings and no labels: its title row (the
   title up to two lines, then its state as the same dot as a listed card, with how long this turn
   has run while it works, its wait while it asks, and its age once idle;
-  ⧉ and ⋯ on hover, no panel icon; a click on the title renames a Claude session with a tab here,
+  ⧉ and ⋯ (Rename, then Close the tab or Hide) on hover, no panel icon; a click on the title renames a Claude session with a tab here,
   as on every card, and otherwise copies the session); the goal read as progress, "Next: <first
   item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`; the row
   carries what is left and what was shown, not a done count, so there is no bar), and while it
@@ -503,8 +504,8 @@ going on, where, and what came out of it" in one look; text explains only what a
   selection back. Anything else is an explicit icon: focus (↗, only where the click cannot
   front it: another window, Ghostty), resume (▶), Copy (a handoff for another agent: where it runs, what you asked, where it got to, what
   it made, and the `sessions <id> --markdown` line that reads the rest; `sessionBrief`); Close the tab
-  is in ⋯, out of a stray click's way (with Undo; it asks first only when the agent is working
-  or waiting), and multi-select closes several.
+  is out of a stray click's way, in the pinned card's ⋯ and in the bar ⌘- or Shift-click opens on
+  one card or several (with Undo; it asks first only when the agent is working or waiting).
 - **Prototype first, with real data.** A visual change starts as a prototype built from the
   live stream and the owner's real sessions, opened for them, rendered and inspected by you,
   before any extension code. Mock data and screenshots you did not look at prove nothing.

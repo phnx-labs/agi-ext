@@ -179,9 +179,10 @@ test('the age sits at the bottom: after the chips, else on the newest step, else
   expect($('.grp .card[data-session="f"] .cbot > .age:only-child')).not.toBeNull();
   // No "+N" fold: every chip stays in the strip that scrolls sideways.
   expect($$('.cstrip *').some((el) => /^\+\d+$/.test(el.textContent!.trim()))).toBe(false);
-  // Folder and machine moved from the card into ⋯.
+  // The machine is not on Home's cards; it travels with the peek's facts, and no card has a ⋯.
   expect($$('.card .cbot .hst')).toHaveLength(0);
-  expect($('.grp .card[data-session="c"] .cmenu .minfo').textContent).toContain('Machine');
+  expect(JSON.parse($('.grp .card[data-session="c"]').dataset.peek!).machine).toBeTruthy();
+  expect($$('.grp .card .cmore')).toHaveLength(0);
 });
 
 test('Grid | Columns packs the topics into columns and back, and the page remembers it and the fold', () => {

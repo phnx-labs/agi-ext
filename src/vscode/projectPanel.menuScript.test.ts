@@ -68,16 +68,15 @@ test('with nothing to list, ⇅ is in the header so Show can be turned back on',
   expect(sent).toContainEqual({ type: 'prefs', key: 'showOpen', value: 'true' });
 });
 
-test('⋯ holds actions only: Copy session id copies it, marks itself ✓ and closes ⋯, with no toast (owner video, 2026-11-07 5:42 AM)', () => {
+test('a listed card has no ⋯: ⧉ copies its handoff, session id included, and marks itself ✓, with no toast (owner video, 2026-12-09 7:59 PM)', () => {
   deliver({ type: 'html', tab: 'sessions', html: draw() });
-  const more = document.querySelector('.card .cmore') as unknown as HTMLDetailsElement;
-  more.open = true;
+  expect(document.querySelector('.card .cmore')).toBeNull();
   sent.length = 0;
-  expect(el('.card .cmore .cmenu').querySelector('dl')).toBeNull();
-  click('.card .cmore [data-copy="a"]');
-  expect(sent).toEqual([{ type: 'copy', text: 'a' }]);
-  expect(el('.card .cmore [data-copy="a"]').classList.contains('copied')).toBe(true);
-  expect(more.open).toBe(false);
+  click('.card[data-session="a"] .top .hov [data-copy]');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ type: 'copy' });
+  expect((sent[0] as { text: string }).text).toContain('Session a');
+  expect(el('.card[data-session="a"] .top .hov [data-copy]').classList.contains('copied')).toBe(true);
   expect(el('.hnote').hidden).toBe(true);
 });
 
@@ -125,14 +124,14 @@ test('⌘K is the one search (owner, 2026-11-05 2:21 AM): the session palette on
   expect(el('.sctl [data-menu]')).not.toBeNull();
 });
 
-test("filtering hides cards, never a matching card's ⋯; each tab's words come back with it and decide whether the field shows", () => {
+test("filtering hides cards, never a matching card's icons; each tab's words come back with it and decide whether the field shows", () => {
   deliver({ type: 'tab', tab: 'sessions' });
   deliver({ type: 'html', tab: 'sessions', html: draw() });
   const box = el('.hfind [data-find]') as unknown as HTMLInputElement;
   box.value = 'a';
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
-  const drawer = el('.card[data-session="a"] details.cmore');
-  expect(drawer.style.display).toBe('');
+  const icons = el('.card[data-session="a"] .top .hov');
+  expect(icons.style.display).toBe('');
   // Review has no words: no field; back on Sessions the words and the field return.
   deliver({ type: 'choose', tab: 'prs' });
   expect(box.value).toBe('');

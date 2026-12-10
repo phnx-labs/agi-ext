@@ -29,7 +29,7 @@ const ids = (html: string) => [...html.matchAll(/class="card [^"]*"[^>]*data-ses
 test('every card stars with one click on ☆ left of its state, shown on hover and kept once starred, and unstars on the next; the logo is only the logo; a favorite leads the list under the pinned card, still in its own group (owner, 2026-12-09 4:00 PM)', () => {
   const plain = draw()
   const listed = sectionOf(plain, 'here')
-  expect(listed).toMatch(/<\/button><\/span><button class="act fav" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="pill st-idle solo"/)
+  expect(listed).toMatch(/<\/button><button class="act fav" data-favlogo="starred" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><\/span><span class="pill st-idle solo"/)
   // The star is said once: no logo button, no ★ after the title or on the logo, and no ⋯ item, the pinned card included.
   expect(plain).not.toContain('class="lg')
   expect(plain).not.toContain('>Add to Favorites</button>')
@@ -141,7 +141,7 @@ test('⇅ > View > Compact draws listed cards as the title row, the latest line 
   expect(full).not.toMatch(/class="card [^"]*compact/)
 })
 
-test('an ended card is its title, age and words: no pill, no ☆, how long it ran on the age\'s hover, and its icons on the last row with ⋯ last (owner, 2026-11-06)', () => {
+test('an ended card is its title, age and words: no pill, no ☆, how long it ran on the age\'s hover, and its icons on the last row (owner, 2026-11-06)', () => {
   const start = NOW - 26 * 3_600_000
   const ended = row({ sessionId: 'gone', title: 'Closing practice', phase: 'done', liveStatus: 'closed', startedAtMs: start, lastActivityMs: NOW - 3 * 3_600_000, lastResponse: 'Opening it.' })
   const card = (favs: string[]) => {
@@ -159,7 +159,8 @@ test('an ended card is its title, age and words: no pill, no ☆, how long it ra
   const top = html.slice(html.indexOf('class="top"'), html.indexOf('</div>', html.indexOf('class="top"')))
   expect(top).not.toContain('class="acts"')
   const acts = html.slice(html.indexOf('<span class="acts">'), html.indexOf('class="hst"'))
-  expect(acts.indexOf('data-act="resume"')).toBeLessThan(acts.indexOf('class="cmore'))
+  expect(acts).toContain('data-act="resume"')
+  expect(acts).not.toContain('class="cmore')
   expect(html.indexOf('<span class="acts">')).toBeGreaterThan(html.indexOf('class="cbot"'))
   // A favorite that ended keeps ★ so it can be unstarred.
   expect(card(['gone'])).toContain('data-favlogo="gone" aria-pressed="true"')

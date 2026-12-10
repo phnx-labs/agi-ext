@@ -2084,14 +2084,14 @@ ${MADE_CSS}
   .card .ttl { flex: 1; min-width: 0; font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .age { font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); flex: none; }
   .acts { display: none; gap: 2px; flex: none; }
-  /* On a card shrunk to its title row ⧉ takes the age's place, top right, on hover (owner video, 2026-11-07 7:05 AM). */
-  .top .cpy { display: none; flex: none; } .card:is(:hover, :focus-within) .top .cpy { display: grid; } .card:is(:hover, :focus-within) .top .age { display: none; }
+  /* The pinned card's ⧉ takes its age's place on hover (owner video, 2026-11-07 7:05 AM). */
+  .top > .cpy { display: none; flex: none; } .card:is(:hover, :focus-within) .top > .cpy { display: grid; } .card:is(:hover, :focus-within) .top > .age { display: none; }
   /* The agent's logo stars the session (owner video, 2026-11-07 7:19 AM). */
   .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; }
   /* The last row's icons and its machine and age share one slot, the icons showing in their place on hover, so the Made row is the same width at rest and on hover. */
   .cbot .cmeta { display: grid; flex: none; margin-left: auto; align-items: center; justify-items: end; } .cbot .cmeta > * { grid-area: 1 / 1; }
   .cbot .cwhere { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
-  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .cwhere { visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .top:has(.acts) .age { display: none; }
+  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .cwhere { visibility: hidden; }
   .act { width: 22px; height: 20px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 5px; color: var(--r-caption); cursor: pointer; padding: 0; }
   .act:hover { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .act .ic { width: 13px; height: 13px; stroke-width: 1.6; }
@@ -2112,16 +2112,19 @@ ${MADE_CSS}
   .cbot .hst { flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
   /* The icons that show on hover sit inside the bottom row, and on a title-row-only card ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
-  /* ⧉ sits in a slot of no width before the state; on hover the title gives up the room, so the pill and the card never move (owner, 2026-12-04 9:44 AM). */
-  .top .cpw { position: relative; flex: none; width: 0; align-self: stretch; margin-left: -6px; } .top .cpw > .cpy { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
-  /* On hover the slot itself widens, so ⧉ sits outside the title and its hover highlight (owner, 2026-12-04 12:39 PM). */
-  .card:is(:hover, :focus-within) .top .cpw { width: 30px; }
+  /* A listed card's title row ends in ⧉ and ☆ (and a title-row-only card's ↗/▶), then its state.
+     The icons keep their small slot at rest, unseen but for a starred ★, so a hover or a star
+     never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does the size change
+     so weirdly", "make this more compact"). */
+  .top .tr { display: flex; align-items: center; gap: 6px; flex: none; }
+  .top .hov { display: flex; align-items: center; }
+  .top .hov > * { visibility: hidden; } .top .hov > .fav.on, .card:is(:hover, :focus-within) .top .hov > * { visibility: visible; }
+  .top .hov .act { width: 18px; height: 18px; border-radius: 4px; } .top .hov .act .ic { width: 12px; height: 12px; } .top .hov .act.fav::before { font-size: 13px; }
   /* ☆ shows left of the state on hover as ⧉ does, and stays as a gold ★ once starred (owner, 2026-12-09 4:00 PM). */
   .act.fav::before { content: '☆'; font-size: 14px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
-  .top .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top .fav { display: grid; }
+  .top > .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top > .fav { display: grid; }
   /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
   .cbot > .age { margin-left: auto; }
-  .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
   .hst.conn-dropped { opacity: 1; color: var(--r-caption); }
@@ -2803,7 +2806,6 @@ ${MADE_SCRIPT}
     const q = c.querySelector('.ask .q');
     const pill = c.querySelector('.top .pill');
     const where = c.closest('.lw') ? c.closest('.lw').querySelector('.ltopic em') : c.closest('.grp') ? c.closest('.grp').querySelector('.gname b') : null;
-    const machine = [...c.querySelectorAll('.cmenu .minfo b')].pop();
     const answers = c.querySelector('.ask[data-ask]') || c.querySelector('.ask[data-reply]') || (c.dataset.here === '1' ? c : null);
     const facts = [];
     if (f.last) facts.push([new Date(f.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 'last active, ' + new Date(f.last).toLocaleDateString([], { month: 'short', day: 'numeric' })]);
@@ -2813,12 +2815,12 @@ ${MADE_SCRIPT}
     if (f.subagents != null) facts.push([String(f.subagents), 'subagents']);
     if (f.files != null) facts.push([String(f.files), 'files changed']);
     const steps = c.querySelector('.bsteps');
-    const hide = c.querySelector('.cmenu [data-act="hide"]');
+    const hide = c.dataset.tab !== '1';
     const short = !!c.querySelector('.ask.short .slead');
     const was = bpeek.querySelector('[data-peek-input]');
     const typed = was ? { value: was.value, focused: document.activeElement === was, at: [was.selectionStart, was.selectionEnd] } : null;
     bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .hx')?.outerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
-      + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (machine ? '<span>·</span><span>' + esc(machine.textContent) + '</span>' : '') + '</div>'
+      + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (f.machine ? '<span>·</span><span>' + esc(f.machine) + '</span>' : '') + '</div>'
       + (q ? '<div><h4>' + (short ? 'Where it stopped' : 'It is asking') + '</h4><div class="stop">' + q.innerHTML + '</div></div>' : '')
       + (answers ? '<div class="preply">' + (q ? '' : '<h4>Reply</h4>') + '<div class="opts"></div><label class="rin"><input data-peek-input aria-label="Reply" placeholder="Reply to ' + esc(c.dataset.title) + '" spellcheck="false" autocomplete="off"><kbd aria-hidden="true">↵</kbd></label><div class="asend" hidden></div></div>' : '')
       + (f.said ? '<div><h4>Its last word</h4><div class="said"></div></div>' : '')
@@ -2930,7 +2932,7 @@ ${MADE_SCRIPT}
       const c = bpeekKey ? cardByKey(bpeekKey) : null;
       if (e.target.closest('[data-peek-close]') || !c) { closePeek(); return; }
       if (e.target.closest('[data-peek-open]')) { opening(c); vscode.postMessage({ type: 'focus', sessionId: c.dataset.session, host: c.dataset.host }); return; }
-      if (e.target.closest('[data-peek-hide]')) { closePeek(); c.querySelector('.cmenu [data-act="hide"]')?.click(); return; }
+      if (e.target.closest('[data-peek-hide]')) { closePeek(); closeCards([c]); return; }
       const opt = e.target.closest('.opts .opt');
       if (opt) peekSend(c, opt, '');
     });
@@ -3334,7 +3336,7 @@ ${MADE_SCRIPT}
   function syncBulk() {
     main.querySelectorAll('.card').forEach((c) => c.classList.toggle('multi', multi.has(c.dataset.session)));
     const bar = main.querySelector('.bulk'); if (!bar) return;
-    if (multi.size < 2) { bar.hidden = true; bulkSure = false; return; }
+    if (!multi.size) { bar.hidden = true; bulkSure = false; return; }
     const cards = [...multi].map((id) => main.querySelector('.card[data-session="' + CSS.escape(id) + '"]')).filter(Boolean);
     const tabs = cards.filter((c) => c.dataset.tab === '1').length;
     const hide = cards.length - tabs;
@@ -3411,15 +3413,11 @@ ${MADE_SCRIPT}
     // A PR or page opened from a Made row is no longer new to you; it still opens below.
     const madeKey = e.target.closest('[data-made-key]');
     if (madeKey) vscode.postMessage({ type: 'seen', key: madeKey.dataset.madeKey });
-    // Copy, on a card or in its ⋯ menu: the text goes to the clipboard through the host.
+    // Copy: the text goes to the clipboard through the host.
     const copy = e.target.closest('[data-copy]');
-    // A value in ⋯ copies quietly: a faint "copied" beside it for a moment, the menu stays open.
-    if (copy && copy.hasAttribute('data-quiet')) { e.stopPropagation(); vscode.postMessage({ type: 'copy', text: copy.dataset.copy }); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1200); return; }
-    if (copy) { e.stopPropagation(); vscode.postMessage({ type: 'copy', text: copy.dataset.copy }); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1200); }
+    if (copy) { e.stopPropagation(); vscode.postMessage({ type: 'copy', text: copy.dataset.copy }); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1200); return; }
     const more = e.target.closest('.cmore');
-    if (copy && !more) return;
     if (more) {
-      if (copy) more.open = false;
       // Close and Hide live in ⋯; they run below, as the card's own [data-act].
       if (!e.target.closest('.cmenu [data-act]')) return;
       more.open = false;

@@ -308,8 +308,8 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // The tint says the state; Settings > State off leaves the word to screen readers. The title row
   // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
-  // The age ends the last row, after the machine; ⧉ shows on hover just before the state (owner, 2026-12-04 9:44 AM).
-  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/div>/)
+  // The age ends the last row, after the machine; ⧉ and ☆ hold their slot just before the state, seen on hover (owner video, 2026-12-09 7:59 PM).
+  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="tr"><span class="hov"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/span><\/div>/)
   expect(html).not.toMatch(/<span class="acts">[^]*?data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')
@@ -318,9 +318,9 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   const noPreviews = card(s, { made, thumbs: [{ uri: 'vscode-resource:/in.png', path: '/h/.agents/.history/attachments/in.png', label: 'in.png' }], cards: { ...DEFAULT_CARD_SETTINGS, previews: false } })
   expect(noPreviews).not.toContain('class="thumbs"')
   expect(noPreviews).toContain('class="cstrip"')
-  // Close is in ⋯, out of a stray click's way.
+  // A listed card has no ⋯ and no ×: ⧉ carries its session id and folder, multi-select closes it (owner video, 2026-12-09 7:59 PM).
   expect(html).not.toContain('class="act x"')
-  expect(html).toContain('<button class="danger" data-act="close">Close the tab</button></div></details>')
+  expect(html).not.toContain('class="cmore"')
   // The tab and machine moved: the machine sits dimmed at the bottom right before the age, the tab on the age's hover.
   expect(html).not.toContain('class="where"')
   expect(html).toMatch(/<span class="cwhere"><span class="hst" title="yosemite-m6">m6<\/span><span class="age"[^>]*>22m<\/span><\/span><\/span><\/div>/)
@@ -339,23 +339,22 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   expect(html).not.toContain('data-act="focus"')
   expect(card({ ...s, tabHere: false })).toContain('data-act="focus"')
   expect(html).toContain('data-copy="Health\nSession s on yosemite-m6')
-  expect(html).toContain('data-act="close"')
   expect(html).toContain('data-here="1"')
   expect(html).toContain('card st-idle sel')
   expect(html).toContain('>22m<')
   expect(card(row({ lastResponse: 'I filed [PHNX-4324](https://linear.app/x/issue/PHNX-43' }))).toContain('I filed PHNX-4324<')
 })
 
-test('what a card offers follows where it lives: close a tab here, hide one with no tab, resume a tab its agent left', () => {
+test('what a card offers follows where it lives: a tab here closes, one with no tab hides, a tab its agent left resumes', () => {
   const busy = card(row({ phase: 'running', tabHere: true }))
   expect(busy).toContain('data-busy="1"')
   expect(busy).toContain('data-tab="1"')
+  // Multi-select reads data-tab to close the tab or hide the card.
   const elsewhere = card(row({ host: 'yosemite-m1', context: 'terminal', presence: 'attached', lastResponse: 'x' }))
-  expect(elsewhere).toContain('data-act="hide"')
-  expect(elsewhere).not.toContain('data-act="close"')
+  expect(elsewhere).toContain('data-tab="0"')
   const left = card(row({ phase: 'done', liveStatus: 'closed', tabHere: true, lastResponse: 'Done.' }))
   expect(left).toContain('data-act="resume"')
-  expect(left).toContain('data-act="close"')
+  expect(left).toContain('data-tab="1"')
   expect(card(row({ phase: 'done', liveStatus: 'closed', tabHere: true, resumable: false }))).not.toContain('data-act="resume"')
 })
 
@@ -529,14 +528,12 @@ test('stored preferences keep only values this version knows; older ones get End
   expect(readSessionPrefs({ sort: 'last', v: 4 }).sort).toBe('last')
 })
 
-test('a card leads with its harness logo; ☆ left of its state stars it in one click; the model the CLI reported is on the age\'s hover; ⋯ holds only actions', () => {
+test('a card leads with its harness logo; ☆ left of its state stars it in one click; the model the CLI reported is on the age\'s hover', () => {
   const html = card(row({ agentType: 'claude', model: 'claude-opus-5-5' }))
   expect(html).toContain('<div class="top"><i class="hx hx-claude" role="img" aria-label="Claude" title="Claude"></i><span class="ttl" title="T">')
-  expect(html).toContain('</button></span><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"></button><span class="pill st-working solo"')
+  expect(html).toContain('</button><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"></button></span><span class="pill st-working solo"')
   expect(html).not.toContain('class="mdl"')
   expect(html).toContain('\nModel: claude-opus-5-5')
-  // ⋯: actions only (owner video, 2026-11-07 5:42 AM: "that's just way too much text"); ☆ already stars it.
-  expect(html).toContain('<div class="cmenu"><button data-copy="s">Copy session id</button>')
   expect(html).not.toContain('<dl>')
   expect(html).not.toContain('class="act favq"')
   const bare = card(row({ agentType: 'amp' }))
@@ -740,7 +737,7 @@ test('a finished turn is a still green dot when done and gray when not, its verd
   const idle = row({ sessionId: 'i', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5 * 60_000, doneVerdict: open })
   const html = card(idle)
   // Red read as asking something of you; it asks nothing (owner, 2026-12-09 4:00 PM).
-  expect(html).toContain('<span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i></i></span></div>')
+  expect(html).toContain('<span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i></i></span></span></div>')
   expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
@@ -922,9 +919,9 @@ test('a quieter card: the repository only when it is not this window\'s, beside 
   expect(card(row({ cwd: '/Users/me/src/agents-cli' }))).not.toContain('class="meta"')
   const fx = card(row({ fast: true, effort: 'max', model: 'claude-opus-5-5', account: 'claude#work', cwd: '/home/me/src/agents' }))
   expect(fx).toContain('<span class="fx"><span class="fast" title="Fast mode">⚡</span><span class="hi" title="max reasoning effort">◆</span></span>')
-  // The details are lines on the age's hover; ⋯ copies the session id and the folder.
+  // The details are lines on the age's hover; ⧉ copies the session id and the folder with its handoff.
   expect(fx).toContain('\nModel: claude-opus-5-5 · max effort · fast\nFolder: /home/me/src/agents\nAccount: claude#work')
-  expect(fx).toContain('<button data-copy="s">Copy session id</button><button data-copy="/home/me/src/agents">Copy folder</button>')
+  expect(fx).toContain('data-copy="T\nSession s on yosemite-m6 in /home/me/src/agents\n')
   expect(card(row({ effort: 'medium' }))).not.toContain('class="fx"')
   expect(card(row({ effort: 'xhigh' }))).toContain('title="xhigh reasoning effort">◆')
 })
@@ -992,13 +989,13 @@ test('a card can shrink to its logo and title: every part turns off on its own (
   // With no last row the age, ⧉ and the icons stay on the title row: no row is added for them.
   const top = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, chips: false, machine: false } })
   expect(top).not.toContain('class="cbot"')
-  expect(top).not.toContain('class="cpw"')
+
   const at = (k: string) => top.indexOf(k)
   // ⧉ shows left of ☆, which sits left of the state (owner, 2026-12-09 2:27 PM).
   expect(at('<div class="top">')).toBeLessThan(at('class="act cpy"'))
   expect(at('class="act cpy"')).toBeLessThan(at('class="act fav"'))
-  expect(at('class="act fav"')).toBeLessThan(at('class="age"'))
-  expect(at('class="age"')).toBeLessThan(at('<span class="acts">'))
+  expect(at('class="act fav"')).toBeLessThan(at('class="pill'))
+  expect(at('class="pill')).toBeLessThan(at('class="age"'))
   // An ask still shows its question and answers with the description off: that is what it needs from you.
   const ask = card(row({ phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }] } }), { cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers', description: false } })
   expect(ask).toContain('data-ask="k" data-undo="0"')
