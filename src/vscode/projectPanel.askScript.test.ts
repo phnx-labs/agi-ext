@@ -110,6 +110,15 @@ test('a listed card with no tab here hides from multi-select, its ⋯ gone (owne
   expect(sent.slice(from)).toEqual([{ type: 'hide', targets: [{ sessionId: card.dataset.session!, host: card.dataset.host! }] }]);
 });
 
+test('Shift+Enter on a focused card selects it for the same bar, so a keyboard can hide it too', () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw(null) });
+  const card = document.querySelector('.grp .card[data-tab="0"]') as unknown as HTMLElement;
+  card.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }) as unknown as Event);
+  expect(card.classList.contains('multi')).toBe(true);
+  expect((document.querySelector('.bulk') as unknown as HTMLElement).hidden).toBe(false);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
+});
+
 
 test('the Lead\'s draft: its ★ answers with its words like any button; ▾ > Edit the draft opens Other… holding them', () => {
   const rows = ROWS.map((r: { sessionId: string; attention?: object }) => r.sessionId === 'e4d2a913-cards'

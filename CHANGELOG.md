@@ -10,7 +10,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   unseen at rest but for a starred ★, so the title no longer shortens or jumps when you point
   at it. The icons are smaller and sit closer together.
 - A listed card has no ⋯ menu. ⧉ already copies the session id and folder in its handoff; to
-  close a tab or hide a card, ⌘- or Shift-click it and use the bar, which now appears from one
+  close a tab or hide a card, ⌘- or Shift-click it (or Shift+Enter on a focused card) and use the bar, which now appears from one
   selected card. The pinned card keeps ⋯ with Rename and Close the tab (or Hide), and Home's
   peek names the machine.
 

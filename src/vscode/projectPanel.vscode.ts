@@ -1866,9 +1866,9 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .card.sel { box-shadow: none; }
   body.board .card { cursor: pointer; }
   body.board .card:focus-visible { outline: 2px solid color-mix(in srgb, var(--r-gold-line) 85%, transparent); outline-offset: 2px; }
-  /* The header's peek, copy and ⋯ are always there, quiet until the card is hovered; the age sits at the bottom. */
+  /* The header's peek and copy are always there, quiet until the card is hovered; the age sits at the bottom. */
   body.board .card .top .acts { display: flex; gap: 0; flex: none; margin-right: -4px; opacity: .5; transition: opacity .12s; }
-  body.board .card:is(:hover, :focus-within, :has(.cmore[open])) .top .acts { opacity: 1; }
+  body.board .card:is(:hover, :focus-within) .top .acts { opacity: 1; }
   body.board .card .act .ic { fill: none; stroke: currentColor; }
   body.board .card .cbot { align-items: center; }
   body.board .card :is(.cbot, .bsteps li) > .age { flex: none; margin-left: auto; padding-left: 8px; font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); white-space: nowrap; }
@@ -1876,13 +1876,6 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .card :is(.cbot, .bsteps li) > .age.wait { color: var(--r-need); }
   body.board .bsteps li .you-av { width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; margin-right: 5px; box-shadow: 0 0 0 1px var(--r-edge-hi); }
   body.board .bsteps li.user .fc-at:has(.you-av) { font-style: normal; color: var(--r-text); }
-  /* ⋯ opens beside its button above everything (placed by the page), so no column's scroll clips it. */
-  body.board .card:has(.cmore[open]) { filter: none; } /* a filter would make the card the fixed menu's frame */
-  body.board .cmenu { position: fixed; z-index: 1000; width: 240px; padding: 5px; border-radius: 10px; box-shadow: var(--r-float); }
-  body.board .cmenu .minfo { padding: 5px 9px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--r-edge); display: grid; gap: 3px; cursor: default; }
-  body.board .cmenu .minfo div { display: flex; gap: 8px; font-size: 11.5px; min-width: 0; }
-  body.board .cmenu .minfo span { flex: none; width: 52px; color: var(--r-faint); }
-  body.board .cmenu .minfo b { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   /* Chips scroll sideways under the wheel; an edge fades where more are hidden (never a "+N"). */
   /* A turn that stopped short reads like an ask: Asks or Unfinished, the agent's sentence, "Not done:" first. */
   .card .ask .slead { font-weight: 600; color: var(--r-need); }
@@ -2137,7 +2130,7 @@ ${MADE_CSS}
   .cmenu { position: absolute; right: 0; top: 22px; z-index: 6; width: 230px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: 0 8px 22px rgba(0,0,0,.3); cursor: default; }
   .cmenu { width: 200px; padding: 4px; }
   .cmenu button { display: block; width: 100%; padding: 4px 6px; text-align: left; font: inherit; font-size: 11.5px; border: 0; border-radius: 5px; background: none; color: var(--r-text); cursor: pointer; } .cmenu button:hover { background: var(--r-glass-hover); }
-  .cmenu button.danger { margin-top: 3px; border-top: 1px solid var(--r-edge); border-radius: 0 0 5px 5px; } .cmenu button.copied::after { content: ' ✓'; color: var(--r-faint); }
+  .cmenu button.danger { margin-top: 3px; border-top: 1px solid var(--r-edge); border-radius: 0 0 5px 5px; }
   @keyframes breathe { 50% { opacity: .25; } }
   @keyframes heartbeat { 0%, 100% { opacity: .3; transform: scale(.8); } 15% { opacity: 1; transform: scale(1.15); } 30% { opacity: .55; transform: scale(.95); } 45% { opacity: 1; transform: scale(1.1); } 70% { opacity: .3; transform: scale(.8); } }
   /* A card always shows the same preview; hover only reveals its icons, so nothing moves. */
@@ -3345,6 +3338,7 @@ ${MADE_SCRIPT}
     bar.innerHTML = '<span>' + multi.size + ' selected</span><button data-bulk="close">' + (bulkSure && busy ? busy + ' still running · close anyway' : words) + '</button><button data-bulk="clear">Clear</button>';
     bar.hidden = false;
   }
+  function toggleMulti(card) { const id = card.dataset.session; if (multi.has(id)) multi.delete(id); else multi.add(id); syncBulk(); }
   function closeCards(cards) {
     const tabs = cards.filter((c) => c.dataset.tab === '1').map(target);
     const hide = cards.filter((c) => c.dataset.tab !== '1').map(target);
@@ -3588,7 +3582,7 @@ ${MADE_SCRIPT}
       return;
     }
     if (card) {
-      if (e.metaKey || e.ctrlKey || e.shiftKey) { const id = card.dataset.session; if (multi.has(id)) multi.delete(id); else multi.add(id); syncBulk(); return; }
+      if (e.metaKey || e.ctrlKey || e.shiftKey) { toggleMulti(card); return; }
       // An ended card opens in place with ▶ Resume and how long it ran; a second click folds it.
       if (card.classList.contains('st-ended') && !card.closest('.front-pin')) { if (endedOpen.has(card.dataset.key)) endedOpen.delete(card.dataset.key); else endedOpen.add(card.dataset.key); card.classList.toggle('open', endedOpen.has(card.dataset.key)); }
       if (!card.closest('.front-pin')) anchor = { key: card.dataset.key, place: placeOf(card), top: card.getBoundingClientRect().top, at: Date.now() };
@@ -3856,7 +3850,8 @@ ${MADE_SCRIPT}
     const gh = e.target.closest && e.target.closest('.gh');
     if (gh && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); gh.click(); return; }
     const card = e.target.closest && e.target.closest('.card[data-session]');
-    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); }
+    // Shift+Enter or Shift+Space selects it for the close-or-hide bar, as ⌘- or Shift-click does.
+    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (e.shiftKey) toggleMulti(card); else card.click(); }
   });
   // ⌘K: the host sends the rows (\`renderPalette\`) when it opens and as the stream moves;
   // the page filters them as you type and keeps what you typed and selected.

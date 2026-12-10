@@ -1069,9 +1069,6 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
   ].filter(Boolean);
 }
 
-/** The card's ⋯ menu: actions only. Rename (the pinned card's Claude session), Favorites
- *  (for a harness with no logo to click), the session id and folder to copy, then Close the
- *  tab, or Hide for a card with no tab, out of a stray click's way (owner video, 2026-10-17). */
 /** The pinned card's ⋯: Rename, then Close the tab or Hide. A listed card has no ⋯: ⧉ copies the
  *  session id and folder with the rest of the handoff, and multi-select closes or hides (owner
  *  video, 2026-12-09 7:59 PM: "we don't really need this extensive menu"). */
