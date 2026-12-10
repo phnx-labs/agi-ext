@@ -7,7 +7,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 ## [0.9.493] - 2026-12-09
 
 - Every card says its state with one dot and no words, in four meanings: green with a heartbeat
-  while it works, pulsing amber while it asks (red when it is blocked or urgent), a still green
+  while it works (also while it waits on its own work, or runs with no transcript), pulsing amber while it asks (red when it is blocked or urgent), a still green
   dot once it is done, and gray otherwise. Hover the dot for the exact words ("✓ Done", "Not done"
   and what is left, "Goal met", "No transcript"). The pinned card uses the same dot in place of
   "Asks", "✓ Done" and "Not done", and ⌘K's rows show the same dot beside the age.

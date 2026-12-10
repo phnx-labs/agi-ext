@@ -59,6 +59,9 @@ test('a row: logo and title, then state, age in one unit and ☆ on the right; w
   const ended = renderPalette([entry({ sessionId: 'e', phase: 'done', liveStatus: 'closed' })], NOW, new Set(), HERE)
   expect(ended).toContain('<div class="krow ended"')
   expect(ended).not.toContain('class="pill')
+  // A judged row says its verdict on the dot's hover, as a card does: still green when done.
+  const doneRow = renderPalette([entry({ sessionId: 'v', phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'done', gaps: [], at: new Date(NOW).toISOString() } })], NOW, new Set(), HERE)
+  expect(doneRow).toContain('<span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i></i></span>')
   expect(ended).toContain('<span class="kw" title="Ended">')
   expect(renderPalette([entry({ sessionId: 'q', ...ask('k', 'normal', 125_000) })], NOW, new Set(), HERE)).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span><span class="kw">2m</span>')
   expect(renderPalette([entry({ sessionId: 'd', lastActivityMs: NOW - 28 * 3_600_000 })], NOW, new Set(), HERE)).toContain('<span class="kw">28h</span>')
