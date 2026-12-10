@@ -3396,8 +3396,7 @@ ${MADE_SCRIPT}
       e.preventDefault(); e.stopPropagation();
       const id = favLogo.dataset.favlogo, on = favLogo.getAttribute('aria-pressed') !== 'true';
       const words = on ? 'Remove from Favorites' : 'Add to Favorites';
-      document.querySelectorAll('[data-favlogo="' + CSS.escape(id) + '"]').forEach((b) => { b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); if (b.closest('.cmenu')) b.textContent = words; else { b.title = words; b.setAttribute('aria-label', words); } });
-      const more = favLogo.closest('.cmore'); if (more) more.open = false;
+      document.querySelectorAll('[data-favlogo="' + CSS.escape(id) + '"]').forEach((b) => { b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.title = words; b.setAttribute('aria-label', words); });
       vscode.postMessage({ type: 'favorite', sessionId: id, value: on });
       return;
     }
