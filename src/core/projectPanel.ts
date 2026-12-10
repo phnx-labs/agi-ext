@@ -592,9 +592,10 @@ export interface SessionListPrefs {
   /** Compact cards are the title row, the agent's latest line and what it made (owner, 2026-10-22 1:02 PM). */
   view: SessionView;
   /** Topic files a live session under its agents-cli workstream (owner video, 2026-11-14 4:18:
-   *  "group by what they are about"); Where it runs keeps the place groups. A session with no
-   *  workstream yet stays in its place group either way. */
-  group: 'topic' | 'place';
+   *  "group by what they are about"); a session with no workstream yet stays in its place group.
+   *  Off is one list, starred sessions on top (owner video, 2026-12-09 6:04 PM: "when I turn off
+   *  the groups, why are they still organized by workspace"). */
+  group: 'topic' | 'off';
   /** The viewer's order of the sections under the pinned card, by group key, from ↑ ↓ on a
    *  section's header (owner, 2026-11-16 2:43 AM). A section not in it keeps its own place. */
   order: string[];
@@ -639,11 +640,21 @@ export function readSessionPrefs(v: unknown): SessionListPrefs {
     hidden,
     todayOnly: o.todayOnly === true,
     view: SESSION_VIEWS.includes(o.view as SessionView) ? (o.view as SessionView) : 'default',
-    group: o.group === 'place' ? 'place' : 'topic',
+    // 'place' (By where it runs) is gone; whoever chose it chose not to group by topic.
+    group: o.group === 'off' || o.group === 'place' ? 'off' : 'topic',
     order: [...new Set(strings(o.order))],
     sections: o.sections === 'order' ? 'order' : 'needs',
     v: 5,
   };
+}
+
+/** The starred ids after one is dropped before or after another; the rest keep their order,
+ *  including starred sessions another window shows. */
+export function moveFavorite(order: readonly string[], id: string, target: string, after: boolean): string[] {
+  if (id === target || !order.includes(id) || !order.includes(target)) return [...order];
+  const out = order.filter((x) => x !== id);
+  out.splice(out.indexOf(target) + (after ? 1 : 0), 0, id);
+  return out;
 }
 
 /** The sections in the viewer's order: the ones they placed take the slots those sections had,
@@ -1190,7 +1201,7 @@ function goalLine(g: TurnGoal | null | undefined): string {
   return `<div class="fc-goal" title="${escapeHtml(chip.why)}">${body}</div>`;
 }
 
-export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; pasted?: (path: string) => CardThumb | undefined }): string {
+export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; reorder?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; pasted?: (path: string) => CardThumb | undefined }): string {
   const state = sessionStateOf(s);
   const title = cardTitle(s);
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
@@ -1298,12 +1309,11 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
   const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}</span>` : '';
   const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '';
-  // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover,
-  // before the state on a card with a last row, in the age's place on a title-row-only card.
+  // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover, just before the slots.
   const copy = `<button class="act cpy" data-copy="${escapeHtml(sessionBrief(s, place.device, opts.here.device, made))}" title="Copy ${COPY_WHAT}" aria-label="Copy a handoff for another agent">${glyph('copy')}</button>`;
-  // Every card stars with one ☆ just left of its state, ⧉ left of it: shown on hover as ⧉ is, and
-  // kept in view as a gold ★ once starred; the logo is only the logo (owner, 2026-12-09 12:40 PM,
-  // 2:16 PM and 4:00 PM). An ended session stars nothing unless it already is one (owner, 2026-11-06).
+  // Every card stars with one ☆ in the star's slot: shown on hover, and kept in view as a gold ★ once
+  // starred; the logo is only the logo (owner, 2026-12-09 12:40 PM, 2:16 PM and 4:00 PM). An ended
+  // session stars nothing unless it already is one (owner, 2026-11-06).
   const favWords = opts.favorite ? 'Remove from Favorites' : 'Add to Favorites';
   const logo = harnessLogo(s.agentType);
   const fav = state !== 'ended' || opts.favorite ? `<button class="act fav${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}"></button>` : '';
@@ -1318,19 +1328,21 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy ${COPY_WHAT}`)}">${escapeHtml(title)}</span>`
       : `<span class="ttl" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
   // On Home the header's icons stay in view, quiet until the card is hovered: peek and copy. A
-  // listed card's ↗/▶ sit on its last row, or float with ⧉ on a title-row-only card.
+  // listed card's ↗/▶ sit on its last row, or beside ⧉ on a title-row-only card; it has no ⋯.
   const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}</span>` : go ? `<span class="acts">${go}</span>` : '';
-  // A card shrunk to its title row (no chips, no machine) keeps its icons there, the age giving way on hover.
+  // A card shrunk to its title row (no chips, no machine) keeps ↗ or ▶ beside ⧉ there.
   const lastRow = board ? !!strip : !!(strip || host);
-  // The title row ends in its state (and, on a title-row-only card, its age). ⧉, ☆ and that
-  // card's ↗/▶ float over the title's end just left of the state, its tail fading under them, so
-  // a hover or a star never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does
-  // the size change so weirdly"); a starred ★ stays there at rest.
-  const tail = `<span class="tr"><span class="hov">${copy}${lastRow ? '' : go}${fav}</span>${pill}${lastRow ? '' : age}</span>`;
+  // The title row ends in three fixed slots on every card, the pinned one and ⌘K's rows too: ☆ or ★,
+  // the age, and the state's dot at the right edge, so every dot lines up in one column (approved
+  // prototype, 2026-12-09: "the right edge changes from card to card"). ⧉ keeps its own slot before
+  // them, unseen at rest, so a hover never changes the title's width (owner video, 2026-12-09
+  // 7:59 PM); the pinned card's ⋯ shows in the age's slot on hover.
+  const slots = (ageHtml: string, menu = '') => `<span class="rt">${fav || '<span class="rs"></span>'}<span class="ra">${ageHtml}${menu}</span>${pill || '<span class="rd"></span>'}</span>`;
+  const grip = opts.reorder ? '<span class="grip" aria-hidden="true" title="Drag to reorder your starred sessions">⋮⋮</span>' : '';
   const top = board
     ? `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${fav}${pill}${acts}</div>`
-    : `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
-  const bottom = !board ? (lastRow ? `<div class="cbot">${strip}<span class="cmeta">${acts}${host || age ? `<span class="cwhere">${host}${age}</span>` : ''}</span></div>` : '')
+    : `<div class="top">${grip}${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="cpw">${copy}${lastRow ? '' : go}</span>${slots(age)}</div>`;
+  const bottom = !board ? (lastRow ? `<div class="cbot">${strip}<span class="cmeta">${go ? acts : ''}${host ? `<span class="cwhere">${host}</span>` : ''}</span></div>` : '')
     : strip ? `<div class="cbot">${strip}${age}</div>` : stepsHere || !age ? '' : `<div class="cbot">${age}</div>`;
   // An ended card opens in place on a click, with ▶ Resume and how long it ran (owner video,
   // 2026-11-07 3:11 AM: "I'm clicking on them and nothing is happening").
@@ -1380,7 +1392,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Made shelf or the timeline to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${copy}${fav}${pill}${frontAge}<span class="fc-acts">${go}${cardMenu(place, { rename: rename.can })}</span></div>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, { rename: rename.can }))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `
@@ -1393,7 +1405,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const cls = `card st-${opts.blocked ? 'blocked' : metAsk ? 'met' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
   // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
   const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said, cards.machine ? place.device : '')))}"` : '';
-  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag ? ' draggable="true"' : ''}`;
+  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag || opts.reorder ? ' draggable="true"' : ''}${opts.reorder ? ' data-reorder="1"' : ''}`;
   // data-key pairs the card with its node across a redraw; data-h skips one whose markup is unchanged.
   return `<div class="${cls}" ${attrs} data-key="${escapeHtml(`${s.sessionId}@${s.host}`)}" data-h="${fieldsHash(cls + attrs + body)}">${body}</div>`;
 }
@@ -1430,7 +1442,7 @@ function sortRows(items: { row: SessionLike; place: SessionPlace }[], sort: Sess
 function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): string {
   const item = (on: boolean, label: string, key: string, value: string) => `<button role="menuitemcheckbox" aria-checked="${on}" data-pref="${key}" data-value="${value}"><span class="ck">${on ? '✓' : ''}</span>${label}</button>`;
   return `<div class="menu" role="menu" hidden>
-    <div class="sec">View</div>${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'place' : 'topic')}<hr>
+    <div class="sec">View</div>${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'off' : 'topic')}<hr>
     <div class="sec">Show</div>${item(p.showOpen, 'Tabs in this window', 'showOpen', String(!p.showOpen))}${item(p.showLeftover, 'Tabs with no agent', 'showLeftover', String(!p.showLeftover))}${item(p.ended !== 'off', 'Ended', 'ended', p.ended === 'off' ? '10' : 'off')}${today ? item(p.todayOnly, `Only today's goal (${escapeHtml(today.id)}, ${today.n})`, 'todayOnly', String(!p.todayOnly)) : ''}<hr>
     <div class="sec">Sort</div>${item(p.sort === 'tab', 'Tab order', 'sort', 'tab')}${item(p.sort === 'last', 'Last active', 'sort', 'last')}${item(p.sort === 'newest', 'Newest', 'sort', 'newest')}${item(p.sort === 'name', 'Name', 'sort', 'name')}<hr>
     <div class="sec">Sections</div>${item(p.sections === 'needs', 'Needs you first', 'sections', 'needs')}${item(p.sections === 'order', 'Your order', 'sections', 'order')}
@@ -1445,7 +1457,7 @@ function quickSwitches(p: SessionListPrefs): string {
   const tips: Record<SessionView, string> = { minimal: 'Each card is its title row', compact: 'Each card is its title row, its latest update and what it made', default: 'Each card shows everything Settings turns on' };
   const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}">${words[v]}</button>`).join('');
   const grouped = p.group === 'topic';
-  return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'place' : 'topic'}" aria-pressed="${grouped}" title="${grouped ? 'Grouped by topic: click to list by where each session runs' : 'Click to group sessions by topic'}">Groups</button></div>`;
+  return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'off' : 'topic'}" aria-pressed="${grouped}" title="${grouped ? 'Grouped by topic: click for one list, starred first' : 'One list, starred first: click to group sessions by topic'}">Groups</button></div>`;
 }
 
 /** Every tab's ⇅, in the same place on every tab (owner video, 2026-10-27 1:19 PM: "the view
@@ -1513,8 +1525,10 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
     // The pinned card is where an ask is answered, so it keeps its answers whatever the list shows (owner video, 2026-10-22 8:50 AM).
     cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view !== 'default', shelf: pinned && cards.made === 'previews' ? opts.shelfFor?.(row) : undefined,
     favorite: !!opts.favorites?.has(row.sessionId), answeredElsewhere: !pinned && (copy || (!!front && row.sessionId === front.row.sessionId)),
-    // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676).
+    // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676);
+    // a starred one drags among the starred instead, where they lead the list (owner, 2026-12-09).
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
+    reorder: !pinned && !inline && !opts.board && cards.favorites && !!opts.favorites?.has(row.sessionId) && (copy || prefs.group === 'off'),
     inline, avatar: opts.board && row.owner ? opts.youAvatar?.(row.owner) : undefined,
     pasted: pinned ? opts.pastedImage : undefined,
   });
@@ -1610,8 +1624,14 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const pinned = front ? `<div class="front-pin">${card(front, true)}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Pinned card height" title="Drag to set the pinned card's height for every session; double-click to reset"></div></div>` : '';
   // Settings > Show the session list off: the front tab's card alone; ⌘K finds the rest.
   if (!cards.list && !opts.board) return head + (pinned || `<div class="empty">The session list is off in Settings. ${escapeHtml(opts.searchKey ?? '⌘K')} finds every session.</div>`) + tail;
-  // Starred sessions, on top and still in their own group (owner video, 2026-10-19 1:42 AM).
-  const favItems = cards.favorites && opts.favorites?.size ? all.filter((x) => opts.favorites!.has(x.row.sessionId)) : [];
+  // Starred sessions, on top in the order they were dragged into (owner video, 2026-12-09 6:04 PM),
+  // and with Groups on still in their own group as well (owner video, 2026-10-19 1:42 AM).
+  const favRank = new Map([...(opts.favorites ?? [])].map((id, i) => [id, i]));
+  const favItems = cards.favorites ? all.filter((x) => favRank.has(x.row.sessionId)).sort((a, b) => favRank.get(a.row.sessionId)! - favRank.get(b.row.sessionId)!) : [];
+  // Groups off is one list: the starred ones, each once, with no header and no divider, then the
+  // rest in the list's sort, ended last (owner, 2026-12-09: "the favorite ones can be at the top,
+  // and the other ones can just go there").
+  if (prefs.group === 'off' && !opts.board) return head + pinned + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const quietGroups: Group[] = [{ key: 'review', name: BALL_WORD.review, sub: '', icon: ballIcon('review'), items: byBall('review') },
       { key: IDLE_GROUP, name: BALL_WORD.idle, sub: 'finished, no tab here', icon: ballIcon('idle'), items: byBall('idle') }]
@@ -1659,6 +1679,24 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
     + sections.map(section).join('') + tail;
+}
+
+/** Groups off: one section with no header, the starred sessions first in their saved order,
+ *  then what is live in the list's sort, then the most recent ended ones (Settings caps them). */
+function flatList(starred: { row: SessionLike; place: SessionPlace }[], rest: { row: SessionLike; place: SessionPlace }[], o: {
+  prefs: SessionListPrefs; ordered: (items: { row: SessionLike; place: SessionPlace }[]) => { row: SessionLike; place: SessionPlace }[];
+  card: (x: { row: SessionLike; place: SessionPlace }) => string; searchKey?: string;
+}): string {
+  const live = rest.filter((x) => x.place.kind !== 'ended');
+  const ended = rest.filter((x) => x.place.kind === 'ended').sort((a, b) => b.row.lastActivityMs - a.row.lastActivityMs);
+  const cap = o.prefs.ended === 'all' ? Infinity : Number(o.prefs.ended);
+  const kept = ended.slice(0, cap);
+  const empties = kept.filter((x) => emptySession(x.row));
+  const more = ended.length - kept.length;
+  const emptyRow = empties.length ? `<div class="emptyrow">${empties.length} empty session${empties.length === 1 ? '' : 's'} hidden (Untitled, no messages) · <button class="lnk" data-show-empty>Show</button></div><div class="empties" hidden>${empties.map((x) => o.card(x)).join('')}</div>` : '';
+  const moreRow = more ? `<div class="emptyrow">${more} older ended session${more === 1 ? '' : 's'} not shown · ${escapeHtml(o.searchKey ?? '⌘K')} finds them</div>` : '';
+  const cards = [...starred, ...o.ordered(live), ...kept.filter((x) => !empties.includes(x))].map((x) => o.card(x)).join('');
+  return `<section class="grp flat" data-group="list"><div class="items">${cards}${emptyRow}${moreRow}</div></section>`;
 }
 
 /** The Sessions tab's Needs you lane, pinned first: what holds your move by urgency and wait,
@@ -2115,21 +2153,34 @@ export interface PaletteEntry {
 /** Ended rows ⌘K keeps, newest first; every live one is kept. */
 const PALETTE_ENDED_MAX = 150;
 
-/** Favorites first; then asks (the CLI's urgency, then the longest wait), what runs or
- *  waits, idle turns (newest first), and ended sessions last (newest first). */
+/** Favorites first, in the order they were dragged into; then asks (the CLI's urgency, then the
+ *  longest wait), what runs or waits, idle turns (newest first), and ended sessions last (newest first). */
 export function paletteOrder(entries: PaletteEntry[], favorites: ReadonlySet<string>): PaletteEntry[] {
+  const favRank = new Map([...favorites].map((id, i) => [id, i]));
+  const fav = (s: SessionLike) => favRank.get(s.sessionId) ?? Infinity;
   const bucket = (s: SessionLike) => {
     const st = sessionStateOf(s);
     return st === 'asks' || st === 'stuck' ? 0 : st === 'working' || st === 'waiting' || st === 'unknown' ? 1 : st === 'ended' ? 3 : 2;
   };
   const urgency = (s: SessionLike) => urgencyRank(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
   const since = (s: SessionLike) => { const t = askedAt(s); return Number.isFinite(t) ? t : Infinity; };
-  const sorted = [...entries].sort((a, b) => Number(favorites.has(b.row.sessionId)) - Number(favorites.has(a.row.sessionId))
+  const sorted = [...entries].sort((a, b) => (fav(a.row) === fav(b.row) ? 0 : fav(a.row) < fav(b.row) ? -1 : 1)
     || bucket(a.row) - bucket(b.row)
     || (bucket(a.row) === 0 ? urgency(a.row) - urgency(b.row) || since(a.row) - since(b.row) : 0)
     || b.row.lastActivityMs - a.row.lastActivityMs);
   let ended = 0;
   return sorted.filter((e) => favorites.has(e.row.sessionId) || bucket(e.row) !== 3 || ended++ < PALETTE_ENDED_MAX);
+}
+
+/** Whether ⌘K counts a session as this window's (owner, 2026-12-09: "this search is showing me
+ *  sessions from the other workspace window"): its tab is here, or it was started in one of the
+ *  window's folders (`folders`, full paths, home as ~ via `homeless` so another machine's
+ *  checkout of the same folder counts) and no other window holds its tab. */
+export function inThisWindow(s: Pick<SessionLike, 'cwd'>, place: Pick<SessionPlace, 'kind'>, folders: readonly string[]): boolean {
+  if (place.kind === 'here' || place.kind === 'leftover') return true;
+  if (place.kind === 'window' || !s.cwd) return false;
+  const cwd = homeless(s.cwd);
+  return folders.some((f) => { const root = homeless(f); return cwd === root || cwd.startsWith(root + '/'); });
 }
 
 /** The first sentence of its recap, else of its latest words. */
@@ -2202,7 +2253,7 @@ function paletteAsk(s: SessionLike): string {
  *  it made, the images you attached (a click opens a quick look) and its recap's first
  *  sentence. No tab number (owner video, 2026-11-04 5:57 PM). The page filters them as you
  *  type (`paletteMatch`), so each row carries its words. */
-export function renderPalette(entries: PaletteEntry[], now: number, favorites: ReadonlySet<string>, here: SessionHere): string {
+export function renderPalette(entries: PaletteEntry[], now: number, favorites: ReadonlySet<string>, here: SessionHere, folders: readonly string[]): string {
   return paletteOrder(entries, favorites).map(({ row: s, made, images }) => {
     const state = sessionStateOf(s);
     const title = cardTitle(s);
@@ -2220,6 +2271,8 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const chips = [...prs, ...pages, ...thumbs];
     const ids = [s.sessionId.replace(/^session_/, ''), s.sessionId.replace(/^session_/, '').slice(0, 8)].join(' ');
     const words = [shortDevice(place.device), place.device, where, note, ...(made?.prs ?? []).map((p) => p.label), ...files.map((f) => `${f.title ?? ''} ${f.path}`), s.ticket ?? '', s.branch ?? ''].join(' ');
+    // Its PR and ticket numbers, so 282, #282, pr 282 and PHNX-4714 each find it.
+    const refs = [...(made?.prs ?? []).map((p) => p.label.match(/#(\d+)/)?.[1] ?? ''), made?.ticket ?? '', s.ticket ?? ''].filter(Boolean).join(' ');
     // The app it runs in is its icon under the agent's logo, its name only on hover (owner,
     // 2026-11-05 3:24 AM: "show it directly under the agent's icon … do not show the name").
     const app = where ? `<span class="kapp${reach === 'none' ? ' far' : ''}" title="${escapeHtml(place.kind === 'window' ? `${where} window` : where)}" role="img" aria-label="${escapeHtml(where)}">${placeIcon(place, here)}</span>` : '';
@@ -2232,9 +2285,12 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     // Opened in place by Enter when its agent runs where nothing here can bring it forward.
     const inPlace = reach === 'none' && far && state !== 'ended'
       ? `<div class="kopen" hidden><p>Running in ${escapeHtml(far)} with no tab here, so ⌘K answers it here and never resumes it.</p>${paletteAsk(s)}</div>` : '';
-    return `<div class="krow${state === 'ended' ? ' ended' : ''}" role="option" aria-selected="false" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-said="${escapeHtml(paletteSaid(s))}">`
+    // Another window's session matches only under the "N matches in other windows" line (`kfilter`).
+    const scope = inThisWindow(s, place, folders) ? 'here' : 'other';
+    // The same three slots as a card's title row: ☆, the age, the dot at the right edge.
+    return `<div class="krow${state === 'ended' ? ' ended' : ''}" role="option" aria-selected="false" data-scope="${scope}" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-refs="${escapeHtml(refs)}" data-state="${state}" data-said="${escapeHtml(paletteSaid(s))}">`
       + `${harnessLogo(s.agentType)}<span class="kt">${escapeHtml(title)}</span>`
-      + `<span class="kmeta">${dot}<span class="kw"${state === 'ended' ? ' title="Ended"' : ''}>${escapeHtml(age)}</span>${star}</span>`
+      + `<span class="kmeta">${star}<span class="kw"${state === 'ended' ? ' title="Ended"' : ''}>${escapeHtml(age)}</span>${dot || '<span class="rd"></span>'}</span>`
       + `${app}${chips.length ? `<span class="ksub">${chips.join('')}</span>` : ''}${note ? `<span class="knote${chips.length ? ' kalt' : ''}">${escapeHtml(note)}</span>` : ''}${inPlace}</div>`;
   }).join('');
 }
@@ -2243,23 +2299,35 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
  *  heads these rows "Close matches" so a direct match never hides among them. */
 export const PALETTE_FUZZY = 5;
 
+/** The words `paletteMatch` looks for in what was typed: "pr 282" and "#282" are the number
+ *  282, so a PR or ticket number matches in any form. Self-contained: the page interpolates it. */
+export function paletteWords(query: string): string[] {
+  return query.trim().toLowerCase().replace(/(^|\s)(?:pr|pull)\s*#?\s*(?=\d)/g, '$1').split(/\s+/).map((w) => (/^#\d/.test(w) ? w.slice(1) : w)).filter(Boolean);
+}
+
 /** How well a row matches what was typed; lower is better, null for no match. An exact
- *  session id first, then a title that starts with it, a title holding every word, any
- *  other words the row carries, what was said in it (`paletteSaid`), and last a title
- *  or row word one or two typos away from each typed word, "prject" for "project"
- *  (owner video, 2026-11-04 5:57 PM). Self-contained: the page's script interpolates it. */
-export function paletteMatch(doc: { ids: string; title: string; text: string; said?: string }, query: string): number | null {
+ *  session id first, then one of its PR or ticket numbers in any form (`paletteWords`) or a
+ *  title that starts with it, a title holding every word, any other words the row carries or
+ *  its state (asks, running, idle, ended), what was said in it (`paletteSaid`), and last a
+ *  title or row word one or two typos away from each typed word, "prject" for "project"
+ *  (owner video, 2026-11-04 5:57 PM). Self-contained: the page's script interpolates it with
+ *  `paletteWords`. */
+export function paletteMatch(doc: { ids: string; title: string; text: string; said?: string; refs?: string; state?: string }, query: string): number | null {
   const q = query.trim().toLowerCase();
   if (!q) return 3;
   if (doc.ids.toLowerCase().split(' ').some((i) => i === q || (q.length >= 6 && /^[0-9a-f-]+$/.test(q) && i.startsWith(q)))) return 0;
+  const words = paletteWords(q);
+  const refs = (doc.refs ?? '').toLowerCase().split(' ').filter(Boolean);
+  if (words.length === 1 && refs.includes(words[0])) return 1;
   const title = doc.title.toLowerCase();
   if (title.startsWith(q)) return 1;
-  const words = q.split(/\s+/).filter(Boolean);
   if (words.every((w) => title.includes(w))) return 2;
+  const states: Record<string, string[]> = { asks: ['asks', 'stuck'], ask: ['asks', 'stuck'], asking: ['asks', 'stuck'], running: ['working', 'waiting'], working: ['working', 'waiting'], waiting: ['waiting'], idle: ['idle', 'review'], ended: ['ended'], stuck: ['stuck'] };
+  const known = (w: string) => refs.includes(w) || (states[w] ?? []).includes(doc.state ?? '');
   const hay = title + ' ' + doc.text.toLowerCase() + ' ' + doc.ids.toLowerCase();
-  if (words.every((w) => hay.includes(w))) return 3;
+  if (words.every((w) => hay.includes(w) || known(w))) return 3;
   const said = hay + ' ' + (doc.said ?? '').toLowerCase();
-  if (words.every((w) => said.includes(w))) return 4;
+  if (words.every((w) => said.includes(w) || known(w))) return 4;
   // A word of four or more letters may be a typo: one edit away (two from eight letters)
   // from a word, or the start of a word, in the title or the row's own words.
   const tokens = (title + ' ' + doc.text.toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
@@ -2275,7 +2343,7 @@ export function paletteMatch(doc: { ids: string; title: string; text: string; sa
     return prev[b.length] <= max;
   };
   const close = (w: string) => w.length >= 4 && tokens.some((t) => { const max = w.length >= 8 ? 2 : 1; return near(w, t, max) || (t.length > w.length && near(w, t.slice(0, w.length), max)); });
-  return words.every((w) => hay.includes(w) || close(w)) ? 5 : null; // PALETTE_FUZZY, inlined: the page runs this function's own text
+  return words.every((w) => hay.includes(w) || known(w) || close(w)) ? 5 : null; // PALETTE_FUZZY, inlined: the page runs this function's own text
 }
 
 /** The words around what was typed in what was said, so a row matched only there shows

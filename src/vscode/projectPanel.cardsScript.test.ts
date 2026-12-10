@@ -147,7 +147,7 @@ test('a PR chip or a card rings and stays busy until the host\'s answer, with no
   await settle(750);
   expect(page.getAttribute('aria-busy')).toBe('true');
   // Copy answers on its own icon.
-  const copy = $$('[data-group="here"] .card[data-session="b"] .top .hov [data-copy]')[0];
+  const copy = $$('[data-group="here"] .card[data-session="b"] .top .cpw [data-copy]')[0];
   copy.click();
   expect(copy.classList.contains('copied')).toBe(true);
   expect((document.querySelector('.hnote') as unknown as HTMLElement).hidden).toBe(true);

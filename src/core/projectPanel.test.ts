@@ -3,7 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from './settings'
 import {
-  arrangeSections, moveSection, parsePrs, prFixPrompt, parseProjectDetection, parseProjectList, parseTickets,
+  arrangeSections, moveFavorite, moveSection, parsePrs, prFixPrompt, parseProjectDetection, parseProjectList, parseTickets,
   activityLine, onTicket, preferLive, projectSessions, projectRepoPaths, projectFallback, readSessionPrefs, renderPrs, renderSessionCard, renderSessions, renderTickets,
   sessionBrief, sessionCount, sessionMade, sessionPlace, DEFAULT_SESSION_PREFS, displayHome, parseLinearProjects, projectMenu, ranFor, ranSpan, renderPrsProgress,
   DEFAULT_REVIEW_PREFS, applyReviewPref, readReviewPrefs, cleanTitle, sessionTitle,
@@ -275,8 +275,8 @@ const HERE: SessionHere = {
   icons: { vscodium: 'vscode-resource:/assets/apps/vscodium.png', ghostty: 'vscode-resource:/assets/apps/ghostty.png' },
 }
 const prefs = (o: Partial<SessionListPrefs> = {}): SessionListPrefs => ({ ...DEFAULT_SESSION_PREFS, ...o })
-const card = (s: SessionLike, o: { thumbs?: { uri: string; path: string; label: string }[]; made?: ReturnType<typeof sessionMade> | null; selected?: boolean; cards?: CardSettings } = {}) =>
-  renderSessionCard(s, sessionPlace(s, HERE), NOW, { selected: !!o.selected, pinned: false, here: HERE, thumbs: o.thumbs ?? [], made: o.made ?? null, cards: o.cards })
+const card = (s: SessionLike, o: { thumbs?: { uri: string; path: string; label: string }[]; made?: ReturnType<typeof sessionMade> | null; selected?: boolean; cards?: CardSettings; favorite?: boolean; compact?: boolean } = {}) =>
+  renderSessionCard(s, sessionPlace(s, HERE), NOW, { selected: !!o.selected, pinned: false, here: HERE, thumbs: o.thumbs ?? [], made: o.made ?? null, cards: o.cards, favorite: o.favorite, compact: o.compact })
 
 test('a session lives where its tab is: this window, another window by its workspace, Ghostty, the background, or a tab its agent left', () => {
   const place = (o: Partial<SessionLike>) => sessionPlace(row(o), HERE)
@@ -308,8 +308,8 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // The tint says the state; Settings > State off leaves the word to screen readers. The title row
   // is the title and its state alone (owner video, 2026-12-04 9:25 AM: "seeing the title is very, very important").
   expect(html).toMatch(/^<div class="card st-idle sel"/)
-  // The age ends the last row, after the machine; ⧉ and ☆ hold their slot just before the state, seen on hover (owner video, 2026-12-09 7:59 PM).
-  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="tr"><span class="hov"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/span><\/div>/)
+  // The title row ends in three slots, ☆, the age (⋯ over it on hover) and the dot; ⧉ shows on hover just before them (approved prototype, 2026-12-09).
+  expect(html).toMatch(/<div class="top"><span class="ttl" title="Health">Health<\/span><span class="cpw"><button class="act cpy" data-copy="Health[^"]*"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="ra"><span class="age"[^>]*>22m<\/span><details class="cmore">[\s\S]*?<\/details><\/span><span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i><\/i><\/span><\/span><\/div>/)
   expect(html).not.toMatch(/<span class="acts">[^]*?data-copy="Health/)
   const quiet = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, state: false } })
   expect(quiet).toContain('<span class="sr">Idle</span>')
@@ -321,9 +321,9 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   // A listed card has no ⋯ and no ×: ⧉ carries its session id and folder, multi-select closes it (owner video, 2026-12-09 7:59 PM).
   expect(html).not.toContain('class="act x"')
   expect(html).not.toContain('class="cmore"')
-  // The tab and machine moved: the machine sits dimmed at the bottom right before the age, the tab on the age's hover.
+  // The machine sits dimmed at the bottom right; the tab is on the age's hover.
   expect(html).not.toContain('class="where"')
-  expect(html).toMatch(/<span class="cwhere"><span class="hst" title="yosemite-m6">m6<\/span><span class="age"[^>]*>22m<\/span><\/span><\/span><\/div>/)
+  expect(html).toMatch(/<span class="cwhere"><span class="hst" title="yosemite-m6">m6<\/span><\/span><\/span><\/div>/)
   expect(html).toContain('\nTab: tab 3 in this window')
   expect(html).toContain('class="line said">Your trusted publisher is set up correctly.<')
   expect(html).not.toContain('stale reply')
@@ -397,7 +397,7 @@ test('Needs you first (the default) moves a section with an ask above the rest, 
   expect(mine).toContain('<button role="menuitemcheckbox" aria-checked="true" data-pref="sections" data-value="order">')
 })
 
-test('only a listed live card drags, and only onto a topic\'s section; the pinned card, an ended one, and grouping by place take no part (PHNX-4676)', () => {
+test('only a listed live card drags, and only onto a topic\'s section; the pinned card, an ended one, and Groups off take no part (PHNX-4676)', () => {
   const rows = [
     row({ sessionId: 'pin', tabHere: true, tabIndex: 1, workstream: 'Alpha' }),
     row({ sessionId: 'live', workstream: 'Alpha' }),
@@ -410,9 +410,9 @@ test('only a listed live card drags, and only onto a topic\'s section; the pinne
   expect(pinned).toContain('data-session="pin"')
   expect(pinned).not.toContain('draggable')
   expect(html).not.toMatch(/data-session="gone"[^>]*draggable/)
-  const byPlace = renderSessions(rows, NOW, { selectedId: null, frontId: 'pin', here: HERE, prefs: prefs({ group: 'place' }) })
-  expect(byPlace).not.toContain('draggable')
-  expect(byPlace).not.toContain('data-topic=')
+  const flat = renderSessions(rows, NOW, { selectedId: null, frontId: 'pin', here: HERE, prefs: prefs({ group: 'off' }) })
+  expect(flat).not.toContain('draggable')
+  expect(flat).not.toContain('data-topic=')
 })
 
 test('the longest-waiting question leads its urgency', () => {
@@ -531,7 +531,7 @@ test('stored preferences keep only values this version knows; older ones get End
 test('a card leads with its harness logo; ☆ left of its state stars it in one click; the model the CLI reported is on the age\'s hover', () => {
   const html = card(row({ agentType: 'claude', model: 'claude-opus-5-5' }))
   expect(html).toContain('<div class="top"><i class="hx hx-claude" role="img" aria-label="Claude" title="Claude"></i><span class="ttl" title="T">')
-  expect(html).toContain('</button><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"></button></span><span class="pill st-working solo"')
+  expect(html).toContain('</button></span><span class="rt"><button class="act fav" data-favlogo="s" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"></button><span class="ra"><span class="age"')
   expect(html).not.toContain('class="mdl"')
   expect(html).toContain('\nModel: claude-opus-5-5')
   expect(html).not.toContain('<dl>')
@@ -590,7 +590,7 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html).toMatch(/class="card st-working sel front"/)
   // One title row: the logo, the title, its state (the heartbeat dot and how long the turn has run), ⧉ and ⋯; no ‹ ›, no tab number, no panel icon (owner video, 2026-11-07; owner, 2026-12-08).
   expect(html).toContain('<div class="top"><span class="ttl cp" data-keep data-ttl="T" data-rename="0"')
-  expect(html).toMatch(/<span class="sr">Running<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="live"[^>]*><\/button><span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i><\/i><\/span><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window/)
+  expect(html).toMatch(/<span class="sr">Running<\/span><span class="cpw"><button class="act cpy"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav" data-favlogo="live"[^>]*><\/button><span class="ra"><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window[^"]*">[^<]*<\/span><details class="cmore">[\s\S]*?<\/details><\/span><span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i><\/i><\/span><\/span><\/div>/)
   expect(html).not.toContain('data-open-sidebar')
   expect(html).not.toContain('fc-step')
   expect(html).not.toContain('fc-where')
@@ -650,7 +650,7 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
     attention: { key: 'zion/q/1', kind: 'question', state: 'open', openedAt: at(5), question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] }, timeline: { steps, earlier: { steps: 12 } } })
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
   const html = renderSessions([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
-  const order = ['class="ttl', '<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span><span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
+  const order = ['class="ttl', '<span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
   expect(order.every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toMatch(/class="card st-asks front"/)
   expect(html).toContain('data-choice="yes"')
@@ -681,7 +681,8 @@ test('the pinned card leads with one line picked by its state: what it does and 
   // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
   const working = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173' })
   expect(lead(working)).toBe('<div class="fc-doingnow"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
-  expect(head(working)).toContain(`<span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i></i></span><span class="age run" data-since="${NOW - 33_000}"`)
+  expect(head(working)).toContain(`<span class="ra"><span class="age run" data-since="${NOW - 33_000}"`)
+  expect(head(working)).toContain('</details></span><span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i></i></span></span></div>')
   expect(head(working)).toContain('>33s</span>')
   // The doing-now line already says it, so the timeline does not repeat it.
   expect(working.slice(working.indexOf('class="fc-act"'), working.indexOf('</ol>'))).not.toContain('Checking whether')
@@ -690,14 +691,14 @@ test('the pinned card leads with one line picked by its state: what it does and 
   expect(lead(asking)).toContain('data-ask="k"')
   expect(lead(asking)).toContain('Submit the form?')
   expect(lead(asking)).not.toContain('fc-doing')
-  expect(head(asking)).toMatch(/<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i><\/i><\/span><span class="age wait" data-since="\d+"[^>]*>4m<\/span>/)
+  expect(head(asking)).toMatch(/<span class="age wait" data-since="\d+"[^>]*>4m<\/span><details class="cmore">[\s\S]*?<\/details><\/span><span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i><\/i><\/span>/)
   // The ask an agent raised with a blocked post still reads as the ask on the pinned card.
   const posted = draw({ phase: 'waiting', liveStatus: 'input_required', attention: { ...question, state: 'open' }, updates: [{ title: 'Submit the form?', detail: '', atMs: NOW - 4 * 60_000, level: 'blocked' }] })
   expect(head(posted)).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
   // Idle with a passing done-check: its latest words, the still green dot and its age.
   const idle = draw({ phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 12 * 60_000, doneVerdict: { state: 'done', gaps: [], at: at(12) } })
   expect(lead(idle)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
-  expect(head(idle)).toMatch(/<span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i><\/i><\/span><span class="age" title="[^"]*">12m<\/span>/)
+  expect(head(idle)).toMatch(/<span class="age" title="[^"]*">12m<\/span><details class="cmore">[\s\S]*?<\/details><\/span><span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i><\/i><\/span>/)
   // Waiting on its own background work: the green dot, its latest words, no tool and no turn clock.
   const waiting = draw({ phase: 'idle', liveStatus: 'idle', activity: 'Bash: gh pr view 7173', pending: { subagents: [{ label: 'review', startedAt: new Date(NOW - 60_000).toISOString() }] } as SessionLike['pending'] })
   expect(working.includes('class="card st-working') && waiting.includes('class="card st-waiting')).toBe(true)
@@ -738,7 +739,7 @@ test('a finished turn is a still green dot when done and gray when not, its verd
   const html = card(idle)
   // Red read as asking something of you; it asks nothing (owner, 2026-12-09 4:00 PM).
   expect(html).toContain('<span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i></i></span></span></div>')
-  expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
+  expect(html).toContain('<span class="ra"><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
   expect(html).not.toContain('vchip')
@@ -782,7 +783,7 @@ test('a finished turn is a still green dot when done and gray when not, its verd
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
   const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
-  expect(pinned).toMatch(/title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T<\/span><span class="sr">Not done<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav"[^>]*><\/button><span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i><\/i><\/span>/)
+  expect(pinned).toMatch(/title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T<\/span><span class="sr">Not done<\/span><span class="cpw"><button class="act cpy"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav"[^>]*><\/button><span class="ra">[\s\S]*?<\/details><\/span><span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i><\/i><\/span>/)
   expect(pinned).toContain('<span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6\nTab: tab 1 in this window')
   expect(front(row({ sessionId: 'w', tabHere: true, tabIndex: 1 }))).not.toContain('vchip')
 })
@@ -986,16 +987,15 @@ test('a card can shrink to its logo and title: every part turns off on its own (
   expect(line).not.toContain('class="cbot"')
   expect(line).not.toContain('class="age')
   expect(line).toContain('class="ttl" title="Linear">Linear<')
-  // With no last row the age, ⧉ and the icons stay on the title row: no row is added for them.
+  // With no last row the icons stay on the title row: no row is added for them.
   const top = card(s, { cards: { ...DEFAULT_CARD_SETTINGS, chips: false, machine: false } })
   expect(top).not.toContain('class="cbot"')
-
   const at = (k: string) => top.indexOf(k)
-  // ⧉ shows left of ☆, which sits left of the state (owner, 2026-12-09 2:27 PM).
+  // ⧉ shows left of the slots: ☆, the age, the dot (approved prototype, 2026-12-09).
   expect(at('<div class="top">')).toBeLessThan(at('class="act cpy"'))
   expect(at('class="act cpy"')).toBeLessThan(at('class="act fav"'))
-  expect(at('class="act fav"')).toBeLessThan(at('class="pill'))
-  expect(at('class="pill')).toBeLessThan(at('class="age"'))
+  expect(at('class="act fav"')).toBeLessThan(at('class="age"'))
+  expect(at('class="age"')).toBeLessThan(at('class="pill'))
   // An ask still shows its question and answers with the description off: that is what it needs from you.
   const ask = card(row({ phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }] } }), { cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers', description: false } })
   expect(ask).toContain('data-ask="k" data-undo="0"')
@@ -1021,11 +1021,10 @@ test('Group by topic files live sessions under their agents-cli workstream; off,
   const named = renderSessions([...rows, row({ sessionId: 'mac3', workstream: 'rush mac', tabHere: false, lastActivityMs: NOW - 5_000 })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
   expect(named).toContain('<b>rush mac</b> <span class="n">3</span>')
   expect(renderSessions([row({ sessionId: 'e', workstream: '🚀 Launch', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs() })).toContain('>🚀</span>')
-  expect(byTopic).toContain('aria-checked="true" data-pref="group" data-value="place"><span class="ck">✓</span>Group by topic')
-  const byPlace = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'place' }) })
-  expect(byPlace).not.toContain('data-group="topic:')
-  expect(byPlace).toContain('aria-checked="false" data-pref="group" data-value="topic"><span class="ck"></span>Group by topic')
-  expect(readSessionPrefs({ group: 'place' }).group).toBe('place')
+  expect(byTopic).toContain('aria-checked="true" data-pref="group" data-value="off"><span class="ck">✓</span>Group by topic')
+  const flat = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }) })
+  expect(flat).not.toContain('data-group="topic:')
+  expect(flat).toContain('aria-checked="false" data-pref="group" data-value="topic"><span class="ck"></span>Group by topic')
   expect(readSessionPrefs({}).group).toBe('topic')
 })
 
@@ -1175,8 +1174,8 @@ test("Compact keeps the agent's update line; Minimal is the title row alone; the
   const head = draw({ view: 'minimal', group: 'topic' })
   expect(head).toContain('<div class="vqrow"><div class="vq" role="group" aria-label="View"><button data-pref="view" data-value="minimal" aria-pressed="true"')
   expect(head).toContain('data-value="compact" aria-pressed="false"')
-  expect(head).toContain('<button class="gq" data-pref="group" data-value="place" aria-pressed="true"')
-  expect(draw({ group: 'place' })).toContain('<button class="gq" data-pref="group" data-value="topic" aria-pressed="false"')
+  expect(head).toContain('<button class="gq" data-pref="group" data-value="off" aria-pressed="true"')
+  expect(draw({ group: 'off' })).toContain('<button class="gq" data-pref="group" data-value="topic" aria-pressed="false"')
   expect(head.indexOf('class="vqrow"')).toBeLessThan(head.indexOf('<section'))
   // ⇅ lists Minimal too, and a stored value it does not know reads as Default.
   expect(head).toContain('data-pref="view" data-value="minimal"><span class="ck">✓</span>Minimal</button>')
@@ -1261,4 +1260,61 @@ test('a session with no transcript is the working dot with its words on hover, l
   const pinned = renderSessions([s], NOW, { selectedId: null, frontId: 'u', here: HERE, prefs: prefs() })
   expect(pinned).toContain('<span class="pill st-working solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
   expect(pinned).not.toContain('Running · no transcript')
+})
+
+// Owner video, 2026-12-09 6:04 PM: "when I turn off the groups, why are they still organized by workspace?"
+test('Groups off is one list: starred sessions first in their saved order, each once, with no header or divider, and only they drag', () => {
+  const rows = [
+    row({ sessionId: 'here', tabHere: true, tabIndex: 1, workstream: 'Alpha' }),
+    row({ sessionId: 'asks', phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', openedAt: new Date(NOW - 60_000).toISOString() } }),
+    row({ sessionId: 'star1', workstream: 'Beta', lastActivityMs: NOW - 9_000 }),
+    row({ sessionId: 'star2', lastActivityMs: NOW - 1_000 }),
+  ]
+  // Starred star2 first, then star1: the stored order, not the sort.
+  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }), favorites: new Set(['star2', 'star1']) })
+  const list = html.slice(html.indexOf('<section'))
+  expect(list.match(/<section/g)).toHaveLength(1)
+  expect(list).toStartWith('<section class="grp flat" data-group="list"><div class="items"><div class="card')
+  expect(list).not.toContain('class="gh"')
+  expect(list).not.toContain('>Favorites<')
+  const order = [...list.matchAll(/class="card[^"]*"[^>]*data-session="([^"]+)"/g)].map((m) => m[1])
+  expect(order).toEqual(['star2', 'star1', 'asks', 'here'])
+  expect(list).toMatch(/data-session="star2"[^>]*draggable="true" data-reorder="1"/)
+  expect(list).not.toMatch(/data-session="asks"[^>]*draggable/)
+  expect(list.match(/class="grip"/g)).toHaveLength(2)
+  // Groups on keeps the Favorites group, in the same saved order, and it alone reorders.
+  const grouped = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(['star2', 'star1']) })
+  const favs = grouped.slice(grouped.indexOf('data-group="favorites"'), grouped.indexOf('</section>', grouped.indexOf('data-group="favorites"')))
+  expect([...favs.matchAll(/data-session="([^"]+)"/g)].map((m) => m[1])).toEqual(['star2', 'star1'])
+  expect(favs).toContain('data-reorder="1"')
+  expect(grouped.slice(grouped.indexOf('data-group="topic:beta"'))).not.toContain('data-reorder')
+})
+
+test('a saved "By where it runs" reads as Groups off', () => {
+  expect(readSessionPrefs({ group: 'place', v: 5 }).group).toBe('off')
+  expect(readSessionPrefs({ group: 'off', v: 5 }).group).toBe('off')
+  expect(readSessionPrefs({ group: 'topic', v: 5 }).group).toBe('topic')
+})
+
+test('a starred card dropped before or after another keeps every other starred id where it was', () => {
+  const order = ['a', 'b', 'c', 'elsewhere']
+  expect(moveFavorite(order, 'c', 'a', false)).toEqual(['c', 'a', 'b', 'elsewhere'])
+  expect(moveFavorite(order, 'a', 'c', true)).toEqual(['b', 'c', 'a', 'elsewhere'])
+  expect(moveFavorite(order, 'a', 'gone', true)).toEqual(order)
+})
+
+// Owner screenshot, 2026-12-09 6:47 PM: ★ ● ⋯, ● 2h, or ● alone; the dots never lined up.
+test('every title row ends in the same three slots, the dot last, whatever the view, state or star', () => {
+  const tail = (html: string) => html.slice(html.indexOf('<span class="rt">'), html.indexOf('</div>\n', html.indexOf('<span class="rt">')))
+  const shapes = [
+    card(row({ phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', openedAt: new Date(NOW - 7_200_000).toISOString() } }), { favorite: true }),
+    card(row({ phase: 'idle', liveStatus: 'idle' }), { compact: true }),
+    card(row({ phase: 'done', liveStatus: 'closed' }), { cards: { ...DEFAULT_CARD_SETTINGS, chips: false, machine: false, description: false } }),
+    card(row({}), { cards: { ...DEFAULT_CARD_SETTINGS, state: false } }),
+  ]
+  for (const html of shapes) expect(tail(html)).toMatch(/^<span class="rt">(<button class="act fav[^"]*"[^>]*><\/button>|<span class="rs"><\/span>)<span class="ra"><span class="age[^"]*"[^>]*>[^<]*<\/span>(<details class="cmore">[\s\S]*<\/details>)?<\/span>(<span class="pill [^"]+"[^>]*><i><\/i><\/span>|<span class="rd"><\/span>)<\/span>$/)
+  // An ask's slot is its wait; ★ stays once starred; an ended card keeps an empty star slot.
+  expect(tail(shapes[0])).toContain('class="act fav on"')
+  expect(tail(shapes[0])).toContain('>2h</span>')
+  expect(tail(shapes[2])).toContain('<span class="rs"></span>')
 })
