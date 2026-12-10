@@ -4,15 +4,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.494] - 2026-12-10
+## [0.9.495] - 2026-12-10
 
-- A card's title keeps its width on hover: ⧉ holds a small slot before the star, age and dot,
-  unseen at rest, so the title no longer shortens or jumps when you point
-  at it. The icons are smaller and sit closer together.
-- A listed card has no ⋯ menu. ⧉ already copies the session id and folder in its handoff; to
-  close a tab or hide a card, ⌘- or Shift-click it (or Shift+Enter on a focused card) and use the bar, which now appears from one
-  selected card. The pinned card keeps ⋯ with Rename and Close the tab (or Hide), and Home's
-  peek names the machine.
 - ⌘K searches this window's sessions only: the ones with a tab here or started in one of its
   folders. A search that also matches sessions from other windows ends in one "N matches in
   other windows" line, which shows them when clicked. The footer reads "This window's sessions
@@ -32,6 +25,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   the right edge, so the dots line up in one column. Every card now shows its age there (how
   long it has waited, if it asks). The same slots are on the pinned card, whose ⋯ takes the
   age's place on hover, and on ⌘K's rows; the pinned card's icons are smaller.
+
+## [0.9.494] - 2026-12-10
+
+- A card's title keeps its width on hover: ⧉ and ☆ hold a small slot just before the state,
+  unseen at rest but for a starred ★, so the title no longer shortens or jumps when you point
+  at it. The icons are smaller and sit closer together.
+- A listed card has no ⋯ menu. ⧉ already copies the session id and folder in its handoff; to
+  close a tab or hide a card, ⌘- or Shift-click it (or Shift+Enter on a focused card) and use the bar, which now appears from one
+  selected card. The pinned card keeps ⋯ with Rename and Close the tab (or Hide), and Home's
+  peek names the machine.
 
 ## [0.9.493] - 2026-12-09
 
