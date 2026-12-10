@@ -35,6 +35,18 @@ describe('the page panel keeps each tab its own pages', () => {
     expect(s.flip('a', 1)).toBe(PR);
   });
 
+  test('a session that gets a tab hands it its pages, the one it showed staying current', () => {
+    const s = new PagePanelState();
+    s.show('session:x', PLAN);
+    s.show('session:x', PR);
+    s.show('session:x', PLAN);
+    s.show('tab', TICKET);
+    s.adopt('session:x', 'tab');
+    expect(s.pages('tab')).toEqual([TICKET, PLAN, PR]);
+    expect(s.current('tab')).toBe(PLAN);
+    expect(s.count('session:x')).toBe(0);
+  });
+
   test('tabs never share pages, and a closed tab is forgotten', () => {
     const s = new PagePanelState();
     s.show('a', PLAN);

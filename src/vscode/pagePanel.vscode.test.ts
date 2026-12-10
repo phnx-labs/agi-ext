@@ -557,6 +557,28 @@ describe('the page panel floating over the agent', () => {
     await commands.get('agents.pagePanel.hide')!();
   });
 
+  test('a session whose card opened pages takes them to its tab once it has one here', async () => {
+    await openWebviewUrl(PLAN, false, panel.cardPageOwner('ended-7'));
+    await settle();
+    expect(shown()).toEqual([PLAN]);
+    await commands.get('agents.pagePanel.hide')!();
+    // Resumed here: the tab binds the session, and its pages come with it.
+    const resumed = term('CC - resumed');
+    const tabR: FakeTab = { label: 'CC - resumed', input: new TabInputTerminal() };
+    win.terminals.push(resumed);
+    group.tabs.push(tabR);
+    terminals.register(resumed, 'CL-1-20', AGENT);
+    terminals.setSessionId(resumed, 'ended-7');
+    front(tabR, resumed);
+    await settle();
+    expect(contexts.get('agents.pagePanel.pages')).toBe(1);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([PLAN]);
+    await commands.get('agents.pagePanel.hide')!();
+    group.tabs = group.tabs.filter((t) => t !== tabR);
+    terminals.unregister(resumed);
+  });
+
   test('more pages cycle in the same overlay with ⌥↑ ⌥↓, and the status bar says which one shows', async () => {
     // An agent with no pages yet: one page says nothing.
     const agentC = term('CC - fresh');
@@ -779,6 +801,12 @@ describe('a restart with no agent tab in front yet', () => {
     await settle();
     expect(opened).toHaveLength(before);
     expect(stored.get('agents.pagePanel.open')).toBe(PLAN);
+    // A link on a remote session's card shows alone: the stored page waits for an agent tab.
+    fresh.openBeside({ sessionId: 'remote-9' }, PR);
+    await settle();
+    expect(shown()).toEqual([PR]);
+    expect(contexts.get('agents.pagePanel.pages')).toBe(1);
+    await commands.get('agents.pagePanel.hide')!();
     // A link in agent B: the clicked page shows, not the restored one.
     group.activeTab = tabB;
     win.activeTerminal = agentB;
