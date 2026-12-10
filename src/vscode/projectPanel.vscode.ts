@@ -3972,9 +3972,11 @@ ${MADE_SCRIPT}
       n.dataset.plain = n.dataset.was; delete n.dataset.was; n.classList.remove('why');
       if (!n.dataset.plain) { n.remove(); n = null; }
     }
-    let shown = false;
+    let shown = false, recap = null;
     for (const el of r.querySelectorAll('.kt, .chip .mn, .chip .kc, .knote')) {
       const hit = kmarkText(el, words);
+      // A row with chips hides its recap (.kalt) unless only the recap holds the match (below).
+      if (el.classList.contains('kalt')) { el.classList.remove('why'); if (hit) recap = el; continue; }
       shown = shown || hit;
       const chip = el.closest('.chip');
       if (chip && hit) { const strip = chip.parentElement; strip.scrollLeft = Math.max(0, chip.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
@@ -3982,6 +3984,7 @@ ${MADE_SCRIPT}
     // Matched in text the row does not show (what was said, a branch, a path): that piece is its
     // second line, marked the same way; nothing says why in words.
     if (shown || !words.length || (t !== 3 && t !== 4)) return;
+    if (recap) { recap.classList.add('why'); return; }
     const typed = words.join(' ');
     const cut = saidSnippet(r.dataset.said || '', typed) || saidSnippet(r.dataset.text || '', typed);
     if (!cut) return;
