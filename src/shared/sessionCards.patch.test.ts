@@ -184,14 +184,14 @@ test('a live line, an ask or a recap coming and going never rebuilds the Made sh
   expect(root.querySelector('.fc-act ol') === box).toBe(true)
 })
 
-test('a verdict that changes is patched into the same card node: Not done becomes ✓ Done in place', () => {
+test('a verdict that changes is patched into the same card node: the idle dot becomes ✓ Done in place', () => {
   const root = document.createElement('main');
   const at = '2026-10-12T23:55:00Z';
   patchChildren(root, card(row({ sessionId: 'v', doneVerdict: { state: 'open', gaps: ['delivery'], at } })));
   const live = root.querySelector('.card')!;
   const top = live.querySelector('.top')!;
-  expect(live.querySelector('.vchip')!.textContent).toBe('Not done');
-  expect(live.querySelector('.vchip')!.getAttribute('title')).toBe('Idle · not done: merge, release or install not verified');
+  expect(live.querySelector('.vchip')).toBeNull();
+  expect(live.querySelector('.pill.st-idle')!.getAttribute('title')).toBe('Idle · not done: merge, release or install not verified');
   patchChildren(root, card(row({ sessionId: 'v', doneVerdict: { state: 'done', gaps: [], at } })));
   expect(root.querySelector('.card') === live).toBe(true);
   expect(live.querySelector('.top') === top).toBe(true);

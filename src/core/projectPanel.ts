@@ -1071,13 +1071,12 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
 /** The card's ⋯ menu: actions only. Rename (the pinned card's Claude session), Favorites
  *  (for a harness with no logo to click), the session id and folder to copy, then Close the
  *  tab, or Hide for a card with no tab, out of a stray click's way (owner video, 2026-10-17). */
-function cardMenu(s: SessionLike, place: SessionPlace, opts: { favorite?: boolean; rename?: boolean; star?: boolean; where?: { folder: string; machine: string } }): string {
+function cardMenu(s: SessionLike, place: SessionPlace, opts: { rename?: boolean; where?: { folder: string; machine: string } }): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
   const w = opts.where;
   const info = w ? `<div class="minfo">${w.folder ? `<div><span>Folder</span><b title="${escapeHtml(w.folder)}">${escapeHtml(w.folder)}</b></div>` : ''}<div><span>Machine</span><b>${escapeHtml(w.machine)}</b></div></div>` : '';
   const items = info + [
     opts.rename ? '<button data-act="rename">Rename…</button>' : '',
-    opts.star ? `<button data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}">${opts.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>` : '',
     `<button data-copy="${escapeHtml(s.sessionId)}">Copy session id</button>`,
     s.cwd ? `<button data-copy="${escapeHtml(s.cwd)}">Copy folder</button>` : '',
     hasTab ? '<button class="danger" data-act="close">Close the tab</button>' : '<button data-act="hide">Hide until it does something new</button>',
@@ -1251,10 +1250,14 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A listed card whose goal is met while it asks reads as done: a plain card and ✓ for its dot, since
   // "asks" and "goal met" side by side contradicted each other (owner, 2026-12-09 12:39 PM). An urgent ask stays red.
   const metAsk = state === 'asks' && !!met && cards.verdict && !opts.blocked && !opts.front && !short && !['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
-  const verdict = opts.blocked || !cards.verdict || metAsk ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
+  const judged = opts.blocked || !cards.verdict || metAsk ? null : short ? goalChipOf(met?.goal) : verdictChipOf(state, s.doneVerdict, met);
+  // A listed card's "Not done" is its gray idle dot with the why on its hover: red read as
+  // asking something of you, and it asks nothing (owner, 2026-12-09 4:00 PM). The pinned card keeps the words.
+  const notDone = !opts.front && judged?.tone === 'bad' ? judged : null;
+  const verdict = notDone ? null : judged;
   const replaces = !!verdict && !short && state === 'idle';
   const word = opts.blocked ? 'Blocked' : short ? short.word : metAsk ? 'Goal met' : replaces ? verdict!.word : SESSION_STATE_WORD[state];
-  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : word;
+  const tip = short ? `${short.word} · its last turn ${short.kind === 'asks' ? 'ended on a question' : 'left work undone'}` : replaces ? verdict!.why : notDone?.why ?? word;
   const pillTitle = state !== 'ended' && counts.total ? ` title="${escapeHtml(`${word}, with its own work running: ${pendingWords(s.pending)}\n${pendHover}`)}"` : '';
   const vchip = verdictChipHtml(verdict);
   // Working and waiting are the dot alone; a word is for what asks something of you or is over (owner video, 2026-10-27 9:24 AM).
@@ -1263,7 +1266,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // An ended card is its age alone: its group already says Ended, and how long it ran is on the age's hover (owner, 2026-11-06).
   const pill = short ? (cards.state ? `<span class="pill st-asks short"><i></i>${escapeHtml(short.word)}</span>` : '')
     : metAsk ? (cards.state ? `<span class="pill st-met solo" title="${escapeHtml(`Goal met · it asks: ${s.attention?.question?.text ?? s.lastResponse ?? ''}`.trim())}" role="img" aria-label="Goal met"><i></i></span>` : '')
-    : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
+    : !replaces && cards.state && state !== 'ended' ? `<span class="pill st-${opts.blocked ? 'blocked' : state}${dotOnly ? ' solo' : ''}"${pillTitle || (dotOnly ? ` title="${escapeHtml(notDone?.why ?? word)}"` : '')}${dotOnly ? ` role="img" aria-label="${escapeHtml(word)}"` : ''}><i></i>${dotOnly ? '' : escapeHtml(word)}</span>` : '';
   const ranWords = ran ? `Ran ${ranFor(ran)}: ${ranSpan(s.startedAtMs!, s.lastActivityMs, now)}` : '';
   // Why it is urgent, in agents-cli's words, is on the age's hover with where it runs and the
   // rest of what ⋯ used to list; the card's color already says it needs you (owner video,
@@ -1307,18 +1310,12 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover,
   // before the state on a card with a last row, in the age's place on a title-row-only card.
   const copy = `<button class="act cpy" data-copy="${escapeHtml(sessionBrief(s, place.device, opts.here.device, made))}" title="Copy ${COPY_WHAT}" aria-label="Copy a handoff for another agent">${glyph('copy')}</button>`;
-  // A listed card stars with its own ☆ just left of its state: shown on hover, and kept in view once
-  // starred (owner, 2026-12-09 12:40 PM and 2:16 PM). The pinned card and the Sessions tab still star
-  // with a click on the logo (owner video, 2026-11-07 7:19 AM), ★ on the logo and after the title.
-  // An ended session stars nothing unless it already is one (owner, 2026-11-06).
+  // Every card stars with one ☆ just left of its state, ⧉ left of it: shown on hover as ⧉ is, and
+  // kept in view as a gold ★ once starred; the logo is only the logo (owner, 2026-12-09 12:40 PM,
+  // 2:16 PM and 4:00 PM). An ended session stars nothing unless it already is one (owner, 2026-11-06).
   const favWords = opts.favorite ? 'Remove from Favorites' : 'Add to Favorites';
-  const logoMark = harnessLogo(s.agentType);
-  const canStar = state !== 'ended' || !!opts.favorite;
-  const fav = canStar && !opts.front && !board ? `<button class="act fav${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}"></button>` : '';
-  const logo = logoMark && canStar && !fav
-    ? `<button class="lg${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}">${logoMark}</button>`
-    : logoMark;
-  const star = opts.favorite && !fav ? `<span class="star on" title="Favorite" aria-label="Favorite">★</span>` : '';
+  const logo = harnessLogo(s.agentType);
+  const fav = state !== 'ended' || opts.favorite ? `<button class="act fav${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}"></button>` : '';
   // A click on a title it can rename edits it in place, on every card (owner video, 2026-11-24
   // 5:00 PM and 5:56 PM: "click on the title and be able to edit the title"); the pinned card's
   // other titles still copy the session, as its ⧉ does. The page keeps what is typed while
@@ -1330,7 +1327,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       ? `<span class="ttl cp" data-keep data-ttl="${escapeHtml(title)}" data-rename="0" title="${escapeHtml(`${title}\nClick to copy ${COPY_WHAT}`)}">${escapeHtml(title)}</span>`
       : `<span class="ttl" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
   // The Sessions tab's ⋯ says where it runs above its actions; the card itself no longer does.
-  const menu = cardMenu(s, place, { favorite: opts.favorite, rename: opts.front && rename.can, star: canStar && !fav, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });
+  const menu = cardMenu(s, place, { rename: opts.front && rename.can, where: board && cards.machine ? { folder: s.cwd ? displayHome(s.cwd) : '', machine: place.device } : undefined });
   // A listed card's ⋯ and ↗/▶ sit on its last row, so a hover never shortens the title (owner, 2026-11-06).
   // On the Sessions tab they stay in the header, quiet until the card is hovered: peek, copy, ⋯.
   const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}${menu}</span>` : `<span class="acts">${go}${menu}</span>`;
@@ -1339,10 +1336,10 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // A listed card with a last row keeps its title row to the title and state, the age after the
   // machine (owner video, 2026-12-04 9:25 AM); ⧉ shows on hover just before the state, in a slot
   // of no width, so nothing on the row moves (owner, 2026-12-04 9:44 AM: "to the left of asks").
-  const tail = lastRow ? `<span class="cpw">${copy}</span>${fav}${vchip}${pill}` : fav ? `${copy}${fav}${vchip}${pill}${age}${acts}` : `${vchip}${pill}${age}${copy}${acts}`;
+  const tail = lastRow ? `<span class="cpw">${copy}</span>${fav}${vchip}${pill}` : `${copy}${fav}${vchip}${pill}${age}${acts}`;
   const top = board
-    ? `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${vchip}${pill}${acts}</div>`
-    : `<div class="top">${logo}${fork}${ttl}${star}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
+    ? `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${fav}${vchip}${pill}${acts}</div>`
+    : `<div class="top">${logo}${fork}${ttl}${pill ? '' : `<span class="sr">${escapeHtml(word)}</span>`}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}${tail}</div>`;
   const bottom = !board ? (lastRow ? `<div class="cbot">${strip}<span class="cmeta">${acts}${host || age ? `<span class="cwhere">${host}${age}</span>` : ''}</span></div>` : '')
     : strip ? `<div class="cbot">${strip}${age}</div>` : stepsHere || !age ? '' : `<div class="cbot">${age}</div>`;
   // An ended card opens in place on a click, with ▶ Resume and how long it ran (owner video,
@@ -1398,7 +1395,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Made shelf or the timeline to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${star}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${stateWord}${frontAge}${copy}<span class="fc-acts">${go}${menu}</span></div>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span>${copy}${fav}${stateWord}${frontAge}<span class="fc-acts">${go}${menu}</span></div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `

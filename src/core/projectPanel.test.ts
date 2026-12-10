@@ -593,7 +593,7 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html).toMatch(/class="card st-working sel front"/)
   // One title row: the logo, the title, its state (a breathing dot and how long the turn has run), ⧉ and ⋯; no ‹ ›, no tab number, no panel icon (owner video, 2026-11-07; owner, 2026-12-08).
   expect(html).toContain('<div class="top"><span class="ttl cp" data-keep data-ttl="T" data-rename="0"')
-  expect(html).toMatch(/<span class="sr">Running<\/span><span class="fst t-ok" role="img" aria-label="Running"><i><\/i><\/span><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window/)
+  expect(html).toMatch(/<span class="sr">Running<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav" data-favlogo="live"[^>]*><\/button><span class="fst t-ok" role="img" aria-label="Running"><i><\/i><\/span><span class="age run" data-since="\d+" title="Running\nHost: yosemite-m6\nTab: tab 1 in this window/)
   expect(html).not.toContain('data-open-sidebar')
   expect(html).not.toContain('fc-step')
   expect(html).not.toContain('fc-where')
@@ -734,19 +734,18 @@ test("the pinned card's goal reads as progress: the next item and how many are l
   expect(draw(undefined)).not.toContain('fc-goal')
   expect(draw(goal, { verdict: false })).not.toContain('fc-goal')
 })
-test('a finished turn shows the CLI done verdict on the title row (last on the title row; right after the title on the pinned card), never a new row; nothing while it works or asks, or with no verdict', () => {
+test('a finished turn shows ✓ Done on the title row; Not done is a listed card\'s gray idle dot with the why on its hover, and words on the pinned card; nothing while it works or asks, or with no verdict', () => {
   const at = new Date(NOW - 5 * 60_000).toISOString()
   const open = { state: 'open' as const, gaps: ['open-pr', 'keep-moving'], at }
   const idle = row({ sessionId: 'i', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5 * 60_000, doneVerdict: open })
   const html = card(idle)
-  expect(html).toContain('<span class="sr">Not done</span><span class="cpw"><button class="act cpy"')
-  expect(html).toMatch(/<\/button><\/span><button class="act fav" data-favlogo="i" aria-pressed="false" title="Add to Favorites" aria-label="Add to Favorites"><\/button><span class="vchip v-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done<\/span><\/div>/)
+  // Red read as asking something of you; it asks nothing (owner, 2026-12-09 4:00 PM).
+  expect(html).toContain('<span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle"><i></i></span></div>')
   expect(html).toContain('m6</span><span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6')
   expect(html).not.toContain('class="meta"')
   expect(html).toMatch(/^<div class="card st-idle" title="Idle · not done: a PR it opened/)
-  // The verdict stands in for the Idle pill: no second label.
-  expect(html).not.toContain('class="pill')
-  expect(html.match(/vchip/g)?.length).toBe(1)
+  expect(html).not.toContain('vchip')
+  expect(html).not.toContain('Not done')
   expect(card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'done', gaps: [], at } }))).toContain('<span class="vchip v-ok" title="Idle · its done-check passed">✓ Done</span>')
   // Unchecked: plain Idle, exactly as with no verdict (owner, 2026-10-19 2:23 AM).
   const unchecked = card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: { state: 'unchecked', gaps: [], at } }))
@@ -760,7 +759,7 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   const goal = { state: 'partly' as const, statement: 'Fix the dashboards', left: ['merge #7041', 'release'], proof: [] }
   const idleGoal = card(row({ phase: 'idle', liveStatus: 'idle', doneVerdict: open, turnVerdict: { kind: 'done', quote: '', choices: [], atMs: NOW - 60_000, goal } }))
   expect(idleGoal).not.toContain(' left</span>')
-  expect(idleGoal).toContain('>Not done</span>')
+  expect(idleGoal).toContain('title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img"')
   const asking = card(row({ phase: 'waiting', liveStatus: 'input_required', turnVerdict: { kind: 'asks', quote: 'Approve the merge?', choices: [], atMs: NOW - 60_000, goal }, attention: { key: 'k', kind: 'question', state: 'open', question: { text: 'Approve the merge?' } } }))
   expect(asking).not.toContain(' left</span>')
   expect(asking).toContain('class="pill st-asks solo"')
@@ -786,7 +785,7 @@ test('a finished turn shows the CLI done verdict on the title row (last on the t
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
   const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
-  expect(pinned).toContain('title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T</span><span class="sr">Not done</span><span class="fst t-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done</span>')
+  expect(pinned).toMatch(/title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T<\/span><span class="sr">Not done<\/span><button class="act cpy"[^>]*>[\s\S]*?<\/button><button class="act fav"[^>]*><\/button><span class="fst t-bad" title="Idle · not done: a PR it opened is still open; its checklist has open items">Not done<\/span>/)
   expect(pinned).toContain('<span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6\nTab: tab 1 in this window')
   expect(front(row({ sessionId: 'w', tabHere: true, tabIndex: 1 }))).not.toContain('vchip')
 })

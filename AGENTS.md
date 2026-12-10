@@ -333,11 +333,10 @@ going on, where, and what came out of it" in one look; text explains only what a
   card never grows or shifts under the pointer (owner video,
   2026-10-12; owner, 2026-11-06; owner video, 2026-11-07 7:05 AM; owner, 2026-12-03). The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
-  project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). A listed card's
-  ☆ always shows just left of its state, gold ★ once starred, and one click stars or unstars it,
-  ⧉ showing left of it on hover; its ⋯ has no favorite item (owner, 2026-12-09 12:40 PM, 2:16 PM,
-  2:27 PM). The pinned card and Home's cards star with a click on the agent's logo, ★ on the logo
-  and after the title, or ⋯ > Add to Favorites (owner video, 2026-11-07 7:19 AM), and ⌘K's
+  project; ⋯ holds only actions (owner video, 2026-11-07 5:42 AM). Every card,
+  the pinned one too, stars with one ☆ just left of its state, ⧉ left of it: shown on hover as ⧉
+  is, kept in view as a gold ★ once starred, and one click stars or unstars it; the logo is only
+  the logo and ⋯ has no favorite item (owner, 2026-12-09 12:40 PM, 2:27 PM, 4:00-4:01 PM). ⌘K's
   selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id) repeat under the pinned card above every group, each still
   in its own group (owner video, 2026-10-19 1:42 AM). An ended card is its title, its age and
   its latest words: no state pill (its group says Ended), how long it ran on the age's hover,
@@ -346,9 +345,11 @@ going on, where, and what came out of it" in one look; text explains only what a
   sessions hidden · Show" line (owner video, 2026-11-07 1:06, 3:11 AM). A card whose agent has not spoken
   shows your prompt as "You: …", never as its words. Settings > Session list turns the
   Favorites group and the whole list off (only the pinned card; ⌘K finds the rest).
-  A finished turn the CLI's done-check judged carries ✓ Done or Not done on its
-  title row (last on it; on the pinned card as its state in words, below) in place of Idle
-  (`verdictChipOf`, `src/shared/sessionState.ts`); never a new row, nothing while it works,
+  A finished turn the CLI's done-check judged carries ✓ Done on its title row (last on it) in
+  place of Idle (`verdictChipOf`, `src/shared/sessionState.ts`); Not done stays a listed card's
+  gray idle dot with the gaps on its hover, since red read as asking something of you and it asks
+  nothing (owner, 2026-12-09 4:00 PM); the pinned card says ✓ Done or Not done as its state in
+  words (below); never a new row, nothing while it works,
   waits or asks, nothing without `doneVerdict`. The judge's goal read (`turnVerdict.goal`)
   takes that chip's place on a listed card when it is "✓ Goal met", and an ask whose goal is met
   (and agents-cli ranks no higher than normal) reads as done instead: a plain card with ✓ in its
