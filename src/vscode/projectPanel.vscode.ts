@@ -2103,11 +2103,12 @@ ${MADE_CSS}
   .pill i { background: var(--r-faint); } .pill i { width: 6px; height: 6px; border-radius: 50%; display: block; }
   .pill.solo { padding: 0 4px; border: 0; }
   .st-asks.pill { color: var(--r-warn); border-color: var(--r-warn); } .pill.st-asks i { background: var(--r-warn) !important; }
-  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: breathe 1.6s ease-in-out infinite; }
+  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: none !important; box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--r-ok); } .st-working.pill i { animation: breathe 1.6s ease-in-out infinite; }
   .st-stuck.pill { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-stuck i { background: var(--r-bad) !important; }
   .pill.st-review i { background: var(--r-info) !important; }
   /* A met goal that still asks reads as done: ✓ in the dot's place, no ring (owner, 2026-12-09 12:39 PM). */
-  .pill.st-met i { background: none !important; width: auto; height: auto; animation: none; color: var(--r-ok); font-style: normal; font-weight: 700; font-size: 13px; line-height: 1; } .pill.st-met i::before { content: '✓'; }
+  .pill.st-met i { background: var(--r-ok) !important; }
+  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: none; box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--r-ok); } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { display: none; }
   /* Waiting on its own work reads Running: green and breathing. */
   .st-waiting.pill { color: var(--r-ok); } .pill.st-waiting i { background: var(--r-ok) !important; }
   .st-waiting.pill i { animation: breathe 1.6s ease-in-out infinite; }
