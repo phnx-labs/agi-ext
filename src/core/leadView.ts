@@ -124,8 +124,8 @@ function askBox(m: LeadTabModel): string {
   return `<div class="lead-ask" data-keep data-mic="${m.mic}" data-busy="${m.busy}"><div class="reply-box">` +
     '<textarea id="lead-input" rows="1" placeholder="Ask the Lead… (Enter asks)"></textarea>' +
     '<div class="dictation" hidden><span class="dict-dot"></span><span class="dict-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="dict-t"></span></div>' +
-    `<button type="button" class="reply-mic" id="lead-mic" title="Talk to the Lead (⌥Space): click to start, again to send" aria-label="Talk to the Lead" aria-pressed="false">${mic}</button>` +
-    '</div><div class="hint"><span><kbd>Enter</kbd> asks</span><span><kbd>⌥Space</kbd> talks</span></div></div>';
+    `<button type="button" class="reply-mic" id="lead-mic" title="Talk to the Lead: click to start, again to send" aria-label="Talk to the Lead" aria-pressed="false">${mic}</button>` +
+    '</div><div class="hint"><span><kbd>Enter</kbd> asks</span></div></div>';
 }
 
 /** The whole tab: the conversation and the box. It has no controls of its own on the tab

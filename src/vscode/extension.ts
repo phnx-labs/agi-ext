@@ -236,40 +236,14 @@ async function detachAgentToBackground(): Promise<void> {
   });
   child.unref();
   target?.dispose();
-  void vscode.window.showInformationMessage(
-    `Sent ${sessionId.slice(0, 8)} to the background — running headless. Bring it back with “Agents: Attach”.`,
-  );
+  // Its card says where it went (☁ in its group, or the snoozed line); a click on the card brings it back.
+  const { snoozeIfFinished } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
+  snoozeIfFinished(sessionId);
 }
 
 // Bring a backgrounded/parked agent to the foreground: pick from the CLI's
 // active-session list (presence background/parked) and reopen it as a registered
 // editor tab via the shared resume helper, so it resumes its real session there.
-async function attachAgentFromBackground(): Promise<void> {
-  const sessions = sessionPresentationStore.presentedSessions(LOCAL_MACHINE_ID, LOCAL_LABEL)
-    .filter((session) => session.host === LOCAL_LABEL);
-  const backgrounded = sessions.filter((s) => s.presence === 'background' || s.presence === 'parked');
-  if (backgrounded.length === 0) {
-    void vscode.window.showInformationMessage('No backgrounded agents to bring forward. Send one back with “Agents: Detach”.');
-    return;
-  }
-  const pick = await vscode.window.showQuickPick(
-    backgrounded.map((s) => ({
-      label: `${s.agentType || 'agent'} ${(s.sessionId || '').slice(0, 8)}`,
-      description: s.presence,
-      detail: s.topic || s.label,
-      sessionId: s.sessionId,
-    })),
-    { placeHolder: 'Bring which agent to the foreground?' },
-  );
-  if (!pick?.sessionId) return;
-  if (!extensionContext) return;
-  await openAgentSessionTerminal(extensionContext, {
-    id: pick.sessionId,
-    shortId: pick.sessionId.slice(0, 8),
-    agent: backgrounded.find((session) => session.sessionId === pick.sessionId)?.agentType || '',
-  });
-}
-
 // --- Fleet-aware launch: routing belongs to agents-cli -----------------------
 const BALANCED_HOST = 'balanced';
 
@@ -873,7 +847,7 @@ export async function activate(context: vscode.ExtensionContext) {
   // (PHNX-4623). Runs only once argv.json enables the `browser` API proposal.
   registerEditorBrowser(context);
 
-  // The Lead, docked: ⌥Space overlay, status-bar last update, the Lead tab.
+  // The Lead, docked: status-bar last update, the Lead tab.
   const { registerLead } = require('./lead.vscode') as typeof import('./lead.vscode');
   registerLead(context);
 
@@ -1083,10 +1057,6 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('agents.attach', () => attachAgentFromBackground())
-  );
-
-  context.subscriptions.push(
     vscode.commands.registerCommand('agents.settings', () => {
       vscode.commands.executeCommand('workbench.action.openSettings', '@ext:agents');
     })
@@ -1271,9 +1241,6 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('agents.closeWithRecap', () => closeActiveAgentWithRecap())
   );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('agents.continueInNew', () => continueInNewSession(context))
-  );
 
   context.subscriptions.push(
     vscode.commands.registerCommand('agents.continueFromSelection', () => continueFromSelection(context))
@@ -1315,7 +1282,7 @@ export async function activate(context: vscode.ExtensionContext) {
         return live && { terminalId: live.id, focus: () => live.terminal.show() };
       },
       runningUnshown: (id) => sessionPresentationStore.runningUnshown(id, os.hostname()),
-      droppedHere: (id) => sessionPresentationStore.droppedHere(id, os.hostname()),
+      rejoinable: (id) => sessionPresentationStore.rejoinable(id, os.hostname()),
       rejoin: async (id) => {
         const live = sessionPresentationStore.liveSession(id);
         const { resolveAgentsBin } = await import('../core/agentsBin');
@@ -2111,55 +2078,6 @@ async function handoffToAgent(context: vscode.ExtensionContext) {
   const prompt = handoff.formatHandoffPrompt(handoffContext);
 
   await openSingleAgentWithQueue(context, selectedAgent.agentConfig, [prompt]);
-}
-
-async function continueInNewSession(context: vscode.ExtensionContext) {
-  const activeTerminal = vscode.window.activeTerminal;
-
-  if (!activeTerminal) {
-    vscode.window.showInformationMessage('No active terminal to continue from');
-    return;
-  }
-
-  const terminalEntry = terminals.getByTerminal(activeTerminal);
-
-  if (!terminalEntry || !terminalEntry.agentConfig) {
-    vscode.window.showInformationMessage('Active terminal is not an agent terminal');
-    return;
-  }
-
-  const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-
-  if (!terminalEntry.sessionId || !terminalEntry.agentType) {
-    vscode.window.showInformationMessage('No session data available to continue from');
-    return;
-  }
-
-  const [messages, toolStats] = await Promise.all([
-    handoff.getSessionMessagesViaAgentsCli(terminalEntry.sessionId, 999, workspacePath),
-    handoff.getSessionToolStatsViaAgentsCli(terminalEntry.sessionId, workspacePath)
-  ]);
-
-  const originalTask = messages.find(m => m.role === 'user')?.content ?? null;
-  const lastResponse = [...messages].reverse().find(m => m.role === 'assistant')?.content ?? null;
-
-  if (!originalTask && !lastResponse) {
-    vscode.window.showInformationMessage('No session history available to continue from');
-    return;
-  }
-
-  const continueCtx: handoff.ContinueContext = {
-    originalTask,
-    lastResponse,
-    recentFiles: toolStats.recentFiles,
-    toolCalls: toolStats.toolCalls,
-    filesEdited: toolStats.filesEdited,
-    filesRead: toolStats.filesRead
-  };
-
-  const prompt = handoff.formatContinuePrompt(continueCtx);
-
-  await openSingleAgentWithQueue(context, terminalEntry.agentConfig, [prompt]);
 }
 
 async function readSelectionForContinue(): Promise<string> {

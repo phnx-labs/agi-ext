@@ -57,7 +57,7 @@ test('attach titles hide only complete host placeholders, preserving task text',
 });
 
 describe('agents.resumeSession', () => {
-  const droppedHere = () => false;
+  const rejoinable = () => false;
   const rejoin = async (): Promise<never> => { throw new Error('rejoin must not run'); };
   const runCli = (script: string) => async () => {
     const res = spawnSync('sh', ['-c', script], { encoding: 'utf8' });
@@ -70,7 +70,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('s1', {
       liveTab: async (id) => (id === 's1' ? { terminalId: 'cl-1', focus: () => { focused++; } } : undefined),
       runningUnshown: () => 'yosemite-s0',
-      droppedHere, rejoin,
+      rejoinable, rejoin,
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
     expect({ result, focused, ran }).toEqual({ result: { status: 'focused-existing', terminalId: 'cl-1', reason: null }, focused: 1, ran: 0 });
@@ -79,10 +79,10 @@ describe('agents.resumeSession', () => {
   test('otherwise the CLI decides the window, and its exit code is the answer', async () => {
     const liveTab = async () => undefined;
     const runningUnshown = () => null;
-    expect(await resumeSessionTab('s2', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('echo "Already open → focused tab \\"CC - x\\" in window \\"projB\\""') }))
+    expect(await resumeSessionTab('s2', { liveTab, runningUnshown, rejoinable, rejoin, runResume: runCli('echo "Already open → focused tab \\"CC - x\\" in window \\"projB\\""') }))
       .toEqual({ status: 'focused-existing', terminalId: null, reason: 'Already open → focused tab "CC - x" in window "projB"' });
-    expect((await resumeSessionTab('s2', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('echo "no ack" >&2; exit 1') })).status).toBe('failed');
-    expect((await resumeSessionTab('', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('exit 0') })).reason).toBe('no session id');
+    expect((await resumeSessionTab('s2', { liveTab, runningUnshown, rejoinable, rejoin, runResume: runCli('echo "no ack" >&2; exit 1') })).status).toBe('failed');
+    expect((await resumeSessionTab('', { liveTab, runningUnshown, rejoinable, rejoin, runResume: runCli('exit 0') })).reason).toBe('no session id');
   });
 
   // Owner video, 2026-10-19: ⌘K on a running session whose reconnect lost its tab ran
@@ -92,7 +92,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('880c8e40', {
       liveTab: async () => undefined,
       runningUnshown: () => 'yosemite-s0',
-      droppedHere, rejoin,
+      rejoinable, rejoin,
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
     expect({ result, ran }).toEqual({
@@ -107,7 +107,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('c8c8391f', {
       liveTab: async () => undefined,
       runningUnshown: () => 'yosemite-s1',
-      droppedHere: (id) => id === 'c8c8391f',
+      rejoinable: (id) => id === 'c8c8391f',
       rejoin: async (id) => ({ status: 'opened', terminalId: `cl-${id}`, reason: null }),
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });

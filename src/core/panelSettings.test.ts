@@ -170,3 +170,20 @@ test('A page from an agent opens: the page panel right of, below or floating ove
   for (const v of ['below', 'beside', 'floating', 'reuse']) expect(html).toContain(`<option value="${v}"`)
   for (const v of ['below', 'beside', 'floating', 'reuse']) expect(accepted).toContain(v)
 })
+
+// Owner, 2026-12-10: Settings shows the core keys, and a click on one changes it in Keyboard Shortcuts.
+// Every key the page names is the command's real default in package.json, so the page cannot drift from it.
+test('Shortcuts names each command with its real default key, and a click changes it in Keyboard Shortcuts', () => {
+  const html = renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
+  const keys = [...html.matchAll(/data-keys="([^"]+)"[^>]*>([^<]+)</g)].map((m) => ({ command: m[1], words: m[2] }))
+  expect(keys.slice(0, 5).map((k) => `${k.words} ${k.command}`)).toEqual([
+    '⌘B agents.detach', '⌘W workbench.action.closeActiveEditor', '⌘⇧S agents.forkCurrentSession', '⌘⇧T agents.reopenLastSession', '⌘K agents.searchSessions',
+  ])
+  expect(keys.at(-1)).toEqual({ command: 'agents.lead.talk', words: 'None' })
+  const mac = (words: string) => words.replace('⌘', 'cmd+').replace('⇧', 'shift+').toLowerCase()
+  const bindings = manifest.contributes.keybindings as { command: string; mac?: string }[]
+  for (const k of keys.filter((k) => k.command.startsWith('agents.') && k.words !== 'None')) {
+    expect(bindings.some((b) => b.command === k.command && b.mac === mac(k.words))).toBe(true)
+  }
+  expect(bindings.filter((b) => b.command === 'agents.lead.talk')).toEqual([])
+})

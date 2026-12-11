@@ -704,7 +704,7 @@ export interface SessionHere {
 export interface TabConnection { state: 'reconnecting' | 'dropped'; sinceMs?: number }
 
 /** How this machine's tab onto a live session stands, from agents-cli's observer entry; null when attached, ended
- *  or not known running, the same rows `droppedHere` rejoins, so a card never offers what the click cannot do. */
+ *  or not known running, rows `rejoinable` rejoins, so a card never offers what the click cannot do. */
 export function tabConnectionOf(s: SessionLike, here: Pick<SessionHere, 'device'>): TabConnection | null {
   if (sessionStateOf(s) === 'ended' || s.pidAlive === false || s.state === 'inactive') return null;
   return (s.observers ?? []).find((o) => o.connection && normalizeHost(o.device) === normalizeHost(here.device))?.connection ?? null;
@@ -748,6 +748,10 @@ export function sessionPlace(s: SessionLike, here: SessionHere): SessionPlace {
   if (editorTab) { const ws = baseName(editorTab.workspaceDir); return place('window', `window:${ws}`, ws, ''); }
   if (ghosttyTab || /ghostty/i.test(s.terminalApp ?? '')) return place('ghostty', 'ghostty', 'Ghostty', shortDevice(device));
   const bg = backgroundKind(s);
+  // One you sent to the background from this window's project stays in its group, marked ☁ on the card
+  // (owner, 2026-12-10: "they're both in the same repo, they're just in background").
+  const inProject = bg === 'background' && !!s.cwd && s.cwd.split(/[\\/]+/).some((part) => ours.has(part));
+  if (inProject) return place('background', 'here', here.workspace || here.editorName, '', [shortDevice(device), bg].join(' · '));
   if (bg) return place('background', 'background', 'Background', '', [shortDevice(device), bg].join(' · '));
   return place('terminal', 'terminal', 'Other terminals', '');
 }
@@ -857,7 +861,7 @@ function glyph(name: keyof typeof ACT_ICON, cls = 'ic'): string {
 
 function placeIcon(p: SessionPlace, here: SessionHere): string {
   const img = (key: keyof SessionHere['icons'], alt: string) => here.icons[key] ? `<img class="appic" src="${escapeHtml(here.icons[key]!)}" alt="${escapeHtml(alt)}">` : '';
-  if (p.kind === 'here' || p.kind === 'window') return img(here.editor, here.editorName) || glyph('terminal', 'gi');
+  if (p.kind === 'here' || p.kind === 'window' || p.key === 'here') return img(here.editor, here.editorName) || glyph('terminal', 'gi');
   if (p.kind === 'ghostty') return img('ghostty', 'Ghostty') || glyph('terminal', 'gi');
   if (p.kind === 'background') return glyph('cloud', 'gi');
   return glyph('terminal', 'gi');
@@ -1087,7 +1091,7 @@ function cardMenu(place: SessionPlace, opts: { rename?: boolean }): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
   const items = [
     opts.rename ? '<button data-act="rename">Rename…</button>' : '',
-    hasTab ? '<button class="danger" data-act="close">Close the tab</button>' : '<button data-act="hide">Hide until it does something new</button>',
+    hasTab ? '<button class="danger" data-act="close">Close the tab</button>' : '<button data-act="hide">Snooze until it does something new</button>',
   ].join('');
   return `<details class="cmore"><summary class="act" title="More" aria-label="More">⋯</summary><div class="cmenu">${items}</div></details>`;
 }
@@ -1308,7 +1312,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : `No tab here${conn.sinceMs ? `: it closed ${ageWords(conn.sinceMs, now)} ago` : ''}. The agent is still running on ${place.device}; click to reopen its tab.`;
   const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
   const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}</span>` : '';
-  const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '';
+  const fork = (s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '')
+    + (place.kind === 'background' && place.key === 'here' ? `<span class="fork" title="In the background: no tab, still running. Click to bring it back." aria-label="In the background">${glyph('cloud')}</span>` : '');
   // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover, just before the slots.
   const copy = `<button class="act cpy" data-copy="${escapeHtml(sessionBrief(s, place.device, opts.here.device, made))}" title="Copy ${COPY_WHAT}" aria-label="Copy a handoff for another agent">${glyph('copy')}</button>`;
   // Every card stars with one ☆ in the star's slot: shown on hover, and kept in view as a gold ★ once
@@ -1425,8 +1430,8 @@ function visibleSessions(rows: SessionLike[], here: SessionHere, prefs: SessionL
 const TIER: Record<SessionStateKey, number> = { asks: 0, stuck: 0, review: 1, idle: 1, working: 2, waiting: 2, unknown: 2, ended: 3 };
 
 function sortRows(items: { row: SessionLike; place: SessionPlace }[], sort: SessionSort): { row: SessionLike; place: SessionPlace }[] {
-  // Tab order keeps this window's tabs as the tab bar has them; a panel terminal (no tab number) follows.
-  if (sort === 'tab' && items.length && items.every(({ place }) => place.kind === 'here')) {
+  // Tab order keeps this window's tabs as the tab bar has them; a panel terminal or one sent to the background (no tab number) follows.
+  if (sort === 'tab' && items.length && items.every(({ place }) => place.key === 'here')) {
     return [...items].sort((a, b) => (a.row.tabIndex ?? Infinity) - (b.row.tabIndex ?? Infinity) || b.row.lastActivityMs - a.row.lastActivityMs);
   }
   const by = sort === 'name'
@@ -1598,7 +1603,10 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const rest = others.filter((x) => !quiet(x) && !inLane(x));
   // The tab row's two controls, as on every tab; ☀ is a Show item in ⇅. The filter box is the page's own, under the tabs.
   const head = tabHead(menuHtml(prefs, opts.todayId && (onToday || prefs.todayOnly) ? { id: opts.todayId, n: onToday } : undefined));
-  const tail = '<div class="bulk" hidden></div>';
+  // Snoozed: hidden until it does something new. One faint line says how many and brings them back.
+  const snoozed = rows.filter((s) => s.sessionId in prefs.hidden && s.lastActivityMs <= prefs.hidden[s.sessionId] && sessionStateOf(s) !== 'ended');
+  const snz = snoozed.length ? `<div class="snz">${snoozed.length} snoozed until ${snoozed.length === 1 ? 'it does' : 'they do'} something new · <button data-unhide="${escapeHtml(JSON.stringify(snoozed.map((s) => ({ sessionId: s.sessionId, host: s.host }))))}">Show</button></div>` : '';
+  const tail = `${snz}<div class="bulk" hidden></div>`;
   if (all.length === 0) return `${head}<div class="empty">No sessions on this project right now.</div>${tail}`;
   type Group = { key: string; name: string; sub: string; icon: string; items: typeof rest; action?: string; copy?: boolean; more?: number };
   const folded = new Set(prefs.folded);
@@ -2234,7 +2242,7 @@ function paletteReach(s: SessionLike, place: SessionPlace): { where: string; far
   // Ghostty known only from the row's terminal app, with no terminal agents-cli sees showing it,
   // cannot come forward: the focus path would end in a refused resume ("Could not resume …").
   if (place.kind === 'ghostty') return (s.observers ?? []).some((o) => /ghostty/i.test(o.viewingIn)) ? { where: 'Ghostty', far: '', reach: 'focus' } : { where: 'Ghostty', far: `Ghostty on ${device}`, reach: 'none' };
-  if (place.kind === 'background') return { where: 'Background', far: `the background on ${device}`, reach: 'none' };
+  if (place.kind === 'background') return backgroundKind(s) === 'background' ? { where: 'Background', far: '', reach: 'focus' } : { where: 'Background', far: `the background on ${device}`, reach: 'none' };
   return { where: 'Terminal', far: `a terminal on ${device}`, reach: 'none' };
 }
 

@@ -265,11 +265,14 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   const display = s.display;
   const byTitle = PICKABLE_AGENTS.map((a) => ({ value: a.title, label: a.name }));
   const byKey = [{ value: '', label: '—' }, ...PICKABLE_AGENTS.map((a) => ({ value: a.key, label: a.name }))];
-  const kbd = (k: string) => `<kbd>${escapeHtml(m.modifier + k)}</kbd>`;
+  // A key opens Keyboard Shortcuts at its command, where it is changed; the panel keeps no key store of its own.
+  const key = (words: string, command: string) => `<button class="kbd" data-keys="${escapeHtml(command)}" title="Change in Keyboard Shortcuts">${escapeHtml(words)}</button>`;
+  const kbd = (k: string, command?: string) => command ? key(m.modifier + k, command) : `<kbd>${escapeHtml(m.modifier + k)}</kbd>`;
+  const mod = m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl+';
   const slot = (k: QuickLaunchSlotKey) => {
     const q = getQuickLaunchSlot(s.quickLaunch, k);
     const model = q?.modelAlias || q?.model || '';
-    return `<div class="krow">${kbd(k)}<span>Quick launch ${k}${model ? ` <small>${escapeHtml(model)}</small>` : ''}</span>${picker(`quickLaunch.${k}`, byKey, q?.agent ?? '', `Quick launch ${k}`)}</div>`;
+    return `<div class="krow">${kbd(k, `agents.quickLaunch${k}`)}<span>Quick launch ${k}${model ? ` <small>${escapeHtml(model)}</small>` : ''}</span>${picker(`quickLaunch.${k}`, byKey, q?.agent ?? '', `Quick launch ${k}`)}</div>`;
   };
   const cards = cardSettings(s.cards);
   const row = (label: string, sub: string, control: string) => `<label class="srow"><span><b>${escapeHtml(label)}</b><small>${escapeHtml(sub)}</small></span>${control}</label>`;
@@ -303,10 +306,19 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${part('Header', 'set-header', `<div class="sh">Buttons <span class="shsub">Sessions, ⚙ and ⋯ are always there</span></div>
   ${HEADER_ROWS.map((r) => toggle(`header.${r.key}`, r.label, r.sub, panelHeader(s.header)[r.key])).join('')}`)}
   ${part('Shortcuts', 'set-keys', `
-  <div class="krow">${kbd('A')}<span>New agent <small>CLI picks</small></span><span class="auto">Auto</span></div>
+  <div class="sh">Agent tabs <span class="shsub">click a key to change it</span></div>
+  <div class="krow">${key(`${mod}B`, 'agents.detach')}<span>Send to background <small>click its card to bring it back</small></span></div>
+  <div class="krow">${key(`${mod}W`, 'workbench.action.closeActiveEditor')}<span>Close <small>ends the agent too</small></span></div>
+  <div class="krow">${kbd('S', 'agents.forkCurrentSession')}<span>Fork <small>a new agent reads it and catches up</small></span></div>
+  <div class="krow">${kbd('T', 'agents.reopenLastSession')}<span>Reopen last closed</span></div>
+  <div class="krow">${key(`${mod}K`, 'agents.searchSessions')}<span>Find a session</span></div>
+  <div class="sh">New agents</div>
+  <div class="krow">${kbd('A', 'agents.newAgent')}<span>New agent <small>CLI picks</small></span><span class="auto">Auto</span></div>
   <div class="krow"><span></span><span>Default agent <small>tickets, splits</small></span>${picker('defaultAgent', byTitle, m.defaultAgentTitle, 'Default agent')}</div>
   <div class="krow"><span></span><span>Second agent <small>Assign a shortcut in Keyboard Shortcuts</small></span>${picker('secondaryAgent', byTitle, m.secondaryAgentTitle, 'Second agent')}</div>
-  ${SLOTS.map(slot).join('')}`)}
+  ${SLOTS.map(slot).join('')}
+  <div class="sh">Lead</div>
+  <div class="krow">${key('None', 'agents.lead.talk')}<span>Talk to the Lead <small>or its 🎤 button</small></span></div>`)}
   ${part('Pull requests, pages and more', 'set-more', `
   <div class="sh">Pull requests and pages</div>
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}

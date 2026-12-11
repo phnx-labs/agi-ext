@@ -296,6 +296,32 @@ test('a session lives where its tab is: this window, another window by its works
   expect(place({ host: 'yosemite-m6', context: 'terminal', presence: 'attached', observers: [{ device: 'mac-mini', viewingIn: 'VSCodium tab 2', workspaceDir: '/x/agents-cli' }] }).kind).toBe('terminal')
 })
 
+// Owner, 2026-12-10: "they're both in the same repo, they're just in background". One sent to the
+// background from this project stays in its group, after the tabs, marked ☁; one from elsewhere keeps Background.
+test('an agent sent to the background keeps its project group with a ☁ before its title', () => {
+  const bg = row({ sessionId: 'bg', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/agents/.agents/worktrees/fix', lastActivityMs: NOW })
+  const far = row({ sessionId: 'far', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/rush', lastActivityMs: NOW })
+  const tab = row({ sessionId: 'tab', host: 'this-mac', tabHere: true, tabIndex: 1, lastActivityMs: NOW - 60_000 })
+  expect(sessionPlace(bg, HERE)).toMatchObject({ kind: 'background', key: 'here', name: 'agents' })
+  expect(sessionPlace(far, HERE)).toMatchObject({ kind: 'background', key: 'background', name: 'Background' })
+  const html = renderSessions([bg, far, tab], NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'topic' }) })
+  const here = html.slice(html.indexOf('data-group="here"'), html.indexOf('</section>', html.indexOf('data-group="here"')))
+  expect([...here.matchAll(/data-session="(\w+)"/g)].map((m) => m[1])).toEqual(['tab', 'bg'])
+  expect(here).toContain('<img class="appic"')
+  expect(card(bg)).toContain('aria-label="In the background"')
+  expect(card(far)).not.toContain('aria-label="In the background"')
+})
+
+test('a snoozed card leaves the list until it does something new, and one faint line brings it back', () => {
+  const quiet = row({ sessionId: 'quiet', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 3_600_000 })
+  const moved = row({ sessionId: 'moved', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW })
+  const html = renderSessions([quiet, moved], NOW, { selectedId: null, here: HERE, prefs: prefs({ hidden: { quiet: NOW - 3_600_000, moved: NOW - 60_000 } }) })
+  expect(html).not.toContain('data-session="quiet"')
+  expect(html).toContain('data-session="moved"')
+  expect(html).toContain('1 snoozed until it does something new · <button data-unhide="')
+  expect(renderSessions([moved], NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('class="snz"')
+})
+
 test('a card shows one fixed preview: the agent latest words, previews of images, and chips with each service mark', () => {
   const s = row({
     title: 'Health', phase: 'idle', liveStatus: 'idle', request: { headline: 'Dude, no, no, dude.' }, tabHere: true, tabIndex: 3, host: 'yosemite-m6',

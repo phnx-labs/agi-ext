@@ -89,7 +89,8 @@
       "terminal.integrated.confirmOnKill": "panel",
       "terminal.integrated.enablePersistentSessions": false,
       "terminal.integrated.commandsToSkipShell": [
-        "agents.lead.talk",
+        "agents.detach",
+        "agents.forkCurrentSession",
         "agents.pagePanel.toggle",
         "agents.pagePanel.previous",
         "agents.pagePanel.next",
@@ -369,15 +370,7 @@
       },
       {
         "command": "agents.detach",
-        "title": "Agents: Detach (Send to Background)"
-      },
-      {
-        "command": "agents.attach",
-        "title": "Agents: Attach (Bring to Foreground)"
-      },
-      {
-        "command": "agents.continueInNew",
-        "title": "Agents: Continue in New Session"
+        "title": "Agents: Send to Background"
       },
       {
         "command": "agents.sessionTrace",
@@ -1327,14 +1320,9 @@
       },
       {
         "command": "agents.detach",
-        "key": "ctrl+shift+alt+d",
-        "mac": "cmd+shift+alt+d",
-        "when": "terminalFocus"
-      },
-      {
-        "command": "agents.attach",
-        "key": "ctrl+shift+alt+a",
-        "mac": "cmd+shift+alt+a"
+        "key": "ctrl+b",
+        "mac": "cmd+b",
+        "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.searchSessions",
@@ -1380,11 +1368,6 @@
         "command": "agents.pages.open",
         "key": "ctrl+shift+b",
         "mac": "cmd+shift+b"
-      },
-      {
-        "command": "agents.newShell",
-        "key": "ctrl+shift+s",
-        "mac": "cmd+shift+s"
       },
       {
         "command": "agents.pagePanel.toggle",
@@ -1546,9 +1529,10 @@
         "mac": "cmd+shift+t"
       },
       {
-        "command": "agents.continueInNew",
-        "key": "ctrl+shift+y",
-        "mac": "cmd+shift+y"
+        "command": "agents.forkCurrentSession",
+        "key": "ctrl+shift+s",
+        "mac": "cmd+shift+s",
+        "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.resumeSessionPick",
@@ -1625,12 +1609,6 @@
         "command": "agents.quickLaunch9PickHost",
         "key": "ctrl+alt+shift+9",
         "mac": "cmd+alt+shift+9"
-      },
-      {
-        "command": "agents.lead.talk",
-        "key": "alt+space",
-        "mac": "alt+space",
-        "when": "!agents.lead.bubble"
       }
     ]
   },

@@ -221,6 +221,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'reopen') void this.controller.reopen(targets);
       else if (msg.type === 'hide') void this.controller.hide(targets, true);
       else if (msg.type === 'unhide') void this.controller.hide(targets, false);
+      else if (msg.type === 'keys' && typeof msg.id === 'string') void vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', `@command:${msg.id}`);
       else if (msg.type === 'closeAll') void this.controller.closeLeftoverTabs();
       else if (msg.type === 'prefs' && typeof msg.key === 'string') void this.controller.setPref(msg.key, msg.value);
       else if (msg.type === 'reviewPrefs' && typeof msg.key === 'string' && typeof msg.value === 'string') void this.controller.setReviewPref(msg.key, msg.value).then((html) => { if (html) this.post('prs', html); });
@@ -1178,6 +1179,11 @@ class ProjectPanelController {
     await this.savePrefs({ ...prefs, folded });
   }
 
+  async snoozeIfFinished(sessionId: string): Promise<void> {
+    const row = this.presented().find((r) => r.sessionId === sessionId);
+    if (row && ['idle', 'review'].includes(sessionStateOf(row))) await this.hide([{ sessionId, host: row.host }], true);
+  }
+
   /** Hide a session until it moves again, or bring it back. */
   async hide(targets: SessionTarget[], on: boolean): Promise<void> {
     const prefs = this.prefs();
@@ -1512,6 +1518,13 @@ export function notifyProjectPanelSessionUpdate(): void {
 }
 
 /** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
+/** ⌘B sent this session to the background. One that has finished is snoozed at once: its card
+ *  folds into the snoozed line until it does something new. One still working keeps its card. */
+/** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
+export function snoozeIfFinished(sessionId: string): void {
+  void activeController?.snoozeIfFinished(sessionId);
+}
+
 export function registerProjectPanel(context: vscode.ExtensionContext): void {
   const controller = new ProjectPanelController(context);
   activeController = controller;
@@ -2229,6 +2242,8 @@ ${MADE_CSS}
   .confirm .danger { color: var(--r-warn); border-color: var(--r-warn); }
   .bulk { position: sticky; bottom: 6px; display: flex; gap: 8px; align-items: center; margin-top: 8px; padding: 6px 8px; border-radius: 9px; font-size: 11.5px; }
   .bulk { background: var(--vscode-menu-background, var(--vscode-sideBar-background)); border: 1px solid var(--r-faint); box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+  .snz { margin: 6px 12px 0; font-size: 11px; color: var(--r-faint); }
+  .snz button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .bulk span { flex: 1; }
   .bulk[hidden], .menu[hidden] { display: none; }
   .reveal { position: fixed; z-index: 20; pointer-events: none; border-radius: 8px; border: 1px solid var(--r-faint); background: var(--vscode-sideBar-background); padding: 3px; display: none; }
@@ -2285,6 +2300,8 @@ ${MADE_CSS}
   .settings .srow b { display: block; font-weight: 500; } .settings small { display: block; color: var(--r-caption); font-size: 11px; }
   .settings .krow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 96px; align-items: center; gap: 6px; padding: 4px 0; }
   .settings .krow small { display: inline; margin-left: 4px; }
+  .settings .kbd { font-family: var(--vscode-editor-font-family); font-size: 10.5px; border: 1px solid var(--r-edge); border-radius: 4px; padding: 1px 4px; text-align: center; background: none; color: inherit; cursor: pointer; }
+  .settings .kbd:hover { background: var(--r-glass-hover); }
   .settings kbd { font-family: var(--vscode-editor-font-family); font-size: 10.5px; border: 1px solid var(--r-edge); border-radius: 4px; padding: 1px 4px; text-align: center; }
   .settings select { font: inherit; font-size: 11px; color: var(--vscode-dropdown-foreground, var(--r-text)); border: 1px solid var(--vscode-dropdown-border, var(--r-edge)); border-radius: 4px; background: var(--vscode-dropdown-background, var(--r-glass)); padding: 2px; }
   .settings .auto { font-size: 11px; color: var(--r-caption); padding-left: 3px; }
@@ -3374,7 +3391,7 @@ ${MADE_SCRIPT}
     const cards = [...multi].map((id) => main.querySelector('.card[data-session="' + CSS.escape(id) + '"]')).filter(Boolean);
     const tabs = cards.filter((c) => c.dataset.tab === '1').length;
     const hide = cards.length - tabs;
-    const words = [tabs ? 'Close ' + tabs + ' tab' + (tabs === 1 ? '' : 's') : '', hide ? (tabs ? 'hide ' : 'Hide ') + hide : ''].filter(Boolean).join(', ');
+    const words = [tabs ? 'Close ' + tabs + ' tab' + (tabs === 1 ? '' : 's') : '', hide ? (tabs ? 'snooze ' : 'Snooze ') + hide : ''].filter(Boolean).join(', ');
     const busy = cards.filter((c) => c.dataset.tab === '1' && c.dataset.busy === '1').length;
     bar.innerHTML = '<span>' + multi.size + ' selected</span><button data-bulk="close">' + (bulkSure && busy ? busy + ' still running · close anyway' : words) + '</button><button data-bulk="clear">Clear</button>';
     bar.hidden = false;
@@ -3386,7 +3403,7 @@ ${MADE_SCRIPT}
     if (tabs.length) vscode.postMessage({ type: 'close', targets: tabs });
     if (hide.length) vscode.postMessage({ type: 'hide', targets: hide });
     multi.clear(); syncBulk();
-    const words = [tabs.length ? 'Closed ' + tabs.length + ' tab' + (tabs.length === 1 ? '' : 's') : '', hide.length ? 'hid ' + hide.length : ''].filter(Boolean).join(', ');
+    const words = [tabs.length ? 'Closed ' + tabs.length + ' tab' + (tabs.length === 1 ? '' : 's') : '', hide.length ? 'snoozed ' + hide.length : ''].filter(Boolean).join(', ');
     note(words, () => {
       if (tabs.length) vscode.postMessage({ type: 'reopen', targets: tabs });
       if (hide.length) vscode.postMessage({ type: 'unhide', targets: hide });
@@ -3491,6 +3508,8 @@ ${MADE_SCRIPT}
     const rpref = e.target.closest('[data-rpref]');
     if (rpref) { vscode.postMessage({ type: 'reviewPrefs', key: rpref.dataset.rpref, value: rpref.dataset.value }); return; }
     if (e.target.closest('[data-refresh]')) { vscode.postMessage({ type: 'refresh' }); return; }
+    const keys = e.target.closest('[data-keys]');
+    if (keys) { vscode.postMessage({ type: 'keys', id: keys.dataset.keys }); return; }
     const jump = e.target.closest('[data-jump]');
     if (jump) { document.getElementById(jump.dataset.jump)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (e.target.closest('[data-reset-order]')) { vscode.postMessage({ type: 'prefs', key: 'order', value: [] }); return; }
@@ -3550,6 +3569,8 @@ ${MADE_SCRIPT}
     // The front card's reply box handles its own keys and mic; a click there selects nothing.
     if (e.target.closest('.fc-reply')) return;
     if (e.target.closest('button[data-undo]')) { const u = undo; undo = null; hideNote(); if (u) u(); return; }
+    const unhide = e.target.closest('button[data-unhide]');
+    if (unhide) { vscode.postMessage({ type: 'unhide', targets: JSON.parse(unhide.dataset.unhide) }); return; }
     const bulk = e.target.closest('[data-bulk]');
     if (bulk) {
       if (bulk.dataset.bulk === 'clear') { multi.clear(); syncBulk(); return; }

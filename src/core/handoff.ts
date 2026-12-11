@@ -3,13 +3,6 @@ import * as path from 'path';
 import { homedir } from 'os';
 import { runCliArgs } from './agentsBin';
 
-export interface SessionToolStats {
-  toolCalls: number;
-  filesEdited: number;
-  filesRead: number;
-  recentFiles: string[];
-}
-
 export interface HandoffMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -130,113 +123,6 @@ export async function getSessionMessagesViaAgentsCli(
   } catch {
     return [];
   }
-}
-
-const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'apply_diff', 'write_file', 'edit_file']);
-const FILE_READ_TOOLS = new Set(['Read', 'read_file', 'ReadFile']);
-
-async function computeSessionToolStats(
-  sessionId: string,
-  cwd?: string
-): Promise<SessionToolStats> {
-  // The transcript form, not `--include tools` alone: that is the tool-search
-  // envelope, read from an index the scanner may not have reached yet, and
-  // without the structured `args` the file counts need.
-  const stdout = await runSessionsCli(
-    [sessionId, '--json', '--exclude', 'user,assistant,thinking'],
-    cwd
-  );
-  // A role-filtered `sessions <id> --json` is { session, events }; a bare array is a pre-1.20.51 CLI.
-  const parsedStats = JSON.parse(stdout);
-  const events: Array<{ type: string; tool?: string; args?: Record<string, unknown> }> = Array.isArray(
-    parsedStats
-  )
-    ? parsedStats
-    : (parsedStats.events ?? []);
-  const toolUses = events.filter(ev => ev.type === 'tool_use');
-  const editedFiles = new Set<string>();
-  const readFiles = new Set<string>();
-  const recentFiles: string[] = [];
-
-  for (const ev of toolUses) {
-    if (!ev.tool || !ev.args) continue;
-    const filePath = (ev.args.file_path ?? ev.args.path ?? ev.args.filePath) as string | undefined;
-    if (typeof filePath !== 'string') continue;
-    if (FILE_EDIT_TOOLS.has(ev.tool)) {
-      editedFiles.add(filePath);
-    } else if (FILE_READ_TOOLS.has(ev.tool)) {
-      readFiles.add(filePath);
-    }
-    if (!recentFiles.includes(filePath)) recentFiles.push(filePath);
-  }
-
-  return {
-    toolCalls: toolUses.length,
-    filesEdited: editedFiles.size,
-    filesRead: readFiles.size,
-    recentFiles: recentFiles.slice(-20),
-  };
-}
-
-export async function getSessionToolStatsViaAgentsCli(
-  sessionId: string,
-  cwd?: string,
-): Promise<SessionToolStats> {
-  try {
-    return await computeSessionToolStats(sessionId, cwd);
-  } catch {
-    return { toolCalls: 0, filesEdited: 0, filesRead: 0, recentFiles: [] };
-  }
-}
-
-export interface ContinueContext {
-  originalTask: string | null;
-  lastResponse: string | null;
-  recentFiles: string[];
-  toolCalls: number;
-  filesEdited: number;
-  filesRead: number;
-}
-
-export function formatContinuePrompt(ctx: ContinueContext): string {
-  const parts: string[] = [];
-
-  parts.push('Continue working on this task from a previous session.');
-
-  if (ctx.originalTask) {
-    const task = ctx.originalTask.length > 500
-      ? ctx.originalTask.slice(0, 500) + '...'
-      : ctx.originalTask;
-    parts.push('');
-    parts.push('<original_task>');
-    parts.push(task);
-    parts.push('</original_task>');
-  }
-
-  if (ctx.recentFiles.length > 0 || ctx.toolCalls > 0) {
-    parts.push('');
-    parts.push('<session_activity>');
-    parts.push(`${ctx.filesEdited} files edited, ${ctx.filesRead} files read, ${ctx.toolCalls} tool calls`);
-    if (ctx.recentFiles.length > 0) {
-      parts.push(`Recent files: ${ctx.recentFiles.slice(0, 20).join(', ')}`);
-    }
-    parts.push('</session_activity>');
-  }
-
-  if (ctx.lastResponse) {
-    const response = ctx.lastResponse.length > 2000
-      ? ctx.lastResponse.slice(0, 2000) + '...'
-      : ctx.lastResponse;
-    parts.push('');
-    parts.push('<last_response>');
-    parts.push(response);
-    parts.push('</last_response>');
-  }
-
-  parts.push('');
-  parts.push('Read the recently edited files to understand current state, then continue where the previous session left off.');
-
-  return parts.join('\n');
 }
 
 export function formatHandoffPrompt(context: HandoffContext): string {

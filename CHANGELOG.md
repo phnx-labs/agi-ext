@@ -4,6 +4,28 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.496] - 2026-12-10
+
+- ⌘B in an agent's tab sends it to the background: the tab closes and the agent keeps
+  working. Its card stays in its project's group, after the tabs, with ☁ before the title.
+  Clicking the card (or Enter on it in ⌘K) opens a tab joined to the same running agent.
+  Before, that click was refused with "it is still running … so nothing was started". ⌘B in
+  an agent's tab no longer shows or hides the side bar. Agents: Attach is gone; the card does it.
+- ⌘W still closes a tab and stops its agent, so nothing keeps running unseen.
+- An agent sent to the background after it has finished is snoozed: its card is hidden until
+  it does something new. ⌘-click's bar says Snooze instead of Hide. One faint line under the
+  list says how many are snoozed, and its Show brings them back.
+- ⌘⇧S in an agent's tab forks it. The new agent reads the session (`sessions <id> --markdown`),
+  says in two lines what it knows and waits for your question, instead of carrying on the work
+  (needs agents-cli with the same change). ⌘⇧S was New Shell, which is now in the command
+  palette only. Continue in New Session (⌘⇧Y) is gone.
+- Settings > Shortcuts lists the core keys first (Send to background, Close, Fork, Reopen
+  last closed, Find a session), then the new-agent keys, then Talk to the Lead. Clicking a key
+  opens Keyboard Shortcuts at its command, so you change it there.
+- The Lead's microphone no longer starts from ⌥Space, which fired whenever a dictation app's
+  Option key met a space. It has no key by default; its 🎤 still works, and Settings >
+  Shortcuts gives it one.
+
 ## [0.9.495] - 2026-12-10
 
 - ⌘K searches this window's sessions only: the ones with a tab here or started in one of its
