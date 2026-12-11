@@ -285,7 +285,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${part('Sessions', 'set-sessions', `
   <div class="sh">The list</div>
   ${listToggle('list')}
-  ${row('View', 'Compact: a listed card is its title, its latest update and what it made. Minimal: its title row', picker('list.view', [{ value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }, { value: 'minimal', label: 'Minimal' }], m.list.view, 'View'))}
+  ${row('View', 'Default: a listed card is its title, its latest update and what it made. Compact: its title and what it made. Minimal: its title row. Extended: everything below', picker('list.view', [{ value: 'extended', label: 'Extended' }, { value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }, { value: 'minimal', label: 'Minimal' }], m.list.view, 'View'))}
   ${row('Sort', 'Sessions that ask always lead', picker('list.sort', [{ value: 'tab', label: 'Tab order' }, { value: 'last', label: 'Last active' }, { value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name' }], m.list.sort, 'Sort'))}
   <div class="sh">Sections</div>
   ${row('Group', 'By topic: what each session is about, as agents-cli names it. Off: one list, starred sessions first', picker('list.group', [{ value: 'topic', label: 'By topic' }, { value: 'off', label: 'Off' }], m.list.group, 'Group'))}

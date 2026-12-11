@@ -9,6 +9,8 @@ import { vscodeDouble } from '../testing/vscodeDouble';
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const { DEFAULT_SESSION_PREFS, renderSessions } = await import('../core/projectPanel');
+// Listed cards answer asks in the Extended view; Default's listed card shows the title row, update and what it made.
+const EXTENDED = { ...DEFAULT_SESSION_PREFS, view: 'extended' as const };
 const { cardSettings } = await import('../core/settings');
 type Row = import('../core/projectPanel').SessionLike;
 
@@ -23,7 +25,7 @@ const rows: Row[] = [row('a', 0), row('b', 1), row('c', 2)];
 const madeFor = (s: Row) => s.sessionId === 'b'
   ? { prs: [{ label: '#12', url: 'https://github.com/me/x/pull/12' }], ticket: null, folders: [{ name: 'plan', display: '~/.agents/artifacts/plan', files: [{ name: 'plan.html', path: '/home/me/.agents/artifacts/plan/plan.html' }], images: [] }] }
   : null;
-const draw = (favs: string[] = [], extra: Partial<Row> = {}) => renderSessions(rows.map((r) => (r.sessionId === 'a' ? { ...r, ...extra } : r)), NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, favorites: new Set(favs), madeFor });
+const draw = (favs: string[] = [], extra: Partial<Row> = {}) => renderSessions(rows.map((r) => (r.sessionId === 'a' ? { ...r, ...extra } : r)), NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: EXTENDED, favorites: new Set(favs), madeFor });
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -160,7 +162,7 @@ test('a card click moves the selected rail at once; the host\'s redraw of the sa
   listed('c').click();
   // Before any host message: only c carries the rail; a lost it in the list and on the pinned card, so 1-9 cannot answer a.
   expect($$('.card.sel').map((c) => c.dataset.session)).toEqual(['c']);
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: 'c', frontId: 'c', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: 'c', frontId: 'c', here: HERE, prefs: EXTENDED, madeFor }) });
   expect($$('.card.sel').filter((c) => !c.closest('.front-pin')).map((c) => c.dataset.session)).toEqual(['c']);
   // When the host still holds the old selection, its unchanged draw puts the rail back, pinned copy included.
   deliver({ type: 'html', tab: 'sessions', html: draw() });
@@ -171,7 +173,7 @@ test('a card click moves the selected rail at once; the host\'s redraw of the sa
 
 test('1-9 answers a selected starred session that asks, whose Favorites copy shows only the question', () => {
   const asking = (r: Row) => (r.sessionId === 'c' ? { ...r, phase: 'waiting' as const, liveStatus: 'waiting', attention: { key: 'k-c', kind: 'question', state: 'open', openedAt: new Date(NOW - 30_000).toISOString(), question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }, { id: 'n', label: 'No' }] } } : r);
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows.map(asking), NOW, { selectedId: 'c', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, favorites: new Set(['c']), cards: cardSettings({ asks: 'answers' }) }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows.map(asking), NOW, { selectedId: 'c', frontId: 'a', here: HERE, prefs: EXTENDED, favorites: new Set(['c']), cards: cardSettings({ asks: 'answers' }) }) });
   expect($$('[data-group="favorites"] .card.sel[data-session="c"]')).toHaveLength(1);
   sent.length = 0;
   (document.activeElement as unknown as HTMLElement | null)?.blur?.();
@@ -181,7 +183,7 @@ test('1-9 answers a selected starred session that asks, whose Favorites copy sho
 
 test('a listed card dragged onto another topic\'s section asks agents-cli to move it once, and Undo moves it back (owner video, 2026-11-24 5:00 PM; PHNX-4676)', () => {
   const topics = rows.map((r) => ({ ...r, workstream: r.sessionId === 'b' ? 'Alpha' : 'Beta' }));
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(topics, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(topics, NOW, { selectedId: null, frontId: null, here: HERE, prefs: EXTENDED, madeFor }) });
   sent.length = 0;
   const card = main.querySelector('section.grp[data-topic="Alpha"] .card[data-session="b"]') as HTMLElement;
   expect(card.getAttribute('draggable')).toBe('true');
@@ -195,7 +197,7 @@ test('a listed card dragged onto another topic\'s section asks agents-cli to mov
   drag('dragstart', card);
   expect(card.classList.contains('dragging')).toBe(true);
   // The stream updates the dragged card mid-drag: it stays dimmed.
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(topics.map((r) => (r.sessionId === 'b' ? { ...r, lastResponse: 'Still going.' } : r)), NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(topics.map((r) => (r.sessionId === 'b' ? { ...r, lastResponse: 'Still going.' } : r)), NOW, { selectedId: null, frontId: null, here: HERE, prefs: EXTENDED, madeFor }) });
   expect(main.querySelector('.card[data-session="b"]')).toBe(card);
   expect(card.classList.contains('dragging')).toBe(true);
   // Its own section takes no drop; another topic's does, outlined until the drop.
@@ -220,7 +222,7 @@ test('a listed card dragged onto another topic\'s section asks agents-cli to mov
 });
 
 test('a link on the pinned card is its session\'s, and the page beside it stays marked through redraws', () => {
-  const drawB = () => renderSessions(rows, NOW, { selectedId: 'b', frontId: 'b', here: HERE, prefs: DEFAULT_SESSION_PREFS, favorites: new Set(), madeFor });
+  const drawB = () => renderSessions(rows, NOW, { selectedId: 'b', frontId: 'b', here: HERE, prefs: EXTENDED, favorites: new Set(), madeFor });
   deliver({ type: 'html', tab: 'sessions', html: drawB() });
   const pr = $('.front-pin .fc-made [data-url]');
   sent.length = 0;

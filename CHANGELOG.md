@@ -6,6 +6,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.496] - 2026-12-10
 
+- Session cards have four views, from least to most: Minimal (the title row), Compact (the
+  title row and what it made), Default (the title row, the agent's latest update or words, and
+  what it made) and Extended (everything Settings > Cards turns on, answers to an ask included).
+  Default is what Compact was; what Default was is now Extended. The switches above the list,
+  ⇅ > View and Settings > Sessions list all four. Home always shows Extended cards.
 - ⌘B in an agent's tab sends it to the background: the tab closes and the agent keeps
   working. Its card stays in its project's group, after the tabs, with ☁ before the title.
   Clicking the card (or Enter on it in ⌘K) opens a tab joined to the same running agent.
