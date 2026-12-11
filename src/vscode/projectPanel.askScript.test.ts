@@ -11,13 +11,15 @@ import { vscodeDouble } from '../testing/vscodeDouble';
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const { DEFAULT_SESSION_PREFS, renderSessions } = await import('../core/projectPanel');
+// Listed cards answer asks in the Extended view; Default's listed card shows the title row, update and what it made.
+const EXTENDED = { ...DEFAULT_SESSION_PREFS, view: 'extended' as const };
 const { DEFAULT_CARD_SETTINGS } = await import('../core/settings');
 const UNDO = { ...DEFAULT_CARD_SETTINGS, asks: 'answers' as const, answerUndo: 'five' as const };
 
 const ROWS = JSON.parse(fs.readFileSync(path.join(import.meta.dir, '..', 'core', 'testdata', 'session-rows.asks.json'), 'utf8'));
 const NOW = Date.parse('2026-10-14T01:37:00Z');
 const HERE = { device: 'zion', localHost: 'this-mac', workspace: 'agents', editor: 'vscodium' as const, editorName: 'VSCodium', icons: {} };
-const draw = (selectedId: string | null, cards = UNDO) => renderSessions(ROWS, NOW, { selectedId, here: HERE, prefs: DEFAULT_SESSION_PREFS, cards });
+const draw = (selectedId: string | null, cards = UNDO) => renderSessions(ROWS, NOW, { selectedId, here: HERE, prefs: EXTENDED, cards });
 const KEY = 'yosemite-m5/9b1f0c2e-publish/b-7f3a';
 
 const window = new Window();
@@ -81,7 +83,7 @@ test('an answer whose card leaves the list before its 5 s is not sent', async ()
   const before = sent.filter((m) => m.type === 'answer').length;
   deliver({ type: 'html', tab: 'sessions', html: draw(null) });
   (ask().querySelector('[data-choice="wait-until-morning"]') as unknown as HTMLElement).click();
-  const without = renderSessions(ROWS.filter((r: { sessionId: string }) => r.sessionId !== '9b1f0c2e-publish'), NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: UNDO });
+  const without = renderSessions(ROWS.filter((r: { sessionId: string }) => r.sessionId !== '9b1f0c2e-publish'), NOW, { selectedId: null, here: HERE, prefs: EXTENDED, cards: UNDO });
   deliver({ type: 'html', tab: 'sessions', html: without });
   await sleep(5300);
   expect(sent.filter((m) => m.type === 'answer').length).toBe(before);
@@ -123,7 +125,7 @@ test('Shift+Enter on a focused card selects it for the same bar, so a keyboard c
 test('the Lead\'s draft: its ★ answers with its words like any button; ▾ > Edit the draft opens Other… holding them', () => {
   const rows = ROWS.map((r: { sessionId: string; attention?: object }) => r.sessionId === 'e4d2a913-cards'
     ? { ...r, attention: { ...r.attention, draft: { text: 'Wait for CI, then publish from zion', label: 'Wait for CI, then publish from zion' } } } : r);
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers' } }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: EXTENDED, cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers' } }) });
   const box = () => document.querySelector('.ask[data-ask="yosemite-m6/e4d2a913-cards/b-5a01"]')!;
   (box().querySelector('[data-ask-edit]') as unknown as HTMLElement).click();
   const input = box().querySelector('[data-ask-input]') as unknown as HTMLInputElement;
@@ -138,7 +140,7 @@ test('the Lead\'s draft: its ★ answers with its words like any button; ▾ > E
 test('▾ on a drafted ask stays open through a redraw, and words typed in Other… survive it (review on #215)', () => {
   const drafted = (lastResponse: string) => ROWS.map((r: { sessionId: string; attention?: object }) => r.sessionId === 'e4d2a913-cards'
     ? { ...r, lastResponse, attention: { ...r.attention, draft: { choiceId: 'publish-now', label: 'Publish now' } } } : r);
-  const drawn = (lastResponse: string) => renderSessions(drafted(lastResponse), NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers' } });
+  const drawn = (lastResponse: string) => renderSessions(drafted(lastResponse), NOW, { selectedId: null, here: HERE, prefs: EXTENDED, cards: { ...DEFAULT_CARD_SETTINGS, asks: 'answers' } });
   deliver({ type: 'html', tab: 'sessions', html: drawn('first') });
   const box = () => document.querySelector('.ask[data-ask="yosemite-m6/e4d2a913-cards/b-5a01"]')!;
   const card = () => box().closest('.card') as unknown as HTMLElement;

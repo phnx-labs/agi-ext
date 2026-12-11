@@ -618,7 +618,7 @@ test('every open tab keeps its card in Open tabs, in tab order, working or finis
 
 test('the front tab\'s card is pinned above the list, opened up, and keeps its own card in Open tabs (owner video, 2026-10-19 1:32 AM)', () => {
   const live = row({ sessionId: 'live', tabHere: true, tabIndex: 1, userTurns: [{ atMs: NOW - 33_000 }] })
-  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html.indexOf('<div class="front-pin">')).toBeLessThan(html.indexOf('class="card'))
   expect(html).toMatch(/class="card st-working sel front"/)
   // One title row: the logo, the title, its state (the heartbeat dot and how long the turn has run), ⧉ and ⋯; no ‹ ›, no tab number, no panel icon (owner video, 2026-11-07; owner, 2026-12-08).
@@ -633,7 +633,7 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')
   expect(html).toContain('<div class="fc-grip" role="separator"')
   // Settings > A card shows: Age off takes it off the pinned card too; a screen reader still hears the state.
-  const bare = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })
+  const bare = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })
   expect(bare.slice(bare.indexOf('<div class="front-pin">'), bare.indexOf('data-group='))).not.toContain('class="age')
   expect(bare).toContain('<span class="sr">Running</span>')
   expect(bare.slice(bare.indexOf('<div class="front-pin">'), bare.indexOf('data-group='))).not.toContain('class="fst')
@@ -641,23 +641,23 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html.match(/data-session="live"/g)?.length).toBe(2)
   expect(html.slice(html.indexOf('data-group="here"'))).toMatch(/class="card st-working sel"[^>]*data-session="live"/)
   // Another session selected from the panel: the front tab stays pinned, without the selection.
-  const other = renderSessions([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: 'b', frontId: 'live', here: HERE, prefs: prefs() })
+  const other = renderSessions([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: 'b', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(other).toMatch(/class="card st-working front"[^>]*data-session="live"/)
   expect(other).toMatch(/class="card st-working sel"[^>]*data-session="b"/)
   // Switching the front tab leaves Open tabs in the same order with the same cards.
-  const listed = (front: string) => { const h = renderSessions([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: front, frontId: front, here: HERE, prefs: prefs() }); return [...h.slice(h.indexOf('data-group="here"')).matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]) }
+  const listed = (front: string) => { const h = renderSessions([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: front, frontId: front, here: HERE, prefs: prefs({ view: 'extended' }) }); return [...h.slice(h.indexOf('data-group="here"')).matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]) }
   expect(listed('live')).toEqual(listed('b'))
 })
 
 test('the front session asking: its answers are on the pinned card only; its listed card shows the question', () => {
   const asking = row({ sessionId: 'q', tabHere: true, tabIndex: 1, phase: 'waiting', liveStatus: 'input_required', attention: { key: 'zion/q/1', kind: 'question', state: 'open', question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] } })
-  const html = renderSessions([asking], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs() })
+  const html = renderSessions([asking], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html.match(/data-ask="zion\/q\/1"/g)?.length).toBe(1)
   expect(html.match(/data-choice="yes"/g)?.length).toBe(1)
   expect(html.match(/Release now\?<\/div>/g)?.length).toBe(2)
   // The Lead's ★ draft is on the pinned card only, never repeated on its listed copy (owner video, 2026-11-07 1:21).
   const drafted = { ...asking, attention: { ...asking.attention!, draft: { choiceId: 'yes', label: 'Yes' } } }
-  const both = renderSessions([drafted], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs() })
+  const both = renderSessions([drafted], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(both.match(/class="rec"/g)?.length).toBe(1)
   expect(both.slice(both.indexOf('<div class="front-pin">'), both.indexOf('data-group='))).toContain('class="rec"')
 })
@@ -907,23 +907,23 @@ test('a session whose agent posted blocked leads its urgency, as Blocked', () =>
     row({ sessionId: 'ask', phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open' }, tabHere: true }),
     row({ sessionId: 'session_stuck', phase: 'idle', liveStatus: 'idle', tabHere: true, updates: [{ title: 'Need npm login', detail: '', atMs: NOW - 60_000, level: 'blocked' }] }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
+  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html.indexOf('data-session="session_stuck"')).toBeLessThan(html.indexOf('data-session="ask"'))
   expect(html).toMatch(/class="card st-blocked"[^>]*data-session="session_stuck"/)
   expect(html).toContain('<span class="pill st-stuck solo" title="Blocked" role="img" aria-label="Blocked"><i></i></span>')
   const answered = rows.map((r) => (r.sessionId === 'session_stuck' ? { ...r, userTurns: [{ atMs: NOW - 1000 }] } : r))
-  expect(renderSessions(answered, NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('st-blocked')
+  expect(renderSessions(answered, NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })).not.toContain('st-blocked')
 })
 
 test("a card shows the agent's latest update above its latest words: bold when important or blocked, no level word and no second age (owner, 2026-12-08)", () => {
   const upd = (level: 'milestone' | 'important' | 'blocked') => row({ sessionId: `s-${level}`, phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Nothing new was released this turn.', updates: [{ title: 'Shared pages no longer reload', detail: 'PR #256 merged', atMs: NOW - 2 * 3_600_000, level }] })
-  const html = renderSessions([upd('milestone'), upd('important'), upd('blocked')], NOW, { selectedId: null, here: HERE, prefs: prefs() })
+  const html = renderSessions([upd('milestone'), upd('important'), upd('blocked')], NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html).toMatch(/<div class="line upd lv-milestone" title="[^"]*"><span class="upd-t">Shared pages no longer reload<\/span><\/div><div class="line said one">Nothing new was released this turn.<\/div>/)
   expect(html).toMatch(/<div class="line upd lv-important" title="[^"]*"><b>Shared pages no longer reload<\/b><\/div>/)
   expect(html).toMatch(/<div class="line upd lv-blocked" title="[^"]*"><b>Shared pages no longer reload<\/b><\/div>/)
   expect(html).not.toContain('upd-k')
   expect(html).not.toContain('upd-age')
-  expect(renderSessions([row({ sessionId: 'plain', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'hi' })], NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('line upd')
+  expect(renderSessions([row({ sessionId: 'plain', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'hi' })], NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })).not.toContain('line upd')
 })
 
 const SHELL = { id: 'b1', description: 'Poll prod until the segment closes', startedAtMs: NOW - 6 * 60_000 }
@@ -1194,11 +1194,13 @@ test("the pinned card's Made row is the listed card's: one chip per app and +N m
   expect(unread.slice(0, unread.indexOf('<section'))).not.toContain('data-made=')
 })
 
-test("Compact keeps the agent's update line; Minimal is the title row alone; the quick switches set the same prefs as ⇅ (owner, 2026-12-09)", () => {
+test("Default keeps the agent's update line; Compact and Minimal drop it; Extended keeps the latest words; the quick switches set the same prefs as ⇅ (owner, 2026-12-09; owner video, 2026-12-10 8:32 PM)", () => {
   const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Want me to backfill last month too?', updates: [{ title: 'Views are counted once per channel now', detail: '', atMs: NOW - 60_000, level: 'important' }] })
   const draw = (o: Partial<SessionListPrefs>) => renderSessions([s], NOW, { selectedId: null, here: HERE, prefs: prefs(o) })
   const list = (h: string) => h.slice(h.indexOf('<section'))
-  expect(list(draw({ view: 'compact' }))).toContain('<b>Views are counted once per channel now</b>')
+  expect(list(draw({}))).toContain('<b>Views are counted once per channel now</b>')
+  expect(list(draw({ view: 'compact' }))).not.toContain('line upd')
+  expect(list(draw({ view: 'extended' }))).toContain('>Want me to backfill')
   const minimal = list(draw({ view: 'minimal' }))
   expect(minimal).toContain('class="card st-idle compact"')
   expect(minimal).not.toContain('line upd')
@@ -1207,6 +1209,7 @@ test("Compact keeps the agent's update line; Minimal is the title row alone; the
   const head = draw({ view: 'minimal', group: 'topic' })
   expect(head).toContain('<div class="vqrow"><div class="vq" role="group" aria-label="View"><button data-pref="view" data-value="minimal" aria-pressed="true"')
   expect(head).toContain('data-value="compact" aria-pressed="false"')
+  expect([...head.matchAll(/data-pref="view" data-value="(\w+)" aria-pressed/g)].map((m) => m[1])).toEqual(['minimal', 'compact', 'default', 'extended'])
   expect(head).toContain('<button class="gq" data-pref="group" data-value="off" aria-pressed="true"')
   expect(draw({ group: 'off' })).toContain('<button class="gq" data-pref="group" data-value="topic" aria-pressed="false"')
   expect(head.indexOf('class="vqrow"')).toBeLessThan(head.indexOf('<section'))

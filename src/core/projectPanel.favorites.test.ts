@@ -21,7 +21,7 @@ const ROWS = [
     attention: { key: 'k1', kind: 'question', state: 'open', openedAt: new Date(NOW - 30_000).toISOString(), question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }] } }),
 ]
 const draw = (o: { favorites?: string[]; cards?: Partial<typeof DEFAULT_CARD_SETTINGS> } = {}) => renderSessions(ROWS, NOW, {
-  selectedId: 'front', frontId: 'front', here: HERE, prefs: DEFAULT_SESSION_PREFS, favorites: new Set(o.favorites ?? []), cards: { ...DEFAULT_CARD_SETTINGS, ...o.cards },
+  selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'extended' }, favorites: new Set(o.favorites ?? []), cards: { ...DEFAULT_CARD_SETTINGS, ...o.cards },
 })
 const sectionOf = (html: string, key: string) => html.slice(html.indexOf(`data-group="${key}"`), html.indexOf('</section>', html.indexOf(`data-group="${key}"`)))
 const ids = (html: string) => [...html.matchAll(/class="card [^"]*"[^>]*data-session="([^"]+)"/g)].map((m) => m[1])
@@ -118,25 +118,29 @@ test('Settings round-trip every Asks choice; previews and the state pill are par
   expect(applyPanelSetting(getDefaultSettings(), 'cards.state', false)?.cards).toMatchObject({ state: false })
 })
 
-test('⇅ > View > Compact draws listed cards as the title row, the latest line and what it made; Default keeps the rest (owner, 2026-10-22 1:02 PM)', () => {
+test('⇅ > View > Default draws listed cards as the title row, the latest line and what it made; Compact drops the line; Extended keeps the rest (owner, 2026-10-22 1:02 PM; owner video, 2026-12-10 8:32 PM)', () => {
   expect(readSessionPrefs(undefined).view).toBe('default')
   expect(readSessionPrefs({ view: 'compact', v: 4 }).view).toBe('compact')
+  expect(readSessionPrefs({ view: 'extended', v: 5 }).view).toBe('extended')
   const thumbs = () => [{ uri: 'data:x', path: '/a.png', label: 'a.png' }]
-  const at = (view: 'default' | 'compact') => renderSessions(ROWS, NOW, { selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view }, cards: DEFAULT_CARD_SETTINGS, thumbsFor: thumbs })
-  const compact = at('compact')
-  expect(compact).toContain('data-pref="view" data-value="compact"><span class="ck">✓</span>Compact')
+  const at = (view: 'default' | 'compact' | 'extended') => renderSessions(ROWS, NOW, { selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view }, cards: DEFAULT_CARD_SETTINGS, thumbsFor: thumbs })
+  const compact = at('default')
+  expect(compact).toContain('data-pref="view" data-value="default"><span class="ck">✓</span>Default')
   const listed = compact.slice(compact.indexOf('data-group="here"'))
   expect(listed).toMatch(/class="card st-asks compact/)
   expect(listed).not.toContain('class="thumbs"')
   expect(listed).not.toContain('class="ask')
   expect(listed).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
-  // One line under the title: a listed compact card draws the update alone when there is one (owner, 2026-12-09 6:13 AM).
-  const posted = renderSessions([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS })
+  // One line under the title: a listed Default card draws the update alone when there is one (owner, 2026-12-09 6:13 AM).
+  const posted = renderSessions([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'default' }, cards: DEFAULT_CARD_SETTINGS })
   expect(posted).toContain('Shipped 1.2')
+  // Compact is the title row and what it made: no update line.
+  const bare = renderSessions([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS })
+  expect(bare).not.toContain('Shipped 1.2')
   expect(posted).not.toContain('class="line said"')
   // The pinned card is never compact and keeps its answers.
   expect(compact.slice(0, compact.indexOf('data-group'))).not.toContain(' compact')
-  const full = at('default')
+  const full = at('extended')
   expect(full.slice(full.indexOf('data-group="here"'))).toContain('class="thumbs"')
   expect(full).not.toMatch(/class="card [^"]*compact/)
 })

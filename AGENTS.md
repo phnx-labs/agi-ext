@@ -352,7 +352,7 @@ in the same PR. Never loosen a guarding test to get a change through.
    `projectPanel.design.test.ts` (rule 4).
 5. **A different taste is a setting, not a new default.** What a card shows is configurable:
    Settings > Cards turns each part off (`CARD_PARTS`, `src/core/settings.ts`), the view is
-   Minimal, Compact or Default, and grouping by topic is a switch. When someone wants it
+   Minimal, Compact, Default or Extended, and grouping by topic is a switch. When someone wants it
    another way, add or extend one of these options. Keep the owner's default, and never fork a
    surface's look away from the others.
 6. **Show the owner a rendered prototype first**, built from real cards, before changing
@@ -503,10 +503,10 @@ in the same PR. Never loosen a guarding test to get a change through.
   for 6 s (`note`), moving nothing.
 - **View, filter, then sort, in one ⇅ menu** (⋯ > View, Filter and Sort…, or ⇅ in VS Code's row when
   Settings shows it; View and Sort are also in Settings > Session list), with checkmarks,
-  as in the AGI Menu (View: Default, Compact, where a listed card is its title row, one line (the agent's
+  as in the AGI Menu (View: Minimal, its title row alone; Compact, its title row and what it made; Default, its title row, one line (the agent's
   latest update, else its latest words) and what it made, owner, 2026-10-22 1:02 PM and
-  2026-12-09 6:13 AM, or Minimal, its title row
-  alone; the same views and Group by topic are a row of switches between the pinned card and
+  2026-12-09 6:13 AM; or Extended, everything Settings turns on, owner video, 2026-12-10 8:32 PM; Home always draws Extended;
+  the same views and Group by topic are a row of switches between the pinned card and
   the list, `quickSwitches`, owner 2026-12-09; Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
   either way; then Sort: Tab order, Last active, Newest, Name). The one grouping choice is
   View > Group by topic (also Settings > Session list > Group), on by default (owner, 2026-11-16: "an option to turn it on or off"):
