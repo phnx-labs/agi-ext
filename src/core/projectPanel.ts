@@ -1574,7 +1574,7 @@ export function renderCardPreview(rows: SessionLike[], now: number, opts: Sessio
   const seen = new Set<string>();
   const samples = shapes.filter(([, x]) => x && !seen.has(x.row.sessionId) && seen.add(x.row.sessionId)) as [string, NonNullable<ReturnType<typeof pick>>][];
   const list = samples.map(([what, x], i) => `<div class="cpv-s" data-i="${i}" data-what="${escapeHtml(what)}"${i ? ' hidden' : ''}>${card(x)}</div>`).join('');
-  const pin = front ? card(front, true) : '<p class="cpv-none">No agent tab is in front, so there is no pinned card to show.</p>';
+  const pin = front ? card(front, true) : '<p class="cpv-none">No agent tab is in front, so there is no overview card to show.</p>';
   return `<div class="cardpv" data-n="${samples.length}">
     <div class="cpv-head"><b>Preview</b>
       <span class="cpv-seg" role="tablist" aria-label="Which card"><button role="tab" data-cpv-mode="list" aria-selected="true" title="A card in the list">Listed</button><button role="tab" data-cpv-mode="pin" aria-selected="false" title="The front tab's card, pinned on top">Pinned</button></span>

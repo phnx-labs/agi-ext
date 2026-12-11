@@ -98,7 +98,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   The reply box's mic (and the Lead's, which reuses it) is the one place the extension runs
   tools that are not the CLI: on the click, `ffmpeg` records the default microphone and `whisper-cli` transcribes on this machine
   (`src/vscode/dictation.vscode.ts`); nothing is sent anywhere.
-  A request's pasted images, and a screenshot path in your own message on the pinned card's
+  A request's pasted images, and a screenshot path in your own message on the overview's
   timeline (`pastedImage`, drawn as its thumbnail by `withPastedImages`), are looked up by file
   name in this machine's `~/.agents/.history/attachments/`, where the CLI saved them.
   An eighth: Settings > Devices is one `agents devices list --json` read when Settings shows
@@ -159,7 +159,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `sessionCards.patch.test.ts` runs the real patch in happy-dom).
 - Home (⌘⇧K, Agents: Home, `ProjectPanelController.openBoard`; owner, 2026-12-04: "one page that
   shows the things") is a second `ProjectView` in board mode drawing into an editor tab named
-  Home: the same `renderSessions` cards as a grid with no pinned card, the same page script and
+  Home: the same `renderSessions` cards as a grid, the same page script and
   message handler, one page with no view switch; a card there carries its last
   three steps under its question (`lastSteps`). One click on a live card goes to the session as
   ↗ does (`goToSession`; owner, 2026-11-27 9:46 AM: "I have to click twice"); the card the
@@ -243,7 +243,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
 - A session has one name, `streamTitle` (`src/core/projectPanel.ts`), on its tab, the
   status bar, the overview and the resume picker. The extension generates no
   title and reports none back to the CLI; Rename Session, a click on a card's title and the
-  pinned card's ⋯ > Rename type Claude's own `/rename` (`renameSession`, `src/vscode/sessionReply.ts`); no other
+  overview's ⋯ > Rename type Claude's own `/rename` (`renameSession`, `src/vscode/sessionReply.ts`); no other
   harness's title is editable.
   A card draws the row's `title` as it comes (`cardTitle`; final since agents-cli 1.23.31),
   never a prompt or request headline, a fork icon for a `forkOf` row; an editor tab shows at most 34
@@ -298,7 +298,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
 - A card answers an ask with one `agents feed answer <attention.key> --choice|--text … --json`
   at once, or after a 5 s Undo in the page when Settings > Undo asks for it (`answerArgv`,
   `src/core/projectPanel.ts`; `data-undo` on the ask), only for a key the stream shows open;
-  from the pinned card its tab stays in front, and from the list it selects that session
+  from the overview its tab stays in front, and from the list it selects that session
   without changing the tab in front (owner video, 2026-11-07 0:04). The project Lead's
   `draft` on an ask is one more such button, ★ on the question's line, and ▾ > Edit the draft
   opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's.
@@ -346,10 +346,10 @@ in the same PR. Never loosen a guarding test to get a change through.
    characters at most). No labels such as "Made", "recap", "IMPORTANT" or "started:". A
    listed card has no ⋯ menu: its actions are icons (⧉ copies a handoff that already carries
    the session id and folder; ☆; ↗ or ▶), and close or hide goes through multi-select. Only
-   the pinned card has ⋯, with Rename and Close the tab or Hide. Guards:
+   the overview's card has ⋯, with Rename and Close the tab or Hide. Guards:
    `projectPanel.menuScript.test.ts`, `projectPanel.askScript.test.ts`,
    `projectPanel.favorites.test.ts` (⋯, ⧉, ☆), and `projectPanel.test.ts` ("started:" and the
-   pinned timeline's labels).
+   overview timeline's labels).
 4. **Motion only for liveness and arrival:** the dots' heartbeat and pulse, a new ask's glow,
    the ring on what you clicked. Each of these stops under `prefers-reduced-motion`. Guard:
    `projectPanel.design.test.ts` (rule 4).
@@ -371,14 +371,14 @@ in the same PR. Never loosen a guarding test to get a change through.
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
-  The title row is the title and its state, on every card (the pinned one too) a dot alone in
+  The title row is the title and its state, on every card (the overview's too) a dot alone in
   four meanings, its exact words only on hover: green with a heartbeat while it works (waiting on
   its own work and no transcript too), pulsing amber while it asks (and Home's stopped short), pulsing red when it is
   blocked, stuck or asks urgently, a still green dot once judged done, still gray otherwise (idle,
   not done, ready for review, items left); owner, 2026-12-09 9:02 AM-7:01 PM: "not so many types
   of these, and not with long text", "a clean solid dot can just indicate this agent is done",
   "it should be a dot ... it fades and comes in as a heartbeat". Every title row (every view,
-  the pinned card and ⌘K's rows) ends in three fixed slots, from the right edge in: the dot, the
+  the overview included, and ⌘K's rows) ends in three fixed slots, from the right edge in: the dot, the
   age (its wait while it asks, else since its last activity; at most three characters,
   `agoWords`, the exact wait on the card's hover) and the star, so every card's right edge lines
   up (owner, 2026-12-10). Hover only reveals icons, so the title never changes width: ☆ shows in
@@ -388,11 +388,11 @@ in the same PR. Never loosen a guarding test to get a change through.
   owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly").
   A listed card has no ⋯: ⧉'s handoff already carries the session id and folder, and ⌘- or
   Shift-click selects it for the bar that closes its tab or hides it (owner video, 2026-12-09
-  7:59 PM: "we don't really need this extensive menu"); the pinned card's ⋯ shows in its age's
+  7:59 PM: "we don't really need this extensive menu"); the overview's ⋯ shows in its age's
   slot on hover. The age's hover holds the
   details: why it needs you, the host, the tab, the model, the folder, the account and the
   project. Every card,
-  the pinned one too, stars with one ☆ in its star slot: shown on hover, kept in view as a gold ★
+  the overview's too, stars with one ☆ in its star slot: shown on hover, kept in view as a gold ★
   once starred, and one click stars or unstars it; the logo is only
   the logo and no menu has a favorite item (owner, 2026-12-09 12:40 PM, 2:27 PM, 4:00-4:01 PM). ⌘K's
   selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id, in the
@@ -415,7 +415,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   asking and goal met at once contradicted each other); what is left is the overview's "Next:" line (owner,
   2026-12-09 8:56 AM: "N left" said nothing on a listed card; `verdictChipOf`).
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
-  words on a listed card; the pinned card shows every update in its timeline instead
+  words on a listed card; the overview shows every update in its timeline instead
   (below). On a listed card the
   latest words then take one line, and the update line is the post's title alone, bold when
   important or blocked (blocked until you write after it) and regular for a routine update, with no
@@ -423,9 +423,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   An ask has no label and no reason row (the tint says it; owner video, 2026-11-07 0:42): the
   question in two lines, which opens to its full text on a click, and the Lead's draft as one
   ★ button on its line; ▾ opens every choice, Other… and Edit the draft (owner video, 2026-11-07
-  0:40, 1:17). The front tab's card is the one exception: pinned above everything at one height
-  for every session, which the grip under it sets for this window's panel (owner video,
-  2026-11-07 1:29), staying at the top while the list scrolls under it (owner, 2026-12-09 12:51 PM), leading with the goal (owner, 2026-12-08: "the title, then what the user is
+  0:40, 1:17). The front tab's card is the one exception: it is the overview, filling the right sidebar's
+  height (owner, 2026-12-11 4:30 AM), leading with the goal (owner, 2026-12-08: "the title, then what the user is
   trying to do, then the updates"), with no section headings and no labels: its title row (the
   title up to two lines, then its state as the same dot as a listed card, with how long this turn
   has run while it works, its wait while it asks, and its age once idle;
@@ -449,7 +448,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   it, or swiped back the tab in front before (`FrontHistory.back`), the card still following
   the tab (owner video, 2026-11-07 5:56 AM, 3:37; owner, 2026-11-12); a row inside that
   scrolls sideways keeps its swipe. Its card still keeps its place in this window's group
-  with the selected rail (answers only on the pinned one), so switching tabs never reorders or
+  with the selected rail (answers only on the overview), so switching tabs never reorders or
   removes a card, and the list never jumps: a clicked card stays where it was on screen
   (owner video, 2026-10-19 1:32 AM). The window remembers only which tabs were in front and
   when (`FrontHistory`). What a session was started with is a card
@@ -507,7 +506,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   as in the AGI Menu (View: Minimal, its title row alone; Compact, its title row and what it made; Default, its title row, one line (the agent's
   latest update, else its latest words) and what it made, owner, 2026-10-22 1:02 PM and
   2026-12-09 6:13 AM; or Extended, everything Settings turns on, owner video, 2026-12-10 8:32 PM; Home always draws Extended;
-  the same views and Group by topic are a row of switches between the pinned card and
+  the same views and Group by topic are a row of switches at the top of
   the list, `quickSwitches`, owner 2026-12-09; Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
   either way; then Sort: Tab order, Last active, Newest, Name). The one grouping choice is
   View > Group by topic (also Settings > Session list > Group), on by default (owner, 2026-11-16: "an option to turn it on or off"):
@@ -522,7 +521,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   dot without the word (owner video, 2026-10-27 9:24 AM). There is no group of asks: a session that asks is
   a red card leading its own group, by urgency, then wait; then finished turns, then what
   works, then what ended (`TIER`; Name and this window's group under Tab order keep their
-  own order after the asks). Under the pinned card come Favorites (when any are
+  own order after the asks). The list opens with Favorites (when any are
   starred), then the groups; Settings > Ready for review and Idle groups (off) brings back
   those two groups for sessions with no tab here (owner video, 2026-10-22 6:42 AM). Every
   section moves with ↑ ↓ on its header's hover (`moveSection`, `arrangeSections`: a placed
@@ -535,7 +534,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   there on its owning machine for good, and the card moves when the stream reports it; Undo
   at the panel's foot moves it back when it came from a topic (PHNX-4676). The extension still names no topic: it only
   passes on the one you dropped onto; and
-  a header click always folds it, the front tab's group too, since the pinned card shows that
+  a header click always folds it, the front tab's group too, since the overview shows that
   session (owner, 2026-11-16 2:43-2:44 AM). Ended is off until Settings > Sessions > Ended
   sessions asks for the last 10, 25 or all, and a capped Ended counts the rest, which ⌘K finds.
   Settings is one page in six titled sections (Sessions, Cards, Header, Shortcuts, Pull
@@ -562,7 +561,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   selection back. Anything else is an explicit icon: focus (↗, only where the click cannot
   front it: another window, Ghostty), resume (▶), Copy (a handoff for another agent: where it runs, what you asked, where it got to, what
   it made, and the `sessions <id> --markdown` line that reads the rest; `sessionBrief`); Close the tab
-  is out of a stray click's way, in the pinned card's ⋯ and in the bar ⌘- or Shift-click opens on
+  is out of a stray click's way, in the overview's ⋯ and in the bar ⌘- or Shift-click opens on
   one card or several (with Undo; it asks first only when the agent is working or waiting).
 - **Prototype first, with real data.** A visual change starts as a prototype built from the
   live stream and the owner's real sessions, opened for them, rendered and inspected by you,

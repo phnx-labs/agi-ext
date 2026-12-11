@@ -68,7 +68,7 @@ import { SESSION_STATE_WORD, agoWords, relTime, sessionStateOf } from '../shared
 import { readRegistry, registrySnapshot } from './projectRegistry.vscode';
 import { currentSubject, followFrontTerminal, setSubjectFromProject } from './sessionSubject.vscode';
 import { deliverReply, renameSession } from './sessionReply';
-import { dictationMessage } from './dictation.vscode';
+import { dictation, dictationMessage } from './dictation.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
 import * as terminals from './terminals.vscode';
 import { openListedArtifact } from './sessionCardActions';
@@ -358,14 +358,25 @@ class ProjectView implements vscode.WebviewViewProvider {
     try {
       project = await this.controller.project();
     } catch (e) {
-      if (gen === state.generation) this.post(tab, `<div class="err">${escapeHtml(errorText(e))}</div>`);
-      return;
+      if (this.kind === 'overview') project = null;
+      else {
+        if (gen === state.generation) this.post(tab, `<div class="err">${escapeHtml(errorText(e))}</div>`);
+        return;
+      }
     }
     if (gen !== state.generation) return;
     // "AGI: RUSH": VS Code's top row names the project; the Sessions tab is "Sessions".
     this.projectName = this.side ? project?.name ?? '' : '';
     this.setTitle();
     void view.webview.postMessage({ type: 'project', name: project?.name ?? '', picked: this.controller.picked() });
+    // The overview needs no project: in a folder no project maps to, it is the front tab's card all the same.
+    if (this.kind === 'overview') {
+      const own = project && !this.controller.ticketsOnly(project) ? project : null;
+      if (own) { this.controller.warmTicketFaces(own); this.controller.warmPrs(own); }
+      const html = this.controller.overviewHtml(own, view.webview);
+      if (html !== state.html) this.post(tab, html);
+      return;
+    }
     if (!project) {
       this.post(tab, '<div class="empty">No project found for this folder. <a href="#" data-pick>Pick a project</a></div>');
       return;
@@ -388,11 +399,6 @@ class ProjectView implements vscode.WebviewViewProvider {
       this.controller.warmTicketFaces(project);
       // A card's PR words and merge rings come from Review's read, shared the same way (C6–C8).
       this.controller.warmPrs(project);
-      if (this.kind === 'overview') {
-        const html = this.controller.overviewHtml(project, view.webview);
-        if (html !== state.html) this.post(tab, html);
-        return;
-      }
       const { html, count } = this.controller.sessions(project, view.webview, this.board ? { board: true } : {});
       // VS Code's row has no room for a number: Sessions' icon takes an amber dot, and the
       // count goes on the bar's own icon.
@@ -1105,12 +1111,16 @@ class ProjectPanelController {
     if (key.startsWith('display.')) await maybeUpdateTerminalTitles(previous, next);
     if (key.startsWith('pages.')) await vscode.commands.executeCommand('agents.pages.refresh');
     if (key.startsWith('home.')) void this.board.redrawSessions();
+    // The overview is its own page, always shown: a card setting redraws it now, not at the next stream fact.
+    if (key.startsWith('cards.')) void this.redrawSessions();
   }
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
    *  project's old names) a session whose checkout is one of its repositories, plus
    *  every session with a tab in this window, whatever its project. */
-  private projectRows(p: ProjectRef): SessionLike[] {
+  private projectRows(p: ProjectRef | null): SessionLike[] {
+    // No project for this folder: the overview still shows the front tab, from the rows with a tab here.
+    if (!p) return (preferLive(this.presented()) as unknown as SessionLike[]).filter((r) => !!terminals.getBySessionId(r.sessionId));
     const registry = registrySnapshot();
     // The registry answers once; the list redraws then. Until it has, only rows the CLI filed under no project fall back.
     if (!registry) void readRegistry().then(() => this.redrawSessions(), () => undefined);
@@ -1263,7 +1273,7 @@ class ProjectPanelController {
   }
 
   /** The project's rows with this window's tabs on them, and what the list reads beside them. */
-  private sessionFacts(p: ProjectRef) {
+  private sessionFacts(p: ProjectRef | null) {
     const tabNumbers = terminalTabNumbers();
     const rows = this.projectRows(p)
       .map((r) => {
@@ -1280,7 +1290,7 @@ class ProjectPanelController {
   }
 
   /** The right sidebar: the front tab's card, or the Sessions tab's card under the pointer. */
-  overviewHtml(p: ProjectRef, webview: vscode.Webview): string {
+  overviewHtml(p: ProjectRef | null, webview: vscode.Webview): string {
     if (!sessionPresentationStore.hasSeenReset()) return '<div class="empty">Waiting for the session stream…</div>';
     const { rows, opts } = this.listOptions(p, webview);
     return renderOverview(rows, Date.now(), { ...opts, peek: this.peeked });
@@ -1307,7 +1317,7 @@ class ProjectPanelController {
   }
 
   /** What the Sessions list and Settings' preview draw from: the rows, and how to draw each one. */
-  private listOptions(p: ProjectRef, webview: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
+  private listOptions(p: ProjectRef | null, webview: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
     const { rows, byId, frontId, prefs } = this.sessionFacts(p);
     const previewUri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f)).toString();
     const thumbsFor = (s: SessionLike) => {
@@ -1348,7 +1358,7 @@ class ProjectPanelController {
       const file = path.join(os.homedir(), '.agents', '.history', 'attachments', path.basename(f));
       return fs.existsSync(file) ? { path: file, label: path.basename(file), uri: previewUri(file) } : undefined;
     };
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, pastedImage, madeFor, shelfFor, todayId: this.todayId, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, pastedImage, madeFor, shelfFor, todayId: this.todayId, project: p?.name, linearName: p?.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
       youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
@@ -1552,6 +1562,8 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
   const controller = new ProjectPanelController(context);
   activeController = controller;
   context.subscriptions.push({ dispose: () => { if (activeController === controller) activeController = undefined; } });
+  // A recording still running when the window goes away ends without being transcribed.
+  context.subscriptions.push({ dispose: () => dictation.cancel() });
   context.subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_ID, controller.view, {
     webviewOptions: { retainContextWhenHidden: true },
   }));

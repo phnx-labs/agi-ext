@@ -12,8 +12,7 @@
 // truth instead of each hand-rolling a flag.
 
 export class SessionStreamDemand {
-  private sidebarVisible = false;
-  /** The Project panel's Sessions tab and the Sessions editor tab (⌘⇧K), each while shown. */
+  /** The Project panel's Sessions tab, the Sessions editor tab (⌘⇧K) and the overview, each while shown. */
   private readonly projectSessions = new Set<'panel' | 'board' | 'overview'>();
   private resumePickerOpen = false;
   private unresolvedTuples = false;
@@ -30,13 +29,7 @@ export class SessionStreamDemand {
 
   /** True when this window currently needs the producer. */
   get demand(): boolean {
-    return this.sidebarVisible || this.projectSessions.size > 0 || this.resumePickerOpen || this.unresolvedTuples;
-  }
-
-  setSidebarVisible(visible: boolean): void {
-    if (this.sidebarVisible === visible) return;
-    this.sidebarVisible = visible;
-    this.notify();
+    return this.projectSessions.size > 0 || this.resumePickerOpen || this.unresolvedTuples;
   }
 
   /** The Project container's Sessions view (PHNX-4289) and the Sessions tab draw stream rows. */
