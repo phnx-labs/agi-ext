@@ -8,6 +8,7 @@ import { vscodeDouble } from '../testing/vscodeDouble';
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const { DEFAULT_SESSION_PREFS, renderSessions } = await import('../core/projectPanel');
+const { bothPanels } = await import('../testing/panelPages');
 type Row = import('../core/projectPanel').SessionLike;
 
 const NOW = Date.parse('2026-12-07T12:00:00Z');
@@ -35,12 +36,12 @@ const deliver = (data: unknown) => window.dispatchEvent(new window.MessageEvent(
 const $ = (sel: string) => main.querySelector(sel) as unknown as HTMLElement;
 
 deliver({ type: 'tab', tab: 'sessions' });
-deliver({ type: 'html', tab: 'sessions', html: renderSessions([a], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
+deliver({ type: 'html', tab: 'sessions', html: bothPanels([a], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
 
 test('the timeline is newest first and stays at the top through a redraw', () => {
   const rows = [...main.querySelectorAll('.front-pin .fc-act li')].map((li) => li.textContent);
   expect(rows[0]).toContain('Shipped 1.2.3');
   expect(rows[rows.length - 1]).toContain('Opening the PR');
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions([{ ...a, updates: [...a.updates!, { title: 'Released', detail: '', atMs: NOW - 30_000, level: 'milestone' }] }], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
+  deliver({ type: 'html', tab: 'sessions', html: bothPanels([{ ...a, updates: [...a.updates!, { title: 'Released', detail: '', atMs: NOW - 30_000, level: 'milestone' }] }], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
   expect($('.front-pin .fc-act li').textContent).toContain('Released');
 });

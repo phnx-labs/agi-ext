@@ -24,6 +24,7 @@ import { prVerdict, type RemotePrStatus } from './prStatus';
 import { IMAGE_FILE, madeChip, madeGroups, type MadeApp, type MadeItem, type PrFact } from './madeRow';
 import { cardUpdateOf, type AgentUpdate } from './sessionUpdates';
 import type { OpenPage, PagePin, RecentPage } from './pages';
+import { renderActivityBar, type ActivityHistogram } from './activityBar';
 
 export interface ProjectRef {
   name: string;
@@ -314,8 +315,8 @@ export interface SessionLike {
   /** What the Sessions tab's peek counts, each only when the row carries it. */
   tokenCount?: number;
   durationMs?: number;
-  activityHistogram?: { buckets: { tools: number }[] };
-  subagents?: readonly unknown[];
+  activityHistogram?: ActivityHistogram;
+  subagents?: readonly { startedAtMs?: number }[];
   /** Who the session runs for (the CLI's `owner`, an email): your steps show their picture. */
   owner?: string;
   /** Your turns, oldest first; the last one dates a recap written before it. */
@@ -1388,6 +1389,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Without the timeline, the newest post keeps its line above the recap.
     const goalRead = cards.verdict ? goalLine(s.turnVerdict?.goal) : '';
     const latest = `${cards.activity ? '' : upd}${recapBlock(s, now)}`;
+    const bar = cards.activityBar ? renderActivityBar(s.activityHistogram, { now, subagentsAtMs: (s.subagents ?? []).flatMap((x) => (x.startedAtMs ? [x.startedAtMs] : [])), needsYou: !!ask }) : '';
     const timeline = cards.activity ? activityTimeline(s, { skip, asking: !!ask, pasted: opts.pasted }) : '';
     // What it made, as a listed card shows it, with no label: one chip per app and +N more ▾,
     // fitted to the card (owner, 2026-12-07: "we don't have to waste space by saying made").
@@ -1398,7 +1400,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so a doing-now line, a recap or a goal coming and going never shifts the
     // Made shelf or the timeline to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, { rename: rename.can }))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
@@ -1496,12 +1498,11 @@ export function nextThatNeedsYou(rows: SessionLike[], opts: SessionListOptions &
   return nextNeedsYou(sessionTabs(listedSessions(rows, opts)), opts.frontId, opts.memory, isBlocked);
 }
 
-/** The Sessions tab: a header with its controls, the front tab's card pinned on top,
- *  then what needs you, Ready for review and Idle, and the viewer's grouping of the rest.
+/** The Sessions tab: a header with its controls, then what needs you, Ready for review and Idle, and the viewer's grouping of the rest.
  *  A session with a tab in this window stays in this window's group, in tab order, working or
  *  finished, the front one included (with the selected rail), so switching tabs never
  *  moves or removes a card (owner video, 2026-10-19 1:32 AM). Its answer buttons are
- *  on the pinned card only, so they exist once (PHNX-4387); the listed copy shows the
+ *  on the overview's card only, so they exist once (PHNX-4387); the listed copy shows the
  *  question. An ask leads its own group (PHNX-4369). */
 /** How the list draws one card: the pinned front card, a listed card and a Favorites copy.
  *  Settings' preview draws with it too, so the preview is the list's own card. */
@@ -1511,7 +1512,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const all = listedSessions(rows, opts);
   const blocked = isBlocked;
   const tabHere = (x: { place: SessionPlace }) => x.place.kind === 'here';
-  // The front tab's session is pinned on top and keeps its own place in the list too; while
+  // The front tab's session is the overview's card and keeps its own place in the list too; while
   // the pointer rests on a card in the Sessions tab, that session is (owner, 2026-11-27 9:46 AM).
   // The Sessions tab pins nothing: every session is a card in its group.
   const peek = opts.peek && !opts.board ? all.find((x) => x.row.sessionId === opts.peek!.sessionId && x.row.host === opts.peek!.host) : undefined;
@@ -1585,6 +1586,13 @@ export function renderCardPreview(rows: SessionLike[], now: number, opts: Sessio
   </div>`;
 }
 
+/** The overview in the right sidebar: the front tab's card at the sidebar's full height
+ *  (owner, 2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"). */
+export function renderOverview(rows: SessionLike[], now: number, opts: SessionListOptions): string {
+  const { front, card } = cardDrawer(rows, now, opts);
+  return front ? `<div class="front-pin">${card(front, true)}</div>` : '<div class="empty">Bring an agent tab to the front and its overview shows here.</div>';
+}
+
 export function renderSessions(rows: SessionLike[], now: number, opts: SessionListOptions): string {
   const { here, prefs } = opts;
   const { all, front, blocked, tabHere, cards, today, card, madeOf } = cardDrawer(rows, now, opts);
@@ -1637,10 +1645,6 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   };
   const byBall = (b: 'review' | 'idle') => others.filter((x) => quiet(x) && ball(x.row) === b);
   const ballIcon = (b: 'review' | 'idle') => `<span class="pill st-${b} solo"><i></i></span>`;
-  // The grip under the pinned card sets its height for every session (owner video, 2026-11-07 1:29).
-  const pinned = front ? `<div class="front-pin">${card(front, true)}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Pinned card height" title="Drag to set the pinned card's height for every session; double-click to reset"></div></div>` : '';
-  // Settings > Show the session list off: the front tab's card alone; ⌘K finds the rest.
-  if (!cards.list && !opts.board) return head + (pinned || `<div class="empty">The session list is off in Settings. ${escapeHtml(opts.searchKey ?? '⌘K')} finds every session.</div>`) + tail;
   // Starred sessions, on top in the order they were dragged into (owner video, 2026-12-09 6:04 PM),
   // and with Groups on still in their own group as well (owner video, 2026-10-19 1:42 AM).
   const favRank = new Map([...(opts.favorites ?? [])].map((id, i) => [id, i]));
@@ -1648,7 +1652,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // Groups off is one list: the starred ones, each once, with no header and no divider, then the
   // rest in the list's sort, ended last (owner, 2026-12-09: "the favorite ones can be at the top,
   // and the other ones can just go there").
-  if (prefs.group === 'off' && !opts.board) return head + pinned + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
+  if (prefs.group === 'off' && !opts.board) return head + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const quietGroups: Group[] = [{ key: 'review', name: BALL_WORD.review, sub: '', icon: ballIcon('review'), items: byBall('review') },
       { key: IDLE_GROUP, name: BALL_WORD.idle, sub: 'finished, no tab here', icon: ballIcon('idle'), items: byBall('idle') }]
@@ -1692,7 +1696,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  if (!opts.board) return head + pinned + quickSwitches(prefs) + sections.map(section).join('') + tail;
+  if (!opts.board) return head + quickSwitches(prefs) + sections.map(section).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
     + sections.map(section).join('') + tail;

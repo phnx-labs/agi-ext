@@ -117,7 +117,7 @@
         {
           "type": "webview",
           "id": "agentsPanel.terminal",
-          "name": "Active Terminal"
+          "name": "Overview"
         }
       ],
       "agentsProject": [
@@ -855,7 +855,7 @@
       {
         "command": "agents.activeSession.popOut",
         "title": "Move into New Window",
-        "category": "Agents: Active Session",
+        "category": "Agents: Overview",
         "icon": "$(multiple-windows)"
       },
       {

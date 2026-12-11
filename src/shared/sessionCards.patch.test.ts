@@ -4,6 +4,7 @@ import { PATCH_SCRIPT } from './sessionCards';
 import { REPLY_SCRIPT, replyBoxHtml } from './replyBox';
 import { DEFAULT_SESSION_PREFS, renderSessionCard, renderSessions, sessionPlace, type SessionHere, type SessionLike } from '../core/projectPanel';
 import { DEFAULT_CARD_SETTINGS } from '../core/settings';
+import { bothPanels } from '../testing/panelPages'
 
 // The Project panel redraws its list on every stream tick. A card thumbnail used
 // to be a full-size <img src> that each redraw rewrote, so the browser decoded the
@@ -88,7 +89,7 @@ test('a redraw puts a clicked checkbox back to the stored value (Settings, a wri
 // patches the card (a new step, a new recap) while the owner types or dictates; the
 // box (data-keep) must be the same node with the same words and the mic's state.
 test('the pinned card takes a new recap and step while its reply box keeps the draft, the node and the mic state', () => {
-  const front = (o: Partial<SessionLike>) => renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 2, agentType: 'claude', ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS })
+  const front = (o: Partial<SessionLike>) => bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 2, agentType: 'claude', ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS })
   const root = document.createElement('main')
   patchChildren(root, front({ recap: { text: 'First recap.', at: new Date(NOW - 120_000).toISOString() }, timeline: { steps: [{ text: 'step one', at: new Date(NOW - 60_000).toISOString() }] } }))
   const input = root.querySelector('.card.front textarea') as unknown as { value: string }
@@ -154,7 +155,7 @@ test('the reply box keeps each session\'s draft across a rebuilt box and a moved
 // updates the slot's data-made (so the page knows to redraw) but never wipes what is
 // drawn, so a shelf scrolled sideways stays where it was.
 test('a data-keep slot takes new attributes and keeps what the page drew inside it', () => {
-  const front = (shelf: object) => renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 1 })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf, cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
+  const front = (shelf: object) => bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 1 })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf, cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
   const root = document.createElement('main')
   patchChildren(root, front({ artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }))
   const slot = root.querySelector('.fc-made')!
@@ -169,7 +170,7 @@ test('a data-keep slot takes new attributes and keeps what the page drew inside 
 test('a live line, an ask or a recap coming and going never rebuilds the Made shelf or the activity box', () => {
   const steps = { steps: [{ text: 'one', at: new Date(NOW - 60_000).toISOString() }] }
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
-  const front = (o: Partial<SessionLike>) => renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 1, timeline: steps, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf, cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
+  const front = (o: Partial<SessionLike>) => bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 1, timeline: steps, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf, cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
   const root = document.createElement('main')
   patchChildren(root, front({ phase: 'idle', liveStatus: 'idle' }))
   const slot = root.querySelector('.fc-made')!

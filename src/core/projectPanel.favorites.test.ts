@@ -4,9 +4,10 @@
 // session list off leaving the front tab's card alone.
 import { expect, test } from 'bun:test'
 import { DEFAULT_CARD_SETTINGS, cardSettings } from './settings'
-import { DEFAULT_SESSION_PREFS, readSessionPrefs, renderSessions, type SessionHere, type SessionLike } from './projectPanel'
+import { DEFAULT_SESSION_PREFS, readSessionPrefs, renderOverview, renderSessions, type SessionHere, type SessionLike } from './projectPanel'
 import { applyPanelSetting, renderPanelSettings } from './panelSettings'
 import { getDefaultSettings } from './settings'
+import { bothPanels } from '../testing/panelPages'
 
 const NOW = Date.parse('2026-10-19T02:00:00Z')
 const HERE: SessionHere = { device: 'zion', localHost: 'this-mac', workspace: 'agents', editor: 'vscodium', editorName: 'VSCodium', icons: {} }
@@ -20,7 +21,7 @@ const ROWS = [
   row({ sessionId: 'asker', title: 'Asks you', tabHere: true, tabIndex: 3, phase: 'waiting', liveStatus: 'waiting',
     attention: { key: 'k1', kind: 'question', state: 'open', openedAt: new Date(NOW - 30_000).toISOString(), question: { text: 'Ship it?' }, choices: [{ id: 'y', label: 'Yes' }] } }),
 ]
-const draw = (o: { favorites?: string[]; cards?: Partial<typeof DEFAULT_CARD_SETTINGS> } = {}) => renderSessions(ROWS, NOW, {
+const draw = (o: { favorites?: string[]; cards?: Partial<typeof DEFAULT_CARD_SETTINGS> } = {}) => bothPanels(ROWS, NOW, {
   selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'extended' }, favorites: new Set(o.favorites ?? []), cards: { ...DEFAULT_CARD_SETTINGS, ...o.cards },
 })
 const sectionOf = (html: string, key: string) => html.slice(html.indexOf(`data-group="${key}"`), html.indexOf('</section>', html.indexOf(`data-group="${key}"`)))
@@ -62,17 +63,17 @@ test('every card stars with one click on ☆ left of its state, shown on hover a
 
 test('a card whose agent has not spoken yet marks your prompt "You:", on the list and on the pinned card', () => {
   const quiet = row({ sessionId: 'new', title: 'New one', tabHere: true, tabIndex: 1, phase: 'running', liveStatus: 'running', request: { headline: 'Fix the **login** page' } })
-  const html = renderSessions([quiet], NOW, { selectedId: null, frontId: 'new', here: HERE, prefs: DEFAULT_SESSION_PREFS })
+  const html = bothPanels([quiet], NOW, { selectedId: null, frontId: 'new', here: HERE, prefs: DEFAULT_SESSION_PREFS })
   expect(html.match(/<div class="line said you"><b>You:<\/b> Fix the login page<\/div>/g)).toHaveLength(2)
   // Once the agent says something, that is the line, unmarked.
-  const spoke = renderSessions([{ ...quiet, lastResponse: 'On it.' }], NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS })
+  const spoke = bothPanels([{ ...quiet, lastResponse: 'On it.' }], NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS })
   expect(spoke).toContain('<div class="line said">On it.</div>')
   expect(spoke).not.toContain('You:')
 })
 
 test('a click on the title renames a Claude session with a tab here, on the pinned card and in the list (owner video, 2026-11-24 5:56 PM); any other pinned title copies the session', () => {
   const pinned = (o: Partial<SessionLike>) => {
-    const html = renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, ...o })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: DEFAULT_SESSION_PREFS })
+    const html = bothPanels([row({ sessionId: 'p', tabHere: true, tabIndex: 1, ...o })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: DEFAULT_SESSION_PREFS })
     return html.slice(html.indexOf('front-pin'), html.indexOf('data-group='))
   }
   expect(pinned({})).toContain('<span class="ttl rn" data-keep data-ttl="T" data-rename="1" title="T\nClick to rename">T</span>')
@@ -80,7 +81,7 @@ test('a click on the title renames a Claude session with a tab here, on the pinn
   expect(pinned({ agentType: 'codex' })).toContain('<span class="ttl cp" data-keep data-ttl="T" data-rename="0" title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T</span>')
   expect(pinned({ agentType: 'codex' })).not.toContain('data-act="rename"')
   // A listed card renames the same way; ⋯ > Rename stays the pinned card's.
-  const listed = (o: Partial<SessionLike>) => renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, ...o })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS })
+  const listed = (o: Partial<SessionLike>) => bothPanels([row({ sessionId: 'p', tabHere: true, tabIndex: 1, ...o })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS })
   expect(listed({})).toContain('<span class="ttl rn" data-keep data-ttl="T" data-rename="1" title="T\nClick to rename">T</span>')
   expect(listed({})).not.toContain('data-act="rename"')
   // Another harness, or a Claude session with no tab here, keeps a plain title.
@@ -88,26 +89,33 @@ test('a click on the title renames a Claude session with a tab here, on the pinn
   expect(listed({ tabHere: false, host: 'yosemite-m2', context: 'headless' })).not.toContain('data-rename')
 })
 
-test('Show the session list off leaves the pinned card and its ask; with no agent tab in front it says where the rest are', () => {
-  const askFront = renderSessions(ROWS, NOW, { selectedId: null, frontId: 'asker', here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, list: false } })
-  expect(ids(askFront)).toEqual(['asker'])
-  expect(askFront).toContain('data-choice="y"')
-  expect(askFront).not.toContain('<section')
-  const none = renderSessions(ROWS, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, list: false } })
-  expect(ids(none)).toEqual([])
-  expect(none).toContain('The session list is off in Settings. ⌘K finds every session.')
+test('the overview is the front tab\'s card alone with its answers; the list pins nothing; with no tab in front the overview says how to fill it (owner, 2026-12-11 4:30 AM)', () => {
+  const opts = { selectedId: null, frontId: 'asker', here: HERE, prefs: DEFAULT_SESSION_PREFS }
+  const overview = renderOverview(ROWS, NOW, opts)
+  expect(ids(overview)).toEqual(['asker'])
+  expect(overview).toContain('data-choice="y"')
+  expect(overview).not.toContain('<section')
+  expect(overview).not.toContain('fc-grip')
+  const list = renderSessions(ROWS, NOW, opts)
+  expect(list).not.toContain('front-pin')
+  expect(list).toContain('<section')
+  expect(renderOverview(ROWS, NOW, { ...opts, frontId: null })).toBe('<div class="empty">Bring an agent tab to the front and its overview shows here.</div>')
+  // Settings > Activity bar on the overview: off draws an empty slot, on draws the bar there.
+  const busy = ROWS.map((r) => (r.sessionId === 'asker' ? { ...r, activityHistogram: { startMs: NOW - 60_000, endMs: NOW, buckets: [{ tools: 3 }, { tools: 1 }] } } : r))
+  expect(renderOverview(busy, NOW, opts)).toContain('<div class="fc-bar"></div>')
+  expect(renderOverview(busy, NOW, { ...opts, cards: { ...DEFAULT_CARD_SETTINGS, activityBar: true } })).toContain('<div class="fc-bar"><div class="seek"')
 })
 
-test('Settings > Session list: both on by default, each a checkbox that writes its own key', () => {
-  expect(cardSettings(undefined)).toMatchObject({ list: true, favorites: true })
-  expect(cardSettings({ list: false } as never)).toMatchObject({ list: false, favorites: true })
+test('Settings > Cards: the activity bar on the overview is off by default and a checkbox that writes its own key; the list has no off switch', () => {
+  expect(cardSettings(undefined)).toMatchObject({ activityBar: false, favorites: true })
+  expect(cardSettings(undefined)).not.toHaveProperty('list')
   const s = getDefaultSettings()
-  expect(applyPanelSetting(s, 'cards.list', false)?.cards).toMatchObject({ list: false, favorites: true })
-  expect(applyPanelSetting(s, 'cards.favorites', 'no')).toBeNull()
+  expect(applyPanelSetting(s, 'cards.activityBar', true)?.cards).toMatchObject({ activityBar: true })
+  expect(applyPanelSetting(s, 'cards.list', false)).toBeNull()
   const html = renderPanelSettings({ settings: s, devices: null, defaultAgentTitle: 'Claude', secondaryAgentTitle: 'Codex', modifier: '⌘⇧', leadSpeak: false, list: { view: 'default', sort: 'tab', group: 'topic', ended: 'off', sections: 'needs', ordered: false } })
-  expect(html).toContain('<h3 class="st">Sessions</h3>')
-  expect(html).toContain('<b>Show the session list</b>')
-  expect(html).toContain('data-setting="cards.list" checked')
+  expect(html).toContain('<b>Activity bar on the overview</b>')
+  expect(html).toMatch(/data-setting="cards.activityBar"(?! checked)/)
+  expect(html).not.toContain('Show the session list')
   expect(html).toContain('data-setting="cards.favorites" checked')
 })
 
@@ -125,7 +133,7 @@ test('⇅ > View > Default draws listed cards as the title row, the latest line 
   expect(readSessionPrefs({ view: 'compact', v: 6 }).view).toBe('compact')
   expect(readSessionPrefs({ view: 'extended', v: 5 }).view).toBe('extended')
   const thumbs = () => [{ uri: 'data:x', path: '/a.png', label: 'a.png' }]
-  const at = (view: 'default' | 'compact' | 'extended') => renderSessions(ROWS, NOW, { selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view }, cards: DEFAULT_CARD_SETTINGS, thumbsFor: thumbs })
+  const at = (view: 'default' | 'compact' | 'extended') => bothPanels(ROWS, NOW, { selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view }, cards: DEFAULT_CARD_SETTINGS, thumbsFor: thumbs })
   const compact = at('default')
   expect(compact).toContain('data-pref="view" data-value="default"><span class="ck">✓</span>Default')
   const listed = compact.slice(compact.indexOf('data-group="here"'))
@@ -134,10 +142,10 @@ test('⇅ > View > Default draws listed cards as the title row, the latest line 
   expect(listed).not.toContain('class="ask')
   expect(listed).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
   // One line under the title: a listed Default card draws the update alone when there is one (owner, 2026-12-09 6:13 AM).
-  const posted = renderSessions([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'default' }, cards: DEFAULT_CARD_SETTINGS })
+  const posted = bothPanels([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'default' }, cards: DEFAULT_CARD_SETTINGS })
   expect(posted).toContain('Shipped 1.2')
   // Compact is the title row and what it made: no update line.
-  const bare = renderSessions([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS })
+  const bare = bothPanels([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS })
   expect(bare).not.toContain('Shipped 1.2')
   expect(posted).not.toContain('class="line said"')
   // The pinned card is never compact and keeps its answers.
@@ -151,7 +159,7 @@ test('an ended card is its title, age and words: no pill, no ☆, how long it ra
   const start = NOW - 26 * 3_600_000
   const ended = row({ sessionId: 'gone', title: 'Closing practice', phase: 'done', liveStatus: 'closed', startedAtMs: start, lastActivityMs: NOW - 3 * 3_600_000, lastResponse: 'Opening it.' })
   const card = (favs: string[]) => {
-    const html = renderSessions([ended], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, ended: 'all', folded: [] }, favorites: new Set(favs) })
+    const html = bothPanels([ended], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, ended: 'all', folded: [] }, favorites: new Set(favs) })
     return html.slice(html.indexOf('data-session="gone"'))
   }
   const html = card([])

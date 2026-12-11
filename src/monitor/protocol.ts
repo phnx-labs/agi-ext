@@ -53,7 +53,7 @@ export const MONITOR_OP = {
    * list`, `agents view <type> --json` usage per agent, and `agents teams list`
    * per cwd — then broadcasts ONE `panel-snapshot` fact. Windows render from the
    * broadcast instead of each spawning the subprocesses. This is the cross-window
-   * successor to `buildSnapshot` (agentPanel) + `getWorkspaceGitInfo` (terminals);
+   * successor to `getWorkspaceGitInfo` (terminals);
    * the local compute stays as the disconnected-case fallback.
    */
 } as const;

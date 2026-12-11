@@ -14,7 +14,7 @@
 export class SessionStreamDemand {
   private sidebarVisible = false;
   /** The Project panel's Sessions tab and the Sessions editor tab (⌘⇧K), each while shown. */
-  private readonly projectSessions = new Set<'panel' | 'board'>();
+  private readonly projectSessions = new Set<'panel' | 'board' | 'overview'>();
   private resumePickerOpen = false;
   private unresolvedTuples = false;
   private readonly listeners = new Set<(demand: boolean) => void>();
@@ -40,7 +40,7 @@ export class SessionStreamDemand {
   }
 
   /** The Project container's Sessions view (PHNX-4289) and the Sessions tab draw stream rows. */
-  setProjectSessionsVisible(visible: boolean, view: 'panel' | 'board' = 'panel'): void {
+  setProjectSessionsVisible(visible: boolean, view: 'panel' | 'board' | 'overview' = 'panel'): void {
     if (this.projectSessions.has(view) === visible) return;
     if (visible) this.projectSessions.add(view); else this.projectSessions.delete(view);
     this.notify();

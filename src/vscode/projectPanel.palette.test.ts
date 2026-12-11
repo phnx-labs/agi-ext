@@ -12,7 +12,7 @@ const ran: string[] = [];
 const openTerminals: unknown[] = [];
 mock.module('vscode', () => vscodeDouble({
   window: {
-    registerWebviewViewProvider: (_id: string, p: typeof provider) => { provider = p; return noop; },
+    registerWebviewViewProvider: (id: string, p: typeof provider) => { if (id === 'agentsProject.panel') provider = p; return noop; },
     registerWebviewPanelSerializer: () => noop,
     onDidChangeActiveTerminal: () => noop,
     terminals: openTerminals,
