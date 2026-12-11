@@ -29,6 +29,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - The Lead's microphone no longer starts from ⌥Space, which fired whenever a dictation app's
   Option key met a space. It has no key by default; its 🎤 still works, and Settings >
   Shortcuts gives it one.
+- A page the agent shared, with no title of its own, is named after its shared link on the
+  card's row and in Home's artifacts, and opens that link from both. Before, a plan saved in
+  the folder of a shared prototype showed as "plan.md" and Home opened the plan file instead
+  of the prototype.
 
 ## [0.9.495] - 2026-12-10
 
