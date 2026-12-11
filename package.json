@@ -91,6 +91,7 @@
       "terminal.integrated.commandsToSkipShell": [
         "agents.detach",
         "agents.forkCurrentSession",
+        "agents.lead.talk",
         "agents.pagePanel.toggle",
         "agents.pagePanel.previous",
         "agents.pagePanel.next",
