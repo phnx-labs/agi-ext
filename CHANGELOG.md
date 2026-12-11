@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.496] - 2026-12-10
+## [0.9.497] - 2026-12-11
 
 - Session cards have four views, from least to most: Minimal (the title row), Compact (the
   title row and what it made), Default (the title row, the agent's latest update or words, and
@@ -12,6 +12,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   Default is what Compact was; what Default was is now Extended. The switches above the list,
   ⇅ > View and Settings > Sessions list all four. Home always shows Extended cards. If you had
   chosen Compact, you now get Default, which shows what Compact did.
+- A page the agent shared, with no title of its own, is named after its shared link on the
+  card's row and in Home's artifacts, and opens that link from both. Before, a plan saved in
+  the folder of a shared prototype showed as "plan.md" and Home opened the plan file instead
+  of the prototype.
+
+## [0.9.496] - 2026-12-10
+
 - ⌘B in an agent's tab sends it to the background: the tab closes and the agent keeps
   working. Its card stays in its project's group, after the tabs, with ☁ before the title.
   Clicking the card (or Enter on it in ⌘K) opens a tab joined to the same running agent.
@@ -35,10 +42,6 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - The Lead's microphone no longer starts from ⌥Space, which fired whenever a dictation app's
   Option key met a space. It has no key by default; its 🎤 still works, and Settings >
   Shortcuts gives it one.
-- A page the agent shared, with no title of its own, is named after its shared link on the
-  card's row and in Home's artifacts, and opens that link from both. Before, a plan saved in
-  the folder of a shared prototype showed as "plan.md" and Home opened the plan file instead
-  of the prototype.
 
 ## [0.9.495] - 2026-12-10
 
