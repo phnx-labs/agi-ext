@@ -7,8 +7,6 @@ import { prRepo, prVerdict, type RemotePrStatus } from './prStatus';
 import { ticketFace, type TicketFace } from './ticketFaces';
 import { IMAGE_FILE, shareOwners, sharedFace } from './madeRow';
 
-/** Image files the session cards preview inline. */
-
 export interface SessionCardFields {
   /** The options `displayPath` formats this session's paths with. */
   pathOptions: { cwd: string; home: string; isRemote: boolean; sessionId: string };
