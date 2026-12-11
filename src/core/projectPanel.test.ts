@@ -551,7 +551,7 @@ test('stored preferences keep only values this version knows; older ones get End
     .toEqual({ ...DEFAULT_SESSION_PREFS, sort: 'name', ended: '25', folded: ['here'], hidden: { a: 5 }, order: ['topic:a'] })
   expect(readSessionPrefs(undefined)).toEqual(DEFAULT_SESSION_PREFS)
   // Before v5, Ended was shown or not; it starts off (owner, 2026-11-16 2:44 AM).
-  expect(readSessionPrefs({ showEnded: true, folded: ['here'], v: 4 })).toMatchObject({ ended: 'off', folded: ['here'], v: 5 })
+  expect(readSessionPrefs({ showEnded: true, folded: ['here'], v: 4 })).toMatchObject({ ended: 'off', folded: ['here'], v: 6 })
   expect(readSessionPrefs({ ended: 'lots', v: 5 }).ended).toBe('off')
   // Before v3, Idle and Ended are folded once; after that, unfolding is a choice that stays.
   expect(readSessionPrefs({ folded: [], v: 2 }).folded).toEqual(['ended', 'idle'])
@@ -1200,6 +1200,11 @@ test("Default keeps the agent's update line; Compact and Minimal drop it; Extend
   const list = (h: string) => h.slice(h.indexOf('<section'))
   expect(list(draw({}))).toContain('<b>Views are counted once per channel now</b>')
   expect(list(draw({ view: 'compact' }))).not.toContain('line upd')
+  // Compact keeps what it made; Minimal drops it.
+  const made = () => ({ prs: [], ticket: null, folders: [], items: [{ kind: 'page' as const, key: '/a/p.html', path: '/a/p.html', label: 'Churn report', tip: 'x', mention: false, created: true, atMs: NOW - 60_000, read: 'changed' as const }] })
+  const withMade = (view: SessionListPrefs['view']) => list(renderSessions([s], NOW, { selectedId: null, here: HERE, prefs: prefs({ view }), madeFor: made }))
+  expect(withMade('compact')).toContain('class="cstrip"')
+  expect(withMade('minimal')).not.toContain('class="cstrip"')
   expect(list(draw({ view: 'extended' }))).toContain('>Want me to backfill')
   const minimal = list(draw({ view: 'minimal' }))
   expect(minimal).toContain('class="card st-idle compact"')

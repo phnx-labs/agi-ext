@@ -120,7 +120,9 @@ test('Settings round-trip every Asks choice; previews and the state pill are par
 
 test('⇅ > View > Default draws listed cards as the title row, the latest line and what it made; Compact drops the line; Extended keeps the rest (owner, 2026-10-22 1:02 PM; owner video, 2026-12-10 8:32 PM)', () => {
   expect(readSessionPrefs(undefined).view).toBe('default')
-  expect(readSessionPrefs({ view: 'compact', v: 4 }).view).toBe('compact')
+  // A Compact saved before v6 was what Default is now, so it keeps its look.
+  expect(readSessionPrefs({ view: 'compact', v: 5 }).view).toBe('default')
+  expect(readSessionPrefs({ view: 'compact', v: 6 }).view).toBe('compact')
   expect(readSessionPrefs({ view: 'extended', v: 5 }).view).toBe('extended')
   const thumbs = () => [{ uri: 'data:x', path: '/a.png', label: 'a.png' }]
   const at = (view: 'default' | 'compact' | 'extended') => renderSessions(ROWS, NOW, { selectedId: 'front', frontId: 'front', here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view }, cards: DEFAULT_CARD_SETTINGS, thumbsFor: thumbs })
