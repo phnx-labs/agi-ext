@@ -5,7 +5,7 @@ import { hideCommand, showCommands } from './pageFocus'
 type Binding = { command: string; key?: string; mac?: string; when?: string; args?: unknown }
 const bindings = manifest.contributes.keybindings as Binding[]
 
-test('⌘S hides and restores the AGI panel only over a browser tab; ⌘⇧S stays New Shell (owner, 2026-12-03)', () => {
+test('⌘S hides and restores the AGI panel only over a browser tab; ⌘⇧S forks an agent tab (owner, 2026-12-10)', () => {
   const cmdS = bindings.filter((k) => k.mac === 'cmd+s')
   expect(cmdS.map((k) => `${k.command} ${k.args ?? ''}`.trim())).toEqual([
     'agents.project.hideForPage auxiliary',
@@ -20,7 +20,7 @@ test('⌘S hides and restores the AGI panel only over a browser tab; ⌘⇧S sta
   // Restore never depends on activeAuxiliary/activeViewlet: VS Code clears them once the bar closes.
   // Each restore carries its bar, so it needs no state the extension host could lose.
   for (const k of cmdS.slice(2)) expect(k.when).not.toMatch(/activeAuxiliary|activeViewlet/)
-  expect(bindings.filter((k) => k.mac === 'cmd+shift+s').map((k) => k.command)).toEqual(['agents.newShell'])
+  expect(bindings.filter((k) => k.mac === 'cmd+shift+s').map((k) => k.command)).toEqual(['agents.forkCurrentSession'])
 })
 
 test('hiding closes the bar that holds the panel; restoring reopens it and gives focus back to the page', () => {

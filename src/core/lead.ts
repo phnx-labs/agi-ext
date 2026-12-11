@@ -1,7 +1,7 @@
 // The Lead client: one long-lived headless Claude per project that agents-cli owns
 // (`agents lead … --json`). The extension is a thin client: every gesture is one
 // `agents lead` verb, and what it shows is the NDJSON that verb prints. These are
-// the pure parts plus the process boundary; the status bar, ⌥Space and the mic live in
+// the pure parts plus the process boundary; the status bar and the mic live in
 // src/vscode/lead.vscode.ts, and the Project panel's Lead tab draws src/core/leadView.ts.
 
 import { spawn, type ChildProcess } from 'child_process';

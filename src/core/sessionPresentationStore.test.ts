@@ -347,17 +347,21 @@ test('runningUnshown: a live agent no tab on this machine shows, and nothing els
 
 // PHNX-4685: agents-cli reports this machine's tab gone while its agent still runs. That tab
 // does not show the session, and a tab opened here rejoins the agent rather than resuming it.
-test('droppedHere: a tab agents-cli reports gone on this machine, for a live agent only', () => {
+test('rejoinable: a tab agents-cli reports gone on this machine, or an agent you sent to the background, while it runs', () => {
   const store = new SessionPresentationStore();
   store.apply({ v: 1, type: 'reset', streamId: 's', sequence: 1, capturedAt: 1, scope: 'yosemite-s1', attention: [], agents: [
     { rowKey: 'gone', sessionId: 'c8c8391f', machine: 'yosemite-s1', pidAlive: true, observerTerminals: [{ device: 'zion', viewingIn: null, connection: { state: 'dropped' } }] },
     { rowKey: 'down', sessionId: 'f8a54f0b', machine: 'yosemite-s1', pidAlive: true, observerTerminals: [{ device: 'zion', terminalId: 'cl-1', viewingIn: null, connection: { state: 'reconnecting', sinceMs: 1 } }] },
     { rowKey: 'ended', sessionId: '72ef0a21', machine: 'yosemite-s1', pidAlive: false, observerTerminals: [{ device: 'zion', viewingIn: null, connection: { state: 'dropped' } }] },
+    { rowKey: 'bg', sessionId: '4b2f1a9c', machine: 'zion', pidAlive: true, presence: 'background', observerTerminals: [] },
+    { rowKey: 'bgdone', sessionId: '9a1e2f30', machine: 'zion', pidAlive: false, presence: 'background', observerTerminals: [] },
   ] });
-  expect(store.droppedHere('c8c8391f', 'Zion.local')).toBe(true);
-  expect(store.droppedHere('c8c8391f', 'pinnacles')).toBe(false);
-  expect(store.droppedHere('f8a54f0b', 'zion')).toBe(false);
-  expect(store.droppedHere('72ef0a21', 'zion')).toBe(false);
+  expect(store.rejoinable('c8c8391f', 'Zion.local')).toBe(true);
+  expect(store.rejoinable('c8c8391f', 'pinnacles')).toBe(false);
+  expect(store.rejoinable('f8a54f0b', 'zion')).toBe(false);
+  expect(store.rejoinable('72ef0a21', 'zion')).toBe(false);
+  expect(store.rejoinable('4b2f1a9c', 'zion')).toBe(true);
+  expect(store.rejoinable('9a1e2f30', 'zion')).toBe(false);
   expect(store.runningUnshown('c8c8391f', 'zion')).toBe('yosemite-s1');
   expect(store.runningUnshown('f8a54f0b', 'zion')).toBeNull();
 });

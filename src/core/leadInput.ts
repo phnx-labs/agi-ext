@@ -1,4 +1,4 @@
-// The Lead's two inputs that need care, as pure logic: the ⌥Space key, which VS
+// The Lead's two inputs that need care, as pure logic: a held talk key, which VS
 // Code delivers as a stream of repeats while held (there is no key-up), and the
 // microphone, which is shared with the reply box. src/vscode/lead.vscode.ts feeds
 // them timestamps and recorder updates and performs the mic's effects on
@@ -49,7 +49,7 @@ export interface MicMachine {
 }
 
 export type MicEvent =
-  /** The mic button or ⌥Space; `recorderBusy` is true when the recorder is busy with someone else's recording. */
+  /** The mic button or a key bound to `agents.lead.talk`; `recorderBusy` is true when the recorder is busy with someone else's recording. */
   | { kind: 'toggle'; origin: MicOrigin; now: number; recorderBusy: boolean }
   /** Esc (from `origin`), or teardown (any origin). */
   | { kind: 'cancel'; origin?: MicOrigin }

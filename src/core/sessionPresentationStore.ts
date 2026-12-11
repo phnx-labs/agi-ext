@@ -344,14 +344,16 @@ export class SessionPresentationStore {
     return null;
   }
 
-  /** True when agents-cli reports this machine's tab onto the session gone while its agent still runs
-   *  (`observerTerminals[].connection.state === 'dropped'`): a tab opened here rejoins that agent. */
-  droppedHere(sessionId: string, device: string): boolean {
+  /** True when a tab opened here should join this session's running agent (`agents ps focus`) rather than resume it:
+   *  you sent it to the background (`presence` background or parked), or agents-cli reports this machine's tab onto it
+   *  gone (`observerTerminals[].connection.state === 'dropped'`) while the agent still runs. */
+  rejoinable(sessionId: string, device: string): boolean {
     const wanted = sessionId.trim();
     for (const value of this.sessions()) {
       if (!value || typeof value !== 'object') continue;
-      const row = value as { sessionId?: unknown; pidAlive?: unknown; previous?: unknown; observerTerminals?: unknown };
+      const row = value as { sessionId?: unknown; pidAlive?: unknown; previous?: unknown; presence?: unknown; observerTerminals?: unknown };
       if (row.sessionId !== wanted || row.previous === true || row.pidAlive === false) continue;
+      if (row.presence === 'background' || row.presence === 'parked') return true;
       if (Array.isArray(row.observerTerminals) && row.observerTerminals.some((o) => !!o && typeof o === 'object'
         && normalizeHost(String((o as { device?: unknown }).device ?? '')) === normalizeHost(device)
         && (o as { connection?: { state?: unknown } }).connection?.state === 'dropped')) return true;
