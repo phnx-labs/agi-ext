@@ -5,7 +5,7 @@ import { extractPrUrls, type PullRequestRef } from './panel.helpers';
 import type { RemoteSession, RemoteSessionArtifact, RemoteTouchedPr, RemoteTouchedTicket } from './remoteSessions';
 import { prRepo, prVerdict, type RemotePrStatus } from './prStatus';
 import { ticketFace, type TicketFace } from './ticketFaces';
-import { artifactFolder, sharedFace } from './madeRow';
+import { shareOwners, sharedFace } from './madeRow';
 
 /** Image files the session cards preview inline. */
 const THUMB_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -103,9 +103,11 @@ export function madeShelf(live: Pick<RemoteSession, 'prStatus' | 'createdTickets
   const shelf: MadeShelf = { artifacts: card.artifacts, sessionLocal: card.sessionLocal };
   if (live.sharedLinks) {
     // A page it made and shared is one tile: the link, named by the page's own title.
+    const owners = shareOwners(card.artifacts);
     const shared = live.sharedLinks.map((l) => {
       const { slug, label } = sharedFace(l.url);
-      const page = slug ? card.artifacts.find((a) => artifactFolder(a.path) === slug.toLowerCase()) : undefined;
+      const owner = slug ? owners.get(slug.toLowerCase()) : undefined;
+      const page = owner ? card.artifacts.find((a) => a.path === owner) : undefined;
       return { link: { ...l, label: page?.title || label }, page };
     });
     shelf.shared = shared.map((s) => s.link).sort((a, b) => b.atMs - a.atMs);
