@@ -100,6 +100,22 @@ test('the filter bar keeps only the listed cards that match every word typed, su
   expect(shown()).toEqual(['a', 'b', 'c']);
 });
 
+test('a group the filter empties is hidden with the hidden attribute, which the last-shown divider rule reads, and comes back when the filter clears (owner, 2026-12-11)', () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw({}, [{ ...row('a', 1), title: 'Zebra launch' }, { ...row('b', 2), tabHere: false, workstream: 'Rush SEO' }]) });
+  const box = el('[data-find]') as unknown as HTMLInputElement;
+  const groups = () => [...document.querySelectorAll('main > .grp')] as unknown as HTMLElement[];
+  expect(groups().length).toBe(2);
+  box.value = 'zebra';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  const hiddenOf = () => Object.fromEntries(groups().map((g) => [g.dataset.group, g.hidden]));
+  expect(hiddenOf()['topic:rush seo']).toBe(true);
+  expect(Object.values(hiddenOf()).filter(Boolean).length).toBe(1);
+  expect(groups().every((g) => g.style.display !== 'none')).toBe(true);
+  box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
+  expect(Object.values(hiddenOf()).some(Boolean)).toBe(false);
+  expect(page).toContain('.grp:not(:has(~ .grp:not([hidden]))) { border-bottom: none; }');
+});
+
 test('⌘K is the one search (owner, 2026-11-05 2:21 AM): the session palette on Sessions; on Review the filter field, shown only while it filters; ⇅ on a tab with nothing to sort says so', () => {
   const box = el('.hfind [data-find]') as unknown as HTMLInputElement;
   sent.length = 0;

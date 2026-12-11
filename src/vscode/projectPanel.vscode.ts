@@ -1730,7 +1730,10 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .pinned { margin: 6px 0 10px; padding: 2px 5px 6px; border-radius: 9px; background: var(--r-warn-tint); }
   .pinned .ph { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--r-warn); padding: 5px 4px 4px; }
   .pinned.now { background: var(--r-bad-tint); } .pinned.now .ph { color: var(--r-bad); }
-  .grp { margin-top: 8px; }
+  .grp { margin-top: 8px; padding-bottom: 12px; }
+  /* A divider sits 12px from the card above and 12px from the next header's icon (4px inside its box); none after the last group shown (owner, 2026-12-11). */
+  .grp:not([hidden]) ~ .grp { margin-top: 0; } .grp.closed { padding-bottom: 4px; }
+  .grp:not(:has(~ .grp:not([hidden]))) { border-bottom: none; } .grp[hidden] { display: none !important; }
   .gh { display: flex; align-items: center; gap: 7px; padding: 4px; border-radius: 6px; cursor: pointer; user-select: none; position: relative; }
   .gh .menu { top: 24px; cursor: default; }
   .gh:hover { background: var(--r-glass-hover); }
@@ -2474,7 +2477,7 @@ ${MADE_SCRIPT}
     for (const grp of groups) {
       let left = 0;
       for (const c of rows(grp)) { const on = hit(c); c.style.display = on ? '' : 'none'; if (on) left++; }
-      if (!grp.classList.contains('lead')) grp.style.display = words.length && !left && !grp.classList.contains('closed') ? 'none' : '';
+      if (!grp.classList.contains('lead')) grp.hidden = !!words.length && !left && !grp.classList.contains('closed');
       shown += left;
     }
     if (BOARD) shown += boardFind(words, hit);
@@ -2804,7 +2807,7 @@ ${MADE_SCRIPT}
     [...main.children].forEach((c, i) => { c.__i = i; });
     const cs = getComputedStyle(main);
     const room = main.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - 2;
-    const shown = [...main.querySelectorAll(':scope > .grp')].filter((g) => g.style.display !== 'none' && g.querySelector('.items > .card'));
+    const shown = [...main.querySelectorAll(':scope > .grp')].filter((g) => !g.hidden && g.querySelector('.items > .card'));
     const probe = document.createElement('div'); probe.className = 'pprobe'; main.append(probe);
     const heights = shown.map((g) => { const at = g.nextSibling; probe.append(g); const h = g.getBoundingClientRect().height + 14; main.insertBefore(g, at); return h; });
     probe.remove();
