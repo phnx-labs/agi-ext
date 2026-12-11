@@ -469,9 +469,10 @@ in the same PR. Never loosen a guarding test to get a change through.
   first, then a trailing shared group, then gives the lead's title down to its first 8 characters,
   and only then moves a PR chip. No chip is ever a bare icon (owner, 2026-12-07). The last row's hover icons
   show in the machine and age's place (one slot, `.cmeta`), so the row is as wide on hover as at rest.
-  A page whose folder under `.agents/artifacts/` has a shared link's name is that link's page: one
-  item, opening the link from the row and from Home's artifacts, named by its own title, else
-  the link's (owner, 2026-12-10: a plan beside a shared prototype read "plan.md").
+  A page whose folder under `.agents/artifacts/` has a shared link's name is that link's page (the
+  folder's HTML page, else its newest, so one share is one item): it opens the link from the row
+  and from Home's artifacts, named by its own title, else the link's (owner, 2026-12-10: a plan
+  beside a shared prototype read "plan.md").
   What you have not opened is bold with a dot on its icon; the old folder count is gone, and
   images stay the card's previews. The Rush and Claude marks are drawn once per page
   (`SERVICE_SPRITE`); any other host keeps the link mark, since the panel's CSP loads no remote
