@@ -218,12 +218,14 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   whose agent the CLI sees running (`pidAlive`) with no tab on this machine is never resumed:
   `resumeSessionTab` says where it runs and starts nothing (`runningUnshown`), since `agents run
   --resume` would start a second agent on it (owner video, 2026-10-19). The two exceptions
-  (`rejoinable`): an agent you sent to the background (⌘B, `presence` background or parked; its
+  (`rejoinable`): an agent you sent to the background (⌘B, `presence` background; its
   card stays in its project's group marked ☁, `data-rejoin`) and a tab agents-cli reports gone
   (`observerTerminals[].connection.state === 'dropped'` on this machine's entry). Its card's
   click, ▶, ⌘K's Enter and (for gone tabs) a section's Reopen all open a tab
   running `agents ps focus <id>` (`rejoinSpawnRequest`, `src/core/spawn.ts`), which joins that
-  agent. A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
+  agent. One that had finished is parked: no process, `presence` parked on its history row. Its
+  card keeps the ☁ in its project's group (`sessionPlace`), and its click resumes it the usual
+  way, since `rejoinable` skips history rows. A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
   row or a button (owner, 2026-12-03). No per-selection fetch. A plain shell in
   front clears the subject, so the sidebar names the shell (`followFrontTerminal`).
 - Launch composition lives in `buildAgentLaunchCommand` (`src/core/agents.ts`),
