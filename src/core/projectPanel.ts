@@ -745,7 +745,9 @@ export function sessionPlace(s: SessionLike, here: SessionHere): SessionPlace {
   const tab = s.tabIndex ?? (editorTab ? tabOf(editorTab.viewingIn) : null);
   const where = [shortDevice(device), tab ? `tab ${tab}` : ''].filter(Boolean).join(' · ');
   const place = (kind: PlaceKind, key: string, name: string, sub: string, w = where): SessionPlace => ({ kind, key, name, sub, where: w, device });
-  if (state === 'ended') return s.tabHere ? place('leftover', 'leftover', 'Tabs with no agent', here.workspace) : place('ended', 'ended', 'Ended', '');
+  // One you parked (sent to the background after it finished) keeps its card in its project until you bring it back.
+  const parkedHere = s.presence === 'parked' && !s.tabHere && inThisWindow(s, { kind: 'background' }, here.roots ?? []);
+  if (state === 'ended' && !parkedHere) return s.tabHere ? place('leftover', 'leftover', 'Tabs with no agent', here.workspace) : place('ended', 'ended', 'Ended', '');
   // A window's tabs are named by its workspace; the editor's icon beside it says which app (owner, 2026-10-22 1:01 PM).
   if (s.tabHere) return place('here', 'here', here.workspace || here.editorName, '');
   if (editorTab) { const ws = baseName(editorTab.workspaceDir); return place('window', `window:${ws}`, ws, ''); }
@@ -1314,7 +1316,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
   const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}</span>` : '';
   const fork = (s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '')
-    + (place.kind === 'background' && place.key === 'here' ? `<span class="fork" title="In the background: no tab, still running. Click to bring it back." aria-label="In the background">${glyph('cloud')}</span>` : '');
+    + (place.kind === 'background' && place.key === 'here' ? `<span class="fork" title="In the background: no tab. Click to bring it back." aria-label="In the background">${glyph('cloud')}</span>` : '');
   // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover, just before the slots.
   const copy = `<button class="act cpy" data-copy="${escapeHtml(sessionBrief(s, place.device, opts.here.device, made))}" title="Copy ${COPY_WHAT}" aria-label="Copy a handoff for another agent">${glyph('copy')}</button>`;
   // Every card stars with one ☆ in the star's slot: shown on hover, and kept in view as a gold ★ once
@@ -1611,7 +1613,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // The tab row's two controls, as on every tab; ☀ is a Show item in ⇅. The filter box is the page's own, under the tabs.
   const head = tabHead(menuHtml(prefs, opts.todayId && (onToday || prefs.todayOnly) ? { id: opts.todayId, n: onToday } : undefined));
   // Snoozed: hidden until it does something new. One faint line says how many and brings them back.
-  const snoozed = rows.filter((s) => s.sessionId in prefs.hidden && s.lastActivityMs <= prefs.hidden[s.sessionId] && sessionStateOf(s) !== 'ended');
+  const snoozed = rows.filter((s) => s.sessionId in prefs.hidden && s.lastActivityMs <= prefs.hidden[s.sessionId] && (sessionStateOf(s) !== 'ended' || s.presence === 'parked'));
   const snz = snoozed.length ? `<div class="snz">${snoozed.length} snoozed until ${snoozed.length === 1 ? 'it does' : 'they do'} something new · <button data-unhide="${escapeHtml(JSON.stringify(snoozed.map((s) => ({ sessionId: s.sessionId, host: s.host }))))}">Show</button></div>` : '';
   const tail = `${snz}<div class="bulk" hidden></div>`;
   if (all.length === 0) return `${head}<div class="empty">No sessions on this project right now.</div>${tail}`;

@@ -319,6 +319,19 @@ test('an agent sent to the background keeps its project group with a ☁ before 
   expect(card(far)).not.toContain('aria-label="In the background"')
 })
 
+// Owner, 2026-12-11: "it sent one thing to the background but it disappeared from here". A finished agent
+// sent to the background is parked: no process, but its card stays in its project with ☁, and a snooze still says so.
+test('a parked agent keeps its card in its project after its process is gone', () => {
+  const parked = row({ sessionId: 'parked', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/agents', lastActivityMs: NOW - 60_000 })
+  const elsewhere = row({ sessionId: 'elsewhere', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/rush', lastActivityMs: NOW - 60_000 })
+  const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
+  expect(sessionPlace(parked, here_)).toMatchObject({ kind: 'background', key: 'here' })
+  expect(sessionPlace(elsewhere, here_)).toMatchObject({ kind: 'ended' })
+  expect(renderSessions([parked], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toMatch(/data-session="parked"[^>]*data-rejoin="1"/)
+  const snoozed = renderSessions([parked], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { parked: NOW - 60_000 } }) })
+  expect(snoozed).toContain('1 snoozed')
+})
+
 test('a snoozed card leaves the list until it does something new, and one faint line brings it back', () => {
   const quiet = row({ sessionId: 'quiet', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 3_600_000 })
   const moved = row({ sessionId: 'moved', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW })

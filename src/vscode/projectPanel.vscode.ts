@@ -3638,7 +3638,7 @@ ${MADE_SCRIPT}
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.
-    if (card && (BOARD || card.dataset.gone === '1' || card.dataset.rejoin === '1') && !(e.metaKey || e.ctrlKey || e.shiftKey) && !card.classList.contains('st-ended')) {
+    if (card && !(e.metaKey || e.ctrlKey || e.shiftKey) && (card.dataset.rejoin === '1' || ((BOARD || card.dataset.gone === '1') && !card.classList.contains('st-ended')))) {
       opening(card);
       vscode.postMessage({ type: 'focus', sessionId: card.dataset.session, host: card.dataset.host });
       return;
