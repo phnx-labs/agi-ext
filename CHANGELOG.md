@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.499] - 2026-12-11
+
+- The line between two groups in the Sessions list now sits halfway between them: 12px below
+  the last card and 12px above the next group's icon, where it was 8px and 20px. The last
+  group shown, including while you filter, has no line under it.
+
 ## [0.9.498] - 2026-12-11
 
 - An agent you send to the background with ⌘B after it has finished keeps its card in its
