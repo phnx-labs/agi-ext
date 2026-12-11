@@ -241,7 +241,7 @@ test('shared pages lead the row, newest share first; a link with a page’s fold
   expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);
 });
 
-test('a page with no title takes its share’s name, so a plan beside a shared prototype never names the prototype', () => {
+test('an untitled page takes the name of the share its folder holds, and one share is one item', () => {
   // The 2026-12-10 "Simplify - Rush concepts" session: plan.md sits in rush-concepts-prototype/,
   // shared as rush-concepts-plan; the prototype in the same folder is shared as rush-concepts-prototype.
   const files = [{ path: '/h/.agents/artifacts/2026-12-09/rush-concepts-prototype/plan.md', name: 'plan.md', editedAtMs: NOW - 30 * 3_600_000 }];
@@ -255,6 +255,13 @@ test('a page with no title takes its share’s name, so a plan beside a shared p
     ['Rush concepts plan', 'https://share.getrush.ai/me/rush-concepts-plan'],
   ]);
   expect(madeChip(madeGroups(items)[0]!, NOW, () => '')).toContain('<span class="mt">Rush concepts prototype</span>');
+  // With the prototype's page listed too, the share is the HTML page's, and plan.md is a page of its own.
+  const both = madeItems(base({ shared, files: [...files, { path: '/h/.agents/artifacts/2026-12-09/rush-concepts-prototype/index.html', name: 'index.html', editedAtMs: NOW - 40 * 3_600_000 }] }));
+  expect(both.map((i) => [i.label, i.share ?? i.url ?? null])).toEqual([
+    ['Rush concepts prototype', 'https://share.getrush.ai/me/rush-concepts-prototype'],
+    ['Rush concepts plan', 'https://share.getrush.ai/me/rush-concepts-plan'],
+    ['plan.md', null],
+  ]);
 });
 
 test('a fact list with no URL or number is dropped', () => {
