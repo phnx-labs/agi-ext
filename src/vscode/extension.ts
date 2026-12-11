@@ -221,7 +221,7 @@ async function detachAgentToBackground(): Promise<void> {
     await runAgentsArgs(['ps', 'detach', id]);
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
-    void vscode.window.showWarningMessage(`Could not send it to the background, so its tab stays: ${(e.stderr || e.message || '').trim()}`);
+    void vscode.window.showWarningMessage(`Could not send it to the background, so its tab stays: ${(e.stderr || e.message || '').trim() || `agents ps detach ${id} failed`}`);
     return;
   }
   target?.dispose();
