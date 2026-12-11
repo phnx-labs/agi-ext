@@ -1240,6 +1240,7 @@ class ProjectPanelController {
       localHost: LOCAL_LABEL,
       workspace: (vscode.workspace.name ?? 'this window').replace(/ \(Workspace\)$/, ''),
       folders: (vscode.workspace.workspaceFolders ?? []).map((f) => path.basename(f.uri.fsPath)),
+      roots: (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
       editor,
       editorName: editor === 'vscodium' ? 'VSCodium' : editor === 'cursor' ? 'Cursor' : 'VS Code',
       icons: { vscodium: asset('apps', 'vscodium.png'), vscode: asset('apps', 'vscode.png'), cursor: asset('cursor.png'), ghostty: asset('apps', 'ghostty.png') },
@@ -1517,14 +1518,14 @@ export function notifyProjectPanelSessionUpdate(): void {
   void controller.redrawSessions();
 }
 
-/** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
 /** ⌘B sent this session to the background. One that has finished is snoozed at once: its card
- *  folds into the snoozed line until it does something new. One still working keeps its card. */
-/** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
+ *  folds into the snoozed line until it does something new. One still working keeps its card.
+ *  @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
 export function snoozeIfFinished(sessionId: string): void {
   void activeController?.snoozeIfFinished(sessionId);
 }
 
+/** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
 export function registerProjectPanel(context: vscode.ExtensionContext): void {
   const controller = new ProjectPanelController(context);
   activeController = controller;
@@ -3637,8 +3638,8 @@ ${MADE_SCRIPT}
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(a) }); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
-    // A card whose tab here is gone, anywhere, reopens it the same way: the tab joins the agent still running.
-    if (card && (BOARD || card.dataset.gone === '1') && !(e.metaKey || e.ctrlKey || e.shiftKey) && !card.classList.contains('st-ended')) {
+    // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.
+    if (card && (BOARD || card.dataset.gone === '1' || card.dataset.rejoin === '1') && !(e.metaKey || e.ctrlKey || e.shiftKey) && !card.classList.contains('st-ended')) {
       opening(card);
       vscode.postMessage({ type: 'focus', sessionId: card.dataset.session, host: card.dataset.host });
       return;

@@ -9,6 +9,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - ⌘B in an agent's tab sends it to the background: the tab closes and the agent keeps
   working. Its card stays in its project's group, after the tabs, with ☁ before the title.
   Clicking the card (or Enter on it in ⌘K) opens a tab joined to the same running agent.
+  If agents-cli cannot detach it, the tab stays and says why.
+  On Linux and Windows the key is Ctrl+B, which an agent's own Ctrl+B (Claude Code's
+  "background this command", tmux's prefix) no longer receives in an agent tab; rebind it in
+  Settings > Shortcuts if you need that.
   Before, that click was refused with "it is still running … so nothing was started". ⌘B in
   an agent's tab no longer shows or hides the side bar. Agents: Attach is gone; the card does it.
 - ⌘W still closes a tab and stops its agent, so nothing keeps running unseen.

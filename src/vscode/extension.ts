@@ -70,7 +70,6 @@ import {
   SessionAgentType
 } from '../core/utils';
 import * as path from 'path';
-import { spawn } from 'child_process';
 import { DEFAULT_DISPLAY_PREFERENCES } from '../core/settings';
 import * as readiness from './terminalReadiness';
 import { resolveAlias, isAgentInstalled } from '../core/agentModels';
@@ -93,7 +92,7 @@ import {
 } from './sessionBrowser.vscode';
 import { buildHarnessOptions } from '../core/resumeTarget';
 import { fetchAgentInventories } from '../core/agentInventory';
-import { resolveAgentsBin, AgentsBinNotFoundError } from '../core/agentsBin';
+import { resolveAgentsBin, AgentsBinNotFoundError, runAgentsArgs } from '../core/agentsBin';
 
 const AGENTS_CLI_INSTALL_CMD = 'npm install -g @phnx-labs/agents-cli';
 let agentsCliPromptShown = false;
@@ -182,19 +181,6 @@ function launchStage(placed: boolean): TabStage {
   return placed ? 'placing' : 'starting';
 }
 
-// PATH augmented with the agents shim dirs — the extension-host PATH can omit them,
-// so a bare `agents` spawn would fail to resolve. Shared by the detached spawns below.
-function agentsSpawnEnv(): NodeJS.ProcessEnv {
-  const home = os.homedir();
-  const extraPath = [
-    path.join(home, '.agents/.cache/shims'),
-    path.join(home, '.local/bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-  ].join(':');
-  return { ...process.env, PATH: `${extraPath}:${process.env.PATH ?? ''}` };
-}
-
 // Send the active agent terminal to the background: `agents ps detach <id>`
 // stops its interactive process and continues it headless, then we close the tab.
 // When the active terminal isn't an agent, fall back to a picker over the live agent tabs.
@@ -229,16 +215,19 @@ async function detachAgentToBackground(): Promise<void> {
     void vscode.window.showWarningMessage('That agent has no resolved session id yet — try again once it has started.');
     return;
   }
-  const child = spawn('agents', ['ps', 'detach', sessionId], {
-    detached: true,
-    stdio: 'ignore',
-    env: agentsSpawnEnv(),
-  });
-  child.unref();
+  // The tab closes only once agents-cli has the agent running headless: closing it first would end the agent.
+  const id = sessionId;
+  try {
+    await runAgentsArgs(['ps', 'detach', id]);
+  } catch (err) {
+    const e = err as { stderr?: string; message?: string };
+    void vscode.window.showWarningMessage(`Could not send it to the background, so its tab stays: ${(e.stderr || e.message || '').trim()}`);
+    return;
+  }
   target?.dispose();
   // Its card says where it went (☁ in its group, or the snoozed line); a click on the card brings it back.
   const { snoozeIfFinished } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
-  snoozeIfFinished(sessionId);
+  snoozeIfFinished(id);
 }
 
 // Bring a backgrounded/parked agent to the foreground: pick from the CLI's

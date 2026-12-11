@@ -217,9 +217,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   one edit away matches only after every direct match, under "Close matches" (`PALETTE_FUZZY`). A session
   whose agent the CLI sees running (`pidAlive`) with no tab on this machine is never resumed:
   `resumeSessionTab` says where it runs and starts nothing (`runningUnshown`), since `agents run
-  --resume` would start a second agent on it (owner video, 2026-10-19). The one exception is a
-  tab agents-cli reports gone (`observerTerminals[].connection.state === 'dropped'` on this
-  machine's entry, `droppedHere`): its card's click, ▶ and a section's Reopen all open a tab
+  --resume` would start a second agent on it (owner video, 2026-10-19). The two exceptions
+  (`rejoinable`): an agent you sent to the background (⌘B, `presence` background or parked; its
+  card stays in its project's group marked ☁, `data-rejoin`) and a tab agents-cli reports gone
+  (`observerTerminals[].connection.state === 'dropped'` on this machine's entry). Its card's
+  click, ▶, ⌘K's Enter and (for gone tabs) a section's Reopen all open a tab
   running `agents ps focus <id>` (`rejoinSpawnRequest`, `src/core/spawn.ts`), which joins that
   agent. A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
   row or a button (owner, 2026-12-03). No per-selection fetch. A plain shell in
@@ -276,8 +278,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer
   and with no ⟳; a turn agents-cli took on its own (`trigger: 'asks'`) is the Lead's, never "You". An ask carries `--context` (front tab, agent tabs) and, with `agents.lead.speak`
   (Settings > Lead), `--speak`; agents-cli does the speaking. `~/.agents/lead/surface.json` is shared with
-  FastWispr: while it says `bubble`, ⌥Space is FastWispr's (`agents.lead.bubble` gates the keybinding); the extension
-  never creates `~/.agents/lead` just to watch it. A held ⌥Space is one press (`PressGate`),
+  FastWispr (`agents.lead.bubble` picks Dock or Float); the extension
+  never creates `~/.agents/lead` just to watch it. `agents.lead.talk` has no default key: ⌥Space
+  fired whenever a dictation app's Option key met a space (owner, 2026-12-10). A held key bound to it is one press (`PressGate`),
   and the Lead's mic never takes over the reply box's recording (`nextMic`,
   a pure transition in `src/core/leadInput.ts`). Tests run
   against the fake CLI in `src/core/testdata/lead-bin/agents`.

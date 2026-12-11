@@ -301,14 +301,21 @@ test('a session lives where its tab is: this window, another window by its works
 test('an agent sent to the background keeps its project group with a ☁ before its title', () => {
   const bg = row({ sessionId: 'bg', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/agents/.agents/worktrees/fix', lastActivityMs: NOW })
   const far = row({ sessionId: 'far', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/rush', lastActivityMs: NOW })
+  // A folder of the same name inside another project is not this window's.
+  const namesake = row({ sessionId: 'namesake', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/rush/agents', lastActivityMs: NOW })
   const tab = row({ sessionId: 'tab', host: 'this-mac', tabHere: true, tabIndex: 1, lastActivityMs: NOW - 60_000 })
-  expect(sessionPlace(bg, HERE)).toMatchObject({ kind: 'background', key: 'here', name: 'agents' })
-  expect(sessionPlace(far, HERE)).toMatchObject({ kind: 'background', key: 'background', name: 'Background' })
-  const html = renderSessions([bg, far, tab], NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'topic' }) })
+  const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
+  expect(sessionPlace(bg, here_)).toMatchObject({ kind: 'background', key: 'here', name: 'agents' })
+  expect(sessionPlace(far, here_)).toMatchObject({ kind: 'background', key: 'background', name: 'Background' })
+  expect(sessionPlace(namesake, here_)).toMatchObject({ kind: 'background', key: 'background' })
+  const html = renderSessions([bg, far, tab], NOW, { selectedId: null, here: here_, prefs: prefs({ group: 'topic' }) })
   const here = html.slice(html.indexOf('data-group="here"'), html.indexOf('</section>', html.indexOf('data-group="here"')))
   expect([...here.matchAll(/data-session="(\w+)"/g)].map((m) => m[1])).toEqual(['tab', 'bg'])
   expect(here).toContain('<img class="appic"')
-  expect(card(bg)).toContain('aria-label="In the background"')
+  // Its click joins the agent (the page script sends focus for data-rejoin), as a gone tab's does.
+  expect(here).toMatch(/data-session="bg"[^>]*data-rejoin="1"/)
+  expect(here).not.toMatch(/data-session="tab"[^>]*data-rejoin/)
+  expect(html).toContain('aria-label="In the background"')
   expect(card(far)).not.toContain('aria-label="In the background"')
 })
 
