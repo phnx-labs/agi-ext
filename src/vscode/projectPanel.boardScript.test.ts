@@ -597,3 +597,18 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   expect(sent).toEqual([{ type: 'seen', key: url(8) }, { type: 'open', url: url(8), external: false, sessionId: 'c' }]);
   expect([...chips[1]!.querySelectorAll('.mmore .mrow .mrt')].map((r) => r.textContent)).toEqual(['#8 red one', '#7 ready one']);
 });
+
+test('a shared page of any kind opens at its link from the Artifacts rail, named as its share', () => {
+  const P = '/home/me/.agents/artifacts/2026-12-09/rush-concepts-prototype/plan.md';
+  const made = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({ facts: [], prs: [], touched: [],
+    files: s.sessionId === 'c' ? [{ path: P, name: 'plan.md', editedAtMs: NOW - 3_600_000 }] : [], said: '',
+    shared: s.sessionId === 'c' ? [{ url: 'https://share.getrush.ai/me/rush-concepts-prototype', atMs: NOW - 60_000 }] : [],
+    fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000 }) });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: made, board: true, mergeWith: 'squash', review: [], issues: [] }) });
+  const tile = [...document.querySelectorAll('.rail .at')].find((t) => t.textContent!.includes('Rush concepts prototype')) as unknown as HTMLElement;
+  expect(tile.getAttribute('data-url')).toBe('https://share.getrush.ai/me/rush-concepts-prototype');
+  expect(document.querySelector(`.rail .at[data-artifact="${P}"]`)).toBeNull();
+  sent.length = 0;
+  tile.click();
+  expect(sent.filter((m) => m.type === 'open').map((m) => m.url)).toEqual(['https://share.getrush.ai/me/rush-concepts-prototype']);
+});

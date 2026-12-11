@@ -164,7 +164,9 @@ export function madeItems(m: MadeInput): MadeItem[] {
     const share = shares.find((s) => s.slug && s.slug.toLowerCase() === artifactFolder(f.path));
     const atMs = Math.max(f.editedAtMs ?? 0, share?.atMs ?? 0) || undefined;
     return {
-      kind: 'page', key: f.path, path: f.path, label: f.title || f.name, created: true,
+      // A page with no title of its own is named as its share is: the share is what opens, and a
+      // file name names the wrong page when its folder holds another one shared under the folder's name.
+      kind: 'page', key: f.path, path: f.path, label: f.title || share?.label || f.name, created: true,
       tip: `${f.title ? `${f.title}\n` : ''}${f.path}${share ? `\nShared: ${share.url}` : ''}`, mention: !!share?.mention, atMs, read: readState(atMs, m.opened(f.path), m.since),
       ...(share ? { share: share.url } : {}),
     };

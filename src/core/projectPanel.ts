@@ -1742,7 +1742,7 @@ function artifactTiles(all: { row: SessionLike; place: SessionPlace }[], madeOf:
       if (i.kind === 'pr') continue;
       // A shared page opens at its link: one its replies link, or its own page once shared (one tile, never two).
       if (i.kind === 'share') add({ key: i.key, label: i.label, at }, `data-url="${escapeHtml(i.url!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${shared(i.url!)}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.url);
-      else if (/\.html?$/i.test(i.path!)) add({ key: i.key, label: i.label, at }, `${i.share ? `data-url="${escapeHtml(i.share)}"` : `${owner} data-artifact="${escapeHtml(i.path!)}"`} data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${i.share ? shared(i.share) : ''}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.share);
+      else if (i.share || /\.html?$/i.test(i.path!)) add({ key: i.key, label: i.label, at }, `${i.share ? `data-url="${escapeHtml(i.share)}"` : `${owner} data-artifact="${escapeHtml(i.path!)}"`} data-made-key="${escapeHtml(i.key)}"`, `<div class="pv page">${i.share ? shared(i.share) : ''}<span class="pt">${escapeHtml(i.label)}</span></div>`, false, i.share);
       else add({ key: i.key, label: i.label, at }, `${owner} data-artifact="${escapeHtml(i.path!)}" data-made-key="${escapeHtml(i.key)}"`, `<div class="pv doc">${escapeHtml(baseName(i.path!))}</div>`, true);
     }
     for (const img of made.folders.flatMap((f) => f.images)) {
