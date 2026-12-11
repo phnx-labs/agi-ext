@@ -11,6 +11,7 @@ import { vscodeDouble } from '../testing/vscodeDouble';
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const { DEFAULT_SESSION_PREFS, renderSessions } = await import('../core/projectPanel');
+const { bothPanels } = await import('../testing/panelPages');
 type Row = import('../core/projectPanel').SessionLike;
 
 const NOW = Date.parse('2026-10-19T01:32:00Z');
@@ -20,7 +21,7 @@ const ROWS: Row[] = IDS.map((id, i) => ({
   sessionId: id, host: 'zion', title: `Task ${id}`, label: '', topic: '', phase: 'idle', liveStatus: 'idle', lastResponse: `Done with ${id}.`,
   activity: '', ticket: null, lastActivityMs: NOW - i * 60_000, confirmedProject: 'agi', tabHere: true, tabIndex: i + 1,
 }));
-const draw = (front: string) => renderSessions(ROWS, NOW, { selectedId: front, frontId: front, here: HERE, prefs: DEFAULT_SESSION_PREFS });
+const draw = (front: string) => bothPanels(ROWS, NOW, { selectedId: front, frontId: front, here: HERE, prefs: DEFAULT_SESSION_PREFS });
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -74,7 +75,7 @@ test('a click on a lower card keeps that card where it was while its tab comes f
   listed('g').click();
   expect(sent.at(-1)).toMatchObject({ type: 'select', sessionId: 'g' });
   // The sidebar's subject redraw, then the front tab's: the pinned card grows by 260 px.
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(ROWS, NOW, { selectedId: 'g', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
+  deliver({ type: 'html', tab: 'sessions', html: bothPanels(ROWS, NOW, { selectedId: 'g', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS }) });
   deliver({ type: 'html', tab: 'sessions', html: draw('g') });
   deliver({ type: 'reveal', sessionId: 'g', flash: false });
   expect(pinnedId()).toBe('g');

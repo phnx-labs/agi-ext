@@ -10,6 +10,7 @@ import {
   type SessionHere, type SessionLike, type SessionListPrefs, type CardThumb,
 } from './projectPanel'
 import type { MadeItem } from './madeRow'
+import { bothPanels } from '../testing/panelPages'
 
 // Shapes captured from agents-cli 1.22.123 / linear-cli on 2026-10-08.
 
@@ -308,7 +309,7 @@ test('an agent sent to the background keeps its project group with a ☁ before 
   expect(sessionPlace(bg, here_)).toMatchObject({ kind: 'background', key: 'here', name: 'agents' })
   expect(sessionPlace(far, here_)).toMatchObject({ kind: 'background', key: 'background', name: 'Background' })
   expect(sessionPlace(namesake, here_)).toMatchObject({ kind: 'background', key: 'background' })
-  const html = renderSessions([bg, far, tab], NOW, { selectedId: null, here: here_, prefs: prefs({ group: 'topic' }) })
+  const html = bothPanels([bg, far, tab], NOW, { selectedId: null, here: here_, prefs: prefs({ group: 'topic' }) })
   const here = html.slice(html.indexOf('data-group="here"'), html.indexOf('</section>', html.indexOf('data-group="here"')))
   expect([...here.matchAll(/data-session="(\w+)"/g)].map((m) => m[1])).toEqual(['tab', 'bg'])
   expect(here).toContain('<img class="appic"')
@@ -327,19 +328,19 @@ test('a parked agent keeps its card in its project after its process is gone', (
   const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
   expect(sessionPlace(parked, here_)).toMatchObject({ kind: 'background', key: 'here' })
   expect(sessionPlace(elsewhere, here_)).toMatchObject({ kind: 'ended' })
-  expect(renderSessions([parked], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toMatch(/data-session="parked"[^>]*data-rejoin="1"/)
-  const snoozed = renderSessions([parked], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { parked: NOW - 60_000 } }) })
+  expect(bothPanels([parked], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toMatch(/data-session="parked"[^>]*data-rejoin="1"/)
+  const snoozed = bothPanels([parked], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { parked: NOW - 60_000 } }) })
   expect(snoozed).toContain('1 snoozed')
 })
 
 test('a snoozed card leaves the list until it does something new, and one faint line brings it back', () => {
   const quiet = row({ sessionId: 'quiet', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 3_600_000 })
   const moved = row({ sessionId: 'moved', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW })
-  const html = renderSessions([quiet, moved], NOW, { selectedId: null, here: HERE, prefs: prefs({ hidden: { quiet: NOW - 3_600_000, moved: NOW - 60_000 } }) })
+  const html = bothPanels([quiet, moved], NOW, { selectedId: null, here: HERE, prefs: prefs({ hidden: { quiet: NOW - 3_600_000, moved: NOW - 60_000 } }) })
   expect(html).not.toContain('data-session="quiet"')
   expect(html).toContain('data-session="moved"')
   expect(html).toContain('1 snoozed until it does something new · <button data-unhide="')
-  expect(renderSessions([moved], NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('class="snz"')
+  expect(bothPanels([moved], NOW, { selectedId: null, here: HERE, prefs: prefs() })).not.toContain('class="snz"')
 })
 
 test('a card shows one fixed preview: the agent latest words, previews of images, and chips with each service mark', () => {
@@ -428,7 +429,7 @@ test('Needs you first (the default) moves a section with an ask above the rest, 
   ]
   const order = ['topic:team performance', 'topic:agents cli', 'topic:rush content']
   const groups = (html: string) => [...html.matchAll(/data-group="([^"]+)"/g)].map((m) => m[1])
-  const needs = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ order }) })
+  const needs = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ order }) })
   expect(groups(needs)).toEqual(['topic:rush content', 'topic:agents cli', 'topic:team performance'])
   expect(needs).toContain('<span class="n">2</span><span class="gneed">2 need you</span>')
   expect(needs).toContain('<span class="n">1</span><span class="gneed">1 needs you</span>')
@@ -436,7 +437,7 @@ test('Needs you first (the default) moves a section with an ask above the rest, 
   const head = (html: string, g: string) => html.slice(html.indexOf(`data-group="${g}"`), html.indexOf('<div class="items">', html.indexOf(`data-group="${g}"`)))
   expect(head(needs, 'topic:rush content')).not.toContain('data-move')
   expect(head(needs, 'topic:team performance')).toContain('data-move="up"')
-  const mine = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ order, sections: 'order' }) })
+  const mine = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ order, sections: 'order' }) })
   expect(groups(mine)).toEqual(order)
   // The ⇅ menu offers both, checked as set.
   expect(needs).toContain('<button role="menuitemcheckbox" aria-checked="true" data-pref="sections" data-value="needs">')
@@ -449,21 +450,21 @@ test('only a listed live card drags, and only onto a topic\'s section; the pinne
     row({ sessionId: 'live', workstream: 'Alpha' }),
     row({ sessionId: 'gone', workstream: 'Alpha', phase: 'done', liveStatus: 'closed' }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, frontId: 'pin', here: HERE, prefs: prefs({ ended: 'all' }) })
+  const html = bothPanels(rows, NOW, { selectedId: null, frontId: 'pin', here: HERE, prefs: prefs({ ended: 'all' }) })
   const pinned = html.slice(html.indexOf('front-pin'), html.indexOf('data-group='))
   expect(html).toContain('data-group="topic:alpha" data-topic="Alpha"')
   expect(html).toMatch(/data-session="live"[^>]*draggable="true"/)
   expect(pinned).toContain('data-session="pin"')
   expect(pinned).not.toContain('draggable')
   expect(html).not.toMatch(/data-session="gone"[^>]*draggable/)
-  const flat = renderSessions(rows, NOW, { selectedId: null, frontId: 'pin', here: HERE, prefs: prefs({ group: 'off' }) })
+  const flat = bothPanels(rows, NOW, { selectedId: null, frontId: 'pin', here: HERE, prefs: prefs({ group: 'off' }) })
   expect(flat).not.toContain('draggable')
   expect(flat).not.toContain('data-topic=')
 })
 
 test('the longest-waiting question leads its urgency', () => {
   const at = (ms: number) => new Date(NOW - ms).toISOString()
-  const html = renderSessions([
+  const html = bothPanels([
     row({ sessionId: 'new', phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open', openedAt: at(60_000) } }),
     row({ sessionId: 'old', phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open', openedAt: at(3_600_000) } }),
   ], NOW, { selectedId: null, here: HERE, prefs: prefs() })
@@ -479,7 +480,7 @@ test('an ask leads its own group; group by app orders this window, other windows
     row({ sessionId: 'mine', tabHere: true, lastResponse: 'Here.' }),
     row({ sessionId: 'ask', phase: 'waiting', liveStatus: 'input_required', host: 'yosemite-m2', context: 'headless' }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ sections: 'order' }) })
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ sections: 'order' }) })
   const at = (id: string) => html.indexOf(`data-session="${id}"`)
   expect(html).not.toContain('class="pinned')
   // The background ask stays in Background, ahead of the session running there.
@@ -504,7 +505,7 @@ test('show, hide and fold: leftover tabs and ended sessions follow Show, a hidde
   const left = row({ sessionId: 'left', phase: 'done', liveStatus: 'closed', tabHere: true })
   const ended = row({ sessionId: 'ended', phase: 'done', liveStatus: 'closed', lastResponse: 'Shipped.' })
   const live = row({ sessionId: 'live', tabHere: true, lastActivityMs: 50 })
-  const draw = (p: Partial<SessionListPrefs>) => renderSessions([left, ended, live], NOW, { selectedId: null, here: HERE, prefs: prefs(p) })
+  const draw = (p: Partial<SessionListPrefs>) => bothPanels([left, ended, live], NOW, { selectedId: null, here: HERE, prefs: prefs(p) })
   expect(draw({})).toContain('data-session="left"')
   expect(draw({})).not.toContain('data-session="ended"')
   expect(draw({ showLeftover: false, ended: '10' })).not.toContain('data-session="left"')
@@ -518,7 +519,7 @@ test('show, hide and fold: leftover tabs and ended sessions follow Show, a hidde
   expect(folded).not.toContain('data-session="live"')
   // A header click folds even the group holding the selected session: the pinned card shows it
   // (owner, 2026-11-16 2:44 AM: a one-session group would not fold).
-  const foldedSelected = renderSessions([left, ended, live], NOW, { selectedId: 'live', here: HERE, prefs: prefs({ folded: ['here'] }) })
+  const foldedSelected = bothPanels([left, ended, live], NOW, { selectedId: 'live', here: HERE, prefs: prefs({ folded: ['here'] }) })
   expect(foldedSelected).toContain('class="grp closed" data-group="here"')
   expect(foldedSelected).not.toContain('data-session="live"')
   expect(sessionCount([live, left, row({ phase: 'waiting' })], HERE, prefs())).toEqual({ shown: 2, asks: 1, tabs: 2 })
@@ -530,17 +531,17 @@ test('the ⇅ menu filters, then sorts; Tab order keeps the tab bar, any other s
     row({ sessionId: 'i', tabHere: true, tabIndex: 2, phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 5_000 }),
     row({ sessionId: 'a', tabHere: true, tabIndex: 3, phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open' }, lastActivityMs: NOW - 9_000 }),
   ]
-  const draw = (sort: SessionListPrefs['sort']) => { const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ sort }) }); return ['a', 'i', 'w'].sort((x, y) => html.indexOf(`data-session="${x}"`) - html.indexOf(`data-session="${y}"`)) }
+  const draw = (sort: SessionListPrefs['sort']) => { const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ sort }) }); return ['a', 'i', 'w'].sort((x, y) => html.indexOf(`data-session="${x}"`) - html.indexOf(`data-session="${y}"`)) }
   expect(draw('tab')).toEqual(['a', 'w', 'i'])
   expect(draw('last')).toEqual(['a', 'i', 'w'])
-  const menu = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
+  const menu = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
   expect(menu.indexOf('<div class="sec">Show</div>')).toBeLessThan(menu.indexOf('<div class="sec">Sort</div>'))
   expect(menu).not.toContain('<div class="sec">Group</div>')
   // Name is the names alone; what asks still leads.
-  const named = renderSessions([row({ sessionId: 'z', title: 'Zed', tabHere: false }), row({ sessionId: 'y', title: 'Alpha', phase: 'idle', liveStatus: 'idle', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
+  const named = bothPanels([row({ sessionId: 'z', title: 'Zed', tabHere: false }), row({ sessionId: 'y', title: 'Alpha', phase: 'idle', liveStatus: 'idle', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
   expect(named.indexOf('data-session="y"')).toBeLessThan(named.indexOf('data-session="z"'))
   // With Favorites shown, ⇅ is still the tab row's alone.
-  const fav = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(['w']) })
+  const fav = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(['w']) })
   expect(fav.indexOf('data-menu')).toBeLessThan(fav.indexOf('data-group="favorites"'))
   expect(fav.match(/data-menu/g)).toHaveLength(1)
 })
@@ -592,7 +593,7 @@ test('a card leads with its harness logo; ☆ left of its state stars it in one 
 })
 
 test('only a question is your move; an idle turn sits after it and before what works; a crashed process is Ended', () => {
-  const html = renderSessions([
+  const html = bothPanels([
     row({ sessionId: 'done', phase: 'idle', liveStatus: 'idle', lastActivityMs: 9 }),
     row({ sessionId: 'crash', phase: 'failed', liveStatus: 'crashed', lastActivityMs: 8, tabHere: true }),
     row({ sessionId: 'ask', phase: 'waiting', liveStatus: 'input_required', lastActivityMs: 1, attention: { kind: 'question', state: 'open' } }),
@@ -602,13 +603,13 @@ test('only a question is your move; an idle turn sits after it and before what w
   expect([at('ask'), at('done'), at('run'), at('crash')]).toEqual([at('ask'), at('done'), at('run'), at('crash')].sort((x, y) => x - y))
   // No Idle group unless Settings asks for it (owner video, 2026-10-22 6:42 AM).
   expect(html).not.toContain('data-group="idle"')
-  const grouped = renderSessions([row({ sessionId: 'done', phase: 'idle', liveStatus: 'idle' })], NOW, { selectedId: null, here: HERE, prefs: prefs({ folded: [] }), cards: { ...DEFAULT_CARD_SETTINGS, finishedGroups: true } })
+  const grouped = bothPanels([row({ sessionId: 'done', phase: 'idle', liveStatus: 'idle' })], NOW, { selectedId: null, here: HERE, prefs: prefs({ folded: [] }), cards: { ...DEFAULT_CARD_SETTINGS, finishedGroups: true } })
   expect(grouped).toContain('<b>Idle</b> <span class="gs">finished, no tab here</span> <span class="n">1</span>')
 })
 
 test('every open tab keeps its card in Open tabs, in tab order, working or finished; an ask leads it (PHNX-4387)', () => {
   const tab = (id: string, n: number, o: Partial<SessionLike> = {}) => row({ sessionId: id, tabHere: true, tabIndex: n, lastActivityMs: 100 - n, ...o })
-  const html = renderSessions([
+  const html = bothPanels([
     tab('third', 3, { phase: 'idle', liveStatus: 'idle', lastActivityMs: 999 }),
     tab('first', 1),
     tab('asks', 2, { phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open', question: { text: 'Ship it?' } } }),
@@ -629,9 +630,9 @@ test('every open tab keeps its card in Open tabs, in tab order, working or finis
   expect(at('away')).toBeGreaterThan(at('third'))
 })
 
-test('the front tab\'s card is pinned above the list, opened up, and keeps its own card in Open tabs (owner video, 2026-10-19 1:32 AM)', () => {
+test('the front tab\'s card is the overview, opened up, and keeps its own card in Open tabs (owner video, 2026-10-19 1:32 AM; owner, 2026-12-11 4:30 AM)', () => {
   const live = row({ sessionId: 'live', tabHere: true, tabIndex: 1, userTurns: [{ atMs: NOW - 33_000 }] })
-  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }) })
+  const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html.indexOf('<div class="front-pin">')).toBeLessThan(html.indexOf('class="card'))
   expect(html).toMatch(/class="card st-working sel front"/)
   // One title row: the logo, the title, its state (the heartbeat dot and how long the turn has run), ⧉ and ⋯; no ‹ ›, no tab number, no panel icon (owner video, 2026-11-07; owner, 2026-12-08).
@@ -642,11 +643,11 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html).not.toContain('fc-where')
   expect(html).not.toContain('Tab 1 of 1')
   expect(html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='))).toContain('class="pill st-working solo"')
-  // Its fixed wrappers: the ask, then a box that scrolls (recap, steps), then Made and the reply box; the grip under it sets the height.
-  expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')
-  expect(html).toContain('<div class="fc-grip" role="separator"')
+  // Its fixed wrappers: the ask, the activity bar's slot, then a box that scrolls (recap, steps), then Made and the reply box; no height grip.
+  expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-bar"></div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')
+  expect(html).not.toContain('fc-grip')
   // Settings > A card shows: Age off takes it off the pinned card too; a screen reader still hears the state.
-  const bare = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })
+  const bare = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })
   expect(bare.slice(bare.indexOf('<div class="front-pin">'), bare.indexOf('data-group='))).not.toContain('class="age')
   expect(bare).toContain('<span class="sr">Running</span>')
   expect(bare.slice(bare.indexOf('<div class="front-pin">'), bare.indexOf('data-group='))).not.toContain('class="fst')
@@ -654,23 +655,23 @@ test('the front tab\'s card is pinned above the list, opened up, and keeps its o
   expect(html.match(/data-session="live"/g)?.length).toBe(2)
   expect(html.slice(html.indexOf('data-group="here"'))).toMatch(/class="card st-working sel"[^>]*data-session="live"/)
   // Another session selected from the panel: the front tab stays pinned, without the selection.
-  const other = renderSessions([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: 'b', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }) })
+  const other = bothPanels([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: 'b', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(other).toMatch(/class="card st-working front"[^>]*data-session="live"/)
   expect(other).toMatch(/class="card st-working sel"[^>]*data-session="b"/)
   // Switching the front tab leaves Open tabs in the same order with the same cards.
-  const listed = (front: string) => { const h = renderSessions([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: front, frontId: front, here: HERE, prefs: prefs({ view: 'extended' }) }); return [...h.slice(h.indexOf('data-group="here"')).matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]) }
+  const listed = (front: string) => { const h = bothPanels([live, row({ sessionId: 'b', tabHere: true, tabIndex: 2 })], NOW, { selectedId: front, frontId: front, here: HERE, prefs: prefs({ view: 'extended' }) }); return [...h.slice(h.indexOf('data-group="here"')).matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]) }
   expect(listed('live')).toEqual(listed('b'))
 })
 
 test('the front session asking: its answers are on the pinned card only; its listed card shows the question', () => {
   const asking = row({ sessionId: 'q', tabHere: true, tabIndex: 1, phase: 'waiting', liveStatus: 'input_required', attention: { key: 'zion/q/1', kind: 'question', state: 'open', question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] } })
-  const html = renderSessions([asking], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs({ view: 'extended' }) })
+  const html = bothPanels([asking], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html.match(/data-ask="zion\/q\/1"/g)?.length).toBe(1)
   expect(html.match(/data-choice="yes"/g)?.length).toBe(1)
   expect(html.match(/Release now\?<\/div>/g)?.length).toBe(2)
   // The Lead's ★ draft is on the pinned card only, never repeated on its listed copy (owner video, 2026-11-07 1:21).
   const drafted = { ...asking, attention: { ...asking.attention!, draft: { choiceId: 'yes', label: 'Yes' } } }
-  const both = renderSessions([drafted], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs({ view: 'extended' }) })
+  const both = bothPanels([drafted], NOW, { selectedId: 'q', frontId: 'q', here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(both.match(/class="rec"/g)?.length).toBe(1)
   expect(both.slice(both.indexOf('<div class="front-pin">'), both.indexOf('data-group='))).toContain('class="rec"')
 })
@@ -678,7 +679,7 @@ test('the front session asking: its answers are on the pinned card only; its lis
 test('⇅ Show > Open tabs off lists a tab here only while it asks', () => {
   const tab = (id: string, n: number, o: Partial<SessionLike> = {}) => row({ sessionId: id, tabHere: true, tabIndex: n, ...o })
   const asking = { phase: 'waiting', liveStatus: 'input_required', attention: { key: 'k', kind: 'question', state: 'open', openedAt: new Date(NOW).toISOString(), question: { text: 'Ship?' } } } as Partial<SessionLike>
-  const html = renderSessions([tab('a', 1), tab('b', 2), tab('c', 3, asking), row({ sessionId: 'away' })], NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: prefs({ showOpen: false }) })
+  const html = bothPanels([tab('a', 1), tab('b', 2), tab('c', 3, asking), row({ sessionId: 'away' })], NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: prefs({ showOpen: false }) })
   expect(html).toContain('data-session="c"')
   expect(html).not.toMatch(/class="card[^"]*" [^>]*data-session="b"/)
   expect(html).toContain('data-pref="showOpen" data-value="true"')
@@ -695,7 +696,7 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
   const asking = row({ sessionId: 'q', tabHere: true, tabIndex: 3, phase: 'waiting', liveStatus: 'input_required', recap: { text: 'Fixed the save error; next is the release.', at: at(20) }, userTurns: [{ atMs: NOW - 30 * 60_000 }],
     attention: { key: 'zion/q/1', kind: 'question', state: 'open', openedAt: at(5), question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] }, timeline: { steps, earlier: { steps: 12 } } })
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
-  const html = renderSessions([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
+  const html = bothPanels([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
   const order = ['class="ttl', '<span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
   expect(order.every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toMatch(/class="card st-asks front"/)
@@ -709,10 +710,10 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
   expect(html).toContain('<li class="fc-earlier">12 earlier steps</li></ol>')
   expect(html).toMatch(/<li class="you"><time>[^<]*<\/time><span class="w">›<\/span><span class="fc-at">step 4<\/span><\/li>/)
   // You wrote after the recap: it is dimmed and its hover says so.
-  const stale = renderSessions([{ ...asking, userTurns: [{ atMs: NOW - 60_000 }] }], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs() })
+  const stale = bothPanels([{ ...asking, userTurns: [{ atMs: NOW - 60_000 }] }], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs() })
   expect(stale).toContain('<div class="fc-recap stale" title="Claude&#39;s recap, 20 min ago, before your last message')
   // No recap (another harness, or none yet): nothing in its place.
-  const plain = renderSessions([row({ sessionId: 'p', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done with the docs.' })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: prefs() })
+  const plain = bothPanels([row({ sessionId: 'p', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done with the docs.' })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: prefs() })
   expect(plain).not.toContain('fc-recap')
   expect(plain).toContain('<div class="fc-doingnow"><div class="line said">Done with the docs.</div></div>')
 })
@@ -720,8 +721,8 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
 test('the pinned card leads with one line picked by its state: what it does and the tool it runs while working, the question while it asks, its latest words once idle (approved prototype, 2026-12-07)', () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const base = { sessionId: 'f', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Checking whether the listing went live', at: at(1) }] }, userTurns: [{ atMs: NOW - 33_000 }] }
-  const draw = (o: Partial<SessionLike>) => renderSessions([row({ ...base, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs() })
-  const lead = (h: string) => { const ask = h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')); const at = h.indexOf('<div class="fc-doingnow">'); return ask === '<div class="fc-lead"></div>' ? h.slice(at, h.indexOf('</div></div>', at) + 12) : ask }
+  const draw = (o: Partial<SessionLike>) => bothPanels([row({ ...base, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs() })
+  const lead = (h: string) => { const ask = h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-bar">')); const at = h.indexOf('<div class="fc-doingnow">'); return ask === '<div class="fc-lead"></div>' ? h.slice(at, h.indexOf('</div></div>', at) + 12) : ask }
   const head = (h: string) => h.slice(h.indexOf('<div class="top">'), h.indexOf('<div class="fc-body">'))
   const question = { key: 'k', kind: 'question', openedAt: at(4), question: { text: 'Submit the form?' }, choices: [{ id: 'yes', label: 'Yes' }] }
   // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
@@ -766,7 +767,7 @@ test('the pinned card leads with one line picked by its state: what it does and 
 test("the pinned card's goal reads as progress: the next item and how many are left, the judge's whole read on hover; met says so", () => {
   const goal = { state: 'partly' as const, statement: 'Get Rush listed', left: ['Cursor listing published', 'OpenAI plugin submitted'], proof: ['Claude connector submitted'] }
   const draw = (g: typeof goal | undefined, cards?: Partial<CardSettings>) => {
-    const h = renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 1, turnVerdict: g && { kind: 'done', quote: '', choices: [], atMs: NOW - 60_000, goal: g } })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
+    const h = bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 1, turnVerdict: g && { kind: 'done', quote: '', choices: [], atMs: NOW - 60_000, goal: g } })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
     return h.slice(0, h.indexOf('<section'))
   }
   const partly = draw(goal)
@@ -820,14 +821,14 @@ test('a finished turn is a still green dot when done and gray when not, its verd
   const urgent = card({ ...metRow, attention: { ...metRow.attention!, urgency: 'urgent' } })
   expect(urgent).toContain('class="pill st-stuck solo"')
   expect(urgent).not.toContain('st-met')
-  const pinnedMet = renderSessions([{ ...metRow, tabHere: true, tabIndex: 1 }], NOW, { selectedId: null, frontId: 's', here: HERE, prefs: prefs() })
+  const pinnedMet = bothPanels([{ ...metRow, tabHere: true, tabIndex: 1 }], NOW, { selectedId: null, frontId: 's', here: HERE, prefs: prefs() })
   expect(pinnedMet.slice(0, pinnedMet.indexOf('class="vqrow"'))).not.toContain('st-met')
   // Settings > A card shows > Done verdict off: Idle again.
   const off = card(idle, { cards: { ...DEFAULT_CARD_SETTINGS, verdict: false } })
   expect(off).not.toContain('vchip')
   expect(off).toContain('<span class="pill st-idle solo" title="Idle" role="img" aria-label="Idle"><i></i></span>')
   // The pinned card: right after the title, no new row; the gaps are its tooltip and the detail line's.
-  const front = (s: SessionLike) => renderSessions([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
+  const front = (s: SessionLike) => bothPanels([s], NOW, { selectedId: null, frontId: s.sessionId, here: HERE, prefs: prefs() })
   const pinned = front({ ...idle, tabHere: true, tabIndex: 1 })
   expect(pinned).toMatch(/title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T<\/span><span class="sr">Not done<\/span><span class="cpw"><button class="act cpy"[^>]*>[\s\S]*?<\/button><\/span><span class="rt"><button class="act fav"[^>]*><\/button><span class="ra">[\s\S]*?<\/details><\/span><span class="pill st-idle solo" title="Idle · not done: a PR it opened is still open; its checklist has open items" role="img" aria-label="Idle · not done: a PR it opened is still open; its checklist has open items"><i><\/i><\/span>/)
   expect(pinned).toContain('<span class="age" title="Idle · not done: a PR it opened is still open; its checklist has open items\nHost: yosemite-m6\nTab: tab 1 in this window')
@@ -860,7 +861,7 @@ test('what a session was started with is a card part, off by default; on, it sho
 
 test('needs you orders by the CLI attention kind: a question before a permission before a stall', () => {
   const ask = (id: string, kind: string, ms: number) => row({ sessionId: id, phase: 'waiting', liveStatus: 'input_required', lastActivityMs: ms, attention: { kind, state: 'open' } })
-  const html = renderSessions([ask('stall', 'stall', 3), ask('perm', 'permission', 2), ask('q', 'question', 1)], NOW, { selectedId: null, here: HERE, prefs: prefs() })
+  const html = bothPanels([ask('stall', 'stall', 3), ask('perm', 'permission', 2), ask('q', 'question', 1)], NOW, { selectedId: null, here: HERE, prefs: prefs() })
   const at = (id: string) => html.indexOf(`data-session="${id}"`)
   expect([at('q'), at('perm'), at('stall')]).toEqual([at('q'), at('perm'), at('stall')].sort((x, y) => x - y))
 })
@@ -892,15 +893,15 @@ test("today's goal: its sessions carry ☀, ⇅ counts them, and Only today's go
     row({ sessionId: 'goal', title: 'Secrets in cloud runs', topic: 'Work on PHNX-4353: make the Rush Cloud infrastructure work with secrets', tabHere: true }),
     row({ sessionId: 'other', title: 'Landing page hero', topic: 'PHNX-4290 landing page', tabHere: true }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), todayId: 'PHNX-4353' })
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), todayId: 'PHNX-4353' })
   expect(html).toContain('<button role="menuitemcheckbox" aria-checked="false" data-pref="todayOnly" data-value="true"><span class="ck"></span>Only today\'s goal (PHNX-4353, 1)</button>')
   const goalCard = html.slice(html.indexOf('data-session="goal"'), html.indexOf('data-session="goal"') + 600)
   expect(goalCard).toContain('<span class="tday" title="On today\'s goal">☀</span>')
-  const only = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ todayOnly: true }), todayId: 'PHNX-4353' })
+  const only = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ todayOnly: true }), todayId: 'PHNX-4353' })
   expect(only).toContain('data-session="goal"')
   expect(only).not.toContain('data-session="other"')
   // No goal read yet: no toggle, no marks, nothing filtered.
-  const none = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ todayOnly: true }) })
+  const none = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ todayOnly: true }) })
   expect(none).not.toContain('todayOnly')
   expect(none).toContain('data-session="other"')
   expect(readSessionPrefs({ todayOnly: true }).todayOnly).toBe(true)
@@ -920,23 +921,23 @@ test('a session whose agent posted blocked leads its urgency, as Blocked', () =>
     row({ sessionId: 'ask', phase: 'waiting', liveStatus: 'input_required', attention: { kind: 'question', state: 'open' }, tabHere: true }),
     row({ sessionId: 'session_stuck', phase: 'idle', liveStatus: 'idle', tabHere: true, updates: [{ title: 'Need npm login', detail: '', atMs: NOW - 60_000, level: 'blocked' }] }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html.indexOf('data-session="session_stuck"')).toBeLessThan(html.indexOf('data-session="ask"'))
   expect(html).toMatch(/class="card st-blocked"[^>]*data-session="session_stuck"/)
   expect(html).toContain('<span class="pill st-stuck solo" title="Blocked" role="img" aria-label="Blocked"><i></i></span>')
   const answered = rows.map((r) => (r.sessionId === 'session_stuck' ? { ...r, userTurns: [{ atMs: NOW - 1000 }] } : r))
-  expect(renderSessions(answered, NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })).not.toContain('st-blocked')
+  expect(bothPanels(answered, NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })).not.toContain('st-blocked')
 })
 
 test("a card shows the agent's latest update above its latest words: bold when important or blocked, no level word and no second age (owner, 2026-12-08)", () => {
   const upd = (level: 'milestone' | 'important' | 'blocked') => row({ sessionId: `s-${level}`, phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Nothing new was released this turn.', updates: [{ title: 'Shared pages no longer reload', detail: 'PR #256 merged', atMs: NOW - 2 * 3_600_000, level }] })
-  const html = renderSessions([upd('milestone'), upd('important'), upd('blocked')], NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })
+  const html = bothPanels([upd('milestone'), upd('important'), upd('blocked')], NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })
   expect(html).toMatch(/<div class="line upd lv-milestone" title="[^"]*"><span class="upd-t">Shared pages no longer reload<\/span><\/div><div class="line said one">Nothing new was released this turn.<\/div>/)
   expect(html).toMatch(/<div class="line upd lv-important" title="[^"]*"><b>Shared pages no longer reload<\/b><\/div>/)
   expect(html).toMatch(/<div class="line upd lv-blocked" title="[^"]*"><b>Shared pages no longer reload<\/b><\/div>/)
   expect(html).not.toContain('upd-k')
   expect(html).not.toContain('upd-age')
-  expect(renderSessions([row({ sessionId: 'plain', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'hi' })], NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })).not.toContain('line upd')
+  expect(bothPanels([row({ sessionId: 'plain', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'hi' })], NOW, { selectedId: null, here: HERE, prefs: prefs({ view: 'extended' }) })).not.toContain('line upd')
 })
 
 const SHELL = { id: 'b1', description: 'Poll prod until the segment closes', startedAtMs: NOW - 6 * 60_000 }
@@ -950,7 +951,7 @@ test('an idle session with background work is Running (owner video, 2026-10-22 8
   expect(html).toContain('data-busy="1"')
   const idle = row({ sessionId: 'y', phase: 'idle', liveStatus: 'idle' })
   expect(sessionCount([waiting, idle]).asks).toBe(0)
-  const list = renderSessions([waiting, idle], NOW, { selectedId: null, here: HERE, prefs: prefs({ folded: [] }), cards: { ...DEFAULT_CARD_SETTINGS, finishedGroups: true } })
+  const list = bothPanels([waiting, idle], NOW, { selectedId: null, here: HERE, prefs: prefs({ folded: [] }), cards: { ...DEFAULT_CARD_SETTINGS, finishedGroups: true } })
   const idleGroup = list.slice(list.indexOf('data-group="idle"'), list.indexOf('data-group="background"'))
   expect(idleGroup).toContain('data-session="y"')
   expect(idleGroup).not.toContain('data-session="w"')
@@ -1056,7 +1057,7 @@ test('Group by topic files live sessions under their agents-cli workstream; off,
     row({ sessionId: 'loose', tabHere: false, lastActivityMs: NOW - 4_000 }),
   ]
   const groupOf = (html: string, id: string) => html.slice(0, html.indexOf(`data-session="${id}"`)).match(/data-group="([^"]+)"/g)!.pop()
-  const byTopic = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
+  const byTopic = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs() })
   expect(groupOf(byTopic, 'mac1')).toBe('data-group="topic:rush mac"')
   expect(groupOf(byTopic, 'mac2')).toBe('data-group="topic:rush mac"')
   expect(groupOf(byTopic, 'seo')).toBe('data-group="topic:ahrefs seo"')
@@ -1064,11 +1065,11 @@ test('Group by topic files live sessions under their agents-cli workstream; off,
   expect(byTopic.indexOf('data-group="topic:')).toBeLessThan(byTopic.indexOf(groupOf(byTopic, 'loose')!))
   expect(byTopic).toContain('<b>Rush Mac</b> <span class="n">2</span>')
   // The spelling most sessions use heads the group, whatever the sort.
-  const named = renderSessions([...rows, row({ sessionId: 'mac3', workstream: 'rush mac', tabHere: false, lastActivityMs: NOW - 5_000 })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
+  const named = bothPanels([...rows, row({ sessionId: 'mac3', workstream: 'rush mac', tabHere: false, lastActivityMs: NOW - 5_000 })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
   expect(named).toContain('<b>rush mac</b> <span class="n">3</span>')
-  expect(renderSessions([row({ sessionId: 'e', workstream: '🚀 Launch', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs() })).toContain('>🚀</span>')
+  expect(bothPanels([row({ sessionId: 'e', workstream: '🚀 Launch', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs() })).toContain('>🚀</span>')
   expect(byTopic).toContain('aria-checked="true" data-pref="group" data-value="off"><span class="ck">✓</span>Group by topic')
-  const flat = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }) })
+  const flat = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }) })
   expect(flat).not.toContain('data-group="topic:')
   expect(flat).toContain('aria-checked="false" data-pref="group" data-value="topic"><span class="ck"></span>Group by topic')
   expect(readSessionPrefs({}).group).toBe('topic')
@@ -1084,20 +1085,20 @@ test('sections move with ↑ ↓: a placed section takes its slots in the chosen
     row({ sessionId: 'x', workstream: 'Rush Cloud', tabHere: false }),
     row({ sessionId: 'y', workstream: 'Taxes', tabHere: false }),
   ]
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ order: ['topic:taxes', 'topic:rush cloud'] }) })
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ order: ['topic:taxes', 'topic:rush cloud'] }) })
   expect(html.indexOf('data-group="topic:taxes"')).toBeLessThan(html.indexOf('data-group="topic:rush cloud"'))
   expect(html).toContain('data-move="up" title="Move this section up"')
 })
 
 test('Ended shows its most recent N and counts the rest; All shows every one', () => {
   const ended = Array.from({ length: 13 }, (_, i) => row({ sessionId: `e${i}`, phase: 'done', liveStatus: 'closed', tabHere: false, lastActivityMs: 1000 - i }))
-  const ten = renderSessions(ended, NOW, { selectedId: null, here: HERE, prefs: prefs({ ended: '10', folded: [] }) })
+  const ten = bothPanels(ended, NOW, { selectedId: null, here: HERE, prefs: prefs({ ended: '10', folded: [] }) })
   expect(ten.match(/data-session="e\d+"/g)?.length).toBe(10)
   expect(ten).toContain('data-session="e0"')
   expect(ten).not.toContain('data-session="e12"')
   expect(ten).toContain('3 older ended sessions not shown')
   expect(ten).toContain('<b>Ended</b> <span class="n">13</span>')
-  expect(renderSessions(ended, NOW, { selectedId: null, here: HERE, prefs: prefs({ ended: 'all', folded: [] }) }).match(/data-session="e\d+"/g)?.length).toBe(13)
+  expect(bothPanels(ended, NOW, { selectedId: null, here: HERE, prefs: prefs({ ended: 'all', folded: [] }) }).match(/data-session="e\d+"/g)?.length).toBe(13)
 })
 
 test('a ticket matches its whole id, never a longer one that starts the same', () => {
@@ -1107,7 +1108,7 @@ test('a ticket matches its whole id, never a longer one that starts the same', (
 
 test('a card never shows your own message as the agent\'s words', () => {
   const steps = [{ text: 'Fixed the save error.', source: 'narration' }, { text: 'now ship it', source: 'user' }]
-  const html = renderSessions([row({ sessionId: 'a', timeline: { steps } })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: prefs() })
+  const html = bothPanels([row({ sessionId: 'a', timeline: { steps } })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: prefs() })
   expect(html).toContain('Fixed the save error.')
   expect(html).not.toContain('now ship it')
 })
@@ -1120,7 +1121,7 @@ test("the pinned card's timeline: newest first, your messages, its words and pos
     updates: [{ title: 'Merge refused', detail: 'needs your words', atMs: NOW - 40 * 60_000, level: 'blocked' }, { title: 'Shipped 1.2.3', detail: 'npm and Open VSX', atMs: NOW - 10 * 60_000, level: 'important' }],
     userTurns: [{ atMs: NOW - 30 * 60_000, text: 'go on' }],
   })
-  const draw = (r: SessionLike, cards?: Partial<CardSettings>) => renderSessions([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
+  const draw = (r: SessionLike, cards?: Partial<CardSettings>) => bothPanels([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
   const pinOf = (html: string) => html.slice(0, html.indexOf('<section'))
   const tl = (html: string) => html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
   const html = draw(live)
@@ -1152,9 +1153,9 @@ test('the timeline marks each day when it spans more than one, the newest day fi
   const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1,
     timeline: { steps: [{ text: 'Today’s message', at: new Date(NOW - 60_000).toISOString(), source: 'user' }] },
     updates: [{ title: 'Yesterday’s post', detail: '', atMs: NOW - 30 * 3_600_000, level: 'milestone' }] })
-  const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(html).toMatch(/<li class="fc-day">[^<]+<\/li><li class="you">.*<li class="fc-day">[^<]+<\/li><li title="Update from the agent/)
-  const oneDay = renderSessions([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  const oneDay = bothPanels([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
   expect(oneDay).not.toContain('fc-day')
 })
 test('a screenshot you pasted shows as its thumbnail in the pinned card Activity, and stays text when not here', () => {
@@ -1164,7 +1165,7 @@ test('a screenshot you pasted shows as its thumbnail in the pinned card Activity
     timeline: { steps: [{ text: `${path} - tested it and it worked..`, at: new Date(NOW - 60_000).toISOString(), source: 'user' }] },
   })
   const draw = (pastedImage?: (p: string) => CardThumb | undefined) => {
-    const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), pastedImage })
+    const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), pastedImage })
     return html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
   }
   const asked: string[] = []
@@ -1177,7 +1178,7 @@ test('a screenshot you pasted shows as its thumbnail in the pinned card Activity
   // Only the path itself: a path-like word before it, or a fraction, keeps your words.
   const two = row({ ...live, timeline: { steps: [{ text: `fix src/core/foo.ts, the 1/2 case, then see ${path} and /Users/me/.agents/.history/attachments/b.png ok`, at: new Date(NOW - 60_000).toISOString(), source: 'user' }] } })
   const seen: string[] = []
-  const html = renderSessions([two], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), pastedImage: (p: string) => { seen.push(p); return { path: p, label: 'x', uri: 'u' } } })
+  const html = bothPanels([two], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), pastedImage: (p: string) => { seen.push(p); return { path: p, label: 'x', uri: 'u' } } })
   expect(seen).toEqual([path, '/Users/me/.agents/.history/attachments/b.png'])
   expect(html).toContain('fix src/core/foo.ts, the 1/2 case, then see')
   expect(html).toContain('ok</span>')
@@ -1191,7 +1192,7 @@ test("the pinned card's Made row is the listed card's: one chip per app and +N m
   const made = { prs: [], ticket: null, folders: [], items: [page(1), page(2), page(3)] }
   const shelf = { artifacts: [] }
   const draw = (cards?: Partial<CardSettings>) => {
-    const html = renderSessions([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), madeFor: () => made, shelfFor: () => shelf, cards: cards ? { ...DEFAULT_CARD_SETTINGS, ...cards } : undefined })
+    const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), madeFor: () => made, shelfFor: () => shelf, cards: cards ? { ...DEFAULT_CARD_SETTINGS, ...cards } : undefined })
     return html.slice(0, html.indexOf('<section'))
   }
   const chips = draw()
@@ -1203,19 +1204,19 @@ test("the pinned card's Made row is the listed card's: one chip per app and +N m
   expect(tiles).toContain('<div class="fc-made" data-keep data-made=')
   expect(tiles).not.toContain('fc-strip')
   // Before its Made read arrives it is still chips (its PR and ticket), never tiles that turn into chips.
-  const unread = renderSessions([{ ...live, ticket: { id: 'PHNX-9' } }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), madeFor: () => ({ ...made, items: undefined }), shelfFor: () => shelf })
+  const unread = bothPanels([{ ...live, ticket: { id: 'PHNX-9' } }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), madeFor: () => ({ ...made, items: undefined }), shelfFor: () => shelf })
   expect(unread.slice(0, unread.indexOf('<section'))).not.toContain('data-made=')
 })
 
 test("Default keeps the agent's update line; Compact and Minimal drop it; Extended keeps the latest words; the quick switches set the same prefs as ⇅ (owner, 2026-12-09; owner video, 2026-12-10 8:32 PM)", () => {
   const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Want me to backfill last month too?', updates: [{ title: 'Views are counted once per channel now', detail: '', atMs: NOW - 60_000, level: 'important' }] })
-  const draw = (o: Partial<SessionListPrefs>) => renderSessions([s], NOW, { selectedId: null, here: HERE, prefs: prefs(o) })
+  const draw = (o: Partial<SessionListPrefs>) => bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs(o) })
   const list = (h: string) => h.slice(h.indexOf('<section'))
   expect(list(draw({}))).toContain('<b>Views are counted once per channel now</b>')
   expect(list(draw({ view: 'compact' }))).not.toContain('line upd')
   // Compact keeps what it made; Minimal drops it.
   const made = () => ({ prs: [], ticket: null, folders: [], items: [{ kind: 'page' as const, key: '/a/p.html', path: '/a/p.html', label: 'Churn report', tip: 'x', mention: false, created: true, atMs: NOW - 60_000, read: 'changed' as const }] })
-  const withMade = (view: SessionListPrefs['view']) => list(renderSessions([s], NOW, { selectedId: null, here: HERE, prefs: prefs({ view }), madeFor: made }))
+  const withMade = (view: SessionListPrefs['view']) => list(bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs({ view }), madeFor: made }))
   expect(withMade('compact')).toContain('class="cstrip"')
   expect(withMade('minimal')).not.toContain('class="cstrip"')
   expect(list(draw({ view: 'extended' }))).toContain('>Want me to backfill')
@@ -1311,7 +1312,7 @@ test('copy keeps a real message that only starts like a status, and says how man
 test('a session with no transcript is the working dot with its words on hover, listed and pinned, never a long pill (owner, 2026-12-09 4:22 PM)', () => {
   const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'unknown', tabHere: true, tabIndex: 1 })
   expect(card(s)).toContain('<span class="pill st-working solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
-  const pinned = renderSessions([s], NOW, { selectedId: null, frontId: 'u', here: HERE, prefs: prefs() })
+  const pinned = bothPanels([s], NOW, { selectedId: null, frontId: 'u', here: HERE, prefs: prefs() })
   expect(pinned).toContain('<span class="pill st-working solo" title="No transcript" role="img" aria-label="No transcript"><i></i></span>')
   expect(pinned).not.toContain('Running · no transcript')
 })
@@ -1325,7 +1326,7 @@ test('Groups off is one list: starred sessions first in their saved order, each 
     row({ sessionId: 'star2', lastActivityMs: NOW - 1_000 }),
   ]
   // Starred star2 first, then star1: the stored order, not the sort.
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }), favorites: new Set(['star2', 'star1']) })
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }), favorites: new Set(['star2', 'star1']) })
   const list = html.slice(html.indexOf('<section'))
   expect(list.match(/<section/g)).toHaveLength(1)
   expect(list).toStartWith('<section class="grp flat" data-group="list"><div class="items"><div class="card')
@@ -1337,7 +1338,7 @@ test('Groups off is one list: starred sessions first in their saved order, each 
   expect(list).not.toMatch(/data-session="asks"[^>]*draggable/)
   expect(list.match(/class="grip"/g)).toHaveLength(2)
   // Groups on keeps the Favorites group, in the same saved order, and it alone reorders.
-  const grouped = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(['star2', 'star1']) })
+  const grouped = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(['star2', 'star1']) })
   const favs = grouped.slice(grouped.indexOf('data-group="favorites"'), grouped.indexOf('</section>', grouped.indexOf('data-group="favorites"')))
   expect([...favs.matchAll(/data-session="([^"]+)"/g)].map((m) => m[1])).toEqual(['star2', 'star1'])
   expect(favs).toContain('data-reorder="1"')

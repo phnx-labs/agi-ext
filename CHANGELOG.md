@@ -4,6 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.500] - 2026-12-11
+
+- The front tab's overview (its title, Claude's recap, the timeline, what it made and the reply
+  box) moves to the right sidebar, where Agents: Active Terminal was, and fills its height.
+  The AGI sidebar is now just the session list, with nothing pinned above it. The old Active
+  Terminal panel is gone, with its failures box, files, subagents and checklist.
+- Settings > Cards > Activity bar on the overview draws the session's tool calls over time
+  above its steps, with your messages numbered under it. Off by default.
+- Settings > Show the session list is removed: the list is always shown.
+
 ## [0.9.499] - 2026-12-11
 
 - The line between two groups in the Sessions list now sits halfway between them: 12px below

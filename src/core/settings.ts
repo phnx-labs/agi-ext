@@ -206,27 +206,27 @@ export interface CardSettings {
   firstMessage: boolean;
   /** The shell command a working agent runs, under its words; off by default (owner video, 2026-10-22 6:42 AM). */
   command: boolean;
-  /** The pinned card's Activity box. */
+  /** The overview's Activity box. */
   activity: boolean;
-  /** Starred sessions repeated in a Favorites group under the pinned card (owner video, 2026-10-19 1:42 AM). */
+  /** The overview's activity bar: tool calls over time, your messages numbered under it; off by default (owner, 2026-12-11 4:30 AM). */
+  activityBar: boolean;
+  /** Starred sessions repeated in a Favorites group on top of the list (owner video, 2026-10-19 1:42 AM). */
   favorites: boolean;
-  /** The session list under the pinned card; off leaves the front tab's card alone and ⌘K finds the rest. */
-  list: boolean;
   /** Ready for review and Idle sessions with no tab here in groups of their own; off lists
    *  them in their place, after what asks and before what works (owner video, 2026-10-22 6:42 AM). */
   finishedGroups: boolean;
 }
 
 /** The parts a card can leave out, as Settings lists them. */
-export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity'] as const;
+export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity', 'activityBar'] as const;
 
-/** What Sessions lists under the pinned card, as Settings > Session list toggles it. */
-export const LIST_PARTS = ['list', 'favorites', 'finishedGroups'] as const;
+/** What Sessions lists, as Settings > Session list toggles it. */
+export const LIST_PARTS = ['favorites', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
   asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips',
   description: true, chips: true, previews: true, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
-  command: false, activity: true, favorites: true, list: true, finishedGroups: false,
+  command: false, activity: true, activityBar: false, favorites: true, finishedGroups: false,
 };
 
 /** The stored card settings with any value this version does not know read as its default. */
@@ -241,8 +241,8 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     answerUndo: v?.answerUndo === 'five' ? 'five' : d.answerUndo,
     made: v?.made === 'previews' ? 'previews' : d.made,
     description: part('description'), chips: part('chips'), previews: part('previews'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
-    command: part('command'), activity: part('activity'),
-    favorites: part('favorites'), list: part('list'), finishedGroups: part('finishedGroups'),
+    command: part('command'), activity: part('activity'), activityBar: part('activityBar'),
+    favorites: part('favorites'), finishedGroups: part('finishedGroups'),
   };
 }
 

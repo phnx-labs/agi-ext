@@ -12,6 +12,7 @@ import { vscodeDouble } from '../testing/vscodeDouble';
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const { DEFAULT_SESSION_PREFS, renderSessions, prFacts, parsePrs } = await import('../core/projectPanel');
+const { bothPanels } = await import('../testing/panelPages');
 const { madeItems } = await import('../core/madeRow');
 type Row = import('../core/projectPanel').SessionLike;
 
@@ -71,12 +72,12 @@ const reviewFacts = [...facts, ...prFacts(parsePrs(JSON.stringify({ repositories
   { number: 8, title: 'red one', url: url(8), ciState: 'FAILURE', createdAt: new Date(NOW - 30_000).toISOString() },
 ] }] })).repos)];
 const issues = [{ state: 'In Progress', tickets: [{ identifier: 'ACM-12', title: 'Doing it', url: null, description: '', priority: 2, milestone: null, assignee: null, assigneeAvatar: null, delegate: null }] }];
-const draw = () => renderSessions(rows, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, mergeWith: 'squash', openPages, pinnedPages, recentPages, review: reviewFacts, issues });
+const draw = () => bothPanels(rows, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, mergeWith: 'squash', openPages, pinnedPages, recentPages, review: reviewFacts, issues });
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
 const { document } = window;
-const page = shell('vscode-webview:', '', true);
+const page = shell('vscode-webview:', '', 'board');
 document.body.innerHTML = page.slice(page.indexOf('<body class="board">') + 20, page.indexOf('<script'));
 document.body.className = 'board';
 const sent: { type: string; sessionId?: string; host?: string; key?: string; path?: string; url?: string }[] = [];
@@ -276,12 +277,12 @@ test('a page on a card opens as that session’s and is reported seen', () => {
 });
 
 test('the panel pins the session under the pointer in place of the front tab’s', () => {
-  const panel = renderSessions(rows, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, peek: { sessionId: 'c', host: 'this-mac' } });
+  const panel = bothPanels(rows, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, peek: { sessionId: 'c', host: 'this-mac' } });
   expect(panel).toMatch(/<div class="front-pin"><div class="card [^"]*front[^"]*"[^>]*data-session="c"/);
-  expect(renderSessions(rows, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, peek: { sessionId: 'c', host: 'this-mac' } })).not.toContain('front-pin');
+  expect(bothPanels(rows, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, peek: { sessionId: 'c', host: 'this-mac' } })).not.toContain('front-pin');
   // A peek at a session no longer listed (it left the project, or the project changed) gives the pin back to the front tab.
   const tabs = rows.map((r) => (r.sessionId === 'a' ? { ...r, tabHere: true } : r));
-  expect(renderSessions(tabs, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, peek: { sessionId: 'gone', host: 'this-mac' } }))
+  expect(bothPanels(tabs, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, peek: { sessionId: 'gone', host: 'this-mac' } }))
     .toMatch(/<div class="front-pin"><div class="card [^"]*front[^"]*"[^>]*data-session="a"/);
 });
 
@@ -384,9 +385,9 @@ test('⊘ hides a box from Home with one setting, Undo puts it back, and Setting
   expect(sent.filter((m) => m.type === 'setting')).toEqual([{ type: 'setting', key: 'home.issues', value: false } as never]);
   ($('.hnote [data-undo]')).click();
   expect(sent.filter((m) => m.type === 'setting').at(-1)).toEqual({ type: 'setting', key: 'home.issues', value: true } as never);
-  const without = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: reviewFacts, issues, homePanels: { pages: false, issues: false } });
+  const without = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: reviewFacts, issues, homePanels: { pages: false, issues: false } });
   expect([...without.matchAll(/data-box="(\w+)"/g)].map((m) => m[1])).toEqual(['arts', 'review']);
-  const none = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: reviewFacts, issues, homePanels: { pages: false, arts: false, review: false, issues: false } });
+  const none = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: reviewFacts, issues, homePanels: { pages: false, arts: false, review: false, issues: false } });
   expect(none).not.toContain('class="rail"');
 });
 
@@ -458,10 +459,10 @@ test('Review lists the open PRs ready first with their words, a ready one with i
   $('.rail [data-box="issues"] [data-open-ticket]').click();
   expect(sent.map((m) => (m.type === 'open' ? `open ${m.url}` : `${m.type} ${(m as { id?: string }).id}`))).toEqual([`open ${url(7)}`, 'ticketTab ACM-12']);
   // Not read yet, neither box draws; read and empty, each says so.
-  const unread = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages });
+  const unread = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages });
   expect(unread).not.toContain('data-box="review"');
   expect(unread).not.toContain('data-box="issues"');
-  const empty = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: [], issues: [] });
+  const empty = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: [], issues: [] });
   expect(empty).toContain('No open pull requests.');
   expect(empty).toContain('No open tickets.');
 });
@@ -469,15 +470,15 @@ test('Review lists the open PRs ready first with their words, a ready one with i
 test("past six artifacts, All shows the rest in place; past five PRs, Review's All opens the panel's tab", () => {
   const many = Array.from({ length: 8 }, (_, i) => ({ path: `/home/me/.agents/artifacts/p${i}/index.html`, name: 'index.html', title: `Page ${i}`, editedAtMs: NOW - i * 1000 }));
   const lots = (s: Row) => ({ prs: [], ticket: null, folders: [], items: madeItems({ facts: [], prs: [], touched: [], files: s.sessionId === 'c' ? many : [], said: '', shared: [], fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000 }) });
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages });
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages });
   const at = (html.match(/<a class="at( more)?"/g) ?? []);
   expect(at).toHaveLength(8);
   expect(at.filter((x) => x.includes('more'))).toHaveLength(2);
   expect(html).toContain('<button class="rall" data-rall aria-expanded="false">All</button>');
   const six = Array.from({ length: 6 }, (_, i) => ({ ...facts[0], url: url(20 + i), number: 20 + i }));
-  expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: six })).toContain('data-panel-tab="prs"');
+  expect(bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, review: six })).toContain('data-panel-tab="prs"');
   // All holds across redraws: the page patches the rail as drawn, then sets All again.
-  const lotsHtml = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages, review: six, issues });
+  const lotsHtml = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: lots, board: true, openPages, review: six, issues });
   deliver({ type: 'html', tab: 'sessions', html: lotsHtml });
   $('.rail [data-rall]').click();
   deliver({ type: 'html', tab: 'sessions', html: lotsHtml });
@@ -506,7 +507,7 @@ test('Enter on a focused pinned page opens it, never the card last focused', () 
 });
 
 test('Recent says why it is empty when the history could not be read', () => {
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, recentPages: [], recentNote: 'Recent shows the built-in browser\'s history in a local window; this window runs on ssh-remote.' });
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages, recentPages: [], recentNote: 'Recent shows the built-in browser\'s history in a local window; this window runs on ssh-remote.' });
   expect(html).toContain('<div class="rsub">Recent</div><div class="rempty">Recent shows the built-in browser&#39;s history in a local window; this window runs on ssh-remote.</div>');
 });
 
@@ -517,12 +518,12 @@ test('a click on an open page brings that tab forward, and nothing else', () => 
 });
 
 test('where the editor cannot list its browser tabs, the rail says how to turn it on', () => {
-  const html = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: null });
+  const html = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: null });
   expect(html).toContain('Your open tabs show here once Agents: Let Agents Use the Built-in Browser is on.');
-  const none = renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: [] });
+  const none = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, openPages: [] });
   expect(none).toContain('No pages open in the built-in browser.');
   // The panel's own list has no rail.
-  expect(renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, openPages })).not.toContain('class="rail"');
+  expect(bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, openPages })).not.toContain('class="rail"');
 });
 
 test('Enter on a typed address in the filter opens it as a page; a word does not', () => {
@@ -562,7 +563,7 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
     ] : [],
     fact: (k) => reviewFacts.find((f) => f.url.toLowerCase() === k), known: reviewFacts, opened: () => undefined, since: NOW - 86_400_000,
   }) });
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: grouped, board: true, mergeWith: 'squash', review: reviewFacts, issues }) });
+  deliver({ type: 'html', tab: 'sessions', html: bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: grouped, board: true, mergeWith: 'squash', review: reviewFacts, issues }) });
   const card = $('.grp .card[data-session="c"]');
   const chips = [...card.querySelectorAll('.cstrip > .chip.mi')] as unknown as HTMLElement[];
   expect(chips.map((c) => [c.classList[3], c.querySelector('.mgo')!.textContent])).toEqual([['shared', 'Goal chip zion'], ['pr', '#8'], ['page', 'notes.md']]);
@@ -604,7 +605,7 @@ test('a shared page of any kind opens at its link from the Artifacts rail, named
     files: s.sessionId === 'c' ? [{ path: P, name: 'plan.md', editedAtMs: NOW - 3_600_000 }] : [], said: '',
     shared: s.sessionId === 'c' ? [{ url: 'https://share.getrush.ai/me/rush-concepts-prototype', atMs: NOW - 60_000 }] : [],
     fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000 }) });
-  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: made, board: true, mergeWith: 'squash', review: [], issues: [] }) });
+  deliver({ type: 'html', tab: 'sessions', html: bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: made, board: true, mergeWith: 'squash', review: [], issues: [] }) });
   const tile = [...document.querySelectorAll('.rail .at')].find((t) => t.textContent!.includes('Rush concepts prototype')) as unknown as HTMLElement;
   expect(tile.getAttribute('data-url')).toBe('https://share.getrush.ai/me/rush-concepts-prototype');
   expect(document.querySelector(`.rail .at[data-artifact="${P}"]`)).toBeNull();

@@ -820,15 +820,9 @@ export async function activate(context: vscode.ExtensionContext) {
   initMonitorHost(context);
   initMonitorFollower(context);
 
-  // Activity-bar sidebar that always reflects the currently focused agent
-  // terminal: title, version, label, cwd, PLAN.md, and any teams running in
-  // this directory. Lazy-resolves when the user clicks the activity-bar icon.
-  const { registerAgentPanel } = require('./agentPanel.vscode') as typeof import('./agentPanel.vscode');
-  registerAgentPanel(context);
-
-  // Left-sidebar Project container: Overview, Sessions, Pull requests, Tickets for
-  // the workspace's project (PHNX-4289). Reads run on reveal; Sessions redraws from
-  // the store on stream facts.
+  // The AGI sidebar (Sessions, Pull requests, Issues for the workspace's project, PHNX-4289)
+  // and the right sidebar's overview of the front tab. Reads run on reveal; Sessions and the
+  // overview redraw from the store on stream facts.
   const { registerProjectPanel } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
   registerProjectPanel(context);
 
@@ -1244,8 +1238,8 @@ export async function activate(context: vscode.ExtensionContext) {
       const entry = await terminals.promptSessionId(args);
       if (!entry) return;
       applyHydratedSessionId(entry.terminal, entry, entry.agentConfig?.prefix ?? '', entry.sessionId!, { armLabeling: false });
-      const { notifyAgentPanelSessionUpdate } = require('./agentPanel.vscode') as typeof import('./agentPanel.vscode');
-      notifyAgentPanelSessionUpdate();
+      const { notifyProjectPanelSessionUpdate } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
+      notifyProjectPanelSessionUpdate();
     })
   );
   context.subscriptions.push(
@@ -4344,8 +4338,6 @@ function initMonitorFollower(context: vscode.ExtensionContext): void {
         }
         void advanceLaunchStages(context);
         void syncCanonicalSessionTabLabels(context);
-        const { notifyAgentPanelSessionUpdate } = require('./agentPanel.vscode') as typeof import('./agentPanel.vscode');
-        notifyAgentPanelSessionUpdate();
         const { notifyProjectPanelSessionUpdate } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
         notifyProjectPanelSessionUpdate();
         const { notifyResumePickerUpdate } = require('./resumeSession.vscode') as typeof import('./resumeSession.vscode');

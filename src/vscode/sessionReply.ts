@@ -3,8 +3,8 @@
 // Delivering text INTO a running agent through its editor-tab terminal has one
 // gotcha: Claude Code's Ink TUI ignores the newline `sendText(_, true)` appends
 // and needs an explicit carriage return, while every other harness submits on the
-// newline. The Active Session sidebar's reply box and the Project panel's front
-// card reply box both go through `deliverReply` instead of re-deriving the rule.
+// newline. The overview's reply box goes through `deliverReply` instead of
+// re-deriving the rule.
 
 import type * as vscode from 'vscode';
 import { sanitizeLabel } from '../core/utils';

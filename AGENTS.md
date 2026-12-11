@@ -54,13 +54,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
 - A reset replaces a scope; an event applies only if its sequence is newer; `hasSeenReset` is
   per scope: `SessionPresentationStore.apply` in `src/core/sessionPresentationStore.ts`.
 - A missing field goes onto the CLI's `SessionWatchRow`, never into a client fetch, transcript
-  read, or lazy enrich. The sidebar (`src/vscode/agentPanel.vscode.ts`) renders synchronously
-  from the store and honestly shows "Waiting for the session stream…" or the CLI's
-  `unavailable` reason; it never fakes an empty card. One named exception: a timeline filter
-  too large for every row (agent messages, tool calls, reasoning) is one
-  `sessions <id> --include <role> --json` call on an explicit click (the chip, or
-  Refresh once newer activity arrives), never on selection or a timer, and only for a
-  session on this machine (`loadTimelineFilter`). A second: clicking an artifact the row
+  read, or lazy enrich. The Project panel and the overview (`src/vscode/projectPanel.vscode.ts`) render synchronously
+  from the store and honestly show "Waiting for the session stream…" or the CLI's
+  `unavailable` reason; it never fakes an empty card. One named exception: clicking an artifact the row
   names for a remote session copies that one file into
   `~/.agents/.cache/remote-artifacts/<device>/` with one `agents ssh <device> --argv`
   call (`localArtifactUri`); any other path, or one that leaves that folder, is refused.
@@ -137,7 +133,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   default) or below it (`below`: a group `workbench.action.newGroupBelow` makes from the
   agent's, closed with the page), opened with `openBrowserTab` (`preserveFocus`), or floating
   over it (`floating`), showing a page that tab's own link or any card of its session opened
-  (pinned, listed, Home, ⌘K or the Active Session sidebar: the page's `sessionId`, resolved by
+  (the overview, listed, Home or ⌘K: the page's `sessionId`, resolved by
   `cardPageOwner`); each agent tab's pages, and those of a session with no tab here, are
   `PagePanelState` (`src/core/pagePanel.ts`), in this window's memory only. It
   follows the front tab (`onDidChangeFrontTab`) and, beside or below, never takes focus.
@@ -151,9 +147,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   track a copy of it at once that nothing can close. After a reload a floating page waits for ⌘D. Esc hides it only while
   the page has focus, since Esc in an agent tab interrupts the agent; ⌘D (Ctrl+Alt+D, never
   Ctrl+D, which is end-of-input in a terminal) toggles it; ⌘S stays the AGI panel's hide.
-- Both sidebars patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`
-  in `src/shared/sessionCards.ts`); the Active Session sidebar builds the reply box once, and
-  the pinned front card's reply box and, under Settings > What it made › Previews, its Made shelf are `data-keep` (a patch updates their
+- The panel's pages patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`
+  in `src/shared/sessionCards.ts`); the overview card's reply box and, under Settings > What it made › Previews, its Made shelf are `data-keep` (a patch updates their
   attributes, never what is drawn inside); both reply boxes are
   `replyBoxHtml`/`REPLY_SCRIPT` (`src/shared/replyBox.ts`) sending through `deliverReply`; reassigning `root.innerHTML`
   per update made it jitter and erased what the owner was typing. A reused node keeps its
@@ -168,9 +163,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   message handler, one page with no view switch; a card there carries its last
   three steps under its question (`lastSteps`). One click on a live card goes to the session as
   ↗ does (`goToSession`; owner, 2026-11-27 9:46 AM: "I have to click twice"); the card the
-  pointer rests on is the Project panel's pinned card in place of the front tab's
+  pointer rests on is the overview's card in place of the front tab's
   (`ProjectPanelController.peek`, `SessionListOptions.peek`), and no tab comes forward until a
-  click; leaving the page or hiding the tab gives the pinned card back to the front tab. Its
+  click; leaving the page or hiding the tab gives the overview back to the front tab. Its
   Needs you lane (`needsYouLane`) holds your move and every idle row whose `turnVerdict` stopped
   short (`stoppedShortOf`, `src/shared/sessionState.ts`); a lane card answers with the ask's one
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
@@ -192,9 +187,15 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   (`setProjectSessionsVisible(…, 'board')`). When the viewer opened each PR and page from a
   Made row lives in `globalState` (`agents.made.opened`, newest 3000), with the first run's
   time as the line before which nothing counts as new (`agents.made.since`).
-- The Active Session sidebar is the one preview: a Project panel session click sets its
-  subject (`setAgentPanelSubjectFromProject`; it redraws an open sidebar and never opens a
-  closed one, owner video, 2026-10-22), brings the tab this window binds to the session
+- The overview is the right sidebar's one view (`agentsPanel.terminal`, named Overview; owner,
+  2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"): a third
+  `ProjectView` (kind `overview`) drawing `renderOverview`, the front tab's card at the sidebar's
+  full height with its recap, timeline, what it made and reply box, and nothing else; it
+  replaced the Active Session sidebar. The Sessions list pins no card above itself. Settings >
+  Activity bar on the overview (off by default, owner 2026-12-11 4:30 AM) draws the session's
+  tool calls over time above the steps (`renderActivityBar`, `src/core/activityBar.ts`). A
+  Project panel session click selects it (`setSubjectFromProject`,
+  `src/vscode/sessionSubject.vscode.ts`), brings the tab this window binds to the session
   forward wherever its agent runs (`select`; Settings > Card click "Only show it" keeps it; ⌘K
   always fronts it), and a click spawns or resumes nothing. ⌘K is the Project panel's own overlay
   (`ProjectView.openPalette`, `renderPalette`): sessions only, from the store's rows, live and
@@ -240,14 +241,14 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   events feed `onDidChangeFrontTab`, and a tab maps to its terminal by identity
   (`assignTabs`, `src/core/tabIndex.ts`), never by label alone.
 - A session has one name, `streamTitle` (`src/core/projectPanel.ts`), on its tab, the
-  status bar, the Active Session sidebar and the resume picker. The extension generates no
+  status bar, the overview and the resume picker. The extension generates no
   title and reports none back to the CLI; Rename Session, a click on a card's title and the
   pinned card's ⋯ > Rename type Claude's own `/rename` (`renameSession`, `src/vscode/sessionReply.ts`); no other
   harness's title is editable.
   A card draws the row's `title` as it comes (`cardTitle`; final since agents-cli 1.23.31),
   never a prompt or request headline, a fork icon for a `forkOf` row; an editor tab shows at most 34
   characters of the name (`capTabName`).
-- What a card says is computed once and both sidebars read it: a PR's word is `prVerdict`
+- What a card says is computed once and every surface reads it: a PR's word is `prVerdict`
   (`src/core/prStatus.ts`), except a PR Review's list holds, which says what its ring says
   (`prFacts` from Review's `prState`, so a chip's Ready is exactly when its ring merges); a state's dot color `STATE_TONE` and the time words are in
   `src/shared/sessionState.ts`; the theme tokens and `.card` (`RUSH_THEME_CSS`), the escaper
@@ -397,23 +398,22 @@ in the same PR. Never loosen a guarding test to get a change through.
   selected row keeps its ☆. Favorites (the viewer's own, `globalState` by session id, in the
   order starred: ☆ adds one at the bottom, and a starred card drags before or after another
   with the grip its hover shows, `moveFavorite`, owner 2026-12-10) keep that order in every
-  view; with groups on they repeat under the pinned card above every group, each still
+  view; with groups on they repeat above every group, each still
   in its own group (owner video, 2026-10-19 1:42 AM). An ended card is its title, its age and
   its latest words: no state pill (its group says Ended), how long it ran on the age's hover,
   and no star unless it is already a favorite; a click opens it in place with ▶ Resume and how
   long it ran, and an ended session with no title and nothing said sits behind one "N empty
   sessions hidden · Show" line (owner video, 2026-11-07 1:06, 3:11 AM). A card whose agent has not spoken
   shows your prompt as "You: …", never as its words. Settings > Session list turns the
-  Favorites group and the whole list off (only the pinned card; ⌘K finds the rest).
+  Favorites group off.
   A finished turn the CLI's done-check judged (`verdictChipOf`, `src/shared/sessionState.ts`) is
   that still green dot when done and gray when not, "✓ Done" or "Not done" and its gaps on the
   hover (owner, 2026-12-09 4:00 PM: red read as asking something of you, and it asks nothing);
   never a new row, nothing while it works, waits or asks. The judge's goal read
   (`turnVerdict.goal`) "✓ Goal met" is the same green dot, and an ask whose goal is met
   (and agents-cli ranks no higher than normal) on a listed card reads as done instead: a plain card with the green dot, the question on its hover and, in Default, under it (owner, 2026-12-09 12:39 PM:
-  asking and goal met at once contradicted each other); what is left is the pinned card's "Next:" line (owner,
-  2026-12-09 8:56 AM: "N left" said nothing on a listed card), and the Active Session sidebar,
-  which has no such line, keeps "N left" (`verdictChipOf`).
+  asking and goal met at once contradicted each other); what is left is the overview's "Next:" line (owner,
+  2026-12-09 8:56 AM: "N left" said nothing on a listed card; `verdictChipOf`).
   The agent's newest `agents feed post` (the last of the row's `updates`) is one line above its latest
   words on a listed card; the pinned card shows every update in its timeline instead
   (below). On a listed card the
@@ -439,7 +439,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   with ★, an ask (?) and, once you wrote after it, the same ask struck through with "you replied";
   then what it is doing now (picked by `sessionStateOf`, never an ask): its latest words and the
   tool it runs while it works (whatever Settings > Command says for listed cards), else its latest
-  words; tools and reasoning are the Active Session sidebar's; what it made as a listed card's
+  words; what it made as a listed card's
   Made row with no label (one chip per app and `+N more ▾`, fitted by `fitStrip`; owner,
   2026-12-07: "we don't have to waste space by saying
   made"), or the sidebar's tiles under Settings > What it made > Previews; and a reply box at the
@@ -482,7 +482,6 @@ in the same PR. Never loosen a guarding test to get a change through.
   images stay the card's previews. The Rush and Claude marks are drawn once per page
   (`SERVICE_SPRITE`); any other host keeps the link mark, since the panel's CSP loads no remote
   image.
-  Everything else a session made lives in the Active Session sidebar.
 - **Show, don't label.** App icons (VSCodium, Ghostty) plus the workspace name (`agents`,
   `agents-cli`), never "This window" or "Window 2". Thumbnails for images, chips for PRs and
   tickets, a tint for state. The tint is not the only signal: the word is in the card's
@@ -575,10 +574,9 @@ The thin-client violations still in the tree are listed with their fate in `docs
 ("Findings"): `sessionParse.ts`, `readinessDetector.ts` (the one copy of every readiness probe; a window
 runs its own while the monitor is down). Touching one means
 deleting or shrinking it, never extending it.
-Four tests assert on source text (`autoLabelHydration`: stream rebind before the sidebars
-refresh; `statusBarIdentity.spawnStorm`: identity only from the store;
-`agentPanel.webview-syntax`: the sidebar script parses and uses theme tokens;
-`pollTimers.replacement`: no poll timer in the sidebar); read what each protects first.
+Two tests assert on source text (`autoLabelHydration`: stream rebind before the panels
+refresh; `statusBarIdentity.spawnStorm`: identity only from the store); read what each
+protects first.
 
 ## Conventions
 

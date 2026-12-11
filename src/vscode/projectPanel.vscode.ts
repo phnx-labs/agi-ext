@@ -35,6 +35,7 @@ import {
   PALETTE_FUZZY,
   saidSnippet,
   renderPalette,
+  renderOverview,
   renderSessions,
   renderCardPreview,
   nextThatNeedsYou,
@@ -65,7 +66,7 @@ import {
 import type { PrFact } from '../core/madeRow';
 import { SESSION_STATE_WORD, agoWords, relTime, sessionStateOf } from '../shared/sessionState';
 import { readRegistry, registrySnapshot } from './projectRegistry.vscode';
-import { currentAgentPanelSubject, followFrontTerminal, setAgentPanelSubjectFromProject } from './agentPanel.vscode';
+import { currentSubject, followFrontTerminal, setSubjectFromProject } from './sessionSubject.vscode';
 import { deliverReply, renameSession } from './sessionReply';
 import { dictationMessage } from './dictation.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
@@ -86,7 +87,6 @@ import { FrontHistory } from '../core/frontNav';
 import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSettings.vscode';
 import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
-import { notifyAgentPanelSessionUpdate } from './agentPanel.vscode';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
 import { IMAGE_FILE, MADE_CARET, madeItems } from '../core/madeRow';
 
@@ -121,6 +121,7 @@ const TABS: readonly TabId[] = ['sessions', 'tickets', 'prs', 'lead', 'settings'
 const DEFAULT_AGENT_KEY = 'agents.defaultAgentTitle';
 const SECONDARY_AGENT_KEY = 'agents.secondaryAgentTitle';
 const VIEW_ID = 'agentsProject.panel';
+const OVERVIEW_VIEW_ID = 'agentsPanel.terminal';
 /** Where pasted images live on this machine: the only files the panel shows or opens. */
 const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attachments'), path.join(os.homedir(), '.agents', '.cache', 'attachments')];
 
@@ -143,19 +144,26 @@ const HEADER_TAB_COMMANDS: [string, TabId][] = (['lead', 'sessions', 'prs', 'tic
 
 class ProjectView implements vscode.WebviewViewProvider {
   view: PanelHost | undefined;
-  readonly dock = new PanelDock({ viewType: 'agents.project', command: 'agents.project.popOut', title: 'AGI', attach: (host) => this.attach(host) });
+  readonly dock: PanelDock;
   private active: TabId;
   private paletteOpen = false;
   private leadProject: string | undefined;
   private leadSub: vscode.Disposable | undefined;
   private readonly tabs = new Map<TabId, TabState>(TABS.map((t) => [t, { html: undefined, loadedFor: undefined, loadedAt: 0, generation: 0 }]));
 
-  /** `board`: the Sessions editor tab (⌘⇧K), which draws only Sessions, as a grid. */
-  constructor(private readonly controller: ProjectPanelController, private readonly context: vscode.ExtensionContext, readonly board = false) {
-    const saved = board ? 'sessions' : context.workspaceState.get<string>(TAB_KEY);
+  /** `panel`: the AGI sidebar with its tabs. `board`: the Sessions editor tab (⌘⇧K), which draws
+   *  only Sessions, as a grid. `overview`: the right sidebar, the front tab's card alone. */
+  constructor(private readonly controller: ProjectPanelController, private readonly context: vscode.ExtensionContext, readonly kind: 'panel' | 'board' | 'overview' = 'panel') {
+    this.dock = kind === 'overview'
+      ? new PanelDock({ viewType: 'agents.activeSession', command: 'agents.activeSession.popOut', title: 'Overview', attach: (host) => this.attach(host) })
+      : new PanelDock({ viewType: 'agents.project', command: 'agents.project.popOut', title: 'AGI', attach: (host) => this.attach(host) });
+    const saved = kind !== 'panel' ? 'sessions' : context.workspaceState.get<string>(TAB_KEY);
     this.active = (TABS as readonly string[]).includes(saved ?? '') ? saved as TabId : 'sessions';
     this.syncTabContext();
   }
+
+  private get board(): boolean { return this.kind === 'board'; }
+  private get side(): boolean { return this.kind === 'panel'; }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.dock.resolveSidebar(view);
@@ -167,7 +175,7 @@ class ProjectView implements vscode.WebviewViewProvider {
     // The editor's app icons ship in assets/; artifact images the agent made live
     // under home, as in the session sidebar.
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'assets'), vscode.Uri.file(os.homedir()), ...IMAGE_DIRS().map((d) => vscode.Uri.file(d))] };
-    view.webview.html = shell(view.webview.cspSource, harnessLogoCss(view.webview, this.context.extensionUri), this.board);
+    view.webview.html = shell(view.webview.cspSource, harnessLogoCss(view.webview, this.context.extensionUri), this.kind);
     // A click that opens something says "Opening …" in the page until the host has acted.
     const opened = (p: unknown) => { void Promise.resolve(p).finally(() => view.webview.postMessage({ type: 'opened' })); };
     const onMessage = view.webview.onDidReceiveMessage((msg: PanelMessage) => {
@@ -230,7 +238,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'milestone' && typeof msg.name === 'string') void this.pickMilestone(msg.name);
       else if (msg.type === 'fixPr' && typeof msg.repo === 'string' && typeof msg.number === 'number') void this.controller.fixPr(msg.repo, msg.number);
       // The front card's reply box: its words go into that session's tab here, through
-      // the one reply rail; the mic is the Active Session sidebar's recorder.
+      // the one reply rail; the mic is the one recorder (dictation.vscode.ts).
       else if (msg.type === 'reply' && typeof msg.sessionId === 'string' && typeof msg.text === 'string') {
         const error = deliverReply(terminals.getBySessionId(msg.sessionId), msg.text);
         void view.webview.postMessage({ type: 'replyResult', sessionId: msg.sessionId, ok: !error, ...(error ? { error } : {}) });
@@ -254,7 +262,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       this.syncDemand();
       if (view.visible) {
         // Shown any other way than ⌘S: ⌘S hides it again rather than restoring a stale bar.
-        if (!this.board) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
+        if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
         void this.load(this.active, false); void this.loadGoals(false);
       }
       else if (this.board) this.controller.peek(undefined);
@@ -271,7 +279,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         if (this.board) this.controller.peek(undefined);
         this.paletteOpen = false;
         for (const t of this.tabs.values()) { t.loadedFor = undefined; t.generation++; }
-        sessionStreamDemand.setProjectSessionsVisible(false, this.board ? 'board' : 'panel');
+        sessionStreamDemand.setProjectSessionsVisible(false, this.kind);
       },
     };
   }
@@ -284,7 +292,7 @@ class ProjectView implements vscode.WebviewViewProvider {
   }
 
   private syncDemand(): void {
-    sessionStreamDemand.setProjectSessionsVisible(!!this.view?.visible && this.active === 'sessions', this.board ? 'board' : 'panel');
+    sessionStreamDemand.setProjectSessionsVisible(!!this.view?.visible && this.active === 'sessions', this.kind);
   }
 
   /** A message posted before the webview's script listens is dropped, so the first
@@ -303,14 +311,14 @@ class ProjectView implements vscode.WebviewViewProvider {
 
   /** Settings > In the header: which icons VS Code's row shows (its menus read these keys). */
   private postTabs(): void {
-    if (this.board) return;
+    if (!this.side) return;
     const header = panelHeader(getSettings(this.context).header);
     for (const k of PANEL_HEADER) void vscode.commands.executeCommand('setContext', `agents.project.show.${k}`, header[k]);
   }
 
   /** The tab buttons in VS Code's row: the one shown is drawn pressed. */
   private syncTabContext(): void {
-    if (this.board) return;
+    if (!this.side) return;
     void vscode.commands.executeCommand('setContext', 'agents.project.tab', this.active);
   }
 
@@ -320,7 +328,7 @@ class ProjectView implements vscode.WebviewViewProvider {
   }
 
   private async show(tab: TabId): Promise<void> {
-    if (tab === this.active || this.board) return;
+    if (tab === this.active || !this.side) return;
     this.active = tab;
     void this.context.workspaceState.update(TAB_KEY, tab);
     this.syncTabContext();
@@ -355,7 +363,7 @@ class ProjectView implements vscode.WebviewViewProvider {
     }
     if (gen !== state.generation) return;
     // "AGI: RUSH": VS Code's top row names the project; the Sessions tab is "Sessions".
-    this.projectName = this.board ? '' : project?.name ?? '';
+    this.projectName = this.side ? project?.name ?? '' : '';
     this.setTitle();
     void view.webview.postMessage({ type: 'project', name: project?.name ?? '', picked: this.controller.picked() });
     if (!project) {
@@ -380,10 +388,15 @@ class ProjectView implements vscode.WebviewViewProvider {
       this.controller.warmTicketFaces(project);
       // A card's PR words and merge rings come from Review's read, shared the same way (C6–C8).
       this.controller.warmPrs(project);
-      const { html, count } = this.controller.sessions(project, view.webview, this.board ? { board: true } : { peek: this.controller.peeked });
+      if (this.kind === 'overview') {
+        const html = this.controller.overviewHtml(project, view.webview);
+        if (html !== state.html) this.post(tab, html);
+        return;
+      }
+      const { html, count } = this.controller.sessions(project, view.webview, this.board ? { board: true } : {});
       // VS Code's row has no room for a number: Sessions' icon takes an amber dot, and the
       // count goes on the bar's own icon.
-      if (!this.board) {
+      if (this.side) {
         void vscode.commands.executeCommand('setContext', 'agents.project.asks', count.asks > 0);
         view.badge = count.asks ? { value: count.asks, tooltip: `${count.asks} ${count.asks === 1 ? 'session asks' : 'sessions ask'} for you` } : undefined;
       }
@@ -473,7 +486,7 @@ class ProjectView implements vscode.WebviewViewProvider {
    *  page opens as a tab. */
   async openTicketTab(id: string): Promise<void> {
     // The Sessions tab has no Issues: the panel peeks at the ticket.
-    if (this.board) return this.controller.view.openTicketTab(id);
+    if (!this.side) return this.controller.view.openTicketTab(id);
     if (this.view) this.view.show(true);
     else await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
     if (this.active !== 'tickets') {
@@ -645,9 +658,11 @@ class ProjectPanelController {
   readonly view: ProjectView;
   /** The Sessions editor tab (⌘⇧K): the same cards for every session in the project, as a grid. */
   readonly board: ProjectView;
+  /** The right sidebar: the front tab's card alone, at the sidebar's height. */
+  readonly overview: ProjectView;
   readonly pages: HomePages;
   private boardTab: vscode.WebviewPanel | undefined;
-  /** The Sessions tab's card under the pointer, which the panel pins in place of the front tab's. */
+  /** The Sessions tab's card under the pointer, which the overview shows in place of the front tab's. */
   peeked: { sessionId: string; host: string } | undefined;
   /** Which session tabs this window had in front, and when: Next that needs you reads it. */
   readonly history = new FrontHistory();
@@ -656,7 +671,8 @@ class ProjectPanelController {
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.view = new ProjectView(this, context);
-    this.board = new ProjectView(this, context, true);
+    this.board = new ProjectView(this, context, 'board');
+    this.overview = new ProjectView(this, context, 'overview');
     this.pages = new HomePages(context, () => { void this.board.redrawSessions(); });
     // Before the first run everything counts as seen, so nothing starts out marked new (C5).
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
@@ -836,7 +852,7 @@ class ProjectPanelController {
       const parsed = parseTickets(stdout);
       // A read that lands after a project switch is not the shown project's.
       if (this.tickets?.project === p.name) { this.ticketsSeen = parsed; this.ticketsRead = p.name; }
-      if (rememberTicketGroups(parsed)) { void this.redrawSessions(); notifyAgentPanelSessionUpdate(); }
+      if (rememberTicketGroups(parsed)) void this.redrawSessions();
       return parsed;
     })();
     this.tickets = { project: p.name, at: Date.now(), groups };
@@ -972,7 +988,7 @@ class ProjectPanelController {
         if (!url) {
           const { stdout } = await runLinear(['tasks', id, '--json'], project.linearProfile, 60_000);
           const t = parseTicketView(stdout);
-          if (rememberTicket(t)) { void this.redrawSessions(); notifyAgentPanelSessionUpdate(); }
+          if (rememberTicket(t)) void this.redrawSessions();
           url = t.url;
         }
       }
@@ -1263,7 +1279,14 @@ class ProjectPanelController {
     return { rows, byId, frontId, prefs: this.prefs() };
   }
 
-  sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board' | 'peek'> = {}): { html: string; count: { shown: number; asks: number } } {
+  /** The right sidebar: the front tab's card, or the Sessions tab's card under the pointer. */
+  overviewHtml(p: ProjectRef, webview: vscode.Webview): string {
+    if (!sessionPresentationStore.hasSeenReset()) return '<div class="empty">Waiting for the session stream…</div>';
+    const { rows, opts } = this.listOptions(p, webview);
+    return renderOverview(rows, Date.now(), { ...opts, peek: this.peeked });
+  }
+
+  sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board'> = {}): { html: string; count: { shown: number; asks: number } } {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
     const { rows, opts } = this.listOptions(p, webview);
     Object.assign(opts, extra, extra.board ? {
@@ -1315,11 +1338,10 @@ class ProjectPanelController {
       return made;
     };
     const cards = cardSettings(getSettings(this.context).cards);
-    // The pinned card's Made shelf is the Active Session sidebar's, with no Share (that lives
-    // there), drawn as one row of chips unless Settings asks for previews.
+    // The overview's Made shelf, with no Share, drawn as one row of chips unless Settings asks for previews.
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
-    const subject = currentAgentPanelSubject();
+    const subject = currentSubject();
     // A screenshot your message names, looked up by file name where the CLI saved your pastes,
     // as a request's are (Cmd+V's `zion:/…/attachments/x.png`, wherever the agent runs).
     const pastedImage = (f: string) => {
@@ -1355,7 +1377,7 @@ class ProjectPanelController {
    *  agent runs (s1, m1…). A card asks through Settings > Card click; ⌘K and an answer
    *  always front it. Nothing is resumed or spawned. */
   select(sessionId: string, host: string | undefined, front: 'card' | 'always' | 'no' = 'no'): void {
-    setAgentPanelSubjectFromProject(sessionId, host);
+    setSubjectFromProject(sessionId, host);
     void this.redrawSessions();
     if (front === 'no' || (front === 'card' && cardSettings(getSettings(this.context).cards).click !== 'front')) return;
     terminals.getBySessionId(sessionId)?.terminal.show(false);
@@ -1405,16 +1427,16 @@ class ProjectPanelController {
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(real), { preview: true });
   }
 
-  /** The pointer rests on a Sessions tab card, or left them: the panel's pinned card follows
-   *  it and nothing else changes, no tab comes forward (owner, 2026-11-27 9:46 AM). */
+  /** The pointer rests on a Sessions tab card, or left them: the overview follows it and
+   *  nothing else changes, no tab comes forward (owner, 2026-11-27 9:46 AM). */
   peek(target: { sessionId: string; host: string } | undefined): void {
     if (target?.sessionId === this.peeked?.sessionId && target?.host === this.peeked?.host) return;
     this.peeked = target;
-    void this.view.redrawSessions();
+    void this.overview.redrawSessions();
   }
 
   redrawSessions(): Promise<void> {
-    return Promise.all([this.view.redrawSessions(), this.board.redrawSessions()]).then(() => undefined);
+    return Promise.all([this.view.redrawSessions(), this.board.redrawSessions(), this.overview.redrawSessions()]).then(() => undefined);
   }
 
   /** Agents: Home (⌘⇧K): every session in this project as the sidebar's own cards, in a grid,
@@ -1503,6 +1525,7 @@ class ProjectPanelController {
     this.prsAt = 0;
     this.view.refresh();
     this.board.refresh();
+    this.overview.refresh();
   }
 }
 
@@ -1533,6 +1556,11 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     webviewOptions: { retainContextWhenHidden: true },
   }));
   controller.view.dock.register(context);
+  // The right sidebar's view (formerly Active Terminal): its id keeps where you put it.
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider(OVERVIEW_VIEW_ID, controller.overview, {
+    webviewOptions: { retainContextWhenHidden: true },
+  }));
+  controller.overview.dock.register(context);
   const atStart = frontTerminal();
   controller.history.front(atStart ? terminals.getByTerminal(atStart)?.sessionId || undefined : undefined, Date.now());
   context.subscriptions.push(
@@ -1573,7 +1601,7 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
       followFrontTerminal();
       void controller.redrawSessions().then(() => { if (id) controller.view.reveal(id, false); });
     }),
-    onDidChangePagePanel((url) => controller.view.beside(url)),
+    onDidChangePagePanel((url) => controller.overview.beside(url)),
     vscode.commands.registerCommand('agents.project.openTicket', (id: unknown) => typeof id === 'string' && id ? controller.view.openTicketTab(id) : undefined),
     // Internal: the Lead talks to the project this panel shows (src/vscode/lead.vscode.ts).
     vscode.commands.registerCommand('agents.project.current', async () => (await controller.project())?.name),
@@ -1595,7 +1623,8 @@ const BOARD_OVERLAYS = '<aside class="bpeek" aria-label="Session details" aria-h
   + BOARD_KEYS.map(([k, what]) => `<tr><td>${k.split(' ').map((w) => (w === 'to' || w === 'or' ? w : `<kbd>${w}</kbd>`)).join(' ')}</td><td>${what}</td></tr>`).join('')
   + '</table></div></div>';
 
-export function shell(cspSource: string, logoCss = '', board = false): string {
+export function shell(cspSource: string, logoCss = '', kind: 'panel' | 'board' | 'overview' = 'panel'): string {
+  const board = kind === 'board';
   const n = getNonce();
   return /* html */ `<!doctype html>
 <html lang="en">
@@ -1645,7 +1674,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .iav.agent .hx { width: 12px; height: 12px; }
   .prli { gap: 6px; padding-left: 2px; }
   .prli .prow { flex: 1; min-width: 0; display: block; padding: 5px 2px; }
-  /* The row's ↗ (the Active Session header's open icon): shown on hover, opens the PR as a tab. */
+  /* The row's ↗: shown on hover, opens the PR as a tab. */
   .pro { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--r-caption); opacity: 0; }
   .prli:hover .pro, .pro:focus-visible { opacity: 1; }
   .pro:hover { background: var(--r-glass-hover); color: var(--r-text); }
@@ -1755,13 +1784,14 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .card:hover, .card:focus-visible { background: var(--r-glass-hover); border-color: var(--r-faint); outline: none; }
   /* Selected is its own look, not hover's: a gold rail inside the left edge. */
   .card.sel { background: var(--r-glass-hover); border-color: var(--r-faint); box-shadow: inset 2px 0 0 var(--r-gold-line); }
-  /* The front tab's card, pinned above the list (owner, 2026-10-18). */
-  /* The pinned card stays put while the list scrolls under it (owner, 2026-12-09 12:51 PM); its own boxes still scroll inside it. */
-  .front-pin { margin: -2px -8px 8px; padding: 4px 8px 0; position: sticky; top: -2px; z-index: 6; background: var(--vscode-sideBar-background); box-shadow: 0 10px 12px -12px rgba(0,0,0,.35); }
-  /* The pinned card keeps one height for every session: the grip under it sets it (owner video,
-     2026-11-07 1:29). Title row, its ask, then recap and steps scrolling inside, what it made in
-     one row that scrolls sideways, and the reply box at the bottom. */
-  .card.front { cursor: default; height: var(--fc-h, 340px); box-sizing: border-box; display: flex; flex-direction: column; }
+  /* The overview: the front tab's card at the right sidebar's full height (owner, 2026-12-11 4:30 AM).
+     Title row, its ask, then recap and steps scrolling inside, what it made in one row that
+     scrolls sideways, and the reply box at the bottom. Settings' preview draws it 340 px tall. */
+  body.overview .frow, body.overview .sctl { display: none !important; }
+  body.overview main { padding: 6px 8px 8px; display: flex; flex-direction: column; }
+  .front-pin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .card.front { cursor: default; height: 340px; box-sizing: border-box; display: flex; flex-direction: column; }
+  .front-pin .card.front { flex: 1; height: auto; min-height: 240px; margin: 0; }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
@@ -1779,14 +1809,26 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .gneed { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--r-warn); }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
-  /* What the card's height leaves (its grip sets it) scrolls as one box: the recap, the goal and the timeline under them. */
+  /* What the card's height leaves scrolls as one box: the recap and the timeline under it. */
   .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
   .fc-scroll > .fc-latest { flex: none; }
   .card.front .fc-act { flex: none; }
   .card.front .fc-made, .card.front .fc-reply { flex: none; }
-  .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
-  .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
-  .fc-grip:hover::before { background: var(--r-gold-line); }
+  .card.front .fc-bar { flex: none; } .fc-bar:empty { display: none; }
+  .seek { margin: 6px 0 8px; }
+  .seek-bars { display: flex; align-items: flex-end; gap: 2px; height: 34px; border-bottom: 1px solid var(--r-edge); }
+  .seek-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 3px; }
+  .seek-bar i { display: block; width: 100%; background: var(--r-bar); border-radius: 1.5px 1.5px 0 0; }
+  .seek-bar.bad i { box-shadow: inset 0 -3px 0 var(--r-bad); }
+  .seek-bar:hover i { background: var(--r-bar-hi); }
+  .seek-gap { flex: 3; align-self: stretch; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 8.5px; line-height: 1.1; color: var(--r-caption); border-left: 1px dashed var(--r-edge); border-right: 1px dashed var(--r-edge); }
+  .seek-marks { position: relative; height: 27px; }
+  .seek-mk { position: absolute; top: 2px; transform: translateX(-50%); box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; font-family: var(--r-mono); font-size: 7.5px; font-weight: 700; line-height: 10px; text-align: center; color: var(--r-text); background: var(--r-mark); border: 1px solid var(--r-text-2); }
+  .seek-mk.low { top: 15px; }
+  .seek-mk.sub { border-color: var(--r-caption); color: var(--r-text-2); border-radius: 2px; }
+  .seek-mk.ask { border-color: var(--r-warn); color: var(--r-warn); }
+  .seek-axis { display: flex; justify-content: space-between; font-family: var(--r-mono); font-size: 9.5px; color: var(--r-caption); }
+  .seek-hint { font-family: var(--r-sans); color: var(--r-faint); }
   /* The title row says the state in words (approved prototype, 2026-12-07): a breathing dot while it works, Asks, ✓ Done. */
   .card.front.st-asks:not(.u-high):not(.u-urgent) > .top .age.wait { color: var(--r-warn); }
   .fc-doing i { animation: heartbeat 1.4s ease-in-out infinite; }
@@ -2402,7 +2444,7 @@ ${MADE_CSS}
   @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-working.pill i, .chip.mi .pd-run, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
 </style>
 </head>
-<body${board ? ' class="board"' : ''}>
+<body${kind === 'panel' ? '' : ` class="${kind}"`}>
 ${SERVICE_SPRITE}
 <div class="frow" hidden>
   ${board ? BOARD_TITLE : ''}<label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter everything' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off">${board ? '<kbd>⌘F</kbd>' : ''}</label>${board ? BOARD_TOOLS : ''}
@@ -2646,26 +2688,6 @@ ${MADE_SCRIPT}
   // Ended cards opened in place (▶ Resume, how long it ran), and whether empty sessions show.
   const endedOpen = new Set();
   let showEmpty = false;
-  // The pinned card's height, set by its grip and kept for this window's panel (owner video,
-  // 2026-11-07 1:29: "the view size should not change"); none until you drag it.
-  const FC_MIN = 220, FC_MAX = 900;
-  function applyFrontHeight() {
-    const h = (vscode.getState() || {}).fcH;
-    if (h) document.documentElement.style.setProperty('--fc-h', h + 'px'); else document.documentElement.style.removeProperty('--fc-h');
-  }
-  applyFrontHeight();
-  main.addEventListener('pointerdown', (e) => {
-    const grip = e.target.closest && e.target.closest('.fc-grip'); if (!grip) return;
-    const card = grip.parentElement.querySelector('.card.front'); if (!card) return;
-    e.preventDefault();
-    const y0 = e.clientY, h0 = card.getBoundingClientRect().height;
-    let h = h0, moved = false;
-    grip.setPointerCapture(e.pointerId);
-    const move = (ev) => { moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, h0 + ev.clientY - y0))); document.documentElement.style.setProperty('--fc-h', h + 'px'); };
-    // A click without a drag sets nothing; a cancelled drag keeps where it got to.
-    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) vscode.setState(Object.assign({}, vscode.getState() || {}, { fcH: h })); };
-    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
-  });
   // Drag a listed card onto another topic's section: one setTopic, and the card moves when the
   // stream reports the new topic (PHNX-4676). Only sections named by a topic take a drop.
   // A starred card (data-reorder) drags among the starred cards beside it instead: one
@@ -2712,10 +2734,6 @@ ${MADE_SCRIPT}
     vscode.postMessage({ type: 'setTopic', sessionId: dragged.sessionId, topic: g.dataset.topic, from: dragged.from });
   });
   main.addEventListener('dragend', () => { if (dragged) dragged.card.classList.remove('dragging'); dragged = null; clearDrop(); });
-  main.addEventListener('dblclick', (e) => {
-    if (!(e.target.closest && e.target.closest('.fc-grip'))) return;
-    const st = Object.assign({}, vscode.getState() || {}); delete st.fcH; vscode.setState(st); applyFrontHeight();
-  });
   let shownProject;
   ${agoWords}
   // The wait on a question ticks every second; only these numbers change.

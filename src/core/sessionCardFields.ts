@@ -77,8 +77,8 @@ export function sessionCardFields(
   return fields;
 }
 
-/** What the Made shelf draws (`renderMadeShelf`, src/shared/sessionCards.ts), the same
- *  for the Active Session sidebar and the Project panel's pinned card: the PRs the
+/** What the Made shelf draws (`renderMadeShelf`, src/shared/sessionCards.ts), on the
+ *  overview's card when Settings > What it made is Previews: the PRs the
  *  session opened, the tickets it is on or created, its artifacts, and what it acted on. */
 export interface MadeShelf {
   pullRequests?: PullRequestRef[];

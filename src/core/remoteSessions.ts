@@ -62,7 +62,7 @@ interface RemotePullRequest {
   mergeable: 'mergeable' | 'conflicting' | 'unknown'; readyToMerge: boolean;
 }
 
-export interface RemoteAttachment {
+interface RemoteAttachment {
   path: string;
   label: string;
   mediaType: string;
@@ -168,7 +168,7 @@ interface RemoteTodoItem {
 }
 
 /** One progress checkpoint from the CLI summarizer: a short line + its ISO timestamp. */
-export interface RemoteCheckpoint {
+interface RemoteCheckpoint {
   text: string;
   at: string;
 }
@@ -276,7 +276,7 @@ export interface RemoteSessionArtifact {
 }
 
 /** One failed or policy-blocked tool call, newest last (CLI `failures[]`). */
-export interface RemoteFailure {
+interface RemoteFailure {
   atMs: number;
   tool: string;
   summary: string;
@@ -285,7 +285,7 @@ export interface RemoteFailure {
 }
 
 /** Whole-session activity histogram: 48 equal buckets over [startMs, endMs]. */
-export interface RemoteActivity {
+interface RemoteActivity {
   startMs: number;
   endMs: number;
   buckets: { tools: number; failed: number; blocked: number }[];
@@ -327,14 +327,14 @@ interface RemoteRecap {
 }
 
 /** One genuine user turn, oldest first (CLI `userTurns[]`). */
-export interface RemoteUserTurn {
+interface RemoteUserTurn {
   atMs: number;
   text: string;
   images: number;
 }
 
 /** One Claude subagent of the session (CLI `subagents[]`). */
-export interface RemoteSubagent {
+interface RemoteSubagent {
   id: string;
   agentType: string;
   description: string;

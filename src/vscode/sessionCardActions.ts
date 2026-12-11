@@ -1,11 +1,10 @@
-// What a click on a session's artifact or heavy timeline filter does on the host,
-// for the Active Session sidebar and the Project panel alike.
+// What a click on a session's artifact does on the host.
 
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { runAgents, runCliArgs } from '../core/agentsBin';
+import { runAgents } from '../core/agentsBin';
 import { shellQuote } from '../core/shellQuote';
 import { isInside } from '../core/displayPath';
 import { sessionCardFields } from '../core/sessionCardFields';
@@ -13,9 +12,6 @@ import type { RemoteSession } from '../core/remoteSessions';
 import { remoteDeviceArg } from './remoteSessions.vscode';
 
 const REMOTE_ARTIFACT_CACHE_DIR = path.join(os.homedir(), '.agents', '.cache', 'remote-artifacts');
-
-/** Timeline filters that need the full transcript stream, one `sessions` call per click. */
-export const VERB_FILTER_ROLES = new Set(['assistant', 'thinking', 'tools']);
 
 /**
  * A local artifact opens in place. A remote session's artifact is copied once
@@ -74,32 +70,6 @@ export async function openSessionArtifact(filePath: string, sessionHost: string 
   const viewType = /\.html?$/i.test(filePath) ? 'agents.htmlReader' : /\.md$/i.test(filePath) ? 'agents.markdownEditor' : undefined;
   if (viewType) await vscode.commands.executeCommand('vscode.openWith', uri, viewType);
   else await vscode.commands.executeCommand('vscode.open', uri);
-}
-
-/**
- * A heavy timeline filter (agent messages, reasoning, tool calls) is too big to
- * ride every stream row, so it is one `sessions <id> --include <role> --json`
- * call per explicit click, for a session on this machine. `tools` alone answers
- * with the tool-search envelope (`sessions[].calls`); a message role with the
- * transcript (`events`). A CLI error comes back as the answer, not hidden, and
- * so does a session the tool index has not reached yet: an empty list there
- * would read as "no tool calls".
- */
-export async function fetchTimelineFilter(role: string, sessionId: string): Promise<{ items?: unknown[]; error?: string }> {
-  try {
-    const { stdout } = await runCliArgs('sessions', [sessionId, '--include', role, '--json'], { timeout: 20_000 });
-    const parsed = JSON.parse(stdout);
-    const indexed = role === 'tools' ? (parsed.sessions || []).find((x: { id?: string }) => x.id === sessionId) : undefined;
-    if (role === 'tools' && !indexed) return { error: 'Tool calls for this session are not indexed yet.' };
-    const items = role === 'tools'
-      ? (indexed.calls || []).map((c: { timestamp?: string; tool?: string; input?: string; outcome?: string }) => ({
-          at: c.timestamp, text: (c.tool || 'tool') + ': ' + String(c.input || '').slice(0, 300), bad: c.outcome && c.outcome !== 'ok',
-        }))
-      : (parsed.events || []).map((e: { timestamp?: string; content?: string }) => ({ at: e.timestamp, text: String(e.content || '').slice(0, 600) }));
-    return { items };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message.split('\n')[0] : String(err) };
-  }
 }
 
 /**
