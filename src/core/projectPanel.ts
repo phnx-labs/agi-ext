@@ -572,7 +572,7 @@ type SessionSort = 'tab' | 'last' | 'newest' | 'name';
 
 /** What the viewer chose in the ⇅ menu, plus folded groups and sessions they hid
  *  (each hidden until it moves past the activity it had when hidden). */
-/** How much a listed card shows: everything, its title row plus its update line and what it made, or its title row alone. */
+/** How much a listed card shows: its title row (Minimal), plus what it made (Compact), plus its update line (Default), or everything Settings turns on (Extended). */
 type SessionView = 'minimal' | 'compact' | 'default' | 'extended';
 const SESSION_VIEWS: readonly SessionView[] = ['minimal', 'compact', 'default', 'extended'];
 
@@ -604,8 +604,8 @@ export interface SessionListPrefs {
    *  5:00 PM: "the agents that need my input are shown at the top"). */
   sections: 'needs' | 'order';
   /** 2 once Ended defaults to shown and folded; 3 once Idle defaults to folded; 4 once Tab order is a sort;
-   *  5 once Ended is a choice of how many, off by default. */
-  v: 5;
+   *  5 once Ended is a choice of how many, off by default; 6 once Compact is the title row and what it made, a saved older Compact reading as Default. */
+  v: 6;
 }
 
 const ENDED_GROUP = 'ended';
@@ -614,7 +614,7 @@ const ENDED_SHOWN: readonly EndedShown[] = ['off', '10', '25', 'all'];
 /** The Idle group's key (Settings > Ready for review and Idle groups), folded by default. */
 const IDLE_GROUP = 'idle';
 
-export const DEFAULT_SESSION_PREFS: SessionListPrefs = { sort: 'tab', showLeftover: true, ended: 'off', showOpen: true, folded: [ENDED_GROUP, IDLE_GROUP], hidden: {}, todayOnly: false, view: 'default', group: 'topic', order: [], sections: 'needs', v: 5 };
+export const DEFAULT_SESSION_PREFS: SessionListPrefs = { sort: 'tab', showLeftover: true, ended: 'off', showOpen: true, folded: [ENDED_GROUP, IDLE_GROUP], hidden: {}, todayOnly: false, view: 'default', group: 'topic', order: [], sections: 'needs', v: 6 };
 
 const SORTS: readonly SessionSort[] = ['tab', 'last', 'newest', 'name'];
 
@@ -632,19 +632,20 @@ export function readSessionPrefs(v: unknown): SessionListPrefs {
   const folded = strings(o.folded);
   const sort = SORTS.includes(o.sort as SessionSort) ? (o.sort as SessionSort) : DEFAULT_SESSION_PREFS.sort;
   return {
-    sort: o.v !== 4 && o.v !== 5 && sort === 'last' ? 'tab' : sort,
+    sort: o.v !== 4 && o.v !== 5 && o.v !== 6 && sort === 'last' ? 'tab' : sort,
     showLeftover: typeof o.showLeftover === 'boolean' ? o.showLeftover : DEFAULT_SESSION_PREFS.showLeftover,
-    ended: o.v === 5 && ENDED_SHOWN.includes(o.ended as EndedShown) ? (o.ended as EndedShown) : DEFAULT_SESSION_PREFS.ended,
+    ended: (o.v === 5 || o.v === 6) && ENDED_SHOWN.includes(o.ended as EndedShown) ? (o.ended as EndedShown) : DEFAULT_SESSION_PREFS.ended,
     showOpen: typeof o.showOpen === 'boolean' ? o.showOpen : DEFAULT_SESSION_PREFS.showOpen,
-    folded: o.v === 3 || o.v === 4 || o.v === 5 ? folded : [...new Set([...folded, ENDED_GROUP, IDLE_GROUP])],
+    folded: o.v === 3 || o.v === 4 || o.v === 5 || o.v === 6 ? folded : [...new Set([...folded, ENDED_GROUP, IDLE_GROUP])],
     hidden,
     todayOnly: o.todayOnly === true,
-    view: SESSION_VIEWS.includes(o.view as SessionView) ? (o.view as SessionView) : 'default',
+    // Before v6 Compact was what Default is now (owner video, 2026-12-10 8:32 PM), so a saved one keeps its look.
+    view: o.view === 'compact' && o.v !== 6 ? 'default' : SESSION_VIEWS.includes(o.view as SessionView) ? (o.view as SessionView) : 'default',
     // 'place' (By where it runs) is gone; whoever chose it chose not to group by topic.
     group: o.group === 'off' || o.group === 'place' ? 'off' : 'topic',
     order: [...new Set(strings(o.order))],
     sections: o.sections === 'order' ? 'order' : 'needs',
-    v: 5,
+    v: 6,
   };
 }
 
@@ -1456,7 +1457,7 @@ function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): strin
 
 /** The Sessions list's quick switches, a row of their own between the pinned card and the
  *  list (⇅ lives in VS Code's header row), setting the same prefs as ⇅'s View items:
- *  Minimal, Compact or Default, and grouping by topic on or off. */
+ *  Minimal, Compact, Default or Extended, and grouping by topic on or off. */
 function quickSwitches(p: SessionListPrefs): string {
   const words: Record<SessionView, string> = { minimal: 'Minimal', compact: 'Compact', default: 'Default', extended: 'Extended' };
   const tips: Record<SessionView, string> = { minimal: 'Each card is its title row', compact: 'Each card is its title row and what it made', default: 'Each card is its title row, its latest update and what it made', extended: 'Each card shows everything Settings turns on' };
