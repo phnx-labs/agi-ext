@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.498] - 2026-12-11
+
+- An agent you send to the background with ⌘B after it has finished keeps its card in its
+  project, marked ☁, instead of disappearing. agents-cli parks it rather than starting a new
+  turn, and a click on the card resumes it. When the card is snoozed, the "snoozed · Show" line
+  now counts it. Needs agents-cli 1.23.92.
+
 ## [0.9.497] - 2026-12-11
 
 - Session cards have four views, from least to most: Minimal (the title row), Compact (the
