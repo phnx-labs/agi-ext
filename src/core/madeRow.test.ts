@@ -241,6 +241,22 @@ test('shared pages lead the row, newest share first; a link with a page’s fold
   expect(loose.map((i) => [i.kind, i.share ?? null])).toEqual([['share', null], ['page', null]]);
 });
 
+test('a page with no title takes its share’s name, so a plan beside a shared prototype never names the prototype', () => {
+  // The 2026-12-10 "Simplify - Rush concepts" session: plan.md sits in rush-concepts-prototype/,
+  // shared as rush-concepts-plan; the prototype in the same folder is shared as rush-concepts-prototype.
+  const files = [{ path: '/h/.agents/artifacts/2026-12-09/rush-concepts-prototype/plan.md', name: 'plan.md', editedAtMs: NOW - 30 * 3_600_000 }];
+  const shared = [
+    { url: 'https://share.getrush.ai/me/rush-concepts-prototype', atMs: NOW - 240_000 },
+    { url: 'https://share.getrush.ai/me/rush-concepts-plan', atMs: NOW - 360_000 },
+  ];
+  const items = madeItems(base({ files, shared, said: 'The prototype is live at https://share.getrush.ai/me/rush-concepts-prototype.' }));
+  expect(items.map((i) => [i.label, i.share ?? i.url])).toEqual([
+    ['Rush concepts prototype', 'https://share.getrush.ai/me/rush-concepts-prototype'],
+    ['Rush concepts plan', 'https://share.getrush.ai/me/rush-concepts-plan'],
+  ]);
+  expect(madeChip(madeGroups(items)[0]!, NOW, () => '')).toContain('<span class="mt">Rush concepts prototype</span>');
+});
+
 test('a fact list with no URL or number is dropped', () => {
   const f: PrFact[] = prFacts([{ slug: 'o/r', error: null, branch: null, release: null, open: [{ number: 0, title: '', url: '', isDraft: false, ciState: null, author: '?', avatar: null, date: '', failing: 0, headSha: null, head: null, base: null, failingChecks: [], conflicting: false }], merged: [] }]);
   expect(f).toEqual([]);
