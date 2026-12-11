@@ -573,8 +573,8 @@ type SessionSort = 'tab' | 'last' | 'newest' | 'name';
 /** What the viewer chose in the ⇅ menu, plus folded groups and sessions they hid
  *  (each hidden until it moves past the activity it had when hidden). */
 /** How much a listed card shows: everything, its title row plus its update line and what it made, or its title row alone. */
-type SessionView = 'default' | 'compact' | 'minimal';
-const SESSION_VIEWS: readonly SessionView[] = ['minimal', 'compact', 'default'];
+type SessionView = 'minimal' | 'compact' | 'default' | 'extended';
+const SESSION_VIEWS: readonly SessionView[] = ['minimal', 'compact', 'default', 'extended'];
 
 export interface SessionListPrefs {
   /** Tab order keeps this window's tabs as its tab bar has them; every other group reads it as Last active. */
@@ -1442,7 +1442,7 @@ function sortRows(items: { row: SessionLike; place: SessionPlace }[], sort: Sess
 function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): string {
   const item = (on: boolean, label: string, key: string, value: string) => `<button role="menuitemcheckbox" aria-checked="${on}" data-pref="${key}" data-value="${value}"><span class="ck">${on ? '✓' : ''}</span>${label}</button>`;
   return `<div class="menu" role="menu" hidden>
-    <div class="sec">View</div>${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'off' : 'topic')}<hr>
+    <div class="sec">View</div>${item(p.view === 'extended', 'Extended', 'view', 'extended')}${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'off' : 'topic')}<hr>
     <div class="sec">Show</div>${item(p.showOpen, 'Tabs in this window', 'showOpen', String(!p.showOpen))}${item(p.showLeftover, 'Tabs with no agent', 'showLeftover', String(!p.showLeftover))}${item(p.ended !== 'off', 'Ended', 'ended', p.ended === 'off' ? '10' : 'off')}${today ? item(p.todayOnly, `Only today's goal (${escapeHtml(today.id)}, ${today.n})`, 'todayOnly', String(!p.todayOnly)) : ''}<hr>
     <div class="sec">Sort</div>${item(p.sort === 'tab', 'Tab order', 'sort', 'tab')}${item(p.sort === 'last', 'Last active', 'sort', 'last')}${item(p.sort === 'newest', 'Newest', 'sort', 'newest')}${item(p.sort === 'name', 'Name', 'sort', 'name')}<hr>
     <div class="sec">Sections</div>${item(p.sections === 'needs', 'Needs you first', 'sections', 'needs')}${item(p.sections === 'order', 'Your order', 'sections', 'order')}
@@ -1453,8 +1453,8 @@ function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): strin
  *  list (⇅ lives in VS Code's header row), setting the same prefs as ⇅'s View items:
  *  Minimal, Compact or Default, and grouping by topic on or off. */
 function quickSwitches(p: SessionListPrefs): string {
-  const words: Record<SessionView, string> = { minimal: 'Minimal', compact: 'Compact', default: 'Default' };
-  const tips: Record<SessionView, string> = { minimal: 'Each card is its title row', compact: 'Each card is its title row, its latest update and what it made', default: 'Each card shows everything Settings turns on' };
+  const words: Record<SessionView, string> = { minimal: 'Minimal', compact: 'Compact', default: 'Default', extended: 'Extended' };
+  const tips: Record<SessionView, string> = { minimal: 'Each card is its title row', compact: 'Each card is its title row and what it made', default: 'Each card is its title row, its latest update and what it made', extended: 'Each card shows everything Settings turns on' };
   const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}">${words[v]}</button>`).join('');
   const grouped = p.group === 'topic';
   return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'off' : 'topic'}" aria-pressed="${grouped}" title="${grouped ? 'Grouped by topic: click for one list, starred first' : 'One list, starred first: click to group sessions by topic'}">Groups</button></div>`;
@@ -1510,10 +1510,14 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const front = peek ?? (opts.frontId && !opts.board ? all.find((x) => x.row.sessionId === opts.frontId && tabHere(x)) : undefined);
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
   // The listed copy of the front session asks with its question only: its answers are on the pinned card.
-  // Compact: the title row, the agent's latest line and what it made; no ask box, no previews.
-  const shown: CardSettings = prefs.view === 'compact' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false }
-    : prefs.view === 'minimal' ? { ...cards, asks: 'off', previews: false, firstMessage: false, command: false, update: false, description: false, chips: false, machine: false }
-      : cards;
+  // Default: the title row, the agent's latest line and what it made; no ask box, no previews.
+  // Compact: the title row and what it made. Minimal: the title row. Extended: what Settings
+  // turns on (owner video, 2026-12-10 8:32 PM: "what's called compact now will become default").
+  const brief: CardSettings = { ...cards, asks: 'off', previews: false, firstMessage: false, command: false };
+  const shown: CardSettings = prefs.view === 'default' ? brief
+    : prefs.view === 'compact' ? { ...brief, update: false, description: false }
+      : prefs.view === 'minimal' ? { ...brief, update: false, description: false, chips: false, machine: false }
+        : cards;
   const listedCards: CardSettings = { ...shown, asks: shown.asks === 'off' ? 'off' : 'question' };
   // A Favorites copy also asks with its question only: the answers stay on its own card.
   // `inline`: a card in the Sessions tab's Needs you, which answers in place.
@@ -1523,7 +1527,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
   const card = ({ row, place }: { row: SessionLike; place: SessionPlace }, pinned = false, copy = false, inline = false) => renderSessionCard(row, place, now, {
     selected: row.sessionId === opts.selectedId, front: pinned, pinned, here, thumbs: opts.thumbsFor?.(row) ?? [], made: madeOf(row), today: today(row), blocked: blocked(row), project: opts.project, linearName: opts.linearName,
     // The pinned card is where an ask is answered, so it keeps its answers whatever the list shows (owner video, 2026-10-22 8:50 AM).
-    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view !== 'default', shelf: pinned && cards.made === 'previews' ? opts.shelfFor?.(row) : undefined,
+    cards: pinned || inline ? { ...cards, asks: cards.asks === 'off' ? 'off' : 'answers' } : copy || (front && row.sessionId === front.row.sessionId) ? listedCards : shown, compact: !pinned && prefs.view !== 'extended', shelf: pinned && cards.made === 'previews' ? opts.shelfFor?.(row) : undefined,
     favorite: !!opts.favorites?.has(row.sessionId), answeredElsewhere: !pinned && (copy || (!!front && row.sessionId === front.row.sessionId)),
     // A listed live card drags onto another topic's section (owner video, 2026-11-24 5:00 PM; PHNX-4676);
     // a starred one drags among the starred instead, where they lead the list (owner, 2026-12-09).
