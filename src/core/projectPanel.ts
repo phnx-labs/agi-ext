@@ -21,7 +21,7 @@ import type { LaunchTarget } from './launchTarget';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
-import { madeChip, madeGroups, type MadeApp, type MadeItem, type PrFact } from './madeRow';
+import { IMAGE_FILE, madeChip, madeGroups, type MadeApp, type MadeItem, type PrFact } from './madeRow';
 import { cardUpdateOf, type AgentUpdate } from './sessionUpdates';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 
@@ -763,7 +763,6 @@ export interface SessionMade {
   items?: MadeItem[];
 }
 
-const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
 
 export function sessionMade(card: Pick<SessionCardFields, 'artifacts' | 'plan' | 'pullRequests' | 'linearIssue'>): SessionMade {
   const byDir = new Map<string, SessionMade['folders'][number]>();
