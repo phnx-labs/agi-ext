@@ -2,7 +2,7 @@
 // in a folder no project maps to, and a Settings > Cards change from the AGI page redraws it at
 // once (the overview is its own page, so nothing else would until the next stream fact).
 
-import { expect, mock, test } from 'bun:test';
+import { afterAll, expect, mock, test } from 'bun:test';
 import { vscodeDouble } from '../testing/vscodeDouble';
 
 type Provider = { resolveWebviewView(view: unknown): void };
@@ -27,6 +27,7 @@ const { registerProjectPanel } = await import('./projectPanel.vscode');
 const terminals = await import('./terminals.vscode');
 const { sessionPresentationStore } = await import('../core/sessionPresentationStore');
 const { getDefaultSettings } = await import('../core/settings');
+const { sessionStreamDemand } = await import('../monitor/sessionDemand');
 
 const memento = () => { const m = new Map<string, unknown>(); return { get: (k: string, d?: unknown) => (m.has(k) ? m.get(k) : d), update: (k: string, v: unknown) => { m.set(k, v); return Promise.resolve(); } }; };
 const globalState = memento();
@@ -35,9 +36,10 @@ registerProjectPanel({ subscriptions: [], globalState, workspaceState: memento()
 
 const page = (visible: boolean) => {
   let send: (msg: unknown) => void = () => undefined;
+  let disposed: () => void = () => undefined;
   const posted: { type: string; html?: string }[] = [];
   return {
-    posted, send: (m: unknown) => send(m),
+    posted, send: (m: unknown) => send(m), dispose: () => disposed(),
     view: {
       visible, show() { /* noop */ },
       webview: {
@@ -46,7 +48,7 @@ const page = (visible: boolean) => {
         postMessage: (m: { type: string; html?: string }) => { posted.push(m); return Promise.resolve(true); },
       },
       onDidChangeVisibility: () => noop,
-      onDidDispose: () => noop,
+      onDidDispose: (cb: () => void) => { disposed = cb; return noop; },
     },
   };
 };
@@ -70,6 +72,8 @@ const panel = page(false);
 providers.get('agentsProject.panel')!.resolveWebviewView(panel.view);
 const overview = page(true);
 providers.get('agentsPanel.terminal')!.resolveWebviewView(overview.view);
+// The views go away as VS Code disposes them, so no stream demand outlives this file.
+afterAll(() => { overview.dispose(); panel.dispose(); });
 const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lastHtml = () => [...overview.posted].reverse().find((m) => m.type === 'html')?.html ?? '';
 
@@ -89,4 +93,9 @@ test('turning on Settings > Activity bar on the overview redraws the overview at
   panel.send({ type: 'setting', key: 'cards.activityBar', value: false });
   await settle(150);
   expect(lastHtml()).toContain('<div class="fc-bar"></div>');
+});
+
+test('once the views are disposed, this window demands no stream', () => {
+  overview.dispose(); panel.dispose();
+  expect(sessionStreamDemand.demand).toBe(false);
 });
