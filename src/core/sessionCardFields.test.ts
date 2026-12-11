@@ -112,6 +112,11 @@ describe('madeShelf', () => {
       { url: 'https://share.getrush.ai/me/older-notes', atMs: 1_000, label: 'Older notes' },
     ]);
     expect(shelf.artifacts).toEqual(card.artifacts);
+    // Two pages in the shared folder: the HTML page is the share's, the plan stays a page (as madeItems has it).
+    const plan = { ...page, path: `${HOME}/.agents/artifacts/2026-12-04/home-one-page/plan.md`, basename: 'plan.md', title: 'Plan', editedAtMs: 900 };
+    const both = madeShelf(live, { ...card, artifacts: [...card.artifacts, plan, page] });
+    expect(both.shared![0]!.label).toBe('Home, one page');
+    expect(both.artifacts).toEqual([...card.artifacts, plan]);
   });
 });
 
