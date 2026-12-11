@@ -66,6 +66,18 @@ export function artifactFolder(p: string): string {
   return /\/\.agents\/artifacts\/(?:[^/]+\/)*([^/]+)\/[^/]+$/.exec(p)?.[1]?.toLowerCase() ?? '';
 }
 
+/** Which page in each folder under `.agents/artifacts/` a share named for that folder belongs to:
+ *  its HTML page (what a share publishes), else its newest, so one share is one item. */
+export function shareOwners(files: readonly { path: string; editedAtMs?: number }[]): Map<string, string> {
+  const newest = [...files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
+  const owners = new Map<string, string>();
+  for (const f of [...newest.filter((f) => /\.html?$/i.test(f.path)), ...newest]) {
+    const dir = artifactFolder(f.path);
+    if (dir && !owners.has(dir)) owners.set(dir, f.path);
+  }
+  return owners;
+}
+
 /** A shared page's face: a share.getrush.ai page by its slug in words, a Claude artifact as one. */
 export function sharedFace(url: string): { slug: string | null; label: string } {
   const slug = /^https:\/\/share\.getrush\.ai\/[^/]+\/([^/?#]+)/i.exec(url)?.[1] ?? null;
@@ -161,9 +173,7 @@ export function madeItems(m: MadeInput): MadeItem[] {
   const said = m.said.toLowerCase();
   const shares = m.shared.map((s) => ({ ...s, ...sharedFace(s.url), mention: said.includes(s.url.toLowerCase()) }));
   const files = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
-  // One page per share: its folder's HTML page (what a share publishes), else the newest there.
-  const sharer = new Map<string, string>();
-  for (const f of [...files.filter((f) => /\.html?$/i.test(f.path)), ...files]) { const dir = artifactFolder(f.path); if (dir && !sharer.has(dir)) sharer.set(dir, f.path); }
+  const sharer = shareOwners(files);
   const pages = files.map((f): MadeItem => {
     const dir = artifactFolder(f.path);
     const share = sharer.get(dir) === f.path ? shares.find((s) => s.slug && s.slug.toLowerCase() === dir) : undefined;
