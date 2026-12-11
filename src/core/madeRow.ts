@@ -160,8 +160,13 @@ export function madeItems(m: MadeInput): MadeItem[] {
   // A shared link whose slug names a page's own folder (~/.agents/artifacts/<date>/<slug>/) is that page's share.
   const said = m.said.toLowerCase();
   const shares = m.shared.map((s) => ({ ...s, ...sharedFace(s.url), mention: said.includes(s.url.toLowerCase()) }));
-  const pages = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0)).map((f): MadeItem => {
-    const share = shares.find((s) => s.slug && s.slug.toLowerCase() === artifactFolder(f.path));
+  const files = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
+  // One page per share: its folder's HTML page (what a share publishes), else the newest there.
+  const sharer = new Map<string, string>();
+  for (const f of [...files.filter((f) => /\.html?$/i.test(f.path)), ...files]) { const dir = artifactFolder(f.path); if (dir && !sharer.has(dir)) sharer.set(dir, f.path); }
+  const pages = files.map((f): MadeItem => {
+    const dir = artifactFolder(f.path);
+    const share = sharer.get(dir) === f.path ? shares.find((s) => s.slug && s.slug.toLowerCase() === dir) : undefined;
     const atMs = Math.max(f.editedAtMs ?? 0, share?.atMs ?? 0) || undefined;
     return {
       // A page with no title of its own is named as its share is: the share is what opens, and a
