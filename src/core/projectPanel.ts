@@ -769,7 +769,6 @@ export interface SessionMade {
   items?: MadeItem[];
 }
 
-
 export function sessionMade(card: Pick<SessionCardFields, 'artifacts' | 'plan' | 'pullRequests' | 'linearIssue'>): SessionMade {
   const byDir = new Map<string, SessionMade['folders'][number]>();
   const files = [...card.artifacts.map((a) => ({ path: a.path, name: a.basename, title: a.title, display: a.display, uri: a.uri })),
