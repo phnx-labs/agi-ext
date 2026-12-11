@@ -88,7 +88,7 @@ import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
 import { notifyAgentPanelSessionUpdate } from './agentPanel.vscode';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { MADE_CARET, madeItems } from '../core/madeRow';
+import { IMAGE_FILE, MADE_CARET, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -114,7 +114,6 @@ const MADE_OPENED_KEY = 'agents.made.opened';
 const MADE_SINCE_KEY = 'agents.made.since';
 const MADE_OPENED_MAX = 3000;
 const BOARD_VIEW = 'agents.sessions';
-const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const FRESH_MS = 60_000;
 
 type TabId = 'sessions' | 'tickets' | 'prs' | 'lead' | 'settings';

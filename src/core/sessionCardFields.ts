@@ -5,10 +5,9 @@ import { extractPrUrls, type PullRequestRef } from './panel.helpers';
 import type { RemoteSession, RemoteSessionArtifact, RemoteTouchedPr, RemoteTouchedTicket } from './remoteSessions';
 import { prRepo, prVerdict, type RemotePrStatus } from './prStatus';
 import { ticketFace, type TicketFace } from './ticketFaces';
-import { shareOwners, sharedFace } from './madeRow';
+import { IMAGE_FILE, shareOwners, sharedFace } from './madeRow';
 
 /** Image files the session cards preview inline. */
-const THUMB_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
 
 export interface SessionCardFields {
   /** The options `displayPath` formats this session's paths with. */
@@ -56,7 +55,7 @@ export function sessionCardFields(
   const artifacts: SessionCardFields['artifacts'] = renderedPages(live.artifacts).map((artifact) => ({ ...artifact, display: displayPath(artifact.path, pathOptions) }));
   if (opts.previewUri && !opts.remoteDevice) {
     for (const artifact of artifacts) {
-      if (THUMB_EXT.test(artifact.path) && isInside(artifact.path, opts.home)) artifact.uri = opts.previewUri(artifact.path);
+      if (IMAGE_FILE.test(artifact.path) && isInside(artifact.path, opts.home)) artifact.uri = opts.previewUri(artifact.path);
     }
   }
   const fields: SessionCardFields = { pathOptions, artifacts, sessionLocal: !opts.remoteDevice };

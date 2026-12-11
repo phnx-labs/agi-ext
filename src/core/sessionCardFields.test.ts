@@ -117,6 +117,11 @@ describe('madeShelf', () => {
     const both = madeShelf(live, { ...card, artifacts: [...card.artifacts, plan, page] });
     expect(both.shared![0]!.label).toBe('Home, one page');
     expect(both.artifacts).toEqual([...card.artifacts, plan]);
+    // An image there, however new, is a preview and never the share's page.
+    const shot = { ...page, path: `${HOME}/.agents/artifacts/2026-12-04/home-one-page/shot.png`, basename: 'shot.png', title: undefined, editedAtMs: 9_999 };
+    const imaged = madeShelf(live, { ...card, artifacts: [...card.artifacts, shot, plan] });
+    expect(imaged.shared![0]!.label).toBe('Plan');
+    expect(imaged.artifacts).toEqual([...card.artifacts, shot]);
   });
 });
 

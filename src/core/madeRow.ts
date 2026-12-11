@@ -62,14 +62,17 @@ export interface MadeItem {
 const PR_URL = /https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/gi;
 
 /** The folder a page sits in under `.agents/artifacts/`, lowercased: a shared link with that slug is its share. */
-export function artifactFolder(p: string): string {
+function artifactFolder(p: string): string {
   return /\/\.agents\/artifacts\/(?:[^/]+\/)*([^/]+)\/[^/]+$/.exec(p)?.[1]?.toLowerCase() ?? '';
 }
 
+/** A file the cards show as an image preview, never as a page. */
+export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
+
 /** Which page in each folder under `.agents/artifacts/` a share named for that folder belongs to:
- *  its HTML page (what a share publishes), else its newest, so one share is one item. */
+ *  its HTML page (what a share publishes), else its newest; an image is a preview, never one. */
 export function shareOwners(files: readonly { path: string; editedAtMs?: number }[]): Map<string, string> {
-  const newest = [...files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
+  const newest = files.filter((f) => !IMAGE_FILE.test(f.path)).sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
   const owners = new Map<string, string>();
   for (const f of [...newest.filter((f) => /\.html?$/i.test(f.path)), ...newest]) {
     const dir = artifactFolder(f.path);
