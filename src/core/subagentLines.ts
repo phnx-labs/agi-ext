@@ -41,9 +41,9 @@ function reportBody(text: string): string {
 }
 
 /** What one subagent said, newest first, then what it was asked (›). An older agents-cli
- *  without `messages` shows its result excerpt as the one thing it said. */
+ *  without `messages`, or with none it could keep, shows its result excerpt as the one thing it said. */
 function history(x: SubagentLike, now: number): string {
-  const said: SubagentMessage[] = x.messages
+  const said: SubagentMessage[] = x.messages?.length
     ? [...x.messages]
     : x.resultExcerpt ? [{ atMs: x.endedAtMs ?? x.startedAtMs ?? 0, kind: x.status === 'running' ? 'said' : 'report', text: x.resultExcerpt }] : [];
   const rows = said.reverse().map((m) => row(m.kind === 'said' ? '' : m.kind, '·', m.kind === 'report' ? reportBody(m.text) : escapeHtml(m.text), m.atMs, now));

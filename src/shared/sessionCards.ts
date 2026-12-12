@@ -512,9 +512,10 @@ function nodeSig(n) {
   const names = [];
   for (const a of n.attributes) {
     if (a.name === 'class' || a.name === 'id') names.push(a.name + '=' + a.value);
-    // data-fit is the page's own mark that a Made row was fitted; the markup never has it, so
-    // counting it would rebuild the row, and close its open list, on every redraw.
-    else if (a.name.indexOf('data-') === 0 && a.name !== 'data-fit') names.push(a.name);
+    // data-fit (a Made row was fitted) and data-sa-open (a subagent line is open) are the page's
+    // own marks; the markup never has them, so counting one would rebuild its node, closing an
+    // open list or dropping the keyboard's focus, on every redraw.
+    else if (a.name.indexOf('data-') === 0 && a.name !== 'data-fit' && a.name !== 'data-sa-open') names.push(a.name);
   }
   const summary = n.nodeName === 'DETAILS' && n.firstElementChild && n.firstElementChild.nodeName === 'SUMMARY' ? '|' + n.firstElementChild.textContent : '';
   return n.nodeName + '|' + names.sort().join(',') + summary;

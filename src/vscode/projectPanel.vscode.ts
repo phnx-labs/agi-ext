@@ -1953,12 +1953,12 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
      said (.fc-sah, rows like the history's), a second folds it (approved prototype, 2026-12-12). */
   .fc-subs { display: grid; gap: 3px; margin-top: 3px; } .fc-subs:empty { display: none; }
   .fc-sal { display: grid; grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; align-items: center; font-size: 11.5px; line-height: 1.35; border-radius: 4px; color: var(--r-text); }
-  .fc-sal[role=button] { cursor: pointer; } .fc-sal:hover, .fc-sa.open > .fc-sal { background: var(--r-glass-hover); }
+  .fc-sal[role=button] { cursor: pointer; } .fc-sal:hover, .fc-sa[data-sa-open] > .fc-sal { background: var(--r-glass-hover); }
   .fc-sal .pill.solo { padding: 0; justify-self: center; } .fc-sal .pill i { width: 7px; height: 7px; }
   .fc-sal .pill i::after { display: none; }
   .fc-sal .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fc-sal .ag { text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; }
-  .fc-sah { display: none; list-style: none; margin: 2px 0 3px; padding: 0 0 0 16px; gap: 3px; } .fc-sa.open > .fc-sah { display: grid; }
+  .fc-sah { display: none; list-style: none; margin: 2px 0 3px; padding: 0 0 0 16px; gap: 3px; } .fc-sa[data-sa-open] > .fc-sah { display: grid; }
   .fc-sah li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; border-radius: 4px; font-size: 11.5px; line-height: 1.35; color: var(--r-text-2); }
   .fc-sah li .fc-at { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .fc-sah li.whole .fc-at { display: block; } .fc-sah li.more { cursor: pointer; } .fc-sah li:hover { background: var(--r-glass-hover); }
@@ -2798,13 +2798,13 @@ ${MADE_SCRIPT}
     if (box) box.scrollTop = top;
   }
   // A subagent line opens what it said in place and a second click folds it; which ones are open is
-  // the page's, keyed by the subagent's id, and goes back on after every redraw (a redraw rebuilds
-  // a line whose class changed, as the +N list's open state was lost before 0.9.508).
+  // the page's, keyed by the subagent's id, marked data-sa-open (which nodeSig ignores, so a redraw
+  // keeps the node and its focus) and put back after every redraw, whose patch drops the mark.
   const subOpen = new Set();
   function syncSubagents() {
     for (const sa of main.querySelectorAll('.front-pin .fc-sa')) {
       const on = subOpen.has(sa.dataset.sa);
-      sa.classList.toggle('open', on);
+      sa.toggleAttribute('data-sa-open', on);
       if (sa.firstElementChild?.hasAttribute('role')) sa.firstElementChild.setAttribute('aria-expanded', String(on));
     }
   }
@@ -3817,7 +3817,7 @@ ${MADE_SCRIPT}
     const row = e.target.closest('.front-pin :is(.fc-act, .fc-sah) li.more');
     if (row) { if (!String(window.getSelection?.() ?? '')) toggleStep(row); return; }
     const subLine = e.target.closest('.front-pin .fc-sal[role=button]');
-    if (subLine) { toggleSubagent(subLine.parentElement); return; }
+    if (subLine) { if (!String(window.getSelection?.() ?? '')) toggleSubagent(subLine.parentElement); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.

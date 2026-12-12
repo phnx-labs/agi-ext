@@ -383,7 +383,7 @@ in the same PR. Never loosen a guarding test to get a change through.
    option A). Nothing opens on hover; a click opens what it said newest first, its report's first
    sentence bold, then what it was asked (›); a second click folds it, and the page keeps it open
    through every redraw, keyed by the subagent's id (`renderSubagents`, `src/core/subagentLines.ts`;
-   `subOpen` in the page script). Guards: `subagentLines.test.ts`,
+   `subOpen` and `data-sa-open`, which `nodeSig` ignores, in the page script). Guards: `subagentLines.test.ts`,
    `projectPanel.subagentsScript.test.ts`.
 
 - **Glance, then detail, with nothing moving.** A card always shows the same preview: the

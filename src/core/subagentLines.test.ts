@@ -31,7 +31,7 @@ test('each line is the cards’ dot, its description and an age of at most three
   expect(lines.map((l) => l.textContent)).toEqual(['Monitoring grid3 scrape completion32m', 'Review PR 3086m', 'Search zion histories2m']);
   // The details are the line's hover, and nothing is drawn open.
   expect(lines[1]!.getAttribute('title')).toContain('code-reviewer · Done');
-  expect(d.querySelectorAll('.fc-sa.open').length).toBe(0);
+  expect(d.querySelectorAll('.fc-sa[data-sa-open]').length).toBe(0);
 });
 
 test('opened, it reads what it said newest first with the report’s first sentence bold, then what it was asked', () => {
@@ -49,6 +49,9 @@ test('an older agents-cli without messages shows its result, then what it was as
   const { messages: _, ...old } = done;
   const d = dom(renderSubagents([{ ...old, resultExcerpt: 'All green.' }], TURN, NOW));
   expect([...d.querySelectorAll('.fc-sah li .fc-at')].map((x) => x.textContent)).toEqual(['All green.', 'Review PR #308.']);
+  // A newer agents-cli whose messages were all dropped reads the same way.
+  const none = dom(renderSubagents([{ ...old, messages: [], resultExcerpt: 'All green.' }], TURN, NOW));
+  expect([...none.querySelectorAll('.fc-sah li .fc-at')].map((x) => x.textContent)).toEqual(['All green.', 'Review PR #308.']);
   const bare = dom(renderSubagents([failed], TURN, NOW));
   expect(bare.querySelector('.fc-sah')).toBeNull();
   expect(bare.querySelector('.fc-sal')!.hasAttribute('role')).toBe(false);
