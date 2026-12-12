@@ -31,8 +31,11 @@ export interface PrFact {
 export type ReadState = 'new' | 'changed' | 'seen';
 
 export interface MadeItem {
-  /** A PR, a page or doc it wrote, or a shared page its replies link (share.getrush.ai, a Claude artifact). */
-  kind: 'pr' | 'page' | 'share';
+  /** A PR, a page or doc it wrote, a shared page its replies link (share.getrush.ai, a Claude
+   *  artifact), or a picture, video or PDF it produced (agents-cli `artifacts` with that kind). */
+  kind: 'pr' | 'page' | 'share' | 'file';
+  /** A file's webview preview: an image or a video's first frame; absent for a remote session's file. */
+  uri?: string;
   /** The PR's URL (lowercased) or the file's path: what "opened" is remembered by. */
   key: string;
   label: string;
@@ -68,6 +71,10 @@ function artifactFolder(p: string): string {
 
 /** A file the cards show as an image preview, never as a page. */
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
+/** A video: its row shows its first frame. */
+export const VIDEO_FILE = /\.(mp4|mov|webm|m4v)$/i;
+/** What it produced that a person views rather than reads as a page: pictures, videos and PDFs. */
+const MEDIA_FILE = /\.(png|jpe?g|gif|webp|svg|avif|heic|mp4|mov|webm|m4v|pdf)$/i;
 
 /** Which page in each folder under `.agents/artifacts/` a share named for that folder belongs to:
  *  its HTML page (what a share publishes), else its newest; an image is a preview, never one. */
@@ -122,8 +129,8 @@ export interface MadeInput {
   /** The row's `prFacts`: each PR's status, commits and last change as agents-cli read it. */
   facts: readonly RemotePrFact[];
   touched: { url: string; number: number; repo?: string; action: string }[];
-  /** Pages and docs; images are the card's previews, never chips. */
-  files: { path: string; name: string; title?: string; editedAtMs?: number }[];
+  /** Pages, docs, pictures, videos and PDFs it produced; `uri` is a local file's preview. */
+  files: { path: string; name: string; title?: string; editedAtMs?: number; uri?: string }[];
   /** Its latest words: the reply, the newest step and the recap. */
   said: string;
   /** Every shared page its replies linked, newest first (agents-cli `sharedLinks`). */
@@ -175,7 +182,13 @@ export function madeItems(m: MadeInput): MadeItem[] {
   // A shared link whose slug names a page's own folder (~/.agents/artifacts/<date>/<slug>/) is that page's share.
   const said = m.said.toLowerCase();
   const shares = m.shared.map((s) => ({ ...s, ...sharedFace(s.url), mention: said.includes(s.url.toLowerCase()) }));
-  const files = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
+  const all = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
+  const files = all.filter((f) => !MEDIA_FILE.test(f.path));
+  // Pictures, videos and PDFs it produced: one row each, the picture or first frame in it.
+  const media = all.filter((f) => MEDIA_FILE.test(f.path)).map((f): MadeItem => ({
+    kind: 'file', key: f.path, path: f.path, label: f.title || f.name, created: true, tip: f.path, mention: false,
+    atMs: f.editedAtMs, read: readState(f.editedAtMs, m.opened(f.path), m.since), ...(f.uri ? { uri: f.uri } : {}),
+  }));
   const sharer = shareOwners(files);
   const pages = files.map((f): MadeItem => {
     const dir = artifactFolder(f.path);
@@ -197,37 +210,68 @@ export function madeItems(m: MadeInput): MadeItem[] {
   // Shared pages first, the newest share leading (owner, 2026-12-04: "the most recent ones
   // shown in the beginning"); then PRs its latest reply names, the other PRs, and its pages.
   const shared = [...linked, ...pages.filter((p) => p.share)].sort((a, b) => (b.atMs ?? 0) - (a.atMs ?? 0));
-  return [...shared, ...prItems.filter((i) => i.mention), ...prItems.filter((i) => !i.mention), ...pages.filter((p) => !p.share)];
+  return [...shared, ...prItems.filter((i) => i.mention), ...prItems.filter((i) => !i.mention), ...pages.filter((p) => !p.share), ...media];
 }
 
 const GITHUB = serviceMark('github', 'ic mark');
 const DOC = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>';
 /** The ▾ after a +N; the page script draws the row's overflow chip with it too. */
 export const MADE_CARET = '<svg class="car" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>';
+/** A product's name in a list's words. */
+const productWords = (app: MadeApp) => PRODUCT_WORDS[app] ?? app;
 const READ_WORD: Record<ReadState, string> = { new: 'Never opened', changed: 'Changed since you opened it', seen: '' };
 
 /** "1 commit", "4 commits". */
 const commitWords = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
 
-/** The app a Made item lives in; each is one chip on the row, in this order (the approved prototype of 2026-12-07). */
-export type MadeApp = 'shared' | 'pr' | 'page';
-/** Each app's heading in a list; a ticket chip moved into the row's overflow is headed Tickets. */
-const MADE_APP_WORDS: Record<MadeApp | 'ticket', string> = { shared: 'Shared pages', pr: 'Pull requests', page: 'Pages and docs', ticket: 'Tickets' };
+/** Where a Made item lives: one chip per product, never per kind of thing (owner, 2026-12-11
+ *  8:35 PM: "Linear stuff should not be grouped together with the GitHub stuff … grouped with
+ *  respect to a product"). A link's product is its site, so a new one needs no code; pages it wrote
+ *  and their Rush shares are Pages, and pictures, videos and PDFs on disk are Files. */
+export type MadeApp = string;
+/** The words for the products this extension knows; any other site is named by its host. */
+const PRODUCT_WORDS: Record<string, string> = { github: 'Pull requests', pages: 'Pages', files: 'Files', 'claude.ai': 'Claude', 'linear.app': 'Linear', 'gitlab.com': 'GitLab', 'docs.google.com/document': 'Google Docs', 'docs.google.com/spreadsheets': 'Google Sheets', 'docs.google.com/presentation': 'Google Slides' };
 
-/** One app's items, its lead first: what its latest reply names, then `madeItems`' own order. */
-export interface MadeGroup { app: MadeApp; items: MadeItem[] }
-
-export function madeGroups(items: readonly MadeItem[]): MadeGroup[] {
-  const appOf = (i: MadeItem): MadeApp => (i.kind === 'pr' ? 'pr' : i.kind === 'share' || i.share ? 'shared' : 'page');
-  return (['shared', 'pr', 'page'] as const).map((app) => {
-    const all = items.filter((i) => appOf(i) === app);
-    return { app, items: [...all.filter((i) => i.mention), ...all.filter((i) => !i.mention)] };
-  }).filter((g) => g.items.length);
+/** A link's product: its host, with Google's editors told apart by their first path part. */
+function siteOf(url: string): string {
+  const u = /^https?:\/\/(?:www\.)?([^/?#]+)(\/[^/?#]*)?/i.exec(url);
+  if (!u) return url;
+  const host = u[1]!.toLowerCase();
+  return host === 'docs.google.com' && u[2] ? `${host}${u[2].toLowerCase()}` : host;
 }
 
-const iconOf = (i: MadeItem) => (i.kind === 'pr' ? GITHUB : i.kind === 'share' || i.share ? siteMark((i.url ?? i.share)!, 'ic mark') : DOC);
+export function productOf(i: MadeItem): MadeApp {
+  if (i.kind === 'pr') return 'github';
+  if (i.kind === 'file') return 'files';
+  if (i.kind === 'page') return 'pages';
+  const site = siteOf(i.url!);
+  return site === 'share.getrush.ai' ? 'pages' : site;
+}
+
+/** One product's items, its lead first: what its latest reply names, then `madeItems`' own order. */
+export interface MadeGroup { app: MadeApp; items: MadeItem[] }
+
+/** The products in the order their first item comes in `madeItems`: shares, PRs, pages, files. */
+export function madeGroups(items: readonly MadeItem[]): MadeGroup[] {
+  const order: MadeApp[] = [];
+  for (const i of items) { const p = productOf(i); if (!order.includes(p)) order.push(p); }
+  return order.map((app) => {
+    const all = items.filter((i) => productOf(i) === app);
+    return { app, items: [...all.filter((i) => i.mention), ...all.filter((i) => !i.mention)] };
+  });
+}
+
+const FILM = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M7 6v4l3.2-2z" fill="currentColor" stroke="none"/></svg>';
+/** A file's face: its own picture or first frame when this machine can show it, else a glyph. */
+function fileFace(i: MadeItem): string {
+  if (i.uri && IMAGE_FILE.test(i.key)) return `<img class="pv" src="${escapeHtml(i.uri)}" alt="" loading="lazy">`;
+  if (i.uri && VIDEO_FILE.test(i.key)) return `<video class="pv" src="${escapeHtml(i.uri)}#t=0.1" preload="metadata" muted aria-hidden="true"></video><i class="play" aria-hidden="true"></i>`;
+  return VIDEO_FILE.test(i.key) ? FILM : DOC;
+}
+
+const iconOf = (i: MadeItem) => (i.kind === 'pr' ? GITHUB : i.kind === 'file' ? fileFace(i) : i.kind === 'share' || i.share ? siteMark((i.url ?? i.share)!, 'ic mark') : DOC);
 /** What opens it: a link (a PR, a shared page, a page's own share) or a page on its session's machine. */
-const openAttrs = (i: MadeItem) => `${i.kind === 'page' && !i.share ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml((i.url ?? i.share)!)}"`} data-made-key="${escapeHtml(i.key)}"`;
+const openAttrs = (i: MadeItem) => `${(i.kind === 'page' && !i.share) || i.kind === 'file' ? `data-artifact="${escapeHtml(i.path!)}"` : `data-url="${escapeHtml((i.url ?? i.share)!)}"`} data-made-key="${escapeHtml(i.key)}"`;
 const tipOf = (i: MadeItem, now: number) => {
   const when = i.atMs ? ageWords(i.atMs, now) : '';
   return [i.tip, READ_WORD[i.read], i.read === 'changed' && when ? `Changed ${when} ago` : '', i.mention ? 'Named in its latest reply' : ''].filter(Boolean).join('\n');
@@ -248,14 +292,12 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   const word = (i: MadeItem) => (i.word ? `<span class="mw${i.tone ? ` pr-${i.tone}` : ''}">${escapeHtml(i.word)}</span>` : '');
   const dot = (i: MadeItem) => (i.word && !i.merge ? `<i class="pd pd-${look(i.word)}" title="${escapeHtml(i.word)}" role="img" aria-label="${escapeHtml(i.word)}"></i>` : '');
   const body = `<a class="mgo r-${lead.read}" href="#" ${openAttrs(lead)} title="${escapeHtml(tipOf(lead, now))}">${icon(lead)}${label(lead)}${dot(lead)}</a>`;
-  // After the title, one line of facts: what it did to a PR it only touched, the PR's word,
-  // its commits and how long since it changed (`Ready · 4 commits · 23h`); a closed PR is its word.
+  // After the title, one line of facts: what it did to a PR it only touched, the PR's word and how
+  // long since it changed (`Ready · 23h`); its commits are on the hover, so the title keeps the room
+  // (owner, 2026-12-11 8:49 PM: "think for any other such issues where you might be taking too much space").
   const facts = (i: MadeItem) => {
     const age = i.atMs ? `<span class="mra">${escapeHtml(ageWords(i.atMs, now))}</span>` : '';
-    const parts = [
-      i.action ? `<span class="mact">${escapeHtml(i.action)}</span>` : '', word(i),
-      ...(i.word === 'Closed' ? [] : [i.commits ? `<span class="mcm">${commitWords(i.commits)}</span>` : '', age]),
-    ].filter(Boolean);
+    const parts = [i.action ? `<span class="mact">${escapeHtml(i.action)}</span>` : '', word(i), i.word === 'Closed' ? '' : age].filter(Boolean);
     return parts.length ? `<span class="mf">${parts.join('<span class="msep">·</span>')}</span>` : '';
   };
   const row = (i: MadeItem) => {
@@ -267,10 +309,10 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   const rows = [...g.items.filter((i) => i.created), ...g.items.filter((i) => !i.created)].map(row).join('');
   const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}>${rows}</div>`;
   const more = rest.length
-    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${MADE_APP_WORDS[g.app].toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${MADE_APP_WORDS[g.app].toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
+    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${productWords(g.app).toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${productWords(g.app).toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
     : menu(true);
-  // When the row is short of room, whole chips move into its one trailing +N ▾: the ticket and
-  // pages first, shared pages next, a PR chip last (fitStrip in the page script).
-  const fold = ` data-fold="${g.app === 'page' ? 1 : g.app === 'shared' ? 2 : 3}"`;
-  return `<span class="chip mi mg ${g.app}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
+  // When the row is short of room, whole chips move into its one trailing +N ▾: files and pages
+  // first, other products next, PRs last (fitStrip in the page script).
+  const fold = ` data-fold="${g.app === 'files' || g.app === 'pages' ? 1 : g.app === 'github' ? 3 : 2}"`;
+  return `<span class="chip mi mg" data-app="${escapeHtml(g.app)}" title="${escapeHtml(productWords(g.app))}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }

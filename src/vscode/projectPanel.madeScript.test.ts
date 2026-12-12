@@ -47,7 +47,7 @@ new Function('window', 'document', 'acquireVsCodeApi', 'CSS', 'IntersectionObser
 const deliver = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data }));
 const $ = (sel: string) => main.querySelector(sel) as unknown as HTMLElement;
 const $$ = (sel: string) => [...main.querySelectorAll(sel)] as unknown as HTMLElement[];
-const list = (id: string) => $(`.card[data-session="${id}"] .chip.mi.shared .mmore`) as unknown as HTMLDetailsElement;
+const list = (id: string) => $(`.card[data-session="${id}"] .chip.mi[data-app="pages"] .mmore`) as unknown as HTMLDetailsElement;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const openList = async (id: string) => { (list(id).querySelector('summary') as unknown as HTMLElement).click(); await settle(); };
 
@@ -55,7 +55,7 @@ deliver({ type: 'tab', tab: 'sessions' });
 deliver({ type: 'html', tab: 'sessions', html: draw() });
 
 test('a non-board Sessions card draws one chip per app with its +2 list closed', () => {
-  expect($$('.card[data-session] .chip.mi.shared .mmore > summary').map((s) => s.textContent)).toEqual(['+2', '+2']);
+  expect($$('.card[data-session] .chip.mi[data-app="pages"] .mmore > summary').map((s) => s.textContent)).toEqual(['+2', '+2']);
   expect($$('.mmore[open]')).toHaveLength(0);
 });
 
@@ -85,7 +85,7 @@ test('a click inside the list that misses a row, or on the chip\'s border, reach
     expect(list('a').open).toBe(true);
   }
   sent.length = 0;
-  $('.card[data-session="a"] .chip.mi.shared').dispatchEvent(new window.MouseEvent('click', { bubbles: true }) as unknown as Event);
+  $('.card[data-session="a"] .chip.mi[data-app="pages"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }) as unknown as Event);
   expect(sent).toEqual([]);
   expect($$('.card.sel')).toHaveLength(0);
 });
@@ -133,7 +133,7 @@ const sizeStrip = (strip: HTMLElement, width: number) => {
 };
 const mover = (strip: HTMLElement) => strip.querySelector(':scope > .mover') as unknown as HTMLElement;
 const moverList = (strip: HTMLElement) => mover(strip).querySelector('.mmore') as unknown as HTMLDetailsElement;
-const menuOf = (strip: HTMLElement) => ([...mover(strip).querySelectorAll('.mmenu > *')] as unknown as HTMLElement[])
+const menuOf = (strip: HTMLElement) => ([...mover(strip).querySelectorAll('.mmenu > :not(hr)')] as unknown as HTMLElement[])
   .map((n) => n.querySelector('.mrt')!.textContent ?? '');
 // Every chip left in the row shows words, never a bare icon.
 const noBareIcon = (strip: HTMLElement) => expect(shown(strip).filter((c) => !drawnText(c).trim())).toEqual([]);
@@ -162,11 +162,14 @@ test('chips that do not fit move whole into one +N ▾ whose list is one row eac
   redraw();
   const strip = fullStrip();
   expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
-  expect(shown(strip).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mover']);
-  expect(drawnText(mover(strip))).toBe('+4 more');
-  expect(menuOf(strip)).toEqual(['#7219 Sixtyfour: finish its setup', '#243', 'PHNX-4705', 'Release notes']);
+  expect(shown(strip).map((c) => c.dataset.app ?? c.className)).toEqual(['pages', 'chip mi mover']);
+  // Release notes is a page, so it rides the Pages chip with the shares (owner, 2026-12-11: one chip per product).
+  expect(drawnText(mover(strip))).toBe('+3 more');
+  expect(menuOf(strip)).toEqual(['#7219 Sixtyfour: finish its setup', '#243', 'PHNX-4705']);
+  // Each product's rows stay together, a hairline between products and no heading (owner, 2026-12-11 8:35 PM).
+  expect(([...mover(strip).querySelectorAll('.mmenu > *')] as unknown as HTMLElement[]).map((n) => n.tagName === 'HR' ? '—' : 'row')).toEqual(['row', 'row', '—', 'row']);
   // What this session made stays bold in the list too.
-  expect(([...mover(strip).querySelectorAll('.mrow.mine')] as unknown as HTMLElement[]).map((r) => r.querySelector('.mrt')!.textContent)).toEqual(['#7219 Sixtyfour: finish its setup', '#243', 'Release notes']);
+  expect(([...mover(strip).querySelectorAll('.mrow.mine')] as unknown as HTMLElement[]).map((r) => r.querySelector('.mrt')!.textContent)).toEqual(['#7219 Sixtyfour: finish its setup', '#243']);
   // A PR's word keeps its color in the list.
   expect((mover(strip).querySelector('.mrow .mw.pr-bad') as unknown as HTMLElement).textContent).toBe('Conflicts');
   noBareIcon(strip);
@@ -175,7 +178,7 @@ test('chips that do not fit move whole into one +N ▾ whose list is one row eac
 test('with room for everything there is no +N ▾ and every chip stays in the row', () => {
   sizeStrip(fullStrip(), 2000);
   redraw();
-  expect(shown(fullStrip()).map((c) => c.className)).toEqual(['chip mi mg shared', 'chip mi mg pr', 'chip', 'chip mi mg page']);
+  expect(shown(fullStrip()).map((c) => c.dataset.app ?? c.className)).toEqual(['pages', 'github', 'chip']);
   noBareIcon(fullStrip());
   sizeStrip(fullStrip(), 180);
   redraw();
@@ -251,15 +254,15 @@ test('a PR list shows what this session opened first, bold with its facts, then 
   });
   sizeStrip($('.cstrip'), 2000);
   deliver({ type: 'html', tab: 'sessions', html: renderSessions([row('p', 0, { lastResponse: `Update ${++tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: factsMade }) });
-  const chip = $('.card[data-session="p"] .chip.mi.pr');
+  const chip = $('.card[data-session="p"] .chip.mi[data-app="github"]');
   (chip.querySelector('.mmore > summary') as unknown as HTMLElement).click();
   await settle();
   const lines = ([...chip.querySelectorAll('.mmenu > *')] as unknown as HTMLElement[]).map((n) =>
     `${n.classList.contains('mine') ? 'bold' : 'muted'} | ${n.querySelector('.mrt')!.textContent} | ${n.querySelector('.mf')!.textContent}`);
   expect(lines).toEqual([
-    'bold | #580 The stop judge also judges the goal | Ready·1 commit·23h',
-    'bold | #574 A turn’s verdict survives a resume | Merged·3 commits·2h',
-    'muted | #248 Goal chip needs agents-cli 1.23.72 | reviewed·Merged·1 commit·9h',
+    'bold | #580 The stop judge also judges the goal | Ready·23h',
+    'bold | #574 A turn’s verdict survives a resume | Merged·2h',
+    'muted | #248 Goal chip needs agents-cli 1.23.72 | reviewed·Merged·9h',
   ]);
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
 });

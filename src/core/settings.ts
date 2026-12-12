@@ -191,6 +191,10 @@ export interface CardSettings {
   answerUndo: 'off' | 'five';
   /** What the pinned card's Made row draws: one row of chips, or preview tiles. */
   made: 'chips' | 'previews';
+  /** What the overview's history lists: the agent's posts for you (every step when it has none), or every step. */
+  history: 'posts' | 'all';
+  /** Where the overview draws: its own view in the right sidebar, or on top of the session list. */
+  overview: 'right' | 'top';
   description: boolean;
   chips: boolean;
   /** Images you attached and images the agent made, three at most. */
@@ -224,7 +228,7 @@ export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'preview
 export const LIST_PARTS = ['favorites', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
-  asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips',
+  asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips', history: 'posts', overview: 'right',
   description: true, chips: true, previews: true, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
   command: false, activity: true, activityBar: false, favorites: true, finishedGroups: false,
 };
@@ -240,6 +244,8 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     click: v?.click === 'show' ? 'show' : d.click,
     answerUndo: v?.answerUndo === 'five' ? 'five' : d.answerUndo,
     made: v?.made === 'previews' ? 'previews' : d.made,
+    history: v?.history === 'all' ? 'all' : d.history,
+    overview: v?.overview === 'top' ? 'top' : d.overview,
     description: part('description'), chips: part('chips'), previews: part('previews'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
     command: part('command'), activity: part('activity'), activityBar: part('activityBar'),
     favorites: part('favorites'), finishedGroups: part('finishedGroups'),

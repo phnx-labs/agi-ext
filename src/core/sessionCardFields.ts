@@ -5,7 +5,7 @@ import { extractPrUrls, type PullRequestRef } from './panel.helpers';
 import type { RemoteSession, RemoteSessionArtifact, RemoteTouchedPr, RemoteTouchedTicket } from './remoteSessions';
 import { prRepo, prVerdict, type RemotePrStatus } from './prStatus';
 import { ticketFace, type TicketFace } from './ticketFaces';
-import { IMAGE_FILE, shareOwners, sharedFace } from './madeRow';
+import { IMAGE_FILE, VIDEO_FILE, shareOwners, sharedFace } from './madeRow';
 
 export interface SessionCardFields {
   /** The options `displayPath` formats this session's paths with. */
@@ -53,7 +53,7 @@ export function sessionCardFields(
   const artifacts: SessionCardFields['artifacts'] = renderedPages(live.artifacts).map((artifact) => ({ ...artifact, display: displayPath(artifact.path, pathOptions) }));
   if (opts.previewUri && !opts.remoteDevice) {
     for (const artifact of artifacts) {
-      if (IMAGE_FILE.test(artifact.path) && isInside(artifact.path, opts.home)) artifact.uri = opts.previewUri(artifact.path);
+      if ((IMAGE_FILE.test(artifact.path) || VIDEO_FILE.test(artifact.path)) && isInside(artifact.path, opts.home)) artifact.uri = opts.previewUri(artifact.path);
     }
   }
   const fields: SessionCardFields = { pathOptions, artifacts, sessionLocal: !opts.remoteDevice };

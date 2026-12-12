@@ -170,13 +170,11 @@ test('an ended card is its title, age and words: no pill, no ☆, how long it ra
   expect(html).not.toContain('data-favlogo="gone"')
   // A click opens it in place: ▶ Resume and how long it ran (owner video, 2026-11-07 3:11 AM).
   expect(html).toContain('<div class="ended-x"><button class="rsm" data-act="resume">')
+  // Nothing made and only the machine to say: no last row (the age's hover names the machine), so ▶
+  // sits on the title row beside ⧉ (owner, 2026-12-11 8:49 PM: "too much padding"); no ⋯.
   const top = html.slice(html.indexOf('class="top"'), html.indexOf('</div>', html.indexOf('class="top"')))
-  expect(top).not.toContain('class="acts"')
-  // ▶ sits on the last row before the machine; a listed card has no ⋯.
-  const acts = html.slice(html.indexOf('<span class="acts">'), html.indexOf('class="hst"'))
-  expect(acts).toContain('data-act="resume"')
-  expect(acts).not.toContain('class="cmore')
-  expect(html.indexOf('<span class="acts">')).toBeGreaterThan(html.indexOf('class="cbot"'))
+  expect(top).toContain('data-act="resume"')
+  expect(html).not.toContain('class="cbot"')
   expect(html).not.toContain('class="cmore')
   // A favorite that ended keeps ★ so it can be unstarred.
   expect(card(['gone'])).toContain('data-favlogo="gone" aria-pressed="true"')

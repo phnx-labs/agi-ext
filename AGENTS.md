@@ -187,6 +187,13 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   (`setProjectSessionsVisible(…, 'board')`). When the viewer opened each PR and page from a
   Made row lives in `globalState` (`agents.made.opened`, newest 3000), with the first run's
   time as the line before which nothing counts as new (`agents.made.since`).
+- Settings > Overview places the overview "In the right sidebar" (default) or "At the top of the
+  AGI panel": then the front tab's card is pinned above the session list, hugging its content
+  with its timeline capped, and the context key `agents.overviewTop` hides the sidebar view
+  (`syncOverviewPlace`; owner, 2026-12-11 8:22 PM: "easy to bring this preview back to the top").
+  The view switches (Minimal, Compact, Default, Extended as icons, then Groups) end the first
+  group's header row (`quickSwitches`); ⇅ stays in the title bar. A listed card never spends a
+  row on its machine alone: the age's hover names it (owner, 2026-12-11 8:49 PM).
 - The overview is the right sidebar's one view (`agentsPanel.terminal`, named Overview; owner,
   2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"): a third
   `ProjectView` (kind `overview`) drawing `renderOverview`, the front tab's card at the sidebar's
@@ -367,7 +374,11 @@ in the same PR. Never loosen a guarding test to get a change through.
   working or waiting on its own work, a plain card when idle or ready for review; owner video,
   2026-10-22 8:50 AM; a question's wait ticks where the age sits), where it runs and its age,
   the question or the agent's latest words in two lines, previews of images, and one row of
-  chips, one per app with that service's own mark. Settings > A card shows turns each
+  chips, one per product with that product's own mark: GitHub PRs, Pages (pages it wrote and their
+  share.getrush.ai shares), Files (pictures, videos and PDFs it produced, each its own picture or
+  first frame with ▶), then any other site by its host (claude.ai, Linear, GitLab, Google Docs);
+  `productOf`, `src/core/madeRow.ts`, never per kind (owner, 2026-12-11 8:35 PM). `+N more ▾`
+  keeps each product's rows together with a hairline between products and no headings. Settings > A card shows turns each
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
@@ -433,13 +444,20 @@ in the same PR. Never loosen a guarding test to get a change through.
   item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`; the row
   carries what is left and what was shown, not a done count, so there is no bar), and while it
   asks the question and its answers under it; Claude's recap in two lines, its age on hover
-  (owner, 2026-11-27 9:46 AM); one timeline, newest first, in a box that scrolls
-  (`activityTimeline`): your messages (›), the agent's words and posts (·), an important post bold
-  with ★, an ask (?) and, once you wrote after it, the same ask struck through with "you replied";
-  then what it is doing now (picked by `sessionStateOf`, never an ask): its latest words and the
-  tool it runs while it works (whatever Settings > Command says for listed cards), else its latest
-  words; what it made as a listed card's
-  Made row with no label (one chip per app and `+N more ▾`, fitted by `fitStrip`; owner,
+  (owner, 2026-11-27 9:46 AM), or for a harness with no recap (Codex, OpenCode, Antigravity) what
+  you asked it (`askedBlock`); the images you pasted, newest four as thumbnails then `+N ▾`
+  listing each with the words sent beside it (`yourImages`); then one timeline, newest first, in a box that scrolls (`activityTimeline`):
+  each row one line, its mark (› yours, · the agent's, ★ important, ? an ask, struck through with
+  "you replied" once you wrote after it), the words, and an age of at most three characters on
+  the right shown on hover in a slot that is always kept, its clock on the age's hover; no clock
+  column and no day headings (owner, 2026-12-11 8:08 PM: "don't put time like this"). Settings >
+  History is "Its posts" by default, its `agents feed post`s and asks only, every step when it
+  has posted nothing; "Everything" shows every step, and "N steps ▾" / "Its posts ▴" flip the
+  setting (owner, 2026-12-11 6:34 PM); then what it is doing now (picked by `sessionStateOf`,
+  never an ask): its latest words and the tool it runs while it works (whatever Settings >
+  Command says for listed cards), else its latest words, with "N steps ▾" at its end when steps
+  are hidden. What it made as a listed card's
+  Made row with no label (one chip per product and `+N more ▾`, fitted by `fitStrip`; owner,
   2026-12-07: "we don't have to waste space by saying
   made"), or the sidebar's tiles under Settings > What it made > Previews; and a reply box at the
   bottom. It follows the front tab and nothing else: no ‹ › and no place among

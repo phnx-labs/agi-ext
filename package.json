@@ -117,7 +117,8 @@
         {
           "type": "webview",
           "id": "agentsPanel.terminal",
-          "name": "Overview"
+          "name": "Overview",
+          "when": "!agents.overviewTop"
         }
       ],
       "agentsProject": [

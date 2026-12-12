@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { madeChip, madeGroups, madeItems, prMentions, readState, sharedFace, type MadeInput, type PrFact } from './madeRow';
+import { madeChip, madeGroups, productOf, madeItems, prMentions, readState, sharedFace, type MadeInput, type PrFact } from './madeRow';
 import { LINK_ICON, SERVICE_SPRITE, siteMark } from '../shared/sessionCards';
 import { mergeRing, prFacts, parsePrs } from './projectPanel';
 import type { RemotePrFact } from './remoteSessions';
@@ -84,18 +84,20 @@ test('the row’s prFacts give each PR its word, commits and last change; a crea
 test('a PR menu is one row per PR, no headings: what this session opened first, bold with its facts, then what it touched, by the action', () => {
   const [pr] = madeGroups(factRow());
   const html = madeChip(pr!, NOW, (m) => mergeRing(m, 'squash'));
-  expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
+  expect(html).toStartWith('<span class="chip mi mg" data-app="github" title="Pull requests" data-fold="3">');
   const menu = html.slice(html.indexOf('<div class="mmenu"'));
   expect(menu).not.toContain('mhd');
   const touched = menu.indexOf('<a class="mrow r-new tch"');
   expect(menu.lastIndexOf(' mine"')).toBeLessThan(touched);
   expect(touched).toBeGreaterThan(-1);
   expect(menu).toContain('<a class="mrow r-new mine" href="#" role="menuitem" data-url="https://github.com/o/r/pull/580"');
-  expect(menu).toContain('<span class="mrt"><span class="mnum">#580</span> The stop judge also judges the goal</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mcm">1 commit</span><span class="msep">·</span><span class="mra">23h</span></span>');
-  expect(menu).toContain('<span class="mf"><span class="mw pr-merged">Merged</span><span class="msep">·</span><span class="mcm">3 commits</span><span class="msep">·</span><span class="mra">2h</span></span>');
+  expect(menu).toContain('<span class="mrt"><span class="mnum">#580</span> The stop judge also judges the goal</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mra">23h</span></span>');
+  // Its commits are on the hover, so the title keeps the room (owner, 2026-12-11 8:49 PM).
+  expect(menu).not.toContain('class="mcm"');
+  expect(menu).toContain('<span class="mf"><span class="mw pr-merged">Merged</span><span class="msep">·</span><span class="mra">2h</span></span>');
   // The touched row is muted and leads with what this session did to it.
   expect(menu.slice(touched)).toContain('<a class="mrow r-new tch"');
-  expect(menu.slice(touched)).toContain('<span class="mf"><span class="mact">reviewed</span><span class="msep">·</span><span class="mw pr-bad">Conflicts</span><span class="msep">·</span><span class="mcm">6 commits</span><span class="msep">·</span><span class="mra">9h</span></span>');
+  expect(menu.slice(touched)).toContain('<span class="mf"><span class="mact">reviewed</span><span class="msep">·</span><span class="mw pr-bad">Conflicts</span><span class="msep">·</span><span class="mra">9h</span></span>');
 });
 
 test('a PR agents-cli has not fetched yet still has its row, with no word and nothing in place of one', () => {
@@ -131,7 +133,7 @@ test('a page is its headline, newest first; never opened, changed since opened, 
   expect(readState(NOW, NOW + 1, SINCE)).toBe('seen');
 });
 
-test('one chip per app: its lead is what the reply names, then the newest; +N ▾ lists every item', () => {
+test('one chip per product, never per kind: its lead is what the reply names, then the newest; +N ▾ lists every item', () => {
   const ring = (m: { repo: string; number: number; sha?: string }) => mergeRing(m, 'squash');
   const files = [
     { path: '/a/old.html', name: 'old.html', title: 'Old findings', editedAtMs: NOW - 3 * 3600_000 },
@@ -147,12 +149,15 @@ test('one chip per app: its lead is what the reply names, then the newest; +N �
     prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }, { url: url('phnx-labs/rush', 6800), ownerRepo: 'phnx-labs/rush', number: 6800 }],
     said: 'Rebase #6800 first. Tracker: https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker',
   })));
+  // Pages it wrote and their Rush shares are one product; a Claude artifact is Claude's (owner,
+  // 2026-12-11 8:35 PM: "grouped with respect to a product"), named by its site.
   expect(groups.map((g) => [g.app, g.items.map((i) => i.label)])).toEqual([
-    ['shared', ['Agents sf events approvals and rsvp tracker', 'Goal chip zion', 'Claude artifact']],
-    ['pr', ['#6800', '#6779']],
-    ['page', ['notes.md', 'Old findings']],
+    ['pages', ['Agents sf events approvals and rsvp tracker', 'Goal chip zion', 'notes.md', 'Old findings']],
+    ['claude.ai', ['Claude artifact']],
+    ['github', ['#6800', '#6779']],
   ]);
-  const [share, pr, page] = groups.map((g) => madeChip(g, NOW, ring));
+  const [share, claude, pr] = groups.map((g) => madeChip(g, NOW, ring));
+  const page = share;
   // The chip body opens its lead exactly as a chip did; its tooltip still says the reply names it.
   expect(share).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker" data-made-key="https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker"');
   expect(share).toContain('Named in its latest reply');
@@ -160,12 +165,11 @@ test('one chip per app: its lead is what the reply names, then the newest; +N �
   expect(share).not.toContain('“');
   // Unread is a dot on the icon, never a bullet of its own; the site's mark, never the generic link.
   expect(share).toContain('<span class="mic"><svg class="ic mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#svc-rush"/></svg><i class="rd" aria-hidden="true"></i></span>');
-  expect(share).toContain('<summary title="2 more shared pages" aria-label="Show all 3 shared pages">+2');
-  // None of these is the session's own page: they are its Linked pages.
+  expect(share).toContain('<summary title="3 more pages" aria-label="Show all 4 pages">+3');
   expect(share).not.toContain('mhd');
-  expect(share).not.toContain(' mine"');
-  expect(share.match(/class="mrow /g)).toHaveLength(3);
-  expect(share).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
+  expect(share.match(/class="mrow /g)).toHaveLength(4);
+  expect(claude).toStartWith('<span class="chip mi mg" data-app="claude.ai" title="Claude" data-fold="2">');
+  expect(claude).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
   // The lead PR is the cards' red dot with its word on hover; the menu names each PR with its title, word and age.
   expect(pr).toContain('<span class="mn">#6800</span><i class="pd pd-fix" title="Conflicts" role="img" aria-label="Conflicts"></i></a>');
   expect(pr).toContain('<span class="mrt"><span class="mnum">#6779</span> DESIGN.md tokens</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mra">30m</span></span>');
@@ -181,15 +185,34 @@ test('a single item is its chip alone, a ready lead PR with Review’s ring, and
   const [ready] = madeGroups(madeItems(base({ prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }] })));
   const html = madeChip(ready!, NOW, ring);
   // A PR folds last and whole when the row is short of room; a page folds first.
-  expect(html).toStartWith('<span class="chip mi mg pr" data-fold="3">');
+  expect(html).toStartWith('<span class="chip mi mg" data-app="github" title="Pull requests" data-fold="3">');
   // A ready lead PR's merge ring takes its dot's place.
   expect(html).toContain('<span class="mn">#6779</span></a>');
   expect(html).toContain('data-merge-repo="phnx-labs/rush" data-merge-number="6779" data-merge-sha="abc1234"');
   expect(html).not.toContain('mmore');
-  const page = madeChip({ app: 'page', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, created: true, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
-  expect(page).toStartWith('<span class="chip mi mg page" data-fold="1">');
+  const page = madeChip({ app: 'pages', items: [{ kind: 'page', key: '/a/p.html', path: '/a/p.html', label: 'A <b> headline', tip: 'x', mention: false, created: true, atMs: NOW - 120_000, read: 'changed' }] }, NOW, ring);
+  expect(page).toStartWith('<span class="chip mi mg" data-app="pages" title="Pages" data-fold="1">');
   expect(page).toContain('<span class="mt">A &lt;b&gt; headline</span></a>');
   expect(page).toContain('title="x\nChanged since you opened it\nChanged 2m ago"');
+});
+
+test('pictures, videos and PDFs it produced are Files: one row each, its own picture or first frame in the icon’s slot', () => {
+  // A video an agent rendered with ffmpeg and named in its reply, a screenshot it took, a PDF it wrote (owner, 2026-12-11 8:59 PM).
+  const files = [
+    { path: '/h/Desktop/reel.mp4', name: 'reel.mp4', editedAtMs: NOW - 60_000, uri: 'vscode-resource:/h/Desktop/reel.mp4' },
+    { path: '/h/shots/list.png', name: 'list.png', editedAtMs: NOW - 120_000, uri: 'vscode-resource:/h/shots/list.png' },
+    { path: '/remote/report.pdf', name: 'report.pdf', editedAtMs: NOW - 180_000 },
+    { path: '/h/.agents/artifacts/x/page.html', name: 'page.html', title: 'The page', editedAtMs: NOW - 240_000 },
+  ];
+  const groups = madeGroups(madeItems(base({ files })));
+  expect(groups.map((g) => [g.app, g.items.map((i) => i.label)])).toEqual([['pages', ['The page']], ['files', ['reel.mp4', 'list.png', 'report.pdf']]]);
+  const chip = madeChip(groups[1]!, NOW, () => '');
+  expect(chip).toStartWith('<span class="chip mi mg" data-app="files" title="Files" data-fold="1">');
+  expect(chip).toContain('<video class="pv" src="vscode-resource:/h/Desktop/reel.mp4#t=0.1" preload="metadata" muted aria-hidden="true"></video><i class="play" aria-hidden="true"></i>');
+  expect(chip).toContain('<img class="pv" src="vscode-resource:/h/shots/list.png" alt="" loading="lazy">');
+  // A file this machine cannot show (a remote session's) keeps a glyph, and opens on its machine.
+  expect(chip).toContain('data-artifact="/remote/report.pdf"');
+  expect(chip.match(/class="mrow /g)).toHaveLength(3);
 });
 
 test('a shared page carries its site’s mark: Rush, Claude, or a link for any other host', () => {
@@ -230,7 +253,7 @@ test('shared pages lead the row, newest share first; a link with a page’s fold
   expect(chip).toContain('data-url="https://share.getrush.ai/me/pricing-notes"');
   expect(chip).toContain('<span class="mrt">Pricing notes</span>');
   // The page's own share comes first, bold; the other link after it, muted; no headings.
-  expect(chip).toStartWith('<span class="chip mi mg shared"');
+  expect(chip).toStartWith('<span class="chip mi mg" data-app="pages"');
   const menu = chip.slice(chip.indexOf('<div class="mmenu"'));
   expect(menu).not.toContain('mhd');
   expect(menu.indexOf('pricing-notes')).toBeGreaterThan(menu.indexOf('home-one-page'));
@@ -269,3 +292,12 @@ test('a fact list with no URL or number is dropped', () => {
   expect(f).toEqual([]);
 });
 
+
+test('a link is its product by site: Claude, Linear, GitLab and each Google editor get their own chip; Rush shares join Pages', () => {
+  const shared = ['https://claude.ai/public/artifacts/x', 'https://linear.app/acme/issue/ACME-1', 'https://gitlab.com/a/b/-/merge_requests/3',
+    'https://docs.google.com/document/d/1', 'https://docs.google.com/spreadsheets/d/2', 'https://www.docs.google.com/presentation/d/3', 'https://share.getrush.ai/me/a']
+    .map((url, k) => ({ url, atMs: NOW - k * 60_000 }))
+  const items = madeItems(base({ shared }))
+  expect(items.map(productOf)).toEqual(['claude.ai', 'linear.app', 'gitlab.com', 'docs.google.com/document', 'docs.google.com/spreadsheets', 'docs.google.com/presentation', 'pages'])
+  expect(madeGroups(items).map((g) => madeChip(g, NOW, () => '').match(/title="([^"]+)"/)![1])).toEqual(['Claude', 'Linear', 'GitLab', 'Google Docs', 'Google Sheets', 'Google Slides', 'Pages'])
+})
