@@ -12,7 +12,7 @@ import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
 import { madeShelf, requestImageThumbs, sessionCardFields } from '../core/sessionCardFields';
 import { frontTerminal, onDidChangeFrontTab, terminalTabNumbers } from './frontTab.vscode';
-import { cardPageOwner, onDidChangePagePanel, pageBeside } from './pagePanel.vscode';
+import { cardPageOwner, onDidChangePagePanel, pageBeside, setNewestMade, type PageOwner } from './pagePanel.vscode';
 import { normalizeHost } from '../shared/project';
 import type { RemoteSession } from '../core/remoteSessions';
 import { sessionStreamDemand } from '../monitor/sessionDemand';
@@ -89,7 +89,7 @@ import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSet
 import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { MADE_CARET, madeItems } from '../core/madeRow';
+import { MADE_CARET, madeGroups, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -691,6 +691,7 @@ class ProjectPanelController {
     this.view = new ProjectView(this, context);
     this.board = new ProjectView(this, context, 'board');
     this.overview = new ProjectView(this, context, 'overview');
+    setNewestMade((sessionId, owner) => this.openNewestMade(sessionId, owner));
     this.pages = new HomePages(context, () => { void this.board.redrawSessions(); });
     // Before the first run everything counts as seen, so nothing starts out marked new (C5).
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
@@ -1283,6 +1284,22 @@ class ProjectPanelController {
     void this.redrawSessions();
   }
 
+  /** ⌘; with no page of this agent opened yet: the first chip of its Made row, the newest page or
+   *  Rush share it made, else its newest PR, opens as a click on it does. False when it made neither. */
+  async openNewestMade(sessionId: string, owner: PageOwner): Promise<boolean> {
+    const { rows, opts } = this.listOptions(null);
+    const row = rows.find((r) => r.sessionId === sessionId);
+    const groups = row ? madeGroups(opts.madeFor?.(row)?.items ?? []) : [];
+    const item = (groups.find((g) => g.app === 'pages') ?? groups.find((g) => g.app === 'github'))?.items[0];
+    if (!row || !item) return false;
+    const url = item.share ?? item.url;
+    // As a link clicked in the agent's tab: the page shows and the agent keeps the focus ⌘; was pressed in.
+    if (url) await openLink(url, false, owner, true);
+    else if (item.path) await this.openArtifact(sessionId, row.host, item.path);
+    else return false;
+    return true;
+  }
+
   async openArtifact(sessionId: string, host: string | undefined, filePath: string): Promise<void> {
     await openListedArtifact(sessionId, host, filePath, this.presented());
   }
@@ -1349,9 +1366,9 @@ class ProjectPanelController {
   }
 
   /** What the Sessions list and Settings' preview draw from: the rows, and how to draw each one. */
-  private listOptions(p: ProjectRef | null, webview: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
+  private listOptions(p: ProjectRef | null, webview?: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
     const { rows, byId, frontId, prefs } = this.sessionFacts(p);
-    const previewUri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f)).toString();
+    const previewUri = (f: string) => (webview ? webview.asWebviewUri(vscode.Uri.file(f)) : vscode.Uri.file(f)).toString();
     const thumbsFor = (s: SessionLike) => {
       const live = byId.get(s.sessionId);
       return live ? requestImageThumbs(live, { home: os.homedir(), remoteDevice: remoteDeviceArg(live.host), exists: (f) => fs.existsSync(f), previewUri }) : [];
@@ -1702,7 +1719,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .ms { margin-top: 8px; } .ms .t { flex: 1; }
   .ic { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .srow { display: grid; grid-template-columns: minmax(0,1fr) 18px; gap: 2px 8px; width: 100%; text-align: left; padding: 7px 6px; margin: 1px 0; border: none; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
-  .srow:hover { background: var(--r-glass-hover); } .srow.sel { background: var(--r-glass-hover); box-shadow: inset 2px 0 0 var(--r-gold-line); }
+  .srow:hover { background: var(--r-glass-hover); } .srow.sel { background: var(--r-glass-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 55%, transparent); }
   .srow:focus-visible, a:focus-visible, summary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .mark { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: 10px; font-weight: 700; margin-top: 1px; color: var(--r-faint); }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -1837,7 +1854,8 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .card { display: block; min-width: 0; color: inherit; cursor: pointer; transition: background .12s, border-color .12s; }
   .card:hover, .card:focus-visible { background: var(--r-glass-hover); border-color: var(--r-faint); outline: none; }
   /* Selected is its own look, not hover's: a gold rail inside the left edge. */
-  .card.sel { background: var(--r-glass-hover); border-color: var(--r-faint); box-shadow: inset 2px 0 0 var(--r-gold-line); }
+  /* Selected: the hover's tone with a faint gold outline all the way round, no side rail (owner, 2026-12-12 1:57 AM). */
+  .card.sel { background: var(--r-glass-hover); border-color: color-mix(in srgb, var(--r-gold-line) 55%, transparent); }
   /* The overview: the front tab's card at the right sidebar's full height (owner, 2026-12-11 4:30 AM).
      Title row, its ask, then recap and steps scrolling inside, what it made in one row that
      scrolls sideways, and the reply box at the bottom. Settings' preview draws it 340 px tall. */
@@ -2292,6 +2310,8 @@ ${MADE_CSS}
   /* One row of chips that scrolls sideways, never a second row (owner video, 2026-10-17). */
   .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow: hidden; }
   .cstrip > * { flex: none; }
+  body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }
+  body.overview .card.front .fc-made .cstrip > .chip { max-width: 100%; min-width: 0; }
   .cbot .cstrip { flex: 1; min-width: 0; }
   /* The card's tint is its state: red asks or blocked, green working, yellow idle. */
   .card.st-stuck, .card.st-blocked { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
@@ -3789,7 +3809,7 @@ ${MADE_SCRIPT}
   // just turned on rings once where it appeared.
   const PIN_ONLY = new Set(['activity']);
   const ASK_PARTS = new Set(['asks', 'options', 'question', 'answerUndo']);
-  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-recap', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip, .fc-goal', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
+  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-recap', command: '.line.live', chips: '.cstrip', previews: '.thumbs', hoverPreview: '.thumbs, .fc-mine', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip, .fc-goal', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
   const cpv = { mode: 'list', i: 0, hl: null, rang: null };
   function partOf(el) { const k = el && el.dataset && el.dataset.setting; return k && k.startsWith('cards.') ? k.slice(6) : null; }
   function cpvPane(box) { return box.querySelector('[data-cpv-pane="' + cpv.mode + '"]'); }
@@ -3863,13 +3883,14 @@ ${MADE_SCRIPT}
     star.setAttribute('aria-pressed', String(on)); star.textContent = on ? '★' : '☆';
     vscode.postMessage({ type: 'device', name: star.dataset.star, field: 'preferred', value: on });
   });
-  // Hovering a small image floats a larger one, saying whose it is.
+  // Hovering a small image floats a larger one, saying whose it is, on a card whose Settings >
+  // A card shows › Larger picture on hover is on (.zoom); off by default (owner, 2026-12-12 1:58 AM).
   const reveal = document.createElement('div');
   reveal.className = 'reveal'; reveal.innerHTML = '<img alt=""><span></span>';
   document.body.appendChild(reveal);
   document.addEventListener('mouseover', (e) => {
     const img = e.target.closest && e.target.closest('.tiny, .th img');
-    if (!img) { reveal.style.display = 'none'; return; }
+    if (!img || !img.closest('.zoom')) { reveal.style.display = 'none'; return; }
     reveal.querySelector('img').src = img.src;
     reveal.querySelector('span').textContent = img.classList.contains('in') || img.closest('.th.in') ? 'Attached by you' : 'Made by the agent';
     reveal.style.display = 'block';
@@ -3912,9 +3933,13 @@ ${MADE_SCRIPT}
       menu.appendChild(plainRow(c));
     }
   }
+  // The Overview in the side panel has the room: its row wraps onto up to three lines before
+  // anything moves into +N more (owner, 2026-12-12 1:58 AM); every other row keeps to one line.
+  const MADE_LINES = 3;
   function fitStrip(strip) {
     const w = strip.clientWidth;
     if (!w) return;
+    const wrap = document.body.classList.contains('overview') && !!strip.closest('.card.front');
     const chips = [...strip.children].filter((c) => c.classList.contains('chip') && !c.classList.contains('mover'));
     let mover = strip.querySelector(':scope > .mover');
     if (!mover) {
@@ -3938,10 +3963,11 @@ ${MADE_SCRIPT}
     for (const c of chips) c.classList.remove('mx');
     sync();
     if (title) title.style.maxWidth = '';
-    const over = () => strip.scrollWidth - strip.clientWidth;
+    const lines = () => new Set([...strip.children].filter((c) => !c.classList.contains('mx')).map((c) => c.offsetTop)).size;
+    const over = () => (wrap ? lines() - MADE_LINES : strip.scrollWidth - strip.clientWidth);
     // The floor is the title's own first 8 characters and the ellipsis, measured as drawn.
     const floor = title ? Math.min(title.offsetWidth, eightChars(title)) : 0;
-    const shrinkLead = () => { if (!title) return; title.style.maxWidth = ''; const need = over(); if (need > 0) title.style.maxWidth = Math.max(floor, title.offsetWidth - need) + 'px'; };
+    const shrinkLead = () => { if (!title || wrap) return; title.style.maxWidth = ''; const need = over(); if (need > 0) title.style.maxWidth = Math.max(floor, title.offsetWidth - need) + 'px'; };
     const folds = (n) => chips.slice(1).filter((c) => c.dataset.fold === n).reverse();
     for (const c of [...folds('1'), ...folds('2')]) { if (over() <= 0) break; move(c); }
     shrinkLead();

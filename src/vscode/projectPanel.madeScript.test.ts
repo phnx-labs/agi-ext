@@ -237,7 +237,7 @@ test('a card with no Made read yet moves its PRs, ticket and folder into +N ▾ 
 // The row's prFacts (agents-cli 1.23.74): two PRs this session opened, one merged with 3 commits
 // and one Ready with 1, and one it reviewed. Its PR chip's +2 ▾ lists what it opened first, bold,
 // with each PR's facts, then what it touched, led by the action.
-test('a PR list shows what this session opened first, bold with its facts, then what it touched, led by the action, with no headings', async () => {
+test('a PR list runs newest first (owner, 2026-12-12 2:02 AM): what this session opened bold with its facts, what it touched muted and led by the action, with no headings', async () => {
   const fact = (n: number, o: object) => ({ url: prUrl(n), number: n, repo: 'phnx-labs/agents-cli', isDraft: false, checkItems: [], ...o });
   const factsMade = () => ({
     prs: [], ticket: null, folders: [],
@@ -260,9 +260,9 @@ test('a PR list shows what this session opened first, bold with its facts, then 
   const lines = ([...chip.querySelectorAll('.mmenu > *')] as unknown as HTMLElement[]).map((n) =>
     `${n.classList.contains('mine') ? 'bold' : 'muted'} | ${n.querySelector('.mrt')!.textContent} | ${n.querySelector('.mf')!.textContent}`);
   expect(lines).toEqual([
-    'bold | #580 The stop judge also judges the goal | Ready·23h',
     'bold | #574 A turn’s verdict survives a resume | Merged·2h',
     'muted | #248 Goal chip needs agents-cli 1.23.72 | reviewed·Merged·9h',
+    'bold | #580 The stop judge also judges the goal | Ready·23h',
   ]);
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
 });

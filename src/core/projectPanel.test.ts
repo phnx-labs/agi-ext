@@ -365,6 +365,9 @@ test('a card shows one fixed preview: the agent latest words, previews of images
   const noPreviews = card(s, { made, thumbs: [{ uri: 'vscode-resource:/in.png', path: '/h/.agents/.history/attachments/in.png', label: 'in.png' }], cards: { ...DEFAULT_CARD_SETTINGS, previews: false } })
   expect(noPreviews).not.toContain('class="thumbs"')
   expect(noPreviews).toContain('class="cstrip"')
+  // Larger picture on hover is off by default; on, the card carries .zoom, which the hover script needs.
+  expect(html).not.toMatch(/^<div class="card [^"]*\bzoom\b/)
+  expect(card(s, { cards: { ...DEFAULT_CARD_SETTINGS, hoverPreview: true } })).toMatch(/^<div class="card [^"]*\bzoom\b/)
   // A listed card has no ⋯ and no ×: ⧉ carries its session id and folder, multi-select closes it (owner video, 2026-12-09 7:59 PM).
   expect(html).not.toContain('class="act x"')
   expect(html).not.toContain('class="cmore"')

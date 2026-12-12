@@ -199,6 +199,8 @@ export interface CardSettings {
   chips: boolean;
   /** Images you attached and images the agent made, three at most. */
   previews: boolean;
+  /** Pointing at a small picture floats a larger copy; off by default (owner, 2026-12-12 1:58 AM). */
+  hoverPreview: boolean;
   machine: boolean;
   age: boolean;
   /** ⌘K's state pill on the title row: Asks and Blocked ring, Running breathes (owner, 2026-10-22 12:30 PM). */
@@ -222,14 +224,14 @@ export interface CardSettings {
 }
 
 /** The parts a card can leave out, as Settings lists them. */
-export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity', 'activityBar'] as const;
+export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'hoverPreview', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity', 'activityBar'] as const;
 
 /** What Sessions lists, as Settings > Session list toggles it. */
 export const LIST_PARTS = ['favorites', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
   asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips', history: 'posts', overview: 'right',
-  description: true, chips: true, previews: true, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
+  description: true, chips: true, previews: true, hoverPreview: false, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
   command: false, activity: true, activityBar: false, favorites: true, finishedGroups: false,
 };
 
@@ -246,7 +248,7 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     made: v?.made === 'previews' ? 'previews' : d.made,
     history: v?.history === 'all' ? 'all' : d.history,
     overview: v?.overview === 'top' ? 'top' : d.overview,
-    description: part('description'), chips: part('chips'), previews: part('previews'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
+    description: part('description'), chips: part('chips'), previews: part('previews'), hoverPreview: part('hoverPreview'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
     command: part('command'), activity: part('activity'), activityBar: part('activityBar'),
     favorites: part('favorites'), finishedGroups: part('finishedGroups'),
   };

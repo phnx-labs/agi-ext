@@ -4,6 +4,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.506] - 2026-12-12
+
+- The Overview in the side panel shows what the agent made on up to three rows, every group in
+  view before anything folds into "+N more".
+- Pictures and videos saved on disk each have their own group, Images and Videos; PDFs stay Files.
+- In every group the item created or changed last leads its chip and tops its list.
+- ⌘; on an agent none of whose pages you opened yet opens its newest page or Rush share (else its
+  newest PR) beside it, instead of saying there are no pages.
+- A selected card is outlined in faint gold all the way round; the gold bar on its left edge is gone.
+- Pointing at a small picture no longer floats a larger copy unless Settings > A card shows >
+  Larger picture on hover is on; it is off by default.
+
 ## [0.9.505] - 2026-12-12
 
 - In the Overview card's history, every row keeps to two lines. A click opens a long row in full

@@ -1472,7 +1472,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   `;
   const rank = state === 'asks' && s.attention?.state === 'open' ? urgencyOf(s.attention) : 'normal';
   const urgency = rank === 'high' || rank === 'urgent' ? ` u-${rank}` : '';
-  const cls = `card st-${opts.blocked ? 'blocked' : metAsk ? 'met' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
+  const cls = `card st-${opts.blocked ? 'blocked' : metAsk ? 'met' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${cards.hoverPreview ? ' zoom' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
   // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
   const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said, cards.machine ? place.device : '')))}"` : '';
   const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''}${place.kind === 'background' && place.key === 'here' ? ' data-rejoin="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag || opts.reorder ? ' draggable="true"' : ''}${opts.reorder ? ' data-reorder="1"' : ''}`;

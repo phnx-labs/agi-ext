@@ -242,7 +242,7 @@ describe('the page panel beside the agent (the default)', () => {
     expect(shown()).toEqual([PLAN]);
   });
 
-  test('⌘; on an agent with no pages says so and opens nothing', async () => {
+  test('⌘; on a tab that made no pages says so and opens nothing', async () => {
     front(tabB, agentB);
     await settle();
     terminals.register(shell, 'CL-1-3', null);
@@ -251,8 +251,42 @@ describe('the page panel beside the agent (the default)', () => {
     status = '';
     await commands.get('agents.pagePanel.toggle')!();
     expect(opened).toEqual([]);
-    expect(status).toContain('No pages for this agent yet');
+    expect(status).toBe('Nothing to show yet: it has made no pages.');
     terminals.unregister(shell);
+  });
+
+  test('⌘; on an agent none of whose pages you opened opens the newest it made; with none made, it says so (owner, 2026-12-12 2:02 AM)', async () => {
+    const fresh = term('CC - fresh');
+    terminals.register(fresh, 'CL-1-9', AGENT);
+    terminals.setSessionId(fresh, 'sess-fresh');
+    front({ label: 'CC - fresh', input: new TabInputTerminal() }, fresh);
+    await settle();
+    const asked: { sessionId: string; owner: unknown }[] = [];
+    panel.setNewestMade(async (sessionId, owner) => { asked.push({ sessionId, owner }); panel.openBeside(owner, PLAN); return true; });
+    status = '';
+    await commands.get('agents.pagePanel.toggle')!();
+    await settle();
+    expect(asked).toEqual([{ sessionId: 'sess-fresh', owner: fresh }]);
+    expect(shown()).toEqual([PLAN]);
+    expect(status).toBe('');
+    // The page it opened is now one of its pages: ⌘; hides it and brings it back as any other.
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([]);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(shown()).toEqual([PLAN]);
+    expect(asked).toHaveLength(1);
+    await commands.get('agents.pagePanel.toggle')!();
+    // An agent that made nothing: the provider opens nothing and the status bar says so.
+    const empty = term('CC - empty');
+    terminals.register(empty, 'CL-1-10', AGENT);
+    terminals.setSessionId(empty, 'sess-empty');
+    front({ label: 'CC - empty', input: new TabInputTerminal() }, empty);
+    await settle();
+    panel.setNewestMade(async () => false);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(status).toBe('Nothing to show yet: it has made no pages.');
+    panel.setNewestMade(async () => false);
+    terminals.unregister(fresh); terminals.unregister(empty);
   });
 
   test('following a link inside the panel keeps that page as the current one', async () => {
