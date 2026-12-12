@@ -49,3 +49,8 @@ test('⌘D shows and hides the Overview, or the AGI panel when the Overview is p
   const containers = Object.values(manifest.contributes.viewsContainers).flat().map((c) => `workbench.view.extension.${(c as { id: string }).id}`)
   for (const k of closes) expect(containers).toContain(k.when!.split("== '")[1]!.slice(0, -1))
 })
+
+test('a terminal hands ⌘D and ⌘; to the editor: every command on them skips the shell (Ctrl+Alt+D off a Mac would otherwise reach the agent)', () => {
+  const skip = manifest.contributes.configurationDefaults['terminal.integrated.commandsToSkipShell'] as string[]
+  for (const k of bindings.filter((b) => b.mac === 'cmd+d' || b.mac === 'cmd+;')) expect(skip).toContain(k.command)
+})
