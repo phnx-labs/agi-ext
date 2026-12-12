@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.508] - 2026-12-12
+
+- A "+N" list on the Overview now really stays open while its agent works. 0.9.507 stopped
+  scrolling from closing it, but every redraw still rebuilt the row and closed the list, about
+  every few seconds while an agent runs.
+
 ## [0.9.507] - 2026-12-12
 
 - A "+N" list on a card stays open while its agent works. It used to close by itself whenever the

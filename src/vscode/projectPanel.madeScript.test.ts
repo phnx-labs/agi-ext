@@ -116,6 +116,27 @@ test('a list that opens upward puts its newest row at the bottom, next to the ch
   await openList('a');
 });
 
+test('a redraw keeps the list open after its row was fitted (owner, live on 0.9.507: it still closed while the agent worked)', async () => {
+  // In the editor the strip has a width, so fitStrip marks it data-fit; the markup never carries
+  // that mark, and counting it rebuilt the row, and closed its list, on every redraw.
+  const proto = window.HTMLElement.prototype as unknown as object;
+  const width = Object.getOwnPropertyDescriptor(proto, 'clientWidth');
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('cstrip') ? 300 : 0; } });
+  try {
+    tick++;
+    deliver({ type: 'html', tab: 'sessions', html: draw() });
+    expect($('.card[data-session="a"] .cstrip').dataset.fit).toBe('300');
+    if (!list('a').open) await openList('a');
+    const before = list('a');
+    tick++;
+    deliver({ type: 'html', tab: 'sessions', html: draw() });
+    expect(list('a')).toBe(before);
+    expect(list('a').open).toBe(true);
+  } finally {
+    if (width) Object.defineProperty(proto, 'clientWidth', width); else delete (proto as Record<string, unknown>).clientWidth;
+  }
+});
+
 test('a click inside the list that misses a row, or on the chip\'s border, reaches no card', () => {
   for (const el of [list('a').querySelector('.mmenu')]) {
     sent.length = 0;
