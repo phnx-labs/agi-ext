@@ -174,6 +174,14 @@ describe('resolveProject', () => {
     expect(s.artifacts[0].title).toBe('Direct tools');
   });
 
+  test('a subagent keeps what it said, oldest first, and drops a malformed message', () => {
+    const base = { kind: 'claude', status: 'running', cwd: '/x', sessionFile: '/x/aaaaaaaa.jsonl' };
+    const messages = [{ atMs: 1, kind: 'did', text: 'Read 4 files' }, { atMs: 2, kind: 'think', text: 'no' }, { atMs: 3, kind: 'said', text: '  ' }, { kind: 'said', text: 'no time' }, { atMs: 4, kind: 'report', text: 'Verdict: fine.' }];
+    const s = normalizeActiveSession({ ...base, subagents: [{ id: 'a', status: 'running', messages }, { id: 'b', status: 'done' }] } as RawActiveSession, 'zion', FETCHED_AT);
+    expect(s.subagents?.[0]!.messages).toEqual([{ atMs: 1, kind: 'did', text: 'Read 4 files' }, { atMs: 4, kind: 'report', text: 'Verdict: fine.' }]);
+    expect(s.subagents?.[1]).not.toHaveProperty('messages');
+  });
+
   test('a turn the harness wrote for itself never reads as yours or as the agent’s work', () => {
     const notice = '<task-notification><task-id>bw39xxns6</task-id><status>completed</status></task-notification>';
     const s = normalizeActiveSession(

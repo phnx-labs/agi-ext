@@ -375,6 +375,16 @@ in the same PR. Never loosen a guarding test to get a change through.
    surface's look away from the others.
 6. **Show the owner a rendered prototype first**, built from real cards, before changing
    anything visual (see "Prototype first, with real data" below).
+7. **Subagents are the history's next rows, opened only by a click.** Under the overview's
+   doing-now line, one line per subagent of this turn (started after your last message, or still
+   running): the cards' dot in the history's mark column (a heartbeat while it runs, still green
+   done, red failed), its description, its age (since it started while it runs, else since it
+   ended). No label, no tree line, no indent, no background shells (owner, 2026-12-12: prototype
+   option A). Nothing opens on hover; a click opens what it said newest first, its report's first
+   sentence bold, then what it was asked (›); a second click folds it, and the page keeps it open
+   through every redraw, keyed by the subagent's id (`renderSubagents`, `src/core/subagentLines.ts`;
+   `subOpen` in the page script). Guards: `subagentLines.test.ts`,
+   `projectPanel.subagentsScript.test.ts`.
 
 - **Glance, then detail, with nothing moving.** A card always shows the same preview: the
   harness logo and title, its state as the card's tint (amber asks, red blocked or stuck or an

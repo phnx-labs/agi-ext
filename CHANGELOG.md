@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.509] - Unreleased
+
+- The Overview shows the subagents the agent started this turn, one line each under what it is
+  doing now: a green beating dot while it runs, a still green dot once done, red if it failed, with
+  its description and how long ago. Click a line to read what that subagent said, newest first,
+  and what it was asked; click again to fold it. It stays open while the agent keeps working.
+
 ## [0.9.508] - 2026-12-12
 
 - A "+N" list on the Overview now really stays open while its agent works. 0.9.507 stopped

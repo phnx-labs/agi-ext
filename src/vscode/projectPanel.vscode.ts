@@ -1948,6 +1948,24 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .bsteps li .fc-you { font-style: normal; font-weight: 600; color: var(--r-text); }
   .bsteps li.live .fc-at { display: block; color: var(--r-text); }
   .fc-act li.whole .fc-at { display: block; } .fc-act li.more { cursor: pointer; }
+  /* The subagents of this turn under the step it is on now: the cards' dot in the history's mark
+     column, its description and its age, read as the history's next rows; a click opens what it
+     said (.fc-sah, rows like the history's), a second folds it (approved prototype, 2026-12-12). */
+  .fc-subs { display: grid; gap: 3px; margin-top: 3px; } .fc-subs:empty { display: none; }
+  .fc-sal { display: grid; grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; align-items: center; font-size: 11.5px; line-height: 1.35; border-radius: 4px; color: var(--r-text); }
+  .fc-sal[role=button] { cursor: pointer; } .fc-sal:hover, .fc-sa.open > .fc-sal { background: var(--r-glass-hover); }
+  .fc-sal .pill.solo { padding: 0; justify-self: center; } .fc-sal .pill i { width: 7px; height: 7px; }
+  .fc-sal .pill i::after { display: none; }
+  .fc-sal .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fc-sal .ag { text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; }
+  .fc-sah { display: none; list-style: none; margin: 2px 0 3px; padding: 0 0 0 16px; gap: 3px; } .fc-sa.open > .fc-sah { display: grid; }
+  .fc-sah li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; border-radius: 4px; font-size: 11.5px; line-height: 1.35; color: var(--r-text-2); }
+  .fc-sah li .fc-at { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .fc-sah li.whole .fc-at { display: block; } .fc-sah li.more { cursor: pointer; } .fc-sah li:hover { background: var(--r-glass-hover); }
+  .fc-sah li .w { font-size: 10px; text-align: center; color: var(--r-faint); }
+  .fc-sah li .ag { padding-top: 1px; text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; visibility: hidden; } .fc-sah li:hover .ag { visibility: visible; }
+  .fc-sah li.report .fc-at { color: var(--r-text); } .fc-sah li.report b { font-weight: 600; }
+  .fc-sah li.did .fc-at, .fc-sah li.asked-it .fc-at { color: var(--r-faint); } .fc-sah li.asked-it .w { color: var(--r-info); }
   .fc-now { display: block; margin-top: 1px; font-size: 11px; color: var(--r-ok); }
   .fc-reply { margin-top: 8px; cursor: auto; }
   .fc-reply .reply-box textarea { resize: none; min-height: 32px; border-radius: 8px; }
@@ -2779,6 +2797,24 @@ ${MADE_SCRIPT}
     fitActivity();
     if (box) box.scrollTop = top;
   }
+  // A subagent line opens what it said in place and a second click folds it; which ones are open is
+  // the page's, keyed by the subagent's id, and goes back on after every redraw (a redraw rebuilds
+  // a line whose class changed, as the +N list's open state was lost before 0.9.508).
+  const subOpen = new Set();
+  function syncSubagents() {
+    for (const sa of main.querySelectorAll('.front-pin .fc-sa')) {
+      const on = subOpen.has(sa.dataset.sa);
+      sa.classList.toggle('open', on);
+      if (sa.firstElementChild?.hasAttribute('role')) sa.firstElementChild.setAttribute('aria-expanded', String(on));
+    }
+  }
+  function toggleSubagent(sa) {
+    if (subOpen.has(sa.dataset.sa)) subOpen.delete(sa.dataset.sa); else subOpen.add(sa.dataset.sa);
+    const box = activityBox(), top = box ? box.scrollTop : 0;
+    syncSubagents();
+    fitActivity();
+    if (box) box.scrollTop = top;
+  }
   const actSize = typeof ResizeObserver === 'function' ? new ResizeObserver(fitActivity) : null;
   // The front card's reply box: its session's draft, bound once per node, the mic as
   // it stands (a new box asks the host), and the caret back where it was if a move
@@ -3418,6 +3454,7 @@ ${MADE_SCRIPT}
         if (dragged) { if (dragged.card.isConnected) dragged.card.classList.add('dragging'); else { dragged = null; clearDrop(); } }
         const box = activityBox();
         if (box !== actBox) { actStick = true; if (actSize) { actSize.disconnect(); if (box) actSize.observe(box); } }
+        syncSubagents();
         fitActivity();
       }
       if (m.tab === 'settings') syncPreview();
@@ -3777,8 +3814,10 @@ ${MADE_SCRIPT}
     if (page) { e.preventDefault(); opening(page); vscode.postMessage({ type: 'page', url: page.dataset.page }); return; }
     const a = e.target.closest('a');
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(a) }); return; }
-    const row = e.target.closest('.front-pin .fc-act li.more');
+    const row = e.target.closest('.front-pin :is(.fc-act, .fc-sah) li.more');
     if (row) { if (!String(window.getSelection?.() ?? '')) toggleStep(row); return; }
+    const subLine = e.target.closest('.front-pin .fc-sal[role=button]');
+    if (subLine) { toggleSubagent(subLine.parentElement); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.
@@ -4035,8 +4074,10 @@ ${MADE_SCRIPT}
       return;
     }
     // A long timeline row opens and folds with Enter or Space, as a click does.
-    const stepRow = e.target.closest && e.target.closest('.front-pin .fc-act li.more');
+    const stepRow = e.target.closest && e.target.closest('.front-pin :is(.fc-act, .fc-sah) li.more');
     if (stepRow && e.target === stepRow && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleStep(stepRow); return; }
+    const subKey = e.target.closest && e.target.closest('.front-pin .fc-sal[role=button]');
+    if (subKey && e.target === subKey && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSubagent(subKey.parentElement); return; }
     // The reply box and the filter bar take their own keys; the card's body scrolls with the arrow keys.
     if (e.target.closest && e.target.closest('.fc-reply, .fc-scroll, .fc-latest, .hfind')) return;
     // Other…: Enter sends what was typed (with the same Undo setting), Escape closes the box.
