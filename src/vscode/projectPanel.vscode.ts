@@ -2564,7 +2564,8 @@ ${MADE_SCRIPT}
     for (const grp of groups) {
       let left = 0;
       for (const c of rows(grp)) { const on = hit(c); c.style.display = on ? '' : 'none'; if (on) left++; }
-      if (!grp.classList.contains('lead')) grp.hidden = !!words.length && !left && !grp.classList.contains('closed');
+      // The group whose header holds the view switches keeps its header, so the switches never vanish.
+      if (!grp.classList.contains('lead')) grp.hidden = !!words.length && !left && !grp.classList.contains('closed') && !grp.querySelector(':scope > .gh .vqrow');
       shown += left;
     }
     if (BOARD) shown += boardFind(words, hit);
