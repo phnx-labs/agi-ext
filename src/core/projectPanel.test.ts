@@ -645,8 +645,10 @@ test('the front tab\'s card is the overview, opened up, and keeps its own card i
   expect(html).not.toContain('fc-where')
   expect(html).not.toContain('Tab 1 of 1')
   expect(html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='))).toContain('class="pill st-working solo"')
-  // Its fixed wrappers: the ask, the activity bar's slot, then a box that scrolls (recap, steps), then Made and the reply box; no height grip.
-  expect(html).toContain('<div class="fc-body"><div class="fc-lead"></div><div class="fc-bar"></div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first">')
+  // Its fixed wrappers: the ask, the activity bar's slot, the recap or what you asked with your pictures, which stay put,
+  // then the timeline, which scrolls on its own (owner, 2026-12-12 12:19 AM), then Made and the reply box; no height grip.
+  expect(html).toMatch(/<div class="fc-body"><div class="fc-lead"><\/div><div class="fc-bar"><\/div><div class="fc-latest">[\s\S]*?<\/div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">/)
+  expect(html.slice(html.indexOf('<div class="fc-scroll"'))).not.toContain('fc-latest')
   expect(html).not.toContain('fc-grip')
   // Settings > A card shows: Age off takes it off the pinned card too; a screen reader still hears the state.
   const bare = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs({ view: 'extended' }), cards: { ...DEFAULT_CARD_SETTINGS, age: false, state: false } })

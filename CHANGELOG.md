@@ -4,6 +4,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.504] - 2026-12-12
+
+- On the Overview card, what you asked and your pictures stay in place while its history scrolls on
+  its own; scrolling the history used to carry them out of sight.
+
 ## [0.9.503] - 2026-12-11
 
 - The Overview card's ⋯ menu offers Send to background (⌘B) and Fork with a recap (⌘⇧S), each with

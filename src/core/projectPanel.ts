@@ -1458,8 +1458,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       ? `<div class="fc-made fc-strip">${chips ? `<div class="cstrip">${chips}</div>` : ''}</div>`
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so a doing-now line, a recap or a goal coming and going never shifts the
-    // Made shelf or the timeline to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div></div>${madeBlock}`;
+    // Made shelf or the timeline to another position (the patch pairs by position). What you asked
+    // and your pictures stay above the timeline, which scrolls on its own (owner, 2026-12-12 12:19 AM).
+    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-latest">${latest}</div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, !!opts.here.mac))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
