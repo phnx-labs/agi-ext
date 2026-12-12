@@ -111,8 +111,13 @@ test('a group the filter empties is hidden with the hidden attribute, which the 
   expect(hiddenOf()['topic:rush seo']).toBe(true);
   expect(Object.values(hiddenOf()).filter(Boolean).length).toBe(1);
   expect(groups().every((g) => g.style.display !== 'none')).toBe(true);
+  // The view switches move to the first group still shown, and back when the filter clears.
+  const switchesIn = () => (document.querySelector('.vqrow')!.closest('.grp') as unknown as HTMLElement).dataset.group;
+  expect(document.querySelectorAll('.vqrow')).toHaveLength(1);
+  expect(hiddenOf()[switchesIn()!]).toBe(false);
   box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
   expect(Object.values(hiddenOf()).some(Boolean)).toBe(false);
+  expect(switchesIn()).toBe(groups()[0]!.dataset.group);
   expect(page).toContain('.grp:not(:has(~ .grp:not([hidden]))) { border-bottom: none; }');
 });
 
