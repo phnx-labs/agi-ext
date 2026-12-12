@@ -647,7 +647,7 @@ test('the front tab\'s card is the overview, opened up, and keeps its own card i
   expect(html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='))).toContain('class="pill st-working solo"')
   // Its fixed wrappers: the ask, the activity bar's slot, the recap or what you asked with your pictures, which stay put,
   // then the timeline, which scrolls on its own (owner, 2026-12-12 12:19 AM), then Made and the reply box; no height grip.
-  expect(html).toMatch(/<div class="fc-body"><div class="fc-lead"><\/div><div class="fc-bar"><\/div><div class="fc-latest">[\s\S]*?<\/div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">/)
+  expect(html).toMatch(/<div class="fc-body"><div class="fc-lead"><\/div><div class="fc-bar"><\/div><div class="fc-latest" tabindex="0" aria-label="Your prompt and pictures">[\s\S]*?<\/div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">/)
   expect(html.slice(html.indexOf('<div class="fc-scroll"'))).not.toContain('fc-latest')
   expect(html).not.toContain('fc-grip')
   // Settings > A card shows: Age off takes it off the pinned card too; a screen reader still hears the state.
@@ -1153,7 +1153,7 @@ test("the pinned card's timeline: newest first, your messages, its words and pos
   // Settings > A card shows > Activity off: no timeline; the newest post keeps its line above the recap.
   const off = pinOf(draw(live, { activity: false }))
   expect(off).not.toContain('class="fc-act"')
-  expect(off).toContain('<div class="fc-latest"><div class="line upd lv-important"')
+  expect(off).toContain('<div class="fc-latest" tabindex="0" aria-label="Your prompt and pictures"><div class="line upd lv-important"')
   // Nothing to show: the box is there, hidden, so the patch still pairs it by position.
   expect(pinOf(draw({ ...live, updates: undefined, timeline: { steps: [] } }))).toContain('<div class="fc-act"><ol hidden></ol></div>')
 })

@@ -41,3 +41,10 @@ test('rule 2: hover reveals icons in a slot they always hold, so the title never
   expect(hovered.length).toBeGreaterThan(0);
   for (const r of hovered) expect(r.body).not.toMatch(/display\s*:/);
 });
+
+test('the Overview keeps what you asked and your pictures above a timeline that scrolls alone, capped by the card or, at the top of the panel, the viewport (owner, 2026-12-12 12:19 AM)', () => {
+  expect(css).toContain('.card.front .fc-body > .fc-latest { flex: none; max-height: 30%; overflow-y: auto;')
+  expect(css).toContain('.card.front .fc-body > .fc-scroll { min-height: 64px; }')
+  // At the top the card hugs its content: a percentage has nothing to measure, so the cap is in vh.
+  expect(css).toContain('.front-pin.top .fc-body > .fc-latest { max-height: 24vh; }')
+})
