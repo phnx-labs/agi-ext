@@ -488,8 +488,10 @@ test('an ask leads its own group; group by app orders this window, other windows
   expect(at('ask')).toBeGreaterThan(html.indexOf('data-group="background'))
   expect([at('mine'), at('win'), at('gh'), at('bg'), at('left')]).toEqual([at('mine'), at('win'), at('gh'), at('bg'), at('left')].sort((x, y) => x - y))
   // This window's tabs are named by the workspace beside the editor's icon, then the count (owner, 2026-10-22 1:01 PM);
-  // ⇅ is the tab row's, ahead of every group (owner video, 2026-10-27 1:19 PM).
-  expect(html).toContain('alt="VSCodium"></span><span class="gname"><b>agents</b> <span class="n">1</span></span><span class="gmv">')
+  // ⇅ is the tab row's, ahead of every group (owner video, 2026-10-27 1:19 PM); the first group's
+  // row holds the view switches where its move arrows were (owner, 2026-12-11 8:47 PM).
+  expect(html).toContain('alt="VSCodium"></span><span class="gname"><b>agents</b> <span class="n">1</span></span><div class="vqrow">')
+  expect(html.match(/class="vqrow"/g)).toHaveLength(1)
   expect(html.indexOf('data-menu')).toBeLessThan(html.indexOf('data-group='))
   expect(html.match(/data-menu/g)).toHaveLength(1)
   expect(html).toContain('<b>agents-cli</b>')
@@ -696,7 +698,7 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
   const asking = row({ sessionId: 'q', tabHere: true, tabIndex: 3, phase: 'waiting', liveStatus: 'input_required', recap: { text: 'Fixed the save error; next is the release.', at: at(20) }, userTurns: [{ atMs: NOW - 30 * 60_000 }],
     attention: { key: 'zion/q/1', kind: 'question', state: 'open', openedAt: at(5), question: { text: 'Release now?' }, choices: [{ id: 'yes', label: 'Yes' }] }, timeline: { steps, earlier: { steps: 12 } } })
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
-  const html = bothPanels([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
+  const html = bothPanels([asking], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs(), shelfFor: (s) => (s.sessionId === 'q' ? shelf : null), cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews', history: 'all' } })
   const order = ['class="ttl', '<span class="age wait"', 'data-ask="zion/q/1"', 'class="fc-recap"', 'class="fc-act"', 'class="fc-made" data-keep data-made="{&quot;artifacts&quot;:[],&quot;sessionLocal&quot;:false,&quot;ticket&quot;:{&quot;id&quot;:&quot;PHNX-1&quot;}}"', 'class="fc-reply" data-keep'].map((x) => html.indexOf(x))
   expect(order.every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toMatch(/class="card st-asks front"/)
@@ -708,26 +710,28 @@ test('the pinned card: an ask from its own agent leads, then Claude\'s recap in 
   expect(html).toContain('<div class="fc-act"><ol>')
   expect([5, 4, 3, 2, 1].map((i) => html.indexOf(`step ${i}<`)).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1]))).toBe(true)
   expect(html).toContain('<li class="fc-earlier">12 earlier steps</li></ol>')
-  expect(html).toMatch(/<li class="you"><time>[^<]*<\/time><span class="w">›<\/span><span class="fc-at">step 4<\/span><\/li>/)
+  // One line each: the mark, the words, an age of at most 3 characters on the right; its clock on hover.
+  expect(html).toMatch(/<li class="you"><span class="w">›<\/span><span class="fc-at">step 4<\/span><span class="ag" title="[^"]+, 6 min ago">6m<\/span><\/li>/)
+  expect(html).not.toContain('<time>')
   // You wrote after the recap: it is dimmed and its hover says so.
   const stale = bothPanels([{ ...asking, userTurns: [{ atMs: NOW - 60_000 }] }], NOW, { selectedId: null, frontId: 'q', here: HERE, prefs: prefs() })
   expect(stale).toContain('<div class="fc-recap stale" title="Claude&#39;s recap, 20 min ago, before your last message')
   // No recap (another harness, or none yet): nothing in its place.
   const plain = bothPanels([row({ sessionId: 'p', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done with the docs.' })], NOW, { selectedId: null, frontId: 'p', here: HERE, prefs: prefs() })
   expect(plain).not.toContain('fc-recap')
-  expect(plain).toContain('<div class="fc-doingnow"><div class="line said">Done with the docs.</div></div>')
+  expect(plain).toContain('<div class="fc-doingnow"><div class="fc-nl"><div class="line said">Done with the docs.</div></div>')
 })
 
 test('the pinned card leads with one line picked by its state: what it does and the tool it runs while working, the question while it asks, its latest words once idle (approved prototype, 2026-12-07)', () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const base = { sessionId: 'f', tabHere: true, tabIndex: 1, timeline: { steps: [{ text: 'Checking whether the listing went live', at: at(1) }] }, userTurns: [{ atMs: NOW - 33_000 }] }
   const draw = (o: Partial<SessionLike>) => bothPanels([row({ ...base, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs() })
-  const lead = (h: string) => { const ask = h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-bar">')); const at = h.indexOf('<div class="fc-doingnow">'); return ask === '<div class="fc-lead"></div>' ? h.slice(at, h.indexOf('</div></div>', at) + 12) : ask }
+  const lead = (h: string) => { const ask = h.slice(h.indexOf('<div class="fc-lead">'), h.indexOf('<div class="fc-bar">')); const at = h.indexOf('<div class="fc-nl">'); return ask === '<div class="fc-lead"></div>' ? h.slice(at, h.indexOf('<span class="fc-flip">', at) - 6) : ask }
   const head = (h: string) => h.slice(h.indexOf('<div class="top">'), h.indexOf('<div class="fc-body">'))
   const question = { key: 'k', kind: 'question', openedAt: at(4), question: { text: 'Submit the form?' }, choices: [{ id: 'yes', label: 'Yes' }] }
   // Working: the agent's latest words with a breathing dot, the tool it runs under them, and how long this turn has run.
   const working = draw({ phase: 'running', liveStatus: 'running', activity: 'Bash: gh pr view 7173' })
-  expect(lead(working)).toBe('<div class="fc-doingnow"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div></div>')
+  expect(lead(working)).toBe('<div class="fc-nl"><div class="fc-doing"><i></i><span>Checking whether the listing went live</span></div><div class="fc-tool"><span class="cmd">$ gh pr view 7173</span></div>')
   expect(head(working)).toContain(`<span class="ra"><span class="age run" data-since="${NOW - 33_000}"`)
   expect(head(working)).toContain('</details></span><span class="pill st-working solo" title="Running" role="img" aria-label="Running"><i></i></span></span></div>')
   expect(head(working)).toContain('>33s</span>')
@@ -744,12 +748,12 @@ test('the pinned card leads with one line picked by its state: what it does and 
   expect(head(posted)).toContain('<span class="pill st-asks solo" title="Asks" role="img" aria-label="Asks"><i></i></span>')
   // Idle with a passing done-check: its latest words, the still green dot and its age.
   const idle = draw({ phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 12 * 60_000, doneVerdict: { state: 'done', gaps: [], at: at(12) } })
-  expect(lead(idle)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
+  expect(lead(idle)).toBe('<div class="fc-nl"><div class="line said">Checking whether the listing went live</div>')
   expect(head(idle)).toMatch(/<span class="age" title="[^"]*">12m<\/span><details class="cmore">[\s\S]*?<\/details><\/span><span class="pill st-met solo" title="Idle · its done-check passed" role="img" aria-label="Idle · its done-check passed"><i><\/i><\/span>/)
   // Waiting on its own background work: the green dot, its latest words, no tool and no turn clock.
   const waiting = draw({ phase: 'idle', liveStatus: 'idle', activity: 'Bash: gh pr view 7173', pending: { subagents: [{ label: 'review', startedAt: new Date(NOW - 60_000).toISOString() }] } as SessionLike['pending'] })
   expect(working.includes('class="card st-working') && waiting.includes('class="card st-waiting')).toBe(true)
-  expect(lead(waiting)).toBe('<div class="fc-doingnow"><div class="line said">Checking whether the listing went live</div></div>')
+  expect(lead(waiting)).toBe('<div class="fc-nl"><div class="line said">Checking whether the listing went live</div>')
   expect(head(waiting)).toContain('<span class="pill st-working solo"')
   expect(head(waiting)).not.toContain('age run')
   // A blocked post while it works: the red dot, never the green heartbeat.
@@ -962,7 +966,9 @@ test('an idle session with background work is Running (owner video, 2026-10-22 8
 test('a quieter card: the repository only when it is not this window\'s, beside the machine bottom right (owner video, 2026-10-27 9:24 AM), ⚡ and ◆, details on the age\'s hover', () => {
   const ours = card(row({ cwd: '/Users/me/src/agents/.agents/worktrees/x', host: 'yosemite-m5' }))
   expect(ours).not.toContain('class="repo"')
-  expect(ours).toContain('<span class="hst" title="yosemite-m5">m5</span>')
+  // The machine alone never takes a row: the age's hover names it (owner, 2026-12-11 8:49 PM).
+  expect(ours).not.toContain('class="hst"')
+  expect(ours).toContain('yosemite-m5')
   expect(card(row({ cwd: '/Users/me/src/agents-cli' }))).toContain('<span class="hst" title="yosemite-m6"><span class="repo" title="/Users/me/src/agents-cli">agents-cli</span>m6</span>')
   expect(card(row({ cwd: '/Users/me/src/agents-cli' }))).not.toContain('class="meta"')
   const fx = card(row({ fast: true, effort: 'max', model: 'claude-opus-5-5', account: 'claude#work', cwd: '/home/me/src/agents' }))
@@ -1124,24 +1130,24 @@ test("the pinned card's timeline: newest first, your messages, its words and pos
   const draw = (r: SessionLike, cards?: Partial<CardSettings>) => bothPanels([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: cards && { ...DEFAULT_CARD_SETTINGS, ...cards } })
   const pinOf = (html: string) => html.slice(0, html.indexOf('<section'))
   const tl = (html: string) => html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
-  const html = draw(live)
-  // Newest first; "Merged." is the lead line, so the timeline starts under it.
+  const html = draw(live, { history: 'all' })
+  // Everything (Settings › History): newest first; "Merged." is the lead line, so the timeline starts under it.
   const order = ['Shipped 1.2.3', 'go on', 'Merge refused', 'Opening the PR'].map((t) => tl(html).indexOf(t))
   expect(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1]!))).toBe(true)
   expect(tl(html)).not.toContain('Merged.')
-  expect(tl(html)).toMatch(/<li class="imp" title="Important from the agent\nShipped 1.2.3\n\nnpm and Open VSX"><time>[^<]*<\/time><span class="w">★<\/span><span class="fc-at">Shipped 1.2.3 · npm and Open VSX<\/span><\/li>/)
-  expect(tl(html)).toMatch(/<li class="you"><time>[^<]*<\/time><span class="w">›<\/span><span class="fc-at">go on<\/span><\/li>/)
+  expect(tl(html)).toMatch(/<li class="imp" title="Important from the agent\nShipped 1.2.3\n\nnpm and Open VSX"><span class="w">★<\/span><span class="fc-at">Shipped 1.2.3 · npm and Open VSX<\/span><span class="ag" title="[^"]+">\d+m<\/span><\/li>/)
+  expect(tl(html)).toMatch(/<li class="you"><span class="w">›<\/span><span class="fc-at">go on<\/span><span class="ag" title="[^"]+">\d+m<\/span><\/li>/)
   // You wrote after the blocked post: the ask stays, struck through, with "you replied".
-  expect(tl(html)).toMatch(/<li class="asked" title="Blocked from the agent[^"]*"><time>[^<]*<\/time><span class="w">\?<\/span><span class="fc-at"><s>Merge refused<\/s> you replied<\/span><\/li>/)
-  expect(tl(html)).toMatch(/<li><time>[^<]*<\/time><span class="w">·<\/span><span class="fc-at">Opening the PR<\/span><\/li>/)
+  expect(tl(html)).toMatch(/<li class="asked" title="Blocked from the agent[^"]*"><span class="w">\?<\/span><span class="fc-at"><s>Merge refused<\/s> you replied<\/span><span class="ag" title="[^"]+">\d+m<\/span><\/li>/)
+  expect(tl(html)).toMatch(/<li><span class="w">·<\/span><span class="fc-at">Opening the PR<\/span><span class="ag" title="[^"]+">\d+m<\/span><\/li>/)
   // No heading, no switch, no level labels, no panel icon.
   for (const gone of ['>Activity<', 'data-activity', 'fc-seg', 'Open the sidebar ›', 'au-k', 'IMPORTANT', 'class="line upd']) expect(pinOf(html)).not.toContain(gone)
   expect(pinOf(html)).not.toContain('data-open-sidebar')
   // The listed card keeps its update line.
   expect(html.slice(html.indexOf('<section'))).toContain('class="line upd lv-important"')
   // Not answered yet, and not the open ask the lead line holds: an ask row, not struck.
-  const open = draw({ ...live, userTurns: [{ atMs: NOW - 60 * 60_000 }] })
-  expect(tl(open)).toMatch(/<li class="ask" title="Blocked from the agent[^"]*"><time>[^<]*<\/time><span class="w">\?<\/span><span class="fc-at">Merge refused<\/span><\/li>/)
+  const open = draw({ ...live, userTurns: [{ atMs: NOW - 60 * 60_000 }] }, { history: 'all' })
+  expect(tl(open)).toMatch(/<li class="ask" title="Blocked from the agent[^"]*"><span class="w">\?<\/span><span class="fc-at">Merge refused<\/span><span class="ag" title="[^"]+">\d+m<\/span><\/li>/)
   // Settings > A card shows > Activity off: no timeline; the newest post keeps its line above the recap.
   const off = pinOf(draw(live, { activity: false }))
   expect(off).not.toContain('class="fc-act"')
@@ -1149,14 +1155,29 @@ test("the pinned card's timeline: newest first, your messages, its words and pos
   // Nothing to show: the box is there, hidden, so the patch still pairs it by position.
   expect(pinOf(draw({ ...live, updates: undefined, timeline: { steps: [] } }))).toContain('<div class="fc-act"><ol hidden></ol></div>')
 })
-test('the timeline marks each day when it spans more than one, the newest day first', () => {
-  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1,
-    timeline: { steps: [{ text: 'Today’s message', at: new Date(NOW - 60_000).toISOString(), source: 'user' }] },
+test('History is Its posts by default: its posts and asks only, "N steps ▾" on the doing-now line flips to Everything and "Its posts ▴" back; with no posts every step shows (owner, 2026-12-11)', () => {
+  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1, lastResponse: 'Done.',
+    timeline: { steps: [{ text: 'Today’s message', at: new Date(NOW - 60_000).toISOString(), source: 'user' }, { text: 'Reading the file', at: new Date(NOW - 50_000).toISOString() }, { text: 'Done.', at: new Date(NOW - 40_000).toISOString() }], earlier: { steps: 4 } },
     updates: [{ title: 'Yesterday’s post', detail: '', atMs: NOW - 30 * 3_600_000, level: 'milestone' }] })
-  const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
-  expect(html).toMatch(/<li class="fc-day">[^<]+<\/li><li class="you">.*<li class="fc-day">[^<]+<\/li><li title="Update from the agent/)
-  const oneDay = bothPanels([{ ...live, updates: undefined }], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
-  expect(oneDay).not.toContain('fc-day')
+  const draw = (r: SessionLike, history?: CardSettings['history']) => bothPanels([r], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), cards: history && { ...DEFAULT_CARD_SETTINGS, history } })
+  const tl = (html: string) => html.slice(html.indexOf('class="fc-act"'), html.indexOf('</ol>', html.indexOf('class="fc-act"')))
+  const posts = draw(live)
+  expect(tl(posts)).toContain('Yesterday’s post')
+  expect(tl(posts)).not.toContain('Today’s message')
+  expect(tl(posts)).not.toContain('fc-earlier')
+  // Its two steps and the four before them; the lead line's own step is not counted as hidden twice.
+  expect(posts).toMatch(/<span class="fc-flip"><button class="fc-more lnk" data-history="all" [^>]*>\d+ steps ▾<\/button><\/span>/)
+  // 30 hours old reads 30h with its clock on hover, never a day heading.
+  expect(tl(posts)).toMatch(/<span class="ag" title="[^"]+, 1 day ago">30h<\/span>/)
+  expect(posts).not.toContain('fc-day')
+  const all = draw(live, 'all')
+  expect(tl(all)).toContain('Today’s message')
+  expect(all).toContain('data-history="posts"')
+  expect(all).toContain('>Its posts ▴</button>')
+  // No posts: every step, and nothing to flip.
+  const none = draw({ ...live, updates: undefined })
+  expect(tl(none)).toContain('Today’s message')
+  expect(none).not.toContain('data-history=')
 })
 test('a screenshot you pasted shows as its thumbnail in the pinned card Activity, and stays text when not here', () => {
   const path = 'zion:/Users/muqsit/.agents/.history/attachments/CleanShot-2026-12-07-at-10.03.25-AM.png'
@@ -1224,14 +1245,17 @@ test("Default keeps the agent's update line; Compact and Minimal drop it; Extend
   expect(minimal).toContain('class="card st-idle compact"')
   expect(minimal).not.toContain('line upd')
   expect(minimal).not.toContain('>Want me to backfill')
-  // One row of switches between the pinned card and the list: the pressed view, then Groups.
+  // The switches end the first group's header row: the pressed view as icons, then Groups (owner, 2026-12-11 8:47 PM).
   const head = draw({ view: 'minimal', group: 'topic' })
   expect(head).toContain('<div class="vqrow"><div class="vq" role="group" aria-label="View"><button data-pref="view" data-value="minimal" aria-pressed="true"')
   expect(head).toContain('data-value="compact" aria-pressed="false"')
   expect([...head.matchAll(/data-pref="view" data-value="(\w+)" aria-pressed/g)].map((m) => m[1])).toEqual(['minimal', 'compact', 'default', 'extended'])
   expect(head).toContain('<button class="gq" data-pref="group" data-value="off" aria-pressed="true"')
   expect(draw({ group: 'off' })).toContain('<button class="gq" data-pref="group" data-value="topic" aria-pressed="false"')
-  expect(head.indexOf('class="vqrow"')).toBeLessThan(head.indexOf('<section'))
+  expect(head.indexOf('class="vqrow"')).toBeGreaterThan(head.indexOf('<section'))
+  expect(head.indexOf('class="vqrow"')).toBeLessThan(head.indexOf('class="card'))
+  // Icons, not words: the words are on the hover (owner, 2026-12-11 6:34 PM: "Ext" was cut off).
+  expect(head).toMatch(/data-value="extended" aria-pressed="false" title="Extended: [^"]*" aria-label="[^"]*"><svg/)
   // ⇅ lists Minimal too, and a stored value it does not know reads as Default.
   expect(head).toContain('data-pref="view" data-value="minimal"><span class="ck">✓</span>Minimal</button>')
   expect(readSessionPrefs({ view: 'tiny', v: 5 }).view).toBe('default')
@@ -1372,4 +1396,48 @@ test('every title row ends in the same three slots, the dot last, whatever the v
   expect(tail(shapes[0])).toContain('class="act fav on"')
   expect(tail(shapes[0])).toContain('>2h</span>')
   expect(tail(shapes[2])).toContain('<span class="rs"></span>')
+})
+
+test('Codex, OpenCode and Antigravity have no recap: the overview shows what you asked in its place (owner, 2026-12-11)', () => {
+  for (const kind of ['codex', 'opencode', 'antigravity']) {
+    const s = row({ sessionId: kind, kind, tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', request: { headline: 'Recreate the Baths of Caracalla', text: 'Recreate the Baths of Caracalla in Rome as they looked around 216 AD' } } as Partial<SessionLike>)
+    const html = bothPanels([s], NOW, { selectedId: null, frontId: kind, here: HERE, prefs: prefs() })
+    expect(html).toContain('<div class="fc-recap" title="What you asked\nRecreate the Baths of Caracalla">Recreate the Baths of Caracalla</div>')
+  }
+  // When the title already is the ask, the line is left out rather than said twice.
+  const same = bothPanels([row({ sessionId: 'y', kind: 'antigravity', title: 'Don’t change anything yet', tabHere: true, tabIndex: 1, request: { headline: 'Don’t change anything yet' } } as Partial<SessionLike>)], NOW, { selectedId: null, frontId: 'y', here: HERE, prefs: prefs() })
+  expect(same).not.toContain('What you asked')
+  // Only the launch words known: those.
+  const started = bothPanels([row({ sessionId: 'x', kind: 'codex', tabHere: true, tabIndex: 1, startedAs: 'fix the build' } as Partial<SessionLike>)], NOW, { selectedId: null, frontId: 'x', here: HERE, prefs: prefs() })
+  expect(started).toContain('>fix the build</div>')
+})
+
+test('the images you pasted lead under the recap: › then the newest four, "+N ▾" lists every one with the words you sent beside it (owner, 2026-12-11 7:55 PM)', () => {
+  const shot = (n: number) => `zion:/Users/me/.agents/.history/attachments/shot-${n}.png`
+  const userTurns = [1, 2, 3, 4, 5, 6].map((n) => ({ atMs: NOW - (10 - n) * 60_000, text: `${shot(n)} look at number ${n}` }))
+  const s = row({ sessionId: 'i', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', userTurns })
+  const asked: string[] = []
+  const pastedImage = (p: string) => { asked.push(p); const n = /shot-(\d)/.exec(p)![1]; return { path: `/h/shot-${n}.png`, label: `shot-${n}.png`, uri: `vscode-resource:/h/shot-${n}.png` } }
+  const html = bothPanels([s], NOW, { selectedId: null, frontId: 'i', here: HERE, prefs: prefs(), pastedImage })
+  const mine = html.slice(html.indexOf('<div class="fc-mine">'), html.indexOf('<div class="fc-doingnow">'))
+  expect(mine).toStartWith('<div class="fc-mine"><span class="w" aria-hidden="true">›</span><a class="th in" href="#" data-path="/h/shot-6.png" title="look at number 6')
+  expect([...mine.matchAll(/<a class="th in"[^>]*data-path="([^"]+)"/g)].map((m) => m[1])).toEqual(['/h/shot-6.png', '/h/shot-5.png', '/h/shot-4.png', '/h/shot-3.png'])
+  expect(mine).toContain('aria-label="Show all 6 images you sent">+2')
+  expect(mine.match(/class="mrow /g)).toHaveLength(6)
+  expect(mine).toContain('look at number 1')
+  // Each path is looked up once per draw, though the timeline shows it too.
+  expect(new Set(asked).size).toBe(asked.length)
+  // Not on this machine: no row at all.
+  expect(bothPanels([s], NOW, { selectedId: null, frontId: 'i', here: HERE, prefs: prefs(), pastedImage: () => undefined })).not.toContain('fc-mine')
+})
+
+test('Settings > Overview "At the top of the AGI panel" pins the front card above the list; "In the right sidebar" pins nothing (owner, 2026-12-11 8:22 PM)', () => {
+  const s = row({ sessionId: 'f', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done.' })
+  const draw = (overview: CardSettings['overview']) => renderSessions([s], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs(), cards: { ...DEFAULT_CARD_SETTINGS, overview } })
+  const top = draw('top')
+  expect(top.indexOf('<div class="front-pin top"><div class="card st-idle front"')).toBeGreaterThan(-1)
+  expect(top.indexOf('class="front-pin top"')).toBeLessThan(top.indexOf('<section'))
+  expect(draw('right')).not.toContain('front-pin')
+  expect(DEFAULT_CARD_SETTINGS.overview).toBe('right')
+  expect(DEFAULT_CARD_SETTINGS.history).toBe('posts')
 })

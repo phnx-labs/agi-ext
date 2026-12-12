@@ -21,7 +21,7 @@ import type { LaunchTarget } from './launchTarget';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import type { SessionCardFields } from './sessionCardFields';
 import { prVerdict, type RemotePrStatus } from './prStatus';
-import { IMAGE_FILE, madeChip, madeGroups, type MadeApp, type MadeItem, type PrFact } from './madeRow';
+import { IMAGE_FILE, MADE_CARET, madeChip, madeGroups, type MadeItem, type PrFact } from './madeRow';
 import { cardUpdateOf, type AgentUpdate } from './sessionUpdates';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 import { renderActivityBar, type ActivityHistogram } from './activityBar';
@@ -1113,6 +1113,51 @@ function recapBlock(s: Pick<SessionLike, 'recap' | 'userTurns'>, now: number): s
   return `<div class="fc-recap${stale ? ' stale' : ''}" title="${escapeHtml(tip)}">${escapeHtml(text)}</div>`;
 }
 
+/** What you asked, where an agent writes no recap (Codex, OpenCode, Antigravity): agents-cli's
+ *  headline of your request, in the recap's place and look. '' without one. */
+function askedBlock(s: Pick<SessionLike, 'request' | 'startedAs'>, title: string): string {
+  const full = plain(s.request?.text || s.request?.headline || s.startedAs || '');
+  let text = plain(s.request?.headline || s.request?.text || s.startedAs || '');
+  // The title is often the ask itself: then the line says what the title leaves out, or nothing (rule 3).
+  const said = plain(title).replace(/…$/, '');
+  if (said && text.startsWith(said)) text = full.length > said.length + 12 && full.startsWith(said) ? full : '';
+  return text ? `<div class="fc-recap" title="${escapeHtml(`What you asked\n${text}`)}">${escapeHtml(text)}</div>` : '';
+}
+
+/** Each pasted path is looked up once per draw: Your images and the timeline both show it. */
+function once<T>(f: (path: string) => T): (path: string) => T {
+  const seen = new Map<string, T>();
+  return (p) => { if (!seen.has(p)) seen.set(p, f(p)); return seen.get(p) as T; };
+}
+
+/** The images you sent, newest first, under the recap: your › mark, the newest four, then
+ *  "+N ▾" listing every one with the words you sent it with and its age (owner, 2026-12-11
+ *  7:55 PM: "show more information from the things that the user has supplied, like his
+ *  images"). A screenshot this machine cannot show is left out. '' with none. */
+function yourImages(s: Pick<SessionLike, 'userTurns' | 'timeline'>, now: number, pasted?: (path: string) => CardThumb | undefined): string {
+  if (!pasted) return '';
+  const turns = s.userTurns?.length ? s.userTurns.map((t) => ({ text: t.text ?? '', at: t.atMs }))
+    : (s.timeline?.steps ?? []).filter((st) => st.source === 'user').map((st) => ({ text: st.text, at: Date.parse(st.at ?? '') || 0 }));
+  const seen = new Set<string>();
+  const images: { thumb: CardThumb; words: string; at: number }[] = [];
+  for (const t of [...turns].reverse()) {
+    const words = plain(t.text.replace(PASTED_IMAGE_RE, ' ')).replace(/^[\s.,:;-]+/, '');
+    for (const m of t.text.matchAll(PASTED_IMAGE_RE)) {
+      const thumb = pasted(m[0]);
+      if (!thumb || seen.has(thumb.path)) continue;
+      seen.add(thumb.path);
+      images.push({ thumb, words, at: t.at });
+    }
+  }
+  if (!images.length) return '';
+  const SHOWN = 4;
+  const tile = (i: (typeof images)[number]) => `<a class="th in" href="#" data-path="${escapeHtml(i.thumb.path)}" title="${escapeHtml(`${i.words || i.thumb.label}\n${relTime(i.at, now)}`)}">${thumbImg(i.thumb.uri, i.thumb.path, i.thumb.label)}</a>`;
+  const row = (i: (typeof images)[number]) => `<a class="mrow r-seen mine" href="#" role="menuitem" data-path="${escapeHtml(i.thumb.path)}" title="${escapeHtml(i.words || i.thumb.label)}"><span class="mic">${thumbImg(i.thumb.uri, i.thumb.path, i.thumb.label)}</span><span class="mrt">${escapeHtml(i.words || i.thumb.label)}</span><span class="mf"><span class="mra">${escapeHtml(ageWords(i.at, now))}</span></span></a>`;
+  const more = images.length > SHOWN
+    ? `<span class="chip mi"><details class="mmore"><summary title="All ${images.length} images you sent" aria-label="Show all ${images.length} images you sent">+${images.length - SHOWN}${MADE_CARET}</summary><div class="mmenu" role="menu">${images.map(row).join('')}</div></details></span>` : '';
+  return `<div class="fc-mine"><span class="w" aria-hidden="true">›</span>${images.slice(0, SHOWN).map(tile).join('')}${more}</div>`;
+}
+
 type Step = NonNullable<SessionLike['timeline']>['steps'][number];
 
 /** A screenshot path in your message, as Cmd+V types it (`zion:/…/attachments/x.png`) or bare:
@@ -1153,49 +1198,45 @@ function lastSteps(s: SessionLike, avatar?: string | null, tail = ''): string {
   return steps.length ? `<ol class="bsteps" aria-label="Last steps, newest last">${steps.map((st, i) => stepItem(st, avatar, i === steps.length - 1 ? tail : '')).join('')}</ol>` : '';
 }
 
-/** The rows, newest first, with a day line before each day's rows when they span more than one day. */
-function withDays(rows: { at: number; html: string }[]): string {
-  const day = (t: number) => (t ? new Date(t).toDateString() : '');
-  const dated = rows.filter((r) => r.at);
-  if (!dated.length || day(dated[0]!.at) === day(dated[dated.length - 1]!.at)) return rows.map((r) => r.html).join('');
-  let cur = '';
-  return rows.map((r) => {
-    if (!r.at || day(r.at) === cur) return r.html;
-    cur = day(r.at);
-    return `<li class="fc-day">${new Date(r.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</li>${r.html}`;
-  }).join('');
+/** One timeline row: a mark (› yours, · the agent's, ★ important, ? an ask), its words, and its
+ *  age at the right edge in at most three characters, seen on hover in a slot that is always
+ *  there (owner, 2026-12-11 8:08-8:09 PM: no clock times to subtract, "max three characters";
+ *  the exact time stays on the age's own hover). */
+function timelineItem(cls: string, at: number, now: number, mark: string, body: string, tip = ''): string {
+  const age = at ? `<span class="ag" title="${escapeHtml(`${clock(at)}, ${relTime(at, now)}`)}">${ageWords(at, now)}</span>` : '<span class="ag"></span>';
+  return `<li${cls ? ` class="${cls}"` : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}><span class="w">${mark}</span><span class="fc-at">${body}</span>${age}</li>`;
 }
 
-/** One timeline row: its clock, a mark (› yours, · the agent's, ★ important, ? an ask) and its words. */
-function timelineItem(cls: string, at: number, mark: string, body: string, tip = ''): string {
-  return `<li${cls ? ` class="${cls}"` : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}><time>${at ? clock(at) : ''}</time><span class="w">${mark}</span><span class="fc-at">${body}</span></li>`;
-}
-
-/** The pinned card's one timeline, newest first, with no heading and no switch (approved
- *  prototype, 2026-12-07): your messages, the agent's words and posts, and its asks. An important
- *  post is bold with ★; an ask you answered stays, struck through, with "you replied". Tools and
- *  reasoning live in the Active Session sidebar. `skip` is the step the doing-now line already shows;
- *  `asking` leaves out the open ask the card already shows above. */
-function activityTimeline(s: SessionLike, o: { skip?: Step; asking: boolean; pasted?: (path: string) => CardThumb | undefined }): string {
+/** The pinned card's one timeline, newest first, with no heading (approved prototype,
+ *  2026-12-07): your messages, the agent's words and posts, and its asks. An important post is
+ *  bold with ★; an ask you answered stays, struck through, with "you replied". Settings ›
+ *  History is Its posts by default (owner, 2026-12-11 6:34 PM: "the only feed updates are shown
+ *  by the agent; if there's no feed updates, then the normal updates are shown"): then only its
+ *  `agents feed post`s and asks show, and `hidden` counts the steps left out. `skip` is the step
+ *  the doing-now line already shows; `asking` leaves out the open ask the card already shows. */
+function activityTimeline(s: SessionLike, now: number, o: { skip?: Step; asking: boolean; postsOnly: boolean; pasted?: (path: string) => CardThumb | undefined }): { html: string; hidden: number; posts: number } {
   const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
-  const steps = (s.timeline?.steps ?? []).filter((st) => st !== o.skip && plain(st.text)).map((st) => {
-    const at = Date.parse(st.at ?? '') || 0;
-    const you = st.source === 'user';
-    const said = you && o.pasted ? withPastedImages(st.text, o.pasted) : escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
-    return { at, html: timelineItem(you ? 'you' : '', at, you ? '›' : '·', said) };
-  });
   const posts = (s.updates ?? []).flatMap((u) => {
     const tip = `${UPDATE_WORD[u.level]} from the agent\n${u.title}${u.detail ? `\n\n${u.detail}` : ''}`;
     if (u.level === 'blocked') {
-      if (lastUser > u.atMs) return [{ at: u.atMs, html: timelineItem('asked', u.atMs, '?', `<s>${escapeHtml(u.title)}</s> you replied`, tip) }];
-      return o.asking ? [] : [{ at: u.atMs, html: timelineItem('ask', u.atMs, '?', escapeHtml(u.title), tip) }];
+      if (lastUser > u.atMs) return [{ at: u.atMs, html: timelineItem('asked', u.atMs, now, '?', `<s>${escapeHtml(u.title)}</s> you replied`, tip) }];
+      return o.asking ? [] : [{ at: u.atMs, html: timelineItem('ask', u.atMs, now, '?', escapeHtml(u.title), tip) }];
     }
     const important = u.level === 'important';
-    return [{ at: u.atMs, html: timelineItem(important ? 'imp' : '', u.atMs, important ? '★' : '·', `${escapeHtml(u.title)}${u.detail ? ` · ${escapeHtml(plain(u.detail))}` : ''}`, tip) }];
+    return [{ at: u.atMs, html: timelineItem(important ? 'imp' : '', u.atMs, now, important ? '★' : '·', `${escapeHtml(u.title)}${u.detail ? ` · ${escapeHtml(plain(u.detail))}` : ''}`, tip) }];
   });
   const earlier = s.timeline?.earlier?.steps ?? 0;
-  const items = withDays([...steps, ...posts].sort((a, b) => b.at - a.at)) + (earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '');
-  return `<div class="fc-act"><ol${items ? '' : ' hidden'}>${items}</ol></div>`;
+  const said = (s.timeline?.steps ?? []).filter((st) => st !== o.skip && plain(st.text));
+  const postsOnly = o.postsOnly && posts.length > 0;
+  const steps = postsOnly ? [] : said.map((st) => {
+    const at = Date.parse(st.at ?? '') || 0;
+    const you = st.source === 'user';
+    const words = you && o.pasted ? withPastedImages(st.text, o.pasted) : escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
+    return { at, html: timelineItem(you ? 'you' : '', at, now, you ? '›' : '·', words) };
+  });
+  const items = [...steps, ...posts].sort((a, b) => b.at - a.at).map((r) => r.html).join('')
+    + (!postsOnly && earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '');
+  return { html: `<div class="fc-act"><ol${items ? '' : ' hidden'}>${items}</ol></div>`, hidden: postsOnly ? said.length + earlier : 0, posts: posts.length };
 }
 
 /** The judge's goal read on the pinned card, as progress rather than a warning chip (approved
@@ -1249,8 +1290,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const items = made?.items;
   const ring = (m: NonNullable<MadeItem['merge']>) => mergeRing(m, opts.mergeWith ?? 'squash');
   const groups = items ? madeGroups(items) : [];
-  const groupChip = (app: MadeApp) => groups.filter((g) => g.app === app).map((g) => madeChip(g, now, ring)).join('');
-  const chips = items ? [groupChip('shared'), groupChip('pr'), ticketChip, groupChip('page')].join('') : [prs, ticketChip, folderChip].join('');
+  // One chip per product in `madeGroups`' order; a Linear ticket the row names follows the PRs.
+  const productChips = groups.map((g) => madeChip(g, now, ring) + (g.app === 'github' ? ticketChip : '')).join('');
+  const chips = items ? (groups.some((g) => g.app === 'github') ? productChips : ticketChip + productChips) : [prs, ticketChip, folderChip].join('');
   const asked = short ? short.atMs : askedAt(s);
   const waited = (state === 'asks' || state === 'stuck' || short) && Number.isFinite(asked) && asked > 0 ? Math.max(0, now - asked) : -1;
   // Background work is named on the pill's hover, never a row of its own (owner, 2026-10-22 12:30 PM).
@@ -1339,8 +1381,10 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // On Home the header's icons stay in view, quiet until the card is hovered: peek and copy. A
   // listed card's ↗/▶ sit on its last row, or beside ⧉ on a title-row-only card; it has no ⋯.
   const acts = board ? `<span class="acts">${go}${copy.replace('act cpy', 'act')}</span>` : go ? `<span class="acts">${go}</span>` : '';
-  // A card shrunk to its title row (no chips, no machine) keeps ↗ or ▶ beside ⧉ there.
-  const lastRow = board ? !!strip : !!(strip || host);
+  // The machine alone never takes a row: the age's hover names it (owner, 2026-12-11 8:49 PM: "too
+  // much padding"), so a card with nothing made is its title row, ↗ or ▶ beside ⧉. A tab
+  // reconnecting or gone, or another repository, still says something there and keeps the row.
+  const lastRow = board ? !!strip : !!(strip || (host && (conn || repoTag)));
   // The title row ends in three fixed slots on every card, the pinned one and ⌘K's rows too: ☆ or ★,
   // the age, and the state's dot at the right edge, so every dot lines up in one column (approved
   // prototype, 2026-12-09: "the right edge changes from card to card"). ⧉ keeps its own slot before
@@ -1388,9 +1432,14 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const skip = !ask && said && newest && plain(newest.text) === said ? newest : undefined;
     // Without the timeline, the newest post keeps its line above the recap.
     const goalRead = cards.verdict ? goalLine(s.turnVerdict?.goal) : '';
-    const latest = `${cards.activity ? '' : upd}${recapBlock(s, now)}`;
+    const latest = `${cards.activity ? '' : upd}${recapBlock(s, now) || askedBlock(s, cardTitle(s))}${yourImages(s, now, opts.pasted)}`;
     const bar = cards.activityBar ? renderActivityBar(s.activityHistogram, { now, subagentsAtMs: (s.subagents ?? []).flatMap((x) => (x.startedAtMs ? [x.startedAtMs] : [])), needsYou: !!ask }) : '';
-    const timeline = cards.activity ? activityTimeline(s, { skip, asking: !!ask, pasted: opts.pasted }) : '';
+    const act = cards.activity ? activityTimeline(s, now, { skip, asking: !!ask, postsOnly: cards.history === 'posts', pasted: opts.pasted }) : null;
+    const timeline = act?.html ?? '';
+    // Its posts (the default) leave the other steps out; "N steps ▾" on the doing-now line shows
+    // them all, and "Its posts ▴" goes back: Settings › History, flipped in place.
+    const flip = !act ? '' : act.hidden ? `<button class="fc-more lnk" data-history="all" title="Show every step (Settings › History)">${act.hidden} step${act.hidden === 1 ? '' : 's'} ▾</button>`
+      : cards.history === 'all' && act.posts ? '<button class="fc-more lnk" data-history="posts" title="Show only its posts (Settings › History)">Its posts ▴</button>' : '';
     // What it made, as a listed card shows it, with no label: one chip per app and +N more ▾,
     // fitted to the card (owner, 2026-12-07: "we don't have to waste space by saying made").
     // Settings > What it made › Previews keeps the Active Session sidebar's tiles
@@ -1400,7 +1449,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
       : opts.shelf ? `<div class="fc-made" data-keep data-made="${escapeHtml(JSON.stringify(opts.shelf))}"></div>` : '';
     // Fixed wrappers, so a doing-now line, a recap or a goal coming and going never shifts the
     // Made shelf or the timeline to another position (the patch pairs by position).
-    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow">${nowLine}</div></div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, { rename: rename.can }))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
@@ -1459,15 +1508,27 @@ function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): strin
   </div>`;
 }
 
-/** The Sessions list's quick switches, a row of their own between the pinned card and the
- *  list (⇅ lives in VS Code's header row), setting the same prefs as ⇅'s View items:
- *  Minimal, Compact, Default or Extended, and grouping by topic on or off. */
+/** The density icons (owner, 2026-12-11 6:34 PM: the words were cut off at sidebar width, "could
+ *  we have them as icons"): each draws a card of that view, its name on hover. */
+const VIEW_ICONS: Record<SessionView, string> = {
+  minimal: '<rect x="1" y="5" width="14" height="4" rx="1.5"/>',
+  compact: '<rect x="1" y="2" width="14" height="4" rx="1.5"/><rect x="1" y="8" width="6" height="3" rx="1.5" opacity=".55"/>',
+  default: '<rect x="1" y="1" width="14" height="3.4" rx="1.5"/><rect x="1" y="6" width="11" height="2" rx="1" opacity=".55"/><rect x="1" y="10" width="6" height="2.6" rx="1.3" opacity=".55"/>',
+  extended: '<rect x="1" y=".5" width="14" height="3" rx="1.5"/><rect x="1" y="5" width="13" height="1.6" rx=".8" opacity=".55"/><rect x="1" y="8" width="10" height="1.6" rx=".8" opacity=".55"/><rect x="1" y="11" width="6" height="2.4" rx="1.2" opacity=".55"/>',
+};
+const GROUP_ICON = '<rect x="1" y="1" width="6" height="2.4" rx="1"/><rect x="4" y="5" width="11" height="2.4" rx="1" opacity=".6"/><rect x="1" y="9" width="6" height="2.4" rx="1"/><rect x="4" y="12" width="11" height="1.8" rx=".9" opacity=".6"/>';
+const switchIcon = (paths: string) => `<svg viewBox="0 0 16 14" fill="currentColor" aria-hidden="true">${paths}</svg>`;
+
+/** The Sessions list's quick switches, setting the same prefs as ⇅'s View items: Minimal,
+ *  Compact, Default or Extended as icons, and grouping by topic on or off. They sit at the end of
+ *  the first group's row, or alone above a list with no groups, so they never take a line of
+ *  their own beside a header (owner, 2026-12-11 8:47 PM: "why is this taking up so many rows"). */
 function quickSwitches(p: SessionListPrefs): string {
-  const words: Record<SessionView, string> = { minimal: 'Minimal', compact: 'Compact', default: 'Default', extended: 'Extended' };
-  const tips: Record<SessionView, string> = { minimal: 'Each card is its title row', compact: 'Each card is its title row and what it made', default: 'Each card is its title row, its latest update and what it made', extended: 'Each card shows everything Settings turns on' };
-  const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}">${words[v]}</button>`).join('');
+  const tips: Record<SessionView, string> = { minimal: 'Minimal: each card is its title row', compact: 'Compact: its title row and what it made', default: 'Default: its title row, latest update and what it made', extended: 'Extended: everything Settings turns on' };
+  const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}" aria-label="${tips[v]}">${switchIcon(VIEW_ICONS[v])}</button>`).join('');
   const grouped = p.group === 'topic';
-  return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'off' : 'topic'}" aria-pressed="${grouped}" title="${grouped ? 'Grouped by topic: click for one list, starred first' : 'One list, starred first: click to group sessions by topic'}">Groups</button></div>`;
+  const tip = grouped ? 'Grouped by topic: click for one list, starred first' : 'One list, starred first: click to group sessions by topic';
+  return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'off' : 'topic'}" aria-pressed="${grouped}" title="${tip}" aria-label="${tip}">${switchIcon(GROUP_ICON)}</button></div>`;
 }
 
 /** Every tab's ⇅, in the same place on every tab (owner video, 2026-10-27 1:19 PM: "the view
@@ -1545,7 +1606,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
     reorder: !pinned && !inline && !opts.board && cards.favorites && !!opts.favorites?.has(row.sessionId) && (copy || prefs.group === 'off'),
     inline, avatar: opts.board && row.owner ? opts.youAvatar?.(row.owner) : undefined,
-    pasted: pinned ? opts.pastedImage : undefined,
+    pasted: pinned && opts.pastedImage ? once(opts.pastedImage) : undefined,
   });
   return { all, front, blocked, tabHere, cards, today, card, madeOf };
 }
@@ -1629,7 +1690,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const folded = new Set(prefs.folded);
   const need = (g: Group) => (g.copy ? 0 : g.items.filter((x) => ball(x.row) === 'move').length);
   const tabless = (g: Group) => (g.copy ? 0 : g.items.filter((x) => tabConnectionOf(x.row, opts.here)?.state === 'dropped').length);
-  const section = (g: Group) => {
+  const section = (g: Group, switches = '') => {
     // A click on the header folds it, even over the front tab's session: the pinned card shows
     // that one (owner, 2026-11-16 2:44 AM: a one-session group would not fold).
     const closed = folded.has(g.key);
@@ -1639,7 +1700,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
     const kept = empties.length ? g.items.filter((x) => !empties.includes(x)) : g.items;
     const emptyRow = empties.length ? `<div class="emptyrow">${empties.length} empty session${empties.length === 1 ? '' : 's'} hidden (Untitled, no messages) · <button class="lnk" data-show-empty>Show</button></div><div class="empties" hidden>${ordered(empties).map((x) => card(x)).join('')}</div>` : '';
     return `<section class="grp${closed ? ' closed' : ''}" data-group="${escapeHtml(g.key)}"${g.key.startsWith('topic:') ? ` data-topic="${escapeHtml(g.name)}"` : ''}>
-      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 && !closed ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${prefs.sections === 'needs' && need(g) ? '' : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
+      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 && !closed ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${switches || (prefs.sections === 'needs' && need(g)) ? switches : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
       <div class="items">${closed ? '' : (g.copy ? kept : ordered(kept)).map((x) => card(x, false, g.copy)).join('')}${emptyRow}${!closed && g.more ? `<div class="emptyrow">${g.more} older ended session${g.more === 1 ? '' : 's'} not shown · ${escapeHtml(opts.searchKey ?? '⌘K')} finds them</div>` : ''}</div>
     </section>`;
   };
@@ -1652,7 +1713,11 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // Groups off is one list: the starred ones, each once, with no header and no divider, then the
   // rest in the list's sort, ended last (owner, 2026-12-09: "the favorite ones can be at the top,
   // and the other ones can just go there").
-  if (prefs.group === 'off' && !opts.board) return head + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
+  // Settings › Overview › At the top of the AGI panel: the front tab's card above the list, as
+  // before the right sidebar had it (owner, 2026-12-11 8:09 PM: "very easy to bring this preview
+  // back to the top of the left panel"); it hugs what it shows, its history capped.
+  const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${card(front, true)}</div>` : '';
+  if (prefs.group === 'off' && !opts.board) return head + pin + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const quietGroups: Group[] = [{ key: 'review', name: BALL_WORD.review, sub: '', icon: ballIcon('review'), items: byBall('review') },
       { key: IDLE_GROUP, name: BALL_WORD.idle, sub: 'finished, no tab here', icon: ballIcon('idle'), items: byBall('idle') }]
@@ -1696,10 +1761,10 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  if (!opts.board) return head + quickSwitches(prefs) + sections.map(section).join('') + tail;
+  if (!opts.board) return head + pin + sections.map((g, i) => section(g, i ? '' : quickSwitches(prefs))).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
-    + sections.map(section).join('') + tail;
+    + sections.map((g) => section(g)).join('') + tail;
 }
 
 /** Groups off: one section with no header, the starred sessions first in their saved order,

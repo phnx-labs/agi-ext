@@ -342,7 +342,7 @@ export const RUSH_THEME_CSS = `  /* ── Rush register tokens (rush/DESIGN.md,
   .card {
     border: 1px solid var(--r-edge);
     border-radius: 10px;
-    padding: 9px 11px;
+    padding: 6px 9px;
     background: var(--r-glass);
     box-shadow: inset 0 1px 0 var(--r-sheen);
   }

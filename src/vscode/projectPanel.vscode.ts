@@ -88,7 +88,7 @@ import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSet
 import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { IMAGE_FILE, MADE_CARET, madeItems } from '../core/madeRow';
+import { MADE_CARET, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -651,6 +651,16 @@ type PickedProject = { name: string; linear?: undefined } | { name?: undefined; 
 
 function errorText(e: unknown): string {
   return (e as { stderr?: string }).stderr?.trim() || (e instanceof Error ? e.message : String(e));
+}
+
+/** Settings › Overview: "At the top of the AGI panel" hides the right sidebar's Overview view
+ *  (package.json, `!agents.overviewTop`) and pins the card above the list instead. */
+let overviewTop: boolean | undefined;
+function syncOverviewPlace(place: 'right' | 'top'): void {
+  const top = place === 'top';
+  if (top === overviewTop) return;
+  overviewTop = top;
+  void vscode.commands.executeCommand('setContext', 'agents.overviewTop', top);
 }
 
 class ProjectPanelController {
@@ -1339,15 +1349,16 @@ class ProjectPanelController {
       const f = fieldsFor(s);
       if (!f) return null;
       const made = sessionMade(f.card);
-      // Every page it made, its plan included; images are the card's previews.
-      const plan = f.card.plan && !f.card.artifacts.some((a) => a.path === f.card.plan!.path) ? [{ path: f.card.plan.path, basename: path.basename(f.card.plan.path), title: undefined, editedAtMs: undefined }] : [];
-      const files = [...f.card.artifacts, ...plan].filter((a) => !IMAGE_FILE.test(a.basename)).map((a) => ({ path: a.path, name: a.basename, title: a.title, editedAtMs: a.editedAtMs }));
+      // Every page it made, its plan included, and every picture, video and PDF it produced (Files).
+      const plan = f.card.plan && !f.card.artifacts.some((a) => a.path === f.card.plan!.path) ? [{ path: f.card.plan.path, basename: path.basename(f.card.plan.path), title: undefined, editedAtMs: undefined, uri: undefined }] : [];
+      const files = [...f.card.artifacts, ...plan].map((a) => ({ path: a.path, name: a.basename, title: a.title, editedAtMs: a.editedAtMs, uri: a.uri }));
       const steps = s.timeline?.steps ?? [];
       const said = [s.lastResponse, steps[steps.length - 1]?.text ?? '', s.recap?.text ?? ''].join('\n');
       made.items = madeItems({ prs: f.card.pullRequests ?? [], facts: f.live.prFacts ?? [], touched: f.live.touchedPrs ?? [], files, said, shared: f.live.sharedLinks ?? [], fact: (k) => facts.get(k), known, opened: openedAt, since });
       return made;
     };
     const cards = cardSettings(getSettings(this.context).cards);
+    syncOverviewPlace(cards.overview);
     // The overview's Made shelf, with no Share, drawn as one row of chips unless Settings asks for previews.
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
@@ -1643,7 +1654,7 @@ export function shell(cspSource: string, logoCss = '', kind: 'panel' | 'board' |
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; img-src ${cspSource} data:; connect-src ${cspSource}; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${n}';" />
+  content="default-src 'none'; img-src ${cspSource} data:; media-src ${cspSource}; connect-src ${cspSource}; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${n}';" />
 <style>
 ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px; }
   body { margin: 0; font-family: var(--vscode-font-family); font-size: 12px; color: var(--r-text);
@@ -1745,13 +1756,15 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   /* Sessions: outlined cards, compact until hovered or selected (AGENTS.md Design). */
   .shead { display: flex; align-items: center; gap: 8px; margin: 8px 2px 4px; position: relative; }
   /* The Sessions list's quick switches, its top row (quickSwitches): View as one segmented control, then Groups. */
-  .vqrow { display: flex; align-items: center; gap: 6px; margin: 6px 2px 8px; }
+  /* The density icons and Groups: at the end of the first group's row, else alone above a flat list. */
+  .vqrow { display: flex; align-items: center; gap: 4px; margin: 2px 2px 4px; flex: none; }
+  .gh .vqrow { margin: 0 0 0 auto; }
   .vqrow .vq { display: inline-flex; border: 1px solid var(--r-edge); border-radius: 7px; overflow: hidden; }
-  .vqrow .vq button, .vqrow .gq { font: inherit; font-size: 11px; color: var(--r-caption); background: none; border: 0; padding: 2px 8px; cursor: pointer; }
+  .vqrow .vq button, .vqrow .gq { display: inline-flex; align-items: center; justify-content: center; color: var(--r-caption); background: none; border: 0; padding: 3px 5px; cursor: pointer; line-height: 0; }
+  .vqrow svg { width: 13px; height: 11px; display: block; }
   .vqrow .vq button + button { border-left: 1px solid var(--r-edge); }
-  .vqrow .vq button[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); font-weight: 600; }
+  .vqrow .vq button[aria-pressed="true"], .vqrow .gq[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); }
   .vqrow .gq { border: 1px solid var(--r-edge); border-radius: 7px; }
-  .vqrow .gq[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); font-weight: 600; }
   .hfind { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; }
   .hfind svg { position: absolute; left: 7px; width: 12px; height: 12px; fill: none; stroke: var(--r-faint); stroke-width: 1.5; pointer-events: none; }
   .hfind input { width: 100%; box-sizing: border-box; height: 24px; padding: 0 9px 0 24px; border-radius: 7px; border: 1px solid var(--r-edge); background: var(--r-glass); color: var(--r-text); font: inherit; font-size: 12px; outline: none; }
@@ -1775,7 +1788,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   /* A divider sits 12px from the card above and 12px from the next header's icon (4px inside its box); none after the last group shown (owner, 2026-12-11). */
   .grp:not([hidden]) ~ .grp { margin-top: 0; } .grp.closed { padding-bottom: 4px; }
   .grp:not(:has(~ .grp:not([hidden]))) { border-bottom: none; } .grp[hidden] { display: none !important; }
-  .gh { display: flex; align-items: center; gap: 7px; padding: 4px; border-radius: 6px; cursor: pointer; user-select: none; position: relative; }
+  .gh { display: flex; align-items: center; gap: 7px; padding: 2px 4px; border-radius: 6px; cursor: pointer; user-select: none; position: relative; }
   .gh .menu { top: 24px; cursor: default; }
   .gh:hover { background: var(--r-glass-hover); }
   .gh .gmv { margin-left: auto; display: flex; gap: 2px; opacity: 0; }
@@ -1791,7 +1804,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; } .gname b { font-weight: 600; } .gs { color: var(--r-faint); font-size: 11px; }
   .gact { margin-left: auto; font: inherit; font-size: 10.5px; border: 1px solid var(--r-edge); background: none; color: var(--r-caption); border-radius: 5px; padding: 0 7px; cursor: pointer; }
   .gact:hover { color: var(--r-text); border-color: var(--r-faint); }
-  .items, .flat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 4px; } .pinned .card + .card { margin-top: 6px; }
+  .items, .flat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 2px; } .pinned .card + .card { margin-top: 4px; }
   .card { display: block; min-width: 0; color: inherit; cursor: pointer; transition: background .12s, border-color .12s; }
   .card:hover, .card:focus-visible { background: var(--r-glass-hover); border-color: var(--r-faint); outline: none; }
   /* Selected is its own look, not hover's: a gold rail inside the left edge. */
@@ -1804,6 +1817,9 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .front-pin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .card.front { cursor: default; height: 340px; box-sizing: border-box; display: flex; flex-direction: column; }
   .front-pin .card.front { flex: 1; height: auto; min-height: 240px; margin: 0; }
+  /* At the top of the AGI panel (Settings › Overview): the card hugs what it shows, its scrolling part capped, the list under it. */
+  .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
+  .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
@@ -1862,9 +1878,12 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .fc-act ol, .bsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
   .bsteps { margin-top: 6px; }
   :is(.fc-act, .bsteps) li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; font-size: 11.5px; line-height: 1.35; color: var(--r-text-2); }
-  /* The pinned card's timeline: clock, a mark (› yours, ★ important, ? an ask, · the rest), its words; a hairline above it, no heading. */
+  /* The pinned card's timeline: a mark (› yours, ★ important, ? an ask, · the rest), its words, and
+     its age at the right edge, seen on hover in a slot that is always there; a hairline above, no heading. */
   .fc-act { padding-top: 6px; border-top: 1px solid var(--r-edge); }
-  .fc-act li { grid-template-columns: 50px 12px minmax(0, 1fr); gap: 4px; }
+  .fc-act li { grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; border-radius: 4px; }
+  .fc-act li .ag { padding-top: 1px; text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; visibility: hidden; }
+  .fc-act li:hover .ag { visibility: visible; } .fc-act li:hover { background: var(--r-glass-hover); }
   .fc-act li .w { font-size: 10px; text-align: center; color: var(--r-faint); }
   .fc-act li.you .fc-at { color: var(--r-text); } .fc-act li.you .w { color: var(--r-info); }
   .fc-act li.imp .fc-at { font-weight: 600; color: var(--r-text); } .fc-act li.imp .w { color: var(--r-need); }
@@ -1913,6 +1932,12 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .mmore > summary::-webkit-details-marker { display: none; } .mmore > summary:hover, .mmore[open] > summary { color: var(--r-text); }
   .mmore .car { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   .mmenu { position: fixed; z-index: 1000; width: min(420px, calc(100vw - 26px)); padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
+  .mmenu { max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; overscroll-behavior: contain; }
+  .mmenu hr.mgd { border: 0; border-top: 1px solid var(--r-edge); margin: 3px 6px; }
+  .mic > .pv, .mrow .mic .th-img, .mrow .mic img[data-thumb] { width: 30px; height: 20px; border-radius: 3px; object-fit: cover; object-position: top; display: block; }
+  .mic { position: relative; } .mic > .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .mic > .play::after { content: ''; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; filter: drop-shadow(0 0 2px #000); }
+  .chip .mgo .mic > .pv { width: 16px; height: 12px; }
   .mmenu .mrow { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border-radius: 6px; color: var(--r-text-2); text-decoration: none; font-size: 11.5px; }
   .mmenu .mrow:hover, .mmenu .mrow:focus-visible { background: color-mix(in srgb, var(--r-text) 7%, transparent); outline: none; }
   .mmenu .mrt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2151,7 +2176,15 @@ ${MADE_CSS}
   .fc-act ol[hidden] { display: none; }
   .fc-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
-  .fc-act li.fc-day { display: block; margin-top: 2px; font-size: 10px; color: var(--r-faint); white-space: nowrap; }
+  /* What it is doing now, and at its right "N steps ▾" (Its posts) or "Its posts ▴": one row, never its own. */
+  .fc-doingnow { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .fc-doingnow .fc-nl { flex: 1; min-width: 0; }
+  .fc-flip:empty { display: none; } .fc-flip { flex: none; margin-left: auto; }
+  .fc-flip .fc-more { font-size: 10.5px; color: var(--r-faint); background: none; border: 0; padding: 0; cursor: pointer; } .fc-flip .fc-more:hover { color: var(--r-text); }
+  /* The images you sent: your › mark, the newest four, then +N ▾ with every one. */
+  .fc-mine { display: flex; align-items: center; gap: 5px; margin-top: 6px; min-width: 0; }
+  .fc-mine > .w { width: 12px; flex: none; text-align: center; font-size: 10px; color: var(--r-info); }
+  .fc-mine > .th { width: 38px; height: 26px; flex: none; margin: 0; }
+  .fc-mine > .chip.mi { flex: none; }
   .card .started { margin-top: 2px; font-size: 10.5px; color: var(--r-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card.multi { border-color: var(--r-gold-line); }
   .card .top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
@@ -2180,7 +2213,7 @@ ${MADE_CSS}
   /* Waiting on its own work reads Running: green and breathing. */
   .fx { display: inline-flex; gap: 2px; flex: none; } .fx span { font-size: 10.5px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: var(--r-well); }
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
-  .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
+  .cbot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
   .cbot .hst { flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
   /* ↗ or ▶ shows on hover inside the bottom row, over the machine, so a card never grows or shifts under the pointer (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
@@ -3638,8 +3671,10 @@ ${MADE_SCRIPT}
       else if (kind === 'hide') closeCards([card]);
       return;
     }
-    const th = e.target.closest('.th[data-path]');
-    if (th) { e.preventDefault(); opening(th); vscode.postMessage({ type: 'image', path: th.dataset.path }); return; }
+    const flip = e.target.closest('[data-history]');
+    if (flip) { e.preventDefault(); vscode.postMessage({ type: 'setting', key: 'cards.history', value: flip.dataset.history }); return; }
+    const th = e.target.closest('.th[data-path], .mrow[data-path]');
+    if (th) { const d = th.closest('.mmore'); if (d) d.open = false; e.preventDefault(); opening(th); vscode.postMessage({ type: 'image', path: th.dataset.path }); return; }
     // Tickets: a row unfolds its peek and a second click folds it; ↗ opens its Linear page.
     // The agent's logo starts that agent on it, once per click.
     const trow = e.target.closest('.trow[data-ticket]');
@@ -3814,7 +3849,9 @@ ${MADE_SCRIPT}
   }
   function fillMover(mover, moved) {
     const menu = mover.querySelector('.mmenu'); menu.textContent = '';
+    // Each product stays together, a hairline between them; every row carries its product's icon.
     for (const c of moved) {
+      if (menu.firstChild) menu.appendChild(Object.assign(document.createElement('hr'), { className: 'mgd' }));
       const list = c.querySelector('.mmenu');
       if (list) { for (const n of list.children) menu.appendChild(n.cloneNode(true)); continue; }
       menu.appendChild(plainRow(c));

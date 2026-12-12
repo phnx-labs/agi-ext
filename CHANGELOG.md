@@ -4,6 +4,26 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.501] - 2026-12-11
+
+- The overview's history is one line per entry: a mark, the words and a short age on the right
+  that shows on hover, with its clock in the age's tooltip. Clock times and day headings are
+  gone. By default it lists only the agent's posts and asks; "N steps ▾" on the doing-now line
+  shows every step, and Settings > History sets which one you get.
+- Under the title, a session from Codex, OpenCode or Antigravity (no Claude recap) shows what you
+  asked it. The images you pasted show as thumbnails, newest four first, and "+N ▾" lists every
+  one with the words you sent alongside it.
+- What it made is one chip per product: GitHub, Pages (local pages and their share links),
+  Files, then any other site by its name, such as Claude, Linear, GitLab or Google Docs. Pictures,
+  videos and PDFs the agent produced show under Files with a picture or a video's first frame.
+  "+N more" keeps each product's rows together and scrolls. A PR row's commit count moved to its
+  tooltip.
+- Settings > Overview can put the overview at the top of the AGI panel instead of the right
+  sidebar.
+- The view switches are icons at the end of the first group's header. Cards are tighter: less
+  padding, a smaller gap between cards, and no bottom row holding only the machine name (it is
+  in the age's tooltip).
+
 ## [0.9.500] - 2026-12-11
 
 - The front tab's overview (its title, Claude's recap, the timeline, what it made and the reply
