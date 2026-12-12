@@ -2743,9 +2743,20 @@ ${MADE_SCRIPT}
     for (const li of steps) {
       const at = li.querySelector('.fc-at');
       li.classList.toggle('whole', !!at && actOpen.has(at.textContent));
-      li.classList.toggle('more', !!at && (li.classList.contains('whole') || at.scrollHeight > at.clientHeight + 1));
+      const more = !!at && (li.classList.contains('whole') || at.scrollHeight > at.clientHeight + 1);
+      li.classList.toggle('more', more);
+      if (more) { li.tabIndex = 0; li.setAttribute('aria-expanded', String(li.classList.contains('whole'))); } else { li.removeAttribute('tabindex'); li.removeAttribute('aria-expanded'); }
     }
     box.scrollTop = actStick ? 0 : box.scrollHeight - back;
+  }
+  // Rows with the same words open and fold together; finishing a text selection on a row toggles nothing.
+  function toggleStep(li) {
+    const words = li.querySelector('.fc-at').textContent;
+    if (actOpen.has(words)) actOpen.delete(words); else actOpen.add(words);
+    // The row you clicked stays where it is: fitActivity's keep-the-bottom is for rows arriving on top.
+    const box = activityBox(), top = box ? box.scrollTop : 0;
+    fitActivity();
+    if (box) box.scrollTop = top;
   }
   const actSize = typeof ResizeObserver === 'function' ? new ResizeObserver(fitActivity) : null;
   // The front card's reply box: its session's draft, bound once per node, the mic as
@@ -3746,12 +3757,7 @@ ${MADE_SCRIPT}
     const a = e.target.closest('a');
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(a) }); return; }
     const row = e.target.closest('.front-pin .fc-act li.more');
-    if (row) {
-      const words = row.querySelector('.fc-at').textContent;
-      if (actOpen.has(words)) actOpen.delete(words); else actOpen.add(words);
-      row.classList.toggle('whole', actOpen.has(words));
-      return;
-    }
+    if (row) { if (!String(window.getSelection?.() ?? '')) toggleStep(row); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.
@@ -3993,6 +3999,9 @@ ${MADE_SCRIPT}
       }
       return;
     }
+    // A long timeline row opens and folds with Enter or Space, as a click does.
+    const stepRow = e.target.closest && e.target.closest('.front-pin .fc-act li.more');
+    if (stepRow && e.target === stepRow && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleStep(stepRow); return; }
     // The reply box and the filter bar take their own keys; the card's body scrolls with the arrow keys.
     if (e.target.closest && e.target.closest('.fc-reply, .fc-scroll, .fc-latest, .hfind')) return;
     // Other…: Enter sends what was typed (with the same Undo setting), Escape closes the box.
