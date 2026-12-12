@@ -348,7 +348,11 @@ interface RemoteSubagent {
   model?: string;
   /** What the subagent was asked (its first turn, clamped by the CLI). */
   prompt?: string;
+  /** What it said, oldest first: its sentences, a count of what it did, its final report. Absent on an older CLI. */
+  messages?: SubagentMessage[];
 }
+
+export interface SubagentMessage { atMs: number; kind: 'said' | 'did' | 'report'; text: string }
 
 /** One tab showing a session, as the CLI's projection names it. */
 interface RemoteObserver {
@@ -1123,7 +1127,21 @@ function normalizeSubagents(raw: unknown): RemoteSubagent[] | undefined {
       transcriptPath: asStr(v.transcriptPath),
       ...(asStr(v.model) ? { model: asStr(v.model) } : {}),
       ...(asStr(v.prompt).trim() ? { prompt: clamp(asStr(v.prompt).trim(), SUBAGENT_PROMPT_MAX) } : {}),
+      ...(Array.isArray(v.messages) ? { messages: normalizeSubagentMessages(v.messages) } : {}),
     }];
+  });
+}
+
+const SUBAGENT_MESSAGE_KINDS = new Set(['said', 'did', 'report']);
+
+function normalizeSubagentMessages(raw: unknown[]): SubagentMessage[] {
+  return raw.flatMap((m) => {
+    if (!m || typeof m !== 'object') return [];
+    const o = m as Record<string, unknown>;
+    const text = asStr(o.text).trim();
+    const atMs = finiteNum(o.atMs);
+    if (!text || !atMs || !SUBAGENT_MESSAGE_KINDS.has(o.kind as string)) return [];
+    return [{ atMs, kind: o.kind as SubagentMessage['kind'], text }];
   });
 }
 

@@ -25,6 +25,7 @@ import { IMAGE_FILE, MADE_CARET, madeChip, madeGroups, type MadeItem, type PrFac
 import { cardUpdateOf, type AgentUpdate } from './sessionUpdates';
 import type { OpenPage, PagePin, RecentPage } from './pages';
 import { renderActivityBar, type ActivityHistogram } from './activityBar';
+import { renderSubagents, type SubagentLike } from './subagentLines';
 
 export interface ProjectRef {
   name: string;
@@ -323,7 +324,7 @@ export interface SessionLike {
   tokenCount?: number;
   durationMs?: number;
   activityHistogram?: ActivityHistogram;
-  subagents?: readonly { startedAtMs?: number }[];
+  subagents?: readonly SubagentLike[];
   /** Who the session runs for (the CLI's `owner`, an email): your steps show their picture. */
   owner?: string;
   /** Your turns, oldest first; the last one dates a recap written before it. */
@@ -1453,6 +1454,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const bar = cards.activityBar ? renderActivityBar(s.activityHistogram, { now, subagentsAtMs: (s.subagents ?? []).flatMap((x) => (x.startedAtMs ? [x.startedAtMs] : [])), needsYou: !!ask }) : '';
     const act = cards.activity ? activityTimeline(s, now, { skip, asking: !!ask, postsOnly: cards.history === 'posts', pasted: opts.pasted }) : null;
     const timeline = act?.html ?? '';
+    // The subagents of this turn under the step it is on now, read as the history's next rows (approved prototype, 2026-12-12).
+    const subs = renderSubagents(s.subagents, turns.length ? turns[turns.length - 1]!.atMs : 0, now);
     // Its posts (the default) leave the other steps out; "N steps ▾" on the doing-now line shows
     // them all, and "Its posts ▴" goes back: Settings › History, flipped in place.
     const flip = !act ? '' : act.hidden ? `<button class="fc-more lnk" data-history="all" title="Show every step (Settings › History)">${act.hidden} step${act.hidden === 1 ? '' : 's'} ▾</button>`
@@ -1467,7 +1470,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Fixed wrappers, so a doing-now line, a recap or a goal coming and going never shifts the
     // Made shelf or the timeline to another position (the patch pairs by position). What you asked
     // and your pictures stay above the timeline, which scrolls on its own (owner, 2026-12-12 12:19 AM).
-    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-latest" tabindex="0" aria-label="Your prompt and pictures">${latest}</div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div></div>${madeBlock}`;
+    const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-latest" tabindex="0" aria-label="Your prompt and pictures">${latest}</div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div><div class="fc-subs">${subs}</div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, !!opts.here.mac))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
