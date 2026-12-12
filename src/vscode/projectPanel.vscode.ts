@@ -1929,7 +1929,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .bsteps li.user .fc-at { font-style: italic; color: var(--r-caption); }
   .bsteps li .fc-you { font-style: normal; font-weight: 600; color: var(--r-text); }
   .bsteps li.live .fc-at { display: block; color: var(--r-text); }
-  .fc-act li.whole .fc-at { display: block; }
+  .fc-act li.whole .fc-at { display: block; } .fc-act li.more { cursor: pointer; }
   .fc-now { display: block; margin-top: 1px; font-size: 11px; color: var(--r-ok); }
   .fc-reply { margin-top: 8px; cursor: auto; }
   .fc-reply .reply-box textarea { resize: none; min-height: 32px; border-radius: 8px; }
@@ -2726,21 +2726,24 @@ ${MADE_SCRIPT}
     ], { duration: 150, easing: 'ease-out' });
   }
   function activityBox() { return main.querySelector('.front-pin .fc-scroll'); }
-  // The timeline is newest first: its rows show whole while the box has room (older ones keep
-  // two lines), and it stays on the newest through a redraw or a change of size (the grip, the
-  // sidebar, the panel shown again after a redraw while hidden) until you scroll down; scrolled
-  // down, a new row arriving on top leaves what you are reading where it was.
+  // The timeline is newest first: every row keeps two lines and opens whole on a click, a second
+  // click folds it (owner, 2026-12-12 1:03 AM: long posts show "only when I click on them"); rows
+  // opened stay open through a redraw, keyed by their words. It stays on the newest through a
+  // redraw or a change of size (the grip, the sidebar, the panel shown again after a redraw while
+  // hidden) until you scroll down; scrolled down, a new row arriving on top leaves what you are
+  // reading where it was.
   let actStick = true;
+  const actOpen = new Set();
   main.addEventListener('scroll', (e) => { if (e.target === activityBox()) actStick = e.target.scrollTop < 6; }, true);
   function fitActivity() {
     const box = activityBox(); if (!box) return;
     const steps = [...box.querySelectorAll('li:not(.fc-earlier):not(.fc-day)')];
     if (!steps.length) return;
     const back = box.scrollHeight - box.scrollTop;
-    for (const li of steps) li.classList.remove('whole');
     for (const li of steps) {
-      li.classList.add('whole');
-      if (li.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop > box.clientHeight) { li.classList.remove('whole'); break; }
+      const at = li.querySelector('.fc-at');
+      li.classList.toggle('whole', !!at && actOpen.has(at.textContent));
+      li.classList.toggle('more', !!at && (li.classList.contains('whole') || at.scrollHeight > at.clientHeight + 1));
     }
     box.scrollTop = actStick ? 0 : box.scrollHeight - back;
   }
@@ -3742,6 +3745,13 @@ ${MADE_SCRIPT}
     if (page) { e.preventDefault(); opening(page); vscode.postMessage({ type: 'page', url: page.dataset.page }); return; }
     const a = e.target.closest('a');
     if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(a) }); return; }
+    const row = e.target.closest('.front-pin .fc-act li.more');
+    if (row) {
+      const words = row.querySelector('.fc-at').textContent;
+      if (actOpen.has(words)) actOpen.delete(words); else actOpen.add(words);
+      row.classList.toggle('whole', actOpen.has(words));
+      return;
+    }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
     // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.
