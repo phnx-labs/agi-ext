@@ -81,15 +81,17 @@ test('the row’s prFacts give each PR its word, commits and last change; a crea
   expect(html).toContain('<span class="mf"><span class="mw">Closed</span></span>');
 });
 
-test('a PR menu is one row per PR, no headings: what this session opened first, bold with its facts, then what it touched, by the action', () => {
+test('a PR menu is one row per PR, no headings, newest first: what this session opened bold with its facts, what it touched muted, by the action', () => {
   const [pr] = madeGroups(factRow());
   const html = madeChip(pr!, NOW, (m) => mergeRing(m, 'squash'));
   expect(html).toStartWith('<span class="chip mi mg" data-app="github" title="Pull requests" data-fold="3">');
   const menu = html.slice(html.indexOf('<div class="mmenu"'));
   expect(menu).not.toContain('mhd');
   const touched = menu.indexOf('<a class="mrow r-new tch"');
-  expect(menu.lastIndexOf(' mine"')).toBeLessThan(touched);
   expect(touched).toBeGreaterThan(-1);
+  // Newest first, whoever opened it (owner, 2026-12-12 2:02 AM).
+  const ages = [...menu.matchAll(/data-url="([^"]+)"/g)].map((m) => pr!.items.find((i) => i.url === m[1])?.atMs ?? 0);
+  expect(ages).toEqual([...ages].sort((a, b) => b - a));
   expect(menu).toContain('<a class="mrow r-new mine" href="#" role="menuitem" data-url="https://github.com/o/r/pull/580"');
   expect(menu).toContain('<span class="mrt"><span class="mnum">#580</span> The stop judge also judges the goal</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mra">23h</span></span>');
   // Its commits are on the hover, so the title keeps the room (owner, 2026-12-11 8:49 PM).
@@ -133,7 +135,7 @@ test('a page is its headline, newest first; never opened, changed since opened, 
   expect(readState(NOW, NOW + 1, SINCE)).toBe('seen');
 });
 
-test('one chip per product, never per kind: its lead is what the reply names, then the newest; +N ▾ lists every item', () => {
+test('one chip per product, never per kind: newest first, the one created or changed last leading (owner, 2026-12-12 2:02 AM); +N ▾ lists every item', () => {
   const ring = (m: { repo: string; number: number; sha?: string }) => mergeRing(m, 'squash');
   const files = [
     { path: '/a/old.html', name: 'old.html', title: 'Old findings', editedAtMs: NOW - 3 * 3600_000 },
@@ -152,14 +154,14 @@ test('one chip per product, never per kind: its lead is what the reply names, th
   // Pages it wrote and their Rush shares are one product; a Claude artifact is Claude's (owner,
   // 2026-12-11 8:35 PM: "grouped with respect to a product"), named by its site.
   expect(groups.map((g) => [g.app, g.items.map((i) => i.label)])).toEqual([
-    ['pages', ['Agents sf events approvals and rsvp tracker', 'Goal chip zion', 'notes.md', 'Old findings']],
+    ['pages', ['Goal chip zion', 'notes.md', 'Agents sf events approvals and rsvp tracker', 'Old findings']],
     ['claude.ai', ['Claude artifact']],
-    ['github', ['#6800', '#6779']],
+    ['github', ['#6779', '#6800']],
   ]);
   const [share, claude, pr] = groups.map((g) => madeChip(g, NOW, ring));
   const page = share;
-  // The chip body opens its lead exactly as a chip did; its tooltip still says the reply names it.
-  expect(share).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker" data-made-key="https://share.getrush.ai/me/agents-sf-events-approvals-and-rsvp-tracker"');
+  // The chip body opens its newest exactly as a chip did; the one its reply names still says so in the list.
+  expect(share).toContain('<a class="mgo r-new" href="#" data-url="https://share.getrush.ai/me/goal-chip-zion" data-made-key="https://share.getrush.ai/me/goal-chip-zion"');
   expect(share).toContain('Named in its latest reply');
   expect(share).not.toContain('said-q');
   expect(share).not.toContain('“');
@@ -170,11 +172,12 @@ test('one chip per product, never per kind: its lead is what the reply names, th
   expect(share.match(/class="mrow /g)).toHaveLength(4);
   expect(claude).toStartWith('<span class="chip mi mg" data-app="claude.ai" title="Claude" data-fold="2">');
   expect(claude).toContain('data-url="https://claude.ai/public/artifacts/ab12-cd" data-made-key="https://claude.ai/public/artifacts/ab12-cd"');
-  // The lead PR is the cards' red dot with its word on hover; the menu names each PR with its title, word and age.
-  expect(pr).toContain('<span class="mn">#6800</span><i class="pd pd-fix" title="Conflicts" role="img" aria-label="Conflicts"></i></a>');
+  // The newest PR leads; the menu names each PR with its title, word and age, the older one's red dot word included.
+  expect(pr).toContain('<span class="mn">#6779</span></a>');
+  expect(pr).toContain('#6800');
   expect(pr).toContain('<span class="mrt"><span class="mnum">#6779</span> DESIGN.md tokens</span><span class="mf"><span class="mw pr-ok">Ready</span><span class="msep">·</span><span class="mra">30m</span></span>');
-  // Only the lead PR's ring rides the chip; #6779 is ready but not the lead.
-  expect(pr).not.toContain('data-merge-repo');
+  // The lead PR, ready, carries its merge ring.
+  expect(pr).toContain('data-merge-repo');
   // Local pages open on the session's machine and keep the document icon.
   expect(page).toContain('data-artifact="/a/notes.md" data-made-key="/a/notes.md"');
   expect(page).toContain('<path d="M4 2.5h5.5L12 5v8.5H4z"/>');
@@ -196,7 +199,7 @@ test('a single item is its chip alone, a ready lead PR with Review’s ring, and
   expect(page).toContain('title="x\nChanged since you opened it\nChanged 2m ago"');
 });
 
-test('pictures, videos and PDFs it produced are Files: one row each, its own picture or first frame in the icon’s slot', () => {
+test('pictures it produced are Images, videos Videos and PDFs Files (owner, 2026-12-12 1:58 AM): one row each, its own picture or first frame in the icon’s slot', () => {
   // A video an agent rendered with ffmpeg and named in its reply, a screenshot it took, a PDF it wrote (owner, 2026-12-11 8:59 PM).
   const files = [
     { path: '/h/Desktop/reel.mp4', name: 'reel.mp4', editedAtMs: NOW - 60_000, uri: 'vscode-resource:/h/Desktop/reel.mp4' },
@@ -205,9 +208,10 @@ test('pictures, videos and PDFs it produced are Files: one row each, its own pic
     { path: '/h/.agents/artifacts/x/page.html', name: 'page.html', title: 'The page', editedAtMs: NOW - 240_000 },
   ];
   const groups = madeGroups(madeItems(base({ files })));
-  expect(groups.map((g) => [g.app, g.items.map((i) => i.label)])).toEqual([['pages', ['The page']], ['files', ['reel.mp4', 'list.png', 'report.pdf']]]);
-  const chip = madeChip(groups[1]!, NOW, () => '');
-  expect(chip).toStartWith('<span class="chip mi mg" data-app="files" title="Files" data-fold="1">');
+  expect(groups.map((g) => [g.app, g.items.map((i) => i.label)])).toEqual([['pages', ['The page']], ['images', ['list.png']], ['videos', ['reel.mp4']], ['files', ['report.pdf']]]);
+  expect(madeChip(groups[1]!, NOW, () => '')).toStartWith('<span class="chip mi mg" data-app="images" title="Images" data-fold="1">');
+  expect(madeChip(groups[2]!, NOW, () => '')).toStartWith('<span class="chip mi mg" data-app="videos" title="Videos" data-fold="1">');
+  const chip = groups.slice(1).map((g) => madeChip(g, NOW, () => '')).join('');
   expect(chip).toContain('<video class="pv" src="vscode-resource:/h/Desktop/reel.mp4#t=0.1" preload="metadata" muted aria-hidden="true"></video><i class="play" aria-hidden="true"></i>');
   expect(chip).toContain('<img class="pv" src="vscode-resource:/h/shots/list.png" alt="" loading="lazy">');
   // A file this machine cannot show (a remote session's) keeps a glyph, and opens on its machine.

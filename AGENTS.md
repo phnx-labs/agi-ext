@@ -147,6 +147,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   track a copy of it at once that nothing can close. After a reload a floating page waits for ⌘;. Esc hides it only while
   the page has focus, since Esc in an agent tab interrupts the agent; ⌘; (Ctrl+Alt+;, never
   Ctrl+D, which is end-of-input in a terminal) toggles it (owner, 2026-12-11: ⌘L stays the page's address bar, as in a browser); ⌘S stays the AGI panel's hide.
+  With none of the agent's pages opened yet, ⌘; opens the first chip of its Made row, its newest
+  page or Rush share, else its newest PR (`openNewestMade`; owner, 2026-12-12 2:02 AM: "the
+  latest artifact should just open"); with neither, the status bar says "Nothing to show yet".
   ⌘D shows and hides the Overview (`agents.overview.show` reveals it without taking focus; each bar's
   close command hides it, by `activeViewlet`/`activeAuxiliary`), or the AGI panel under Settings > Overview >
   At the top; a text editor keeps ⌘D as add-next-match. Guard: `src/core/pageFocus.test.ts`.
@@ -380,10 +383,12 @@ in the same PR. Never loosen a guarding test to get a change through.
   2026-10-22 8:50 AM; a question's wait ticks where the age sits), where it runs and its age,
   the question or the agent's latest words in two lines, previews of images, and one row of
   chips, one per product with that product's own mark: GitHub PRs, Pages (pages it wrote and their
-  share.getrush.ai shares), Files (pictures, videos and PDFs it produced, each its own picture or
-  first frame with ▶), then any other site by its host (claude.ai, Linear, GitLab, Google Docs);
+  share.getrush.ai shares), Images, Videos and Files on disk (pictures, videos and PDFs it produced,
+  each its own picture or first frame with ▶; owner, 2026-12-12 1:58 AM), then any other site by its host (claude.ai, Linear, GitLab, Google Docs);
   `productOf`, `src/core/madeRow.ts`, never per kind (owner, 2026-12-11 8:35 PM). `+N more ▾`
-  keeps each product's rows together with a hairline between products and no headings. Settings > A card shows turns each
+  keeps each product's rows together with a hairline between products and no headings. Pointing at
+  a small picture floats a larger copy only with Settings > A card shows > Larger picture on hover,
+  off by default (`hoverPreview`, the card's `.zoom`; owner, 2026-12-12 1:58 AM). Settings > A card shows turns each
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
   of a real card under those sections that redraws on every check (`renderCardPreview`; owner,
   2026-11-04 6:01 PM).
@@ -477,19 +482,21 @@ in the same PR. Never loosen a guarding test to get a change through.
   when (`FrontHistory`). What a session was started with is a card
   part, First message, off by default and with no "started:" word. No row only for its
   state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is one row of chips or the
-  preview tiles, by Settings > What it made, in both panels; no chip row ever wraps. A listed
+  preview tiles, by Settings > What it made, in both panels; no chip row wraps except the side
+  panel's Overview, which has the room for three lines before +N more (`MADE_LINES`, fitStrip;
+  owner, 2026-12-12 1:58 AM). A listed
   card's row (`madeGroups`, `madeChip`, the approved prototype of 2026-12-07) is one chip per
   app, in order shared pages (share.getrush.ai and Claude artifacts, by `siteMark`), PRs, the
   ticket, pages and docs, on one line that never scrolls (with no PR the ticket comes last, so it
-  never takes the lead chip that stays when the rest fold into +N; owner, 2026-12-11 11:51 PM): each chip is its lead item (what the
-  latest reply names, then the newest), which a click opens, a title cut at 120 px, a PR's state
+  never takes the lead chip that stays when the rest fold into +N; owner, 2026-12-11 11:51 PM): each chip is its lead item, the
+  one created or changed last (owner, 2026-12-12 2:02 AM), which a click opens, a title cut at 120 px, a PR's state
   as the cards' dots with no word (still green merged, a heartbeat while checks run, red when it
   needs a fix, gray otherwise, a closed one's number struck, its word on the dot's hover; owner,
   2026-12-09), a ready lead PR's ring in the dot's place, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
   A list is one row per item and nothing else: no headings, no colored edge (owner, 2026-12-07:
-  "do not add this side thingy"). What the session created comes first in bold (`pr`/`prs`,
-  `prFacts[].created`, its own pages' shares), then what it only touched or linked, muted, a PR
-  led by its action. A PR row's facts are the row's `prFacts` (`Ready · 4 commits · 23h`,
+  "do not add this side thingy"). Rows run newest first; what the session created is bold (`pr`/`prs`,
+  `prFacts[].created`, its own pages' shares), what it only touched or linked muted, a PR led by
+  its action. A PR row's facts are the row's `prFacts` (`Ready · 4 commits · 23h`,
   `Closed` alone); an open PR's word stays Review's when its list holds it (ring parity), and a
   PR with no facts yet has no word. The extension never reads a PR for these.
   Short of room, `fitStrip` in the page script moves whole chips into one trailing `+N more ▾`
@@ -514,7 +521,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   "attached". Artifacts are what the agent made: PRs, folders under `.agents/artifacts/`,
   plans, pages, rendered images. A count of edited files is neither.
 - **One card style.** Outlined 1 px hairline cards with even gaps; no colored side borders (the
-  one exception: the selected card's gold rail, so selection never looks like hover), no
+  selected card's hairline turns a faint gold all the way round, so selection never looks like
+  hover; owner, 2026-12-12 1:57 AM: the gold left rail "is kind of weird"), no
   drop shadows (shadows are for menus, popovers and the floating reply, which sits over the
   panel). Hover shifts tone in place; nothing lifts.
   Gaps inside a card are at most half the gap between cards.

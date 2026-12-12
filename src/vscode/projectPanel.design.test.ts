@@ -53,3 +53,14 @@ test('the Overview keeps what you asked and your pictures above a timeline that 
   expect(top).toBeGreaterThan(css.indexOf('.card.front .fc-body > .fc-latest {'))
   expect(top).toBeGreaterThan(css.indexOf('.fc-lead { flex: 0 1 auto;'))
 })
+
+test('a selected card or settings row is outlined in faint gold all the way round, with no side rail (owner, 2026-12-12 1:57 AM)', () => {
+  expect(css).toContain('.card.sel { background: var(--r-glass-hover); border-color: color-mix(in srgb, var(--r-gold-line) 55%, transparent); }')
+  expect(css).not.toContain('inset 2px 0 0 var(--r-gold-line); }\n  /* Selected')
+  expect(css).toContain('.srow.sel { background: var(--r-glass-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 55%, transparent); }')
+})
+
+test('the side panel overview wraps what it made onto lines (three at most, fitStrip); every other row keeps one (owner, 2026-12-12 1:58 AM)', () => {
+  expect(css).toContain('body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }')
+  expect(css).toContain('.cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow: hidden; }')
+})

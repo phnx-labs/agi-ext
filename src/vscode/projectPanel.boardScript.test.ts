@@ -578,7 +578,7 @@ test('a Made row is one chip per app on one line; +N ▾ lists the rest, a row o
   expect(more.open).toBe(true);
   expect(sent).toEqual([]);
   expect(more.querySelector('summary')!.textContent).toBe('+2');
-  expect([...more.querySelectorAll('.mrow .mrt')].map((r) => r.textContent)).toEqual(['notes.md', 'Goal chip zion', 'Agents sf events approvals and rsvp tracker']);
+  expect([...more.querySelectorAll('.mrow .mrt')].map((r) => r.textContent)).toEqual(['Goal chip zion', 'notes.md', 'Agents sf events approvals and rsvp tracker']);
   expect((more.querySelector('.mmenu') as unknown as HTMLElement).style.top).not.toBe('');
   // A row opens its page, is reported seen, and closes the list.
   (more.querySelectorAll('.mrow')[2] as unknown as HTMLElement).click();

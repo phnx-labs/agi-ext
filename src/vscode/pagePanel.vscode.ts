@@ -264,12 +264,29 @@ export function openBeside(from: PageOwner | undefined, url: string, typing = fa
 /** The front terminal, when a key binding says it was pressed there (`args: "terminal"`). */
 const pressedIn = (from: unknown) => (from === 'terminal' ? frontTerminal() : undefined);
 
-/** ⌘;: hides the panel, or brings back the front agent's page. */
-function togglePagePanel(back?: vscode.Terminal): Promise<void> {
+/** What ⌘; opens for an agent none of whose pages you have opened yet: the newest page it made
+ *  (the Project panel reads its Made row). True when something opened. */
+let newestMade: ((sessionId: string, owner: PageOwner) => Promise<boolean>) | undefined;
+export function setNewestMade(open: (sessionId: string, owner: PageOwner) => Promise<boolean>): void {
+  newestMade = open;
+}
+
+/** The agent a page key names: its tab here, or a session with no tab in this window. */
+function ownerOf(key: string): PageOwner | undefined {
+  if (key.startsWith('session:')) return { sessionId: key.slice('session:'.length) };
+  return terminals.getById(key)?.terminal;
+}
+
+/** ⌘;: hides the panel, or brings back the front agent's page; with none opened yet, its newest
+ *  page opens (owner, 2026-12-12 2:02 AM: "the latest artifact should just open"). */
+async function togglePagePanel(back?: vscode.Terminal): Promise<void> {
   if (ours) return hidePagePanel();
   if (!front || state.count(front) === 0) {
-    vscode.window.setStatusBarMessage('No pages for this agent yet. Click a link in its tab or its card.', 4000);
-    return Promise.resolve();
+    const owner = front ? ownerOf(front) : back;
+    const sessionId = owner && ('sessionId' in owner ? owner.sessionId : terminals.getSessionId(owner));
+    if (owner && sessionId && newestMade && await newestMade(sessionId, owner)) return;
+    vscode.window.setStatusBarMessage('Nothing to show yet: it has made no pages.', 4000);
+    return;
   }
   hidden = false;
   return display(back);

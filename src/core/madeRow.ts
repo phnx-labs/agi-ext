@@ -185,7 +185,8 @@ export function madeItems(m: MadeInput): MadeItem[] {
   const all = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
   const files = all.filter((f) => !MEDIA_FILE.test(f.path));
   // Pictures, videos and PDFs it produced: one row each, the picture or first frame in it.
-  const media = all.filter((f) => MEDIA_FILE.test(f.path)).map((f): MadeItem => ({
+  const mediaRank = (f: { path: string }) => (IMAGE_FILE.test(f.path) ? 0 : VIDEO_FILE.test(f.path) ? 1 : 2);
+  const media = all.filter((f) => MEDIA_FILE.test(f.path)).sort((a, b) => mediaRank(a) - mediaRank(b)).map((f): MadeItem => ({
     kind: 'file', key: f.path, path: f.path, label: f.title || f.name, created: true, tip: f.path, mention: false,
     atMs: f.editedAtMs, read: readState(f.editedAtMs, m.opened(f.path), m.since), ...(f.uri ? { uri: f.uri } : {}),
   }));
@@ -227,10 +228,11 @@ const commitWords = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
 /** Where a Made item lives: one chip per product, never per kind of thing (owner, 2026-12-11
  *  8:35 PM: "Linear stuff should not be grouped together with the GitHub stuff … grouped with
  *  respect to a product"). A link's product is its site, so a new one needs no code; pages it wrote
- *  and their Rush shares are Pages, and pictures, videos and PDFs on disk are Files. */
+ *  and their Rush shares are Pages; on disk, pictures are Images, videos Videos and PDFs Files
+ *  (owner, 2026-12-12 1:58 AM: "images saved locally, videos saved locally"). */
 export type MadeApp = string;
 /** The words for the products this extension knows; any other site is named by its host. */
-const PRODUCT_WORDS: Record<string, string> = { github: 'Pull requests', pages: 'Pages', files: 'Files', 'claude.ai': 'Claude', 'linear.app': 'Linear', 'gitlab.com': 'GitLab', 'docs.google.com/document': 'Google Docs', 'docs.google.com/spreadsheets': 'Google Sheets', 'docs.google.com/presentation': 'Google Slides' };
+const PRODUCT_WORDS: Record<string, string> = { github: 'Pull requests', pages: 'Pages', images: 'Images', videos: 'Videos', files: 'Files', 'claude.ai': 'Claude', 'linear.app': 'Linear', 'gitlab.com': 'GitLab', 'docs.google.com/document': 'Google Docs', 'docs.google.com/spreadsheets': 'Google Sheets', 'docs.google.com/presentation': 'Google Slides' };
 
 /** A link's product: its host, with Google's editors told apart by their first path part. */
 function siteOf(url: string): string {
@@ -242,13 +244,14 @@ function siteOf(url: string): string {
 
 export function productOf(i: MadeItem): MadeApp {
   if (i.kind === 'pr') return 'github';
-  if (i.kind === 'file') return 'files';
+  if (i.kind === 'file') return IMAGE_FILE.test(i.key) ? 'images' : VIDEO_FILE.test(i.key) ? 'videos' : 'files';
   if (i.kind === 'page') return 'pages';
   const site = siteOf(i.url!);
   return site === 'share.getrush.ai' ? 'pages' : site;
 }
 
-/** One product's items, its lead first: what its latest reply names, then `madeItems`' own order. */
+/** One product's items, newest first: the one created or changed last leads its chip and tops its
+ *  list (owner, 2026-12-12 2:02 AM: "in each group the latest one … at the top"). */
 export interface MadeGroup { app: MadeApp; items: MadeItem[] }
 
 /** The products in the order their first item comes in `madeItems`: shares, PRs, pages, files. */
@@ -257,7 +260,7 @@ export function madeGroups(items: readonly MadeItem[]): MadeGroup[] {
   for (const i of items) { const p = productOf(i); if (!order.includes(p)) order.push(p); }
   return order.map((app) => {
     const all = items.filter((i) => productOf(i) === app);
-    return { app, items: [...all.filter((i) => i.mention), ...all.filter((i) => !i.mention)] };
+    return { app, items: all.map((i, n) => ({ i, n })).sort((a, b) => (b.i.atMs ?? 0) - (a.i.atMs ?? 0) || a.n - b.n).map((x) => x.i) };
   });
 }
 
@@ -304,15 +307,15 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
     const title = i.name ? `<span class="mnum">${escapeHtml(i.label)}</span> ${escapeHtml(i.name)}` : escapeHtml(i.label);
     return `<a class="mrow r-${i.read} ${i.created ? 'mine' : 'tch'}" href="#" role="menuitem" ${openAttrs(i)} title="${escapeHtml(tipOf(i, now))}">${icon(i)}<span class="mrt">${title}</span>${facts(i)}</a>`;
   };
-  // One row per item and nothing else (owner, 2026-12-07: no headings); what this session made
-  // comes first, in bold, then what it only touched or linked, muted.
-  const rows = [...g.items.filter((i) => i.created), ...g.items.filter((i) => !i.created)].map(row).join('');
+  // One row per item and nothing else (owner, 2026-12-07: no headings), newest first; what this
+  // session made is bold, what it only touched or linked muted.
+  const rows = g.items.map(row).join('');
   const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}>${rows}</div>`;
   const more = rest.length
     ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${productWords(g.app).toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${productWords(g.app).toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
     : menu(true);
   // When the row is short of room, whole chips move into its one trailing +N ▾: files and pages
   // first, other products next, PRs last (fitStrip in the page script).
-  const fold = ` data-fold="${g.app === 'files' || g.app === 'pages' ? 1 : g.app === 'github' ? 3 : 2}"`;
+  const fold = ` data-fold="${['files', 'images', 'videos', 'pages'].includes(g.app) ? 1 : g.app === 'github' ? 3 : 2}"`;
   return `<span class="chip mi mg" data-app="${escapeHtml(g.app)}" title="${escapeHtml(productWords(g.app))}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }
