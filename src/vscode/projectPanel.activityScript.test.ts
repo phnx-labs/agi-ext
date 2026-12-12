@@ -50,6 +50,8 @@ test('the timeline is newest first and stays at the top through a redraw', () =>
 test('a long row keeps two lines and opens on a click or Enter; its twin opens with it; a text selection toggles nothing (owner, 2026-12-12 1:03 AM)', () => {
   // happy-dom lays out no text: give each row's words the height of five lines in a two-line box.
   const proto = window.HTMLElement.prototype as unknown as object;
+  const had = { scrollHeight: Object.getOwnPropertyDescriptor(proto, 'scrollHeight'), clientHeight: Object.getOwnPropertyDescriptor(proto, 'clientHeight') };
+  try {
   Object.defineProperty(proto, 'scrollHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('fc-at') ? 100 : 0; } });
   Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('fc-at') ? 34 : 0; } });
   const long = 'A long post. '.repeat(40);
@@ -74,5 +76,7 @@ test('a long row keeps two lines and opens on a click or Enter; its twin opens w
   rows()[0]!.click();
   expect(rows()[0]!.classList.contains('whole')).toBe(false);
   sel.removeAllRanges();
-  delete (proto as Record<string, unknown>).scrollHeight; delete (proto as Record<string, unknown>).clientHeight;
+  } finally {
+    for (const [k, d] of Object.entries(had)) { if (d) Object.defineProperty(proto, k, d); else delete (proto as Record<string, unknown>)[k]; }
+  }
 });
