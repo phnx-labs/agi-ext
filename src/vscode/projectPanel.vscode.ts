@@ -3143,10 +3143,7 @@ ${MADE_SCRIPT}
       const m = d.querySelector('.cmenu'), r = d.querySelector('summary').getBoundingClientRect();
       const w = 240, h = m.offsetHeight;
       m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
-      const up = r.bottom + 4 + h > innerHeight;
-    m.style.top = (up ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
-    // The newest row sits next to the chip: at the bottom of a list that opens upward (owner, 2026-12-12 2:52 AM).
-    m.classList.toggle('up', up);
+      m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
     }, true);
     document.addEventListener('scroll', (e) => {
       for (const d of document.querySelectorAll('.cmore[open]')) d.open = false;

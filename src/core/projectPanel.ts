@@ -84,8 +84,8 @@ interface PrRow {
   /** GitHub holds the merge back though nothing failed (`mergeableState: blocked`): a required
    *  check that has not reported, or a required review. */
   blocked: boolean;
-  /** Its branch rules still want an approving review (`reviewDecision: REVIEW_REQUIRED`). */
-  reviewRequired: boolean;
+  /** GitHub's review verdict (`reviewDecision`, upper case), when the list carries one. */
+  review: string | null;
 }
 
 interface RepoPrs {
@@ -250,7 +250,7 @@ function prRow(p: unknown, dateKey: 'createdAt' | 'mergedAt'): PrRow {
     failingChecks: Array.isArray(d.failingChecks) ? d.failingChecks.flatMap((c) => { const n = typeof c === 'string' ? c : str((c as Json | null)?.name); return n ? [n] : []; }) : [],
     conflicting: d.mergeable === false || (str(d.mergeableState) ?? '').toLowerCase() === 'dirty',
     blocked: (str(d.mergeableState) ?? '').toLowerCase() === 'blocked',
-    reviewRequired: (str(d.reviewDecision) ?? '').toUpperCase() === 'REVIEW_REQUIRED',
+    review: str(d.reviewDecision)?.toUpperCase() || null,
   };
 }
 
@@ -2109,7 +2109,7 @@ function prRowVerdict(p: PrRow): { st: PrState; word: string; tone: 'ok' | 'bad'
   if (st === 'conflict') return { st, word: `Conflicts with ${p.base ?? 'its base'}`, tone: 'bad' };
   if (st === 'failing') return { st, word: p.failing ? `${p.failing} failing` : 'Checks failing', tone: 'bad' };
   if (st === 'running') return { st, word: 'Checks running', tone: 'run' };
-  if (st === 'waiting') return { st, word: waitingWord(p), tone: 'quiet' };
+  if (st === 'waiting') return { st, word: waitingWord(p), tone: p.review === 'CHANGES_REQUESTED' ? 'bad' : 'quiet' };
   return { st, word: 'Draft', tone: 'quiet' };
 }
 
@@ -2141,7 +2141,9 @@ export function mergeRing(m: { repo: string; number: number; sha?: string }, mer
 }
 
 const FACT_WORD: Record<Exclude<PrState, 'waiting'>, string> = { ready: 'Ready', conflict: 'Conflicts', failing: 'Failing', running: 'Checks running', draft: 'Draft' };
-const waitingWord = (p: Pick<PrRow, 'reviewRequired'>) => (p.reviewRequired ? 'Needs review' : 'Waiting on checks');
+// Held back with nothing failing: a review asked for changes (red, like a failing check), a review is
+// still required, or a required check has not reported.
+const waitingWord = (p: Pick<PrRow, 'review'>) => (p.review === 'CHANGES_REQUESTED' ? 'Changes requested' : p.review === 'REVIEW_REQUIRED' ? 'Needs review' : 'Waiting on checks');
 
 /** Every PR Review's last read holds, as a card's chip reads it: its word, green only for
  *  Ready, red for what blocks it (C6, C7), and whether its ring may merge it. */
@@ -2150,7 +2152,7 @@ export function prFacts(repos: readonly PrsModel['repos'][number][]): PrFact[] {
   return repos.flatMap((r) => [
     ...r.open.map((p): PrFact => {
       const st = prState(p);
-      return { url: p.url, slug: r.slug, number: p.number, title: p.title, word: st === 'waiting' ? waitingWord(p) : FACT_WORD[st], tone: st === 'ready' ? 'ok' : st === 'conflict' || st === 'failing' ? 'bad' : '', ready: st === 'ready', headSha: p.headSha, atMs: at(p.date) };
+      return { url: p.url, slug: r.slug, number: p.number, title: p.title, word: st === 'waiting' ? waitingWord(p) : FACT_WORD[st], tone: st === 'ready' ? 'ok' : st === 'conflict' || st === 'failing' || (st === 'waiting' && p.review === 'CHANGES_REQUESTED') ? 'bad' : '', ready: st === 'ready', headSha: p.headSha, atMs: at(p.date) };
     }),
     ...r.merged.map((p): PrFact => ({ url: p.url, slug: r.slug, number: p.number, title: p.title, word: 'Merged', tone: '', ready: false, atMs: at(p.date) })),
   ]).filter((f) => f.url && f.number > 0);

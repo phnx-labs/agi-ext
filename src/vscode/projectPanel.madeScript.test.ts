@@ -87,6 +87,10 @@ test('only a scroll that moves the chip closes its list (owner video, 2026-12-12
   scroll(main);
   expect(list('a').open).toBe(false);
   await openList('a');
+  // The page itself scrolling moves every chip.
+  scroll(document);
+  expect(list('a').open).toBe(false);
+  await openList('a');
   expect(list('a').open).toBe(true);
 });
 

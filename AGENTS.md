@@ -263,7 +263,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   characters of the name (`capTabName`).
 - What a card says is computed once and every surface reads it: a PR's word is `prVerdict`
   (`src/core/prStatus.ts`), except a PR Review's list holds, which says what its ring says
-  (`prFacts` from Review's `prState`, so a chip's Ready is exactly when its ring merges; GitHub's `blocked` with nothing failing is `waiting`: Waiting on checks, or Needs review, plain per C7; owner, 2026-12-12 3:07 AM); a state's dot color `STATE_TONE` and the time words are in
+  (`prFacts` from Review's `prState`, so a chip's Ready is exactly when its ring merges; GitHub's `blocked` with nothing failing is `waiting`: Waiting on checks, or Needs review, plain per C7, or Changes requested, red; owner, 2026-12-12 3:07 AM); a state's dot color `STATE_TONE` and the time words are in
   `src/shared/sessionState.ts`; the theme tokens and `.card` (`RUSH_THEME_CSS`), the escaper
   and the GitHub and Linear marks are in `src/shared/sessionCards.ts`; harness logos come from
   `harnessLogoCss`. A webview script reuses a host function by interpolating it
