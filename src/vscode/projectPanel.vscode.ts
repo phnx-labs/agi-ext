@@ -1866,9 +1866,9 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .gneed { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--r-warn); }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
-  /* What the card's height leaves scrolls as one box: the recap and the timeline under it. */
+  /* The recap or what you asked, and your pictures, stay put; what the card's height leaves scrolls: the timeline. */
+  .card.front .fc-body > .fc-latest { flex: none; max-height: 40%; overflow-y: auto; scrollbar-width: thin; }
   .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
-  .fc-scroll > .fc-latest { flex: none; }
   .card.front .fc-act { flex: none; }
   .card.front .fc-made, .card.front .fc-reply { flex: none; }
   .card.front .fc-bar { flex: none; } .fc-bar:empty { display: none; }
