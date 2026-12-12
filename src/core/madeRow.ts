@@ -185,6 +185,7 @@ export function madeItems(m: MadeInput): MadeItem[] {
   const all = [...m.files].sort((a, b) => (b.editedAtMs ?? 0) - (a.editedAtMs ?? 0));
   const files = all.filter((f) => !MEDIA_FILE.test(f.path));
   // Pictures, videos and PDFs it produced: one row each, the picture or first frame in it.
+  // The rank only sets where the Images, Videos and Files groups first appear; madeGroups sorts each group newest first.
   const mediaRank = (f: { path: string }) => (IMAGE_FILE.test(f.path) ? 0 : VIDEO_FILE.test(f.path) ? 1 : 2);
   const media = all.filter((f) => MEDIA_FILE.test(f.path)).sort((a, b) => mediaRank(a) - mediaRank(b)).map((f): MadeItem => ({
     kind: 'file', key: f.path, path: f.path, label: f.title || f.name, created: true, tip: f.path, mention: false,
