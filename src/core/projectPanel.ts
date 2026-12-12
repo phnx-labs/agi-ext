@@ -1151,8 +1151,8 @@ function yourImages(s: Pick<SessionLike, 'userTurns' | 'timeline'>, now: number,
   }
   if (!images.length) return '';
   const SHOWN = 4;
-  const tile = (i: (typeof images)[number]) => `<a class="th in" href="#" data-path="${escapeHtml(i.thumb.path)}" title="${escapeHtml(`${i.words || i.thumb.label}\n${relTime(i.at, now)}`)}">${thumbImg(i.thumb.uri, i.thumb.path, i.thumb.label)}</a>`;
-  const row = (i: (typeof images)[number]) => `<a class="mrow r-seen mine" href="#" role="menuitem" data-path="${escapeHtml(i.thumb.path)}" title="${escapeHtml(i.words || i.thumb.label)}"><span class="mic">${thumbImg(i.thumb.uri, i.thumb.path, i.thumb.label)}</span><span class="mrt">${escapeHtml(i.words || i.thumb.label)}</span><span class="mf"><span class="mra">${escapeHtml(ageWords(i.at, now))}</span></span></a>`;
+  const tile = (i: (typeof images)[number]) => `<a class="th in" href="#" data-path="${escapeHtml(i.thumb.path)}" title="${escapeHtml(`${i.words || i.thumb.label}${i.at ? `\n${relTime(i.at, now)}` : ''}`)}">${thumbImg(i.thumb.uri, i.thumb.path, i.thumb.label)}</a>`;
+  const row = (i: (typeof images)[number]) => `<a class="mrow r-seen mine" href="#" role="menuitem" data-path="${escapeHtml(i.thumb.path)}" title="${escapeHtml(i.words || i.thumb.label)}"><span class="mic">${thumbImg(i.thumb.uri, i.thumb.path, i.thumb.label)}</span><span class="mrt">${escapeHtml(i.words || i.thumb.label)}</span>${i.at ? `<span class="mf"><span class="mra">${escapeHtml(ageWords(i.at, now))}</span></span>` : ''}</a>`;
   const more = images.length > SHOWN
     ? `<span class="chip mi"><details class="mmore"><summary title="All ${images.length} images you sent" aria-label="Show all ${images.length} images you sent">+${images.length - SHOWN}${MADE_CARET}</summary><div class="mmenu" role="menu">${images.map(row).join('')}</div></details></span>` : '';
   return `<div class="fc-mine"><span class="w" aria-hidden="true">›</span>${images.slice(0, SHOWN).map(tile).join('')}${more}</div>`;
