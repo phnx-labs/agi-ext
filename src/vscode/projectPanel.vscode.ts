@@ -2564,11 +2564,14 @@ ${MADE_SCRIPT}
     for (const grp of groups) {
       let left = 0;
       for (const c of rows(grp)) { const on = hit(c); c.style.display = on ? '' : 'none'; if (on) left++; }
-      // The group whose header holds the view switches keeps its header, so the switches never vanish.
-      if (!grp.classList.contains('lead')) grp.hidden = !!words.length && !left && !grp.classList.contains('closed') && !grp.querySelector(':scope > .gh .vqrow');
+      if (!grp.classList.contains('lead')) grp.hidden = !!words.length && !left && !grp.classList.contains('closed');
       shown += left;
     }
     if (BOARD) shown += boardFind(words, hit);
+    // The view switches ride the first group still shown, so a filter that empties the first group never hides them.
+    const sw = main.querySelector('.gh .vqrow');
+    const host = sw && groups.find((g) => !g.hidden && g.querySelector(':scope > .gh'));
+    if (sw && host && !host.contains(sw)) host.querySelector(':scope > .gh').append(sw);
     const none = main.querySelector('.nofind');
     if (none) none.hidden = !words.length || shown > 0;
   }
