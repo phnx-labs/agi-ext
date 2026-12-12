@@ -51,12 +51,17 @@ test('the lines sit under the step it is on now, after the history, in the order
 test('hovering opens nothing; a click opens what it said and a second click folds it', () => {
   line('g').dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
   line('g').dispatchEvent(new window.MouseEvent('mouseenter'));
-  expect(sub('g').classList.contains('open')).toBe(false);
+  expect(sub('g').hasAttribute('data-sa-open')).toBe(false);
   line('g').click();
-  expect(sub('g').classList.contains('open')).toBe(true);
+  expect(sub('g').hasAttribute('data-sa-open')).toBe(true);
   expect(line('g').getAttribute('aria-expanded')).toBe('true');
   line('g').click();
-  expect(sub('g').classList.contains('open')).toBe(false);
+  expect(sub('g').hasAttribute('data-sa-open')).toBe(false);
+  // Finishing a text selection on the line toggles nothing.
+  const sel = window.getSelection()!; const range = document.createRange(); range.selectNodeContents(line('g').querySelector('.d')!); sel.removeAllRanges(); sel.addRange(range);
+  line('g').click();
+  expect(sub('g').hasAttribute('data-sa-open')).toBe(false);
+  sel.removeAllRanges();
 });
 
 test('an open subagent and an opened row inside it stay open through redraws, as new words arrive', () => {
@@ -74,10 +79,16 @@ test('an open subagent and an opened row inside it stay open through redraws, as
     deliver(row([grid, review], NOW + 3000), NOW + 3000);
     deliver(row([{ ...grid, messages: [...grid.messages, { atMs: NOW + 5000, kind: 'said', text: '226 rows; still writing.' }] }, { ...review, description: 'Review PR 308 again' }], NOW + 6000), NOW + 6000);
     deliver(row([{ ...grid, messages: [...grid.messages, { atMs: NOW + 5000, kind: 'said', text: '226 rows; still writing.' }] }, review], NOW + 9000), NOW + 9000);
-    expect(sub('g').classList.contains('open')).toBe(true);
-    expect(sub('r').classList.contains('open')).toBe(false);
+    expect(sub('g').hasAttribute('data-sa-open')).toBe(true);
+    expect(sub('r').hasAttribute('data-sa-open')).toBe(false);
     expect(sub('g').querySelector('.fc-sah li')!.textContent).toContain('226 rows');
     expect(longRow().classList.contains('whole')).toBe(true);
+    // The line itself is the same node after every redraw, so the keyboard's focus stays on it.
+    const kept = line('g');
+    kept.focus();
+    deliver(row([grid, review], NOW + 12_000), NOW + 12_000);
+    expect(line('g')).toBe(kept);
+    expect(document.activeElement).toBe(kept);
   } finally {
     for (const [k, d] of Object.entries(had)) { if (d) Object.defineProperty(proto, k, d); else delete (proto as Record<string, unknown>)[k]; }
   }
