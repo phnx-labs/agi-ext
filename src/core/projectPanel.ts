@@ -81,6 +81,11 @@ interface PrRow {
   failingChecks: string[];
   /** GitHub says it cannot merge cleanly into its base (`mergeable: false` / `dirty`). */
   conflicting: boolean;
+  /** GitHub holds the merge back though nothing failed (`mergeableState: blocked`): a required
+   *  check that has not reported, or a required review. */
+  blocked: boolean;
+  /** Its branch rules still want an approving review (`reviewDecision: REVIEW_REQUIRED`). */
+  reviewRequired: boolean;
 }
 
 interface RepoPrs {
@@ -244,6 +249,8 @@ function prRow(p: unknown, dateKey: 'createdAt' | 'mergedAt'): PrRow {
     // The CLI prints names; an older shape carried `{ name }`.
     failingChecks: Array.isArray(d.failingChecks) ? d.failingChecks.flatMap((c) => { const n = typeof c === 'string' ? c : str((c as Json | null)?.name); return n ? [n] : []; }) : [],
     conflicting: d.mergeable === false || (str(d.mergeableState) ?? '').toLowerCase() === 'dirty',
+    blocked: (str(d.mergeableState) ?? '').toLowerCase() === 'blocked',
+    reviewRequired: (str(d.reviewDecision) ?? '').toUpperCase() === 'REVIEW_REQUIRED',
   };
 }
 
@@ -2082,12 +2089,15 @@ interface ReviewOptions { prefs: ReviewPrefs; mergeWith: string; avatar: (url: s
 
 const METHOD_WORD: Record<string, string> = { squash: 'squash', rebase: 'rebase', merge: 'a merge commit' };
 
-type PrState = 'ready' | 'running' | 'failing' | 'conflict' | 'draft';
+type PrState = 'ready' | 'running' | 'waiting' | 'failing' | 'conflict' | 'draft';
 function prState(p: PrRow): PrState {
   if (p.isDraft) return 'draft';
   if (p.conflicting) return 'conflict';
   if (p.ciState === 'FAILURE' || p.ciState === 'ERROR') return 'failing';
   if (p.ciState && p.ciState !== 'SUCCESS') return 'running';
+  // Every check that ran passed, yet GitHub will not merge it: a required check never reported, or
+  // a review is still required (owner, 2026-12-12 3:07 AM: "has some status checks that are missing").
+  if (p.blocked) return 'waiting';
   return 'ready';
 }
 
@@ -2099,6 +2109,7 @@ function prRowVerdict(p: PrRow): { st: PrState; word: string; tone: 'ok' | 'bad'
   if (st === 'conflict') return { st, word: `Conflicts with ${p.base ?? 'its base'}`, tone: 'bad' };
   if (st === 'failing') return { st, word: p.failing ? `${p.failing} failing` : 'Checks failing', tone: 'bad' };
   if (st === 'running') return { st, word: 'Checks running', tone: 'run' };
+  if (st === 'waiting') return { st, word: waitingWord(p), tone: 'quiet' };
   return { st, word: 'Draft', tone: 'quiet' };
 }
 
@@ -2129,7 +2140,8 @@ export function mergeRing(m: { repo: string; number: number; sha?: string }, mer
   return `<button class="pring v-ok" data-merge-repo="${escapeHtml(m.repo)}" data-merge-number="${m.number}"${m.sha ? ` data-merge-sha="${escapeHtml(m.sha)}"` : ''} title="${escapeHtml(`Ready to merge. Click to merge #${m.number} with ${METHOD_WORD[mergeWith] ?? mergeWith} (change in Settings)`)}" aria-label="Merge #${m.number}">${RING_SVG(MARK.ok)}</button>`;
 }
 
-const FACT_WORD: Record<PrState, string> = { ready: 'Ready', conflict: 'Conflicts', failing: 'Failing', running: 'Checks running', draft: 'Draft' };
+const FACT_WORD: Record<Exclude<PrState, 'waiting'>, string> = { ready: 'Ready', conflict: 'Conflicts', failing: 'Failing', running: 'Checks running', draft: 'Draft' };
+const waitingWord = (p: Pick<PrRow, 'reviewRequired'>) => (p.reviewRequired ? 'Needs review' : 'Waiting on checks');
 
 /** Every PR Review's last read holds, as a card's chip reads it: its word, green only for
  *  Ready, red for what blocks it (C6, C7), and whether its ring may merge it. */
@@ -2138,7 +2150,7 @@ export function prFacts(repos: readonly PrsModel['repos'][number][]): PrFact[] {
   return repos.flatMap((r) => [
     ...r.open.map((p): PrFact => {
       const st = prState(p);
-      return { url: p.url, slug: r.slug, number: p.number, title: p.title, word: FACT_WORD[st], tone: st === 'ready' ? 'ok' : st === 'conflict' || st === 'failing' ? 'bad' : '', ready: st === 'ready', headSha: p.headSha, atMs: at(p.date) };
+      return { url: p.url, slug: r.slug, number: p.number, title: p.title, word: st === 'waiting' ? waitingWord(p) : FACT_WORD[st], tone: st === 'ready' ? 'ok' : st === 'conflict' || st === 'failing' ? 'bad' : '', ready: st === 'ready', headSha: p.headSha, atMs: at(p.date) };
     }),
     ...r.merged.map((p): PrFact => ({ url: p.url, slug: r.slug, number: p.number, title: p.title, word: 'Merged', tone: '', ready: false, atMs: at(p.date) })),
   ]).filter((f) => f.url && f.number > 0);
@@ -2216,7 +2228,7 @@ export function renderPrs(m: PrsModel, now: number, opts: ReviewOptions, reading
   let body = '';
   if (prefs.group === 'status') {
     const by = (st: PrState) => shown.filter(({ p }) => prState(p) === st);
-    body = section('Ready to merge', by('ready'), 'g-ready') + section('Checks running', by('running')) + section('Conflicts', by('conflict'), 'g-fail') + section('Failing', by('failing'), 'g-fail') + section('Drafts', by('draft'));
+    body = section('Ready to merge', by('ready'), 'g-ready') + section('Checks running', by('running')) + section('Waiting on checks or review', by('waiting')) + section('Conflicts', by('conflict'), 'g-fail') + section('Failing', by('failing'), 'g-fail') + section('Drafts', by('draft'));
   } else if (prefs.group === 'repo') {
     body = m.repos.filter((r) => !r.error).map((r) => {
       const branch = r.branch ? `<span class="rmeta" title="${escapeHtml(r.branch.name)}: ${escapeHtml(r.branch.ciState ?? 'no CI')}">${ring(r.branch.ciState, false)}${escapeHtml(r.branch.name)}</span>` : '';
