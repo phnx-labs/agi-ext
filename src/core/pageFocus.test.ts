@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import manifest from '../../package.json'
-import { hideCommand, showCommands } from './pageFocus'
+import { hideCommand, overviewContainer, showCommands } from './pageFocus'
 
 type Binding = { command: string; key?: string; mac?: string; when?: string; args?: unknown }
 const bindings = manifest.contributes.keybindings as Binding[]
@@ -28,4 +28,24 @@ test('hiding closes the bar that holds the panel; restoring reopens it and gives
   expect(hideCommand('primary')).toBe('workbench.action.closeSidebar')
   expect(showCommands('auxiliary')).toEqual(['workbench.action.toggleAuxiliaryBar', 'workbench.action.focusActiveEditorGroup'])
   expect(showCommands('primary')).toEqual(['workbench.action.toggleSidebarVisibility', 'workbench.action.focusActiveEditorGroup'])
+})
+
+test('⌘D shows and hides the Overview, or the AGI panel when the Overview is pinned there; ⌘; is the page beside the agent (owner, 2026-12-11 10:12 PM)', () => {
+  const cmdD = bindings.filter((k) => k.mac === 'cmd+d')
+  // A later binding wins when two match, so "show" comes first and each bar's close after it.
+  expect(cmdD.map((k) => k.command)).toEqual(['agents.overview.show', 'workbench.action.closeSidebar', 'workbench.action.closeAuxiliaryBar', 'workbench.action.closeSidebar', 'workbench.action.closeAuxiliaryBar'])
+  // A text editor keeps ⌘D as "add the next match".
+  for (const k of cmdD) expect(k.when).toStartWith('!editorTextFocus')
+  const closes = cmdD.slice(1)
+  expect(closes.slice(0, 2).every((k) => k.when!.includes('!agents.overviewTop') && k.when!.endsWith("== 'workbench.view.extension.agentsPanel'"))).toBe(true)
+  expect(closes.slice(2).every((k) => k.when!.includes(' agents.overviewTop') && k.when!.endsWith("== 'workbench.view.extension.agentsProject'"))).toBe(true)
+  expect(closes.map((k) => k.when!.match(/(sideBarVisible && activeViewlet|auxiliaryBarVisible && activeAuxiliary)/)![1])).toEqual(['sideBarVisible && activeViewlet', 'auxiliaryBarVisible && activeAuxiliary', 'sideBarVisible && activeViewlet', 'auxiliaryBarVisible && activeAuxiliary'])
+  expect(overviewContainer(false)).toBe('workbench.view.extension.agentsPanel')
+  expect(overviewContainer(true)).toBe('workbench.view.extension.agentsProject')
+  // The page moved off ⌘D to ⌘;, in an agent tab and on the page; ⌘L stays the page's address bar.
+  expect(bindings.filter((k) => k.mac === 'cmd+;').map((k) => `${k.command} ${k.args ?? ''}`.trim())).toEqual(['agents.pagePanel.toggle terminal', 'agents.pagePanel.toggle'])
+  expect(bindings.filter((k) => k.mac === 'cmd+l')).toEqual([])
+  // Every view id a ⌘D binding names is one this extension contributes.
+  const containers = Object.values(manifest.contributes.viewsContainers).flat().map((c) => `workbench.view.extension.${(c as { id: string }).id}`)
+  for (const k of closes) expect(containers).toContain(k.when!.split("== '")[1]!.slice(0, -1))
 })

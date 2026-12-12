@@ -79,6 +79,13 @@ export class PanelDock {
     else this.drawInto(view);
   }
 
+  /** Shows the sidebar view without taking focus; false before VS Code has drawn it once. */
+  revealSidebar(): boolean {
+    if (!this.sidebar) return false;
+    this.sidebar.show(true);
+    return true;
+  }
+
   private async popOut(): Promise<void> {
     if (this.tab) { this.tab.reveal(); return; }
     this.adopt(vscode.window.createWebviewPanel(this.o.viewType, this.o.title, vscode.ViewColumn.Active, { retainContextWhenHidden: true }));

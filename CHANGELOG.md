@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.502] - 2026-12-11
+
+- ⌘D shows and hides the Overview on the right, from an agent tab, a page or anywhere but a
+  text editor, where ⌘D still adds the next match. Showing it leaves focus on the agent. With
+  Settings > Overview set to "At the top", ⌘D shows and hides the AGI panel instead.
+- The page beside an agent moves from ⌘D to ⌘; (Ctrl+Alt+; off a Mac), in the agent tab and on
+  the page. ⌘L stays the page's address bar, as in a browser.
+
 ## [0.9.501] - 2026-12-11
 
 - The overview's history is one line per entry: a mark, the words and a short age on the right
