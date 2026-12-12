@@ -1850,7 +1850,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
   .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
   /* The card hugs its content here, so a percentage cap has nothing to measure against: cap by the viewport. */
-  .front-pin.top .fc-body > .fc-latest { max-height: 24vh; }
+  .front-pin.top .fc-body > .fc-lead, .front-pin.top .fc-body > .fc-latest { max-height: 24vh; }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
@@ -1867,9 +1867,10 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .grp.drop > .gh::after { content: 'Move here'; margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--r-gold-line); }
   .gneed { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--r-warn); }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
+  /* The ask and the prompt give way before the timeline's floor does, so nothing spills over Made or the reply box. */
+  .fc-lead { flex: 0 1 auto; min-height: 0; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
   /* The recap or what you asked, and your pictures, stay put; what the card's height leaves scrolls: the timeline. */
-  .card.front .fc-body > .fc-latest { flex: none; max-height: 30%; overflow-y: auto; scrollbar-width: thin; }
+  .card.front .fc-body > .fc-latest { flex: 0 1 auto; min-height: 0; max-height: 30%; overflow-y: auto; scrollbar-width: thin; }
   /* The timeline keeps a few lines however long the ask and recap above it are. */
   .card.front .fc-body > .fc-scroll { min-height: 64px; }
   .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
@@ -2207,7 +2208,7 @@ ${MADE_CSS}
   .fc-made button.mk, .fc-made button.mk-open { color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .fc-made button.mk-open { background: transparent; border: 0; }
   .fc-act ol[hidden] { display: none; }
-  .fc-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .fc-scroll:focus-visible, .fc-latest:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
   /* What it is doing now, and at its right "N steps ▾" (Its posts) or "Its posts ▴": one row, never its own. */
   .fc-doingnow { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .fc-doingnow .fc-nl { flex: 1; min-width: 0; }
@@ -3983,7 +3984,7 @@ ${MADE_SCRIPT}
       return;
     }
     // The reply box and the filter bar take their own keys; the card's body scrolls with the arrow keys.
-    if (e.target.closest && e.target.closest('.fc-reply, .fc-scroll, .hfind')) return;
+    if (e.target.closest && e.target.closest('.fc-reply, .fc-scroll, .fc-latest, .hfind')) return;
     // Other…: Enter sends what was typed (with the same Undo setting), Escape closes the box.
     const input = e.target.closest && e.target.closest('[data-ask-input]');
     if (input) {
