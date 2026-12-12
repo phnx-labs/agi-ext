@@ -452,7 +452,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   (owner, 2026-11-27 9:46 AM), or for a harness with no recap (Codex, OpenCode, Antigravity) what
   you asked it (`askedBlock`); the images you pasted, newest four as thumbnails then `+N ▾`
   listing each with the words sent beside it (`yourImages`); then one timeline, newest first, in a box that scrolls (`activityTimeline`):
-  each row one line, its mark (› yours, · the agent's, ★ important, ? an ask, struck through with
+  each row at most two lines and whole on a click, a second click folding it (owner, 2026-12-12 1:03 AM), its mark (› yours, · the agent's, ★ important, ? an ask, struck through with
   "you replied" once you wrote after it), the words, and an age of at most three characters on
   the right shown on hover in a slot that is always kept, its clock on the age's hover; no clock
   column and no day headings (owner, 2026-12-11 8:08 PM: "don't put time like this"). Settings >

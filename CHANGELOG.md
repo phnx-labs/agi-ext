@@ -4,6 +4,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.505] - 2026-12-12
+
+- In the Overview card's history, every row keeps to two lines. A click opens a long row in full
+  and a second click folds it; the newest rows no longer spread out on their own.
+
 ## [0.9.504] - 2026-12-12
 
 - On the Overview card, what you asked and your pictures stay in place while its history scrolls on
