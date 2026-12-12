@@ -11,8 +11,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - A list that opens upward shows its newest item at the bottom, next to the chip, and its oldest at
   the top.
 - A pull request whose checks all passed but that GitHub still won't merge, because a required check
-  never reported or a review is still required, now says "Waiting on checks" or "Needs review" instead
-  of Ready, and offers no merge. Review lists these PRs in their own section.
+  never reported or a review is still required, now says "Waiting on checks", "Needs review" or
+  "Changes requested" instead of Ready, and offers no merge. Review lists these PRs in their own section.
 
 ## [0.9.506] - 2026-12-12
 

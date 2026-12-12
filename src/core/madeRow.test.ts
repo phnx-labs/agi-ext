@@ -37,10 +37,11 @@ test('a PR GitHub holds back with nothing failing is not Ready: it waits on chec
   const held = prFacts(parsePrs(JSON.stringify({ repositories: [{ slug: 'phnx-labs/rush', pullRequests: [
     { number: 7001, title: 'a required check never ran', url: url('phnx-labs/rush', 7001), ciState: 'SUCCESS', mergeable: 'MERGEABLE', mergeableState: 'blocked', reviewDecision: 'APPROVED', headSha: 'def5678', createdAt: at },
     { number: 7002, title: 'no checks, review required', url: url('phnx-labs/rush', 7002), ciState: null, mergeable: 'MERGEABLE', mergeableState: 'blocked', reviewDecision: 'REVIEW_REQUIRED', headSha: 'def5679', createdAt: at },
+    { number: 7004, title: 'changes requested', url: url('phnx-labs/rush', 7004), ciState: 'SUCCESS', mergeable: 'MERGEABLE', mergeableState: 'blocked', reviewDecision: 'CHANGES_REQUESTED', headSha: 'def5671', createdAt: at },
     { number: 7003, title: 'clean', url: url('phnx-labs/rush', 7003), ciState: 'SUCCESS', mergeable: 'MERGEABLE', mergeableState: 'clean', headSha: 'def5670', createdAt: at },
   ] }] })).repos);
   expect(held.map((f) => [f.number, f.word, f.tone, f.ready])).toEqual([
-    [7001, 'Waiting on checks', '', false], [7002, 'Needs review', '', false], [7003, 'Ready', 'ok', true],
+    [7001, 'Waiting on checks', '', false], [7002, 'Needs review', '', false], [7004, 'Changes requested', 'bad', false], [7003, 'Ready', 'ok', true],
   ]);
   const items = madeItems(base({ prs: held.map((f) => ({ url: f.url, ownerRepo: f.slug, number: f.number })), fact: (k) => held.find((f) => f.url.toLowerCase() === k), known: held }));
   expect(items.filter((i) => i.merge).map((i) => i.label)).toEqual(['#7003']);
