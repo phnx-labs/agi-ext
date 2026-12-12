@@ -1229,6 +1229,20 @@ test("the pinned card's Made row is the listed card's: one chip per app and +N m
   expect(unread.slice(0, unread.indexOf('<section'))).not.toContain('data-made=')
 })
 
+test("what the agent made leads its Made row; the ticket follows its PRs, or comes last, so it never takes the lead chip that stays when the rest fold into +N (owner, 2026-12-11 11:51 PM)", () => {
+  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1 })
+  const page = { kind: 'page' as const, key: '/a/p.html', path: '/a/p.html', label: 'Churn report', tip: 'x', mention: false, created: true, atMs: NOW - 60_000, read: 'changed' as const }
+  const pr = { kind: 'pr' as const, key: 'pr-7', url: 'https://github.com/o/r/pull/7', label: '#7', tip: 'x', mention: false, created: true, atMs: NOW - 60_000, read: 'changed' as const }
+  const strip = (items: object[]) => {
+    const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs(), madeFor: () => ({ prs: [], ticket: 'PHNX-9', folders: [], items }) as never, shelfFor: () => ({ artifacts: [] }) })
+    const at = html.indexOf('<div class="cstrip">')
+    return html.slice(at, html.indexOf('<div class="fc-reply"', at))
+  }
+  const order = (h: string) => [...h.matchAll(/data-app="([^"]+)"|data-open-ticket="([^"]+)"/g)].map((m) => m[1] ?? m[2])
+  expect(order(strip([page]))).toEqual(['pages', 'PHNX-9'])
+  expect(order(strip([pr, page]))).toEqual(['github', 'PHNX-9', 'pages'])
+})
+
 test("Default keeps the agent's update line; Compact and Minimal drop it; Extended keeps the latest words; the quick switches set the same prefs as ⇅ (owner, 2026-12-09; owner video, 2026-12-10 8:32 PM)", () => {
   const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Want me to backfill last month too?', updates: [{ title: 'Views are counted once per channel now', detail: '', atMs: NOW - 60_000, level: 'important' }] })
   const draw = (o: Partial<SessionListPrefs>) => bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs(o) })

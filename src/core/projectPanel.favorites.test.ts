@@ -77,10 +77,11 @@ test('a click on the title renames a Claude session with a tab here, on the pinn
     return html.slice(html.indexOf('front-pin'), html.indexOf('data-group='))
   }
   expect(pinned({})).toContain('<span class="ttl rn" data-keep data-ttl="T" data-rename="1" title="T\nClick to rename">T</span>')
-  expect(pinned({})).toContain('<button data-act="rename">Rename…</button>')
+  // ⋯ carries no Rename, since the title renames (owner, 2026-12-11 11:42 PM).
+  expect(pinned({})).not.toContain('data-act="rename"')
   expect(pinned({ agentType: 'codex' })).toContain('<span class="ttl cp" data-keep data-ttl="T" data-rename="0" title="T\nClick to copy a handoff: what you asked, where it got to, what it made">T</span>')
   expect(pinned({ agentType: 'codex' })).not.toContain('data-act="rename"')
-  // A listed card renames the same way; ⋯ > Rename stays the pinned card's.
+  // A listed card renames the same way.
   const listed = (o: Partial<SessionLike>) => bothPanels([row({ sessionId: 'p', tabHere: true, tabIndex: 1, ...o })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS })
   expect(listed({})).toContain('<span class="ttl rn" data-keep data-ttl="T" data-rename="1" title="T\nClick to rename">T</span>')
   expect(listed({})).not.toContain('data-act="rename"')
@@ -178,4 +179,14 @@ test('an ended card is its title, age and words: no pill, no ☆, how long it ra
   expect(html).not.toContain('class="cmore')
   // A favorite that ended keeps ★ so it can be unstarred.
   expect(card(['gone'])).toContain('data-favlogo="gone" aria-pressed="true"')
+})
+
+test("the pinned card's ⋯ is the agent tab's own actions with their keys, then Close the tab; no Rename, no favorite (owner, 2026-12-11 11:42 PM)", () => {
+  const menu = (o: Partial<SessionLike>, here = HERE) => {
+    const html = bothPanels([row({ sessionId: 'p', ...o })], NOW, { selectedId: null, frontId: 'p', here, prefs: DEFAULT_SESSION_PREFS })
+    const at = html.indexOf('<div class="cmenu">')
+    return at < 0 ? '' : html.slice(at, html.indexOf('</div>', at))
+  }
+  expect(menu({ tabHere: true, tabIndex: 1 }, { ...HERE, mac: true })).toBe('<div class="cmenu"><button data-act="detach">Send to background<span class="k">⌘B</span></button><button data-act="fork">Fork with a recap<span class="k">⌘⇧S</span></button><button class="danger" data-act="close">Close the tab</button>')
+  expect(menu({ tabHere: true, tabIndex: 1 })).toContain('<span class="k">Ctrl+B</span>')
 })

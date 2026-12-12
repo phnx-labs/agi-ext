@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.503] - 2026-12-11
+
+- The Overview card's ⋯ menu offers Send to background (⌘B) and Fork with a recap (⌘⇧S), each with
+  its shortcut, above Close the tab. Rename leaves the menu: a click on the title renames.
+- Fixed a 0.9.501 regression: an agent with no PR showed its Linear ticket as the row's first chip,
+  so everything it made folded into one "+N more" list. What it made leads again; the ticket follows
+  its PRs, or comes last.
+
 ## [0.9.502] - 2026-12-11
 
 - ⌘D shows and hides the Overview on the right, from an agent tab, a page or anywhere but a

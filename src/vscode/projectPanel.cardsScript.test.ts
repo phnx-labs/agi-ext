@@ -107,19 +107,18 @@ test('a click on a listed card\'s title renames that session in place and select
 test('Esc or leaving the box cancels; a harness without /rename never opens one', () => {
   deliver({ type: 'html', tab: 'sessions', html: draw() });
   sent.length = 0;
-  $('.front-pin [data-act="rename"]').click();
+  $('.front-pin .ttl').click();
   const input = $('.front-pin .ttl input.ttl-edit') as HTMLInputElement;
   input.value = 'Not this';
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
   expect($('.front-pin .ttl input')).toBeNull();
   expect($('.front-pin .ttl').textContent).toBe('Task a');
-  $('.front-pin [data-act="rename"]').click();
+  $('.front-pin .ttl').click();
   ($('.front-pin .ttl input') as HTMLInputElement).blur();
   expect($('.front-pin .ttl input')).toBeNull();
   expect(sent).toEqual([]);
-  // Another harness has no /rename: ⋯ offers none, and its title only copies.
+  // Another harness has no /rename: its title only copies.
   deliver({ type: 'html', tab: 'sessions', html: draw([], { agentType: 'codex' }) });
-  expect($('.front-pin [data-act="rename"]')).toBeNull();
   $('.front-pin .ttl').click();
   expect($('.front-pin .ttl input')).toBeNull();
 });
@@ -237,4 +236,16 @@ test('a link on the pinned card is its session\'s, and the page beside it stays 
   deliver({ type: 'beside', url: '' });
   expect($$('.front-pin .beside')).toHaveLength(0);
   deliver({ type: 'html', tab: 'sessions', html: draw() });
+});
+
+test("⋯ > Send to background and Fork with a recap post the card's session and close the menu", () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+  for (const act of ['detach', 'fork']) {
+    sent.length = 0;
+    const menu = $('.front-pin details.cmore') as HTMLDetailsElement;
+    menu.open = true;
+    ($(`.front-pin [data-act="${act}"]`) as HTMLElement).click();
+    expect(sent).toEqual([{ type: 'tabAct', sessionId: 'a', act }]);
+    expect(menu.open).toBe(false);
+  }
 });

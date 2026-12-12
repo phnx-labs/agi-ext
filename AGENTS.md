@@ -252,8 +252,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   (`assignTabs`, `src/core/tabIndex.ts`), never by label alone.
 - A session has one name, `streamTitle` (`src/core/projectPanel.ts`), on its tab, the
   status bar, the overview and the resume picker. The extension generates no
-  title and reports none back to the CLI; Rename Session, a click on a card's title and the
-  overview's ⋯ > Rename type Claude's own `/rename` (`renameSession`, `src/vscode/sessionReply.ts`); no other
+  title and reports none back to the CLI; Rename Session and a click on a card's title (the
+  overview's included) type Claude's own `/rename` (`renameSession`, `src/vscode/sessionReply.ts`); no other
   harness's title is editable.
   A card draws the row's `title` as it comes (`cardTitle`; final since agents-cli 1.23.31),
   never a prompt or request headline, a fork icon for a `forkOf` row; an editor tab shows at most 34
@@ -356,7 +356,9 @@ in the same PR. Never loosen a guarding test to get a change through.
    characters at most). No labels such as "Made", "recap", "IMPORTANT" or "started:". A
    listed card has no ⋯ menu: its actions are icons (⧉ copies a handoff that already carries
    the session id and folder; ☆; ↗ or ▶), and close or hide goes through multi-select. Only
-   the overview's card has ⋯, with Rename and Close the tab or Hide. Guards:
+   the overview's card has ⋯: Send to background (⌘B) and Fork with a recap (⌘⇧S) with their keys, run
+   on the card's tab (`tabAct`), then Close the tab; Snooze with no tab here. No Rename (the title renames)
+   and no favorite (☆) in it (owner, 2026-12-11 11:42 PM). Guards:
    `projectPanel.menuScript.test.ts`, `projectPanel.askScript.test.ts`,
    `projectPanel.favorites.test.ts` (⋯, ⧉, ☆), and `projectPanel.test.ts` ("started:" and the
    overview timeline's labels).
@@ -442,7 +444,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   trying to do, then the updates"), with no section headings and no labels: its title row (the
   title up to two lines, then its state as the same dot as a listed card, with how long this turn
   has run while it works, its wait while it asks, and its age once idle;
-  ⧉ and ⋯ (Rename, then Close the tab or Hide) on hover, no panel icon; a click on the title renames a Claude session with a tab here,
+  ⧉ and ⋯ (Send to background, Fork with a recap, then Close the tab or Snooze) on hover, no panel icon; a click on the title renames a Claude session with a tab here,
   as on every card, and otherwise copies the session); the goal read as progress, "Next: <first
   item left> · N left" or "✓ Goal met", the judge's whole read on hover (`goalLine`; the row
   carries what is left and what was shown, not a done count, so there is no bar), and while it
