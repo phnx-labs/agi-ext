@@ -32,6 +32,20 @@ test('a PR from Review says its state in words: green only for Ready, red for wh
   expect(word(6805)).toEqual(['Merged', '', false]);
 });
 
+test('a PR GitHub holds back with nothing failing is not Ready: it waits on checks or a review, plain, with no merge ring', () => {
+  const at = new Date(NOW - 60_000).toISOString();
+  const held = prFacts(parsePrs(JSON.stringify({ repositories: [{ slug: 'phnx-labs/rush', pullRequests: [
+    { number: 7001, title: 'a required check never ran', url: url('phnx-labs/rush', 7001), ciState: 'SUCCESS', mergeable: 'MERGEABLE', mergeableState: 'blocked', reviewDecision: 'APPROVED', headSha: 'def5678', createdAt: at },
+    { number: 7002, title: 'no checks, review required', url: url('phnx-labs/rush', 7002), ciState: null, mergeable: 'MERGEABLE', mergeableState: 'blocked', reviewDecision: 'REVIEW_REQUIRED', headSha: 'def5679', createdAt: at },
+    { number: 7003, title: 'clean', url: url('phnx-labs/rush', 7003), ciState: 'SUCCESS', mergeable: 'MERGEABLE', mergeableState: 'clean', headSha: 'def5670', createdAt: at },
+  ] }] })).repos);
+  expect(held.map((f) => [f.number, f.word, f.tone, f.ready])).toEqual([
+    [7001, 'Waiting on checks', '', false], [7002, 'Needs review', '', false], [7003, 'Ready', 'ok', true],
+  ]);
+  const items = madeItems(base({ prs: held.map((f) => ({ url: f.url, ownerRepo: f.slug, number: f.number })), fact: (k) => held.find((f) => f.url.toLowerCase() === k), known: held }));
+  expect(items.filter((i) => i.merge).map((i) => i.label)).toEqual(['#7003']);
+});
+
 test('every PR it opened, acted on or names gets a chip; what its latest reply names comes first, marked (C4)', () => {
   const items = madeItems(base({
     prs: [{ url: url('phnx-labs/rush', 6779), ownerRepo: 'phnx-labs/rush', number: 6779 }],

@@ -1460,3 +1460,12 @@ test('Settings > Overview "At the top of the AGI panel" pins the front card abov
   expect(DEFAULT_CARD_SETTINGS.overview).toBe('right')
   expect(DEFAULT_CARD_SETTINGS.history).toBe('posts')
 })
+
+test('prs: a PR GitHub holds back with every check passed has its own section, a plain ring and no merge button', () => {
+  const pr = (number: number, mergeableState: string) => ({ number, title: `t${number}`, url: `https://github.com/o/r/pull/${number}`, ciState: 'SUCCESS', mergeable: 'MERGEABLE', mergeableState, headSha: 'abc1234', author: { login: 'm' }, createdAt: '2026-10-08T00:00:00Z' })
+  const html = renderPrs(parsePrs(JSON.stringify({ repositories: [{ slug: 'o/r', pullRequests: [pr(1, 'blocked'), pr(2, 'clean')], recentlyMerged: [] }] })), Date.parse('2026-10-09T00:00:00Z'), OPTS)
+  expect(html).toContain('<span class="label">Waiting on checks or review</span>')
+  expect(html).toContain('aria-label="Waiting on checks"')
+  expect(html).not.toContain('data-merge-number="1"')
+  expect(html).toContain('data-merge-number="2"')
+})

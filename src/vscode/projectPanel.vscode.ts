@@ -1985,6 +1985,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .mmore .car { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   .mmenu { position: fixed; z-index: 1000; width: min(420px, calc(100vw - 26px)); padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
   .mmenu { max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; overscroll-behavior: contain; }
+  .mmenu.up:not([hidden]) { display: flex; flex-direction: column-reverse; }
   .mmenu hr.mgd { border: 0; border-top: 1px solid var(--r-edge); margin: 3px 6px; }
   .mic > .pv, .mrow .mic .th-img, .mrow .mic img[data-thumb] { width: 30px; height: 20px; border-radius: 3px; object-fit: cover; object-position: top; display: block; }
   .mic { position: relative; } .mic > .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -3142,7 +3143,10 @@ ${MADE_SCRIPT}
       const m = d.querySelector('.cmenu'), r = d.querySelector('summary').getBoundingClientRect();
       const w = 240, h = m.offsetHeight;
       m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
-      m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+      const up = r.bottom + 4 + h > innerHeight;
+    m.style.top = (up ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+    // The newest row sits next to the chip: at the bottom of a list that opens upward (owner, 2026-12-12 2:52 AM).
+    m.classList.toggle('up', up);
     }, true);
     document.addEventListener('scroll', (e) => {
       for (const d of document.querySelectorAll('.cmore[open]')) d.open = false;
@@ -3999,13 +4003,21 @@ ${MADE_SCRIPT}
     const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
     const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
-    m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+    const up = r.bottom + 4 + h > innerHeight;
+    m.style.top = (up ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+    // The newest row sits next to the chip: at the bottom of a list that opens upward (owner, 2026-12-12 2:52 AM).
+    m.classList.toggle('up', up);
   }
   document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (d.classList && d.classList.contains('mmore') && d.open) placeMade(d);
   }, true);
-  document.addEventListener('scroll', () => { for (const d of main.querySelectorAll('.mmore[open]')) d.open = false; }, true);
+  // Only a scroll that moves the chip closes its list. The activity box keeping its newest step in
+  // view, or the list's own scroll, leaves it open (owner video, 2026-12-12 2:52 AM: "it closes automatically").
+  document.addEventListener('scroll', (e) => {
+    const t = e.target;
+    for (const d of main.querySelectorAll('.mmore[open]')) if (t === document || (t.contains && t.contains(d))) d.open = false;
+  }, true);
   document.addEventListener('mousemove', (e) => {
     if (reveal.style.display !== 'block') return;
     reveal.style.left = Math.min(e.clientX + 12, innerWidth - 272) + 'px';

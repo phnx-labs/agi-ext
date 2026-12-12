@@ -4,6 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.507] - 2026-12-12
+
+- A "+N" list on a card stays open while its agent works. It used to close by itself whenever the
+  activity box scrolled to show a new step, and scrolling a long list closed it too.
+- A list that opens upward shows its newest item at the bottom, next to the chip, and its oldest at
+  the top.
+- A pull request whose checks all passed but that GitHub still won't merge, because a required check
+  never reported or a review is still required, now says "Waiting on checks" or "Needs review" instead
+  of Ready, and offers no merge. Review lists these PRs in their own section.
+
 ## [0.9.506] - 2026-12-12
 
 - The Overview in the side panel shows what the agent made on up to three rows, every group in

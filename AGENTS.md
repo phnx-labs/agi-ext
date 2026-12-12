@@ -263,7 +263,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   characters of the name (`capTabName`).
 - What a card says is computed once and every surface reads it: a PR's word is `prVerdict`
   (`src/core/prStatus.ts`), except a PR Review's list holds, which says what its ring says
-  (`prFacts` from Review's `prState`, so a chip's Ready is exactly when its ring merges); a state's dot color `STATE_TONE` and the time words are in
+  (`prFacts` from Review's `prState`, so a chip's Ready is exactly when its ring merges; GitHub's `blocked` with nothing failing is `waiting`: Waiting on checks, or Needs review, plain per C7; owner, 2026-12-12 3:07 AM); a state's dot color `STATE_TONE` and the time words are in
   `src/shared/sessionState.ts`; the theme tokens and `.card` (`RUSH_THEME_CSS`), the escaper
   and the GitHub and Linear marks are in `src/shared/sessionCards.ts`; harness logos come from
   `harnessLogoCss`. A webview script reuses a host function by interpolating it
@@ -494,7 +494,9 @@ in the same PR. Never loosen a guarding test to get a change through.
   needs a fix, gray otherwise, a closed one's number struck, its word on the dot's hover; owner,
   2026-12-09), a ready lead PR's ring in the dot's place, and `+N ▾` listing every item with its word and age, a row opening as the chip does.
   A list is one row per item and nothing else: no headings, no colored edge (owner, 2026-12-07:
-  "do not add this side thingy"). Rows run newest first; what the session created is bold (`pr`/`prs`,
+  "do not add this side thingy"). Rows run newest first, nearest the chip: a list that opens upward
+  (`placeMade`, `.mmenu.up`) shows them bottom to top (owner video, 2026-12-12 2:52 AM). An open list
+  closes only when a scroll moves its chip, never on its own scroll or the activity box's; what the session created is bold (`pr`/`prs`,
   `prFacts[].created`, its own pages' shares), what it only touched or linked muted, a PR led by
   its action. A PR row's facts are the row's `prFacts` (`Ready · 4 commits · 23h`,
   `Closed` alone); an open PR's word stays Review's when its list holds it (ring parity), and a

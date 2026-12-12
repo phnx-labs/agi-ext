@@ -77,6 +77,41 @@ test('a stream redraw keeps exactly the one open list open, back under its chip'
   expect((list('a').querySelector('.mmenu') as unknown as HTMLElement).style.top).not.toBe('');
 });
 
+test('only a scroll that moves the chip closes its list (owner video, 2026-12-12 2:52 AM)', async () => {
+  const scroll = (el: unknown) => (el as HTMLElement).dispatchEvent(new window.Event('scroll') as unknown as Event);
+  // The list's own scroll and another box keeping its newest step in view leave it open.
+  scroll(list('a').querySelector('.mmenu'));
+  scroll($('.card[data-session="b"]'));
+  expect(list('a').open).toBe(true);
+  // The panel scrolling carries the chip away, so the list closes.
+  scroll(main);
+  expect(list('a').open).toBe(false);
+  await openList('a');
+  expect(list('a').open).toBe(true);
+});
+
+test('a list that opens upward puts its newest row at the bottom, next to the chip', async () => {
+  const chip = list('b').closest('.chip') as unknown as HTMLElement;
+  const m = list('b').querySelector('.mmenu') as unknown as HTMLElement;
+  Object.defineProperty(chip, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 10, top: 570, bottom: 590, right: 100, width: 90, height: 20 }) });
+  Object.defineProperty(m, 'offsetHeight', { configurable: true, get: () => 120 });
+  try {
+    await openList('b');
+    expect(m.classList.contains('up')).toBe(true);
+    expect(page).toContain('.mmenu.up:not([hidden]) { display: flex; flex-direction: column-reverse; }');
+  } finally {
+    delete (chip as unknown as Record<string, unknown>).getBoundingClientRect;
+    delete (m as unknown as Record<string, unknown>).offsetHeight;
+    list('b').open = false;
+    await settle();
+  }
+  // Room below: the list opens downward in its own order, newest first.
+  await openList('b');
+  expect(m.classList.contains('up')).toBe(false);
+  list('b').open = false;
+  await openList('a');
+});
+
 test('a click inside the list that misses a row, or on the chip\'s border, reaches no card', () => {
   for (const el of [list('a').querySelector('.mmenu')]) {
     sent.length = 0;
