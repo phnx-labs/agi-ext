@@ -1849,8 +1849,6 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   /* At the top of the AGI panel (Settings › Overview): the card hugs what it shows, its scrolling part capped, the list under it. */
   .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
   .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
-  /* The card hugs its content here, so a percentage cap has nothing to measure against: cap by the viewport. */
-  .front-pin.top .fc-body > .fc-lead, .front-pin.top .fc-body > .fc-latest { max-height: 24vh; }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
@@ -1871,6 +1869,8 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .fc-lead { flex: 0 1 auto; min-height: 0; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
   /* The recap or what you asked, and your pictures, stay put; what the card's height leaves scrolls: the timeline. */
   .card.front .fc-body > .fc-latest { flex: 0 1 auto; min-height: 0; max-height: 30%; overflow-y: auto; scrollbar-width: thin; }
+  /* At the top of the AGI panel the card hugs its content its content, so a percentage cap has nothing to measure against: cap by the viewport (after the rules above, which it overrides). */
+  .front-pin.top .fc-body > .fc-lead, .front-pin.top .fc-body > .fc-latest { max-height: 24vh; }
   /* The timeline keeps a few lines however long the ask and recap above it are. */
   .card.front .fc-body > .fc-scroll { min-height: 64px; }
   .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }

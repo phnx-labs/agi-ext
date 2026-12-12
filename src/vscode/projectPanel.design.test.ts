@@ -48,4 +48,8 @@ test('the Overview keeps what you asked and your pictures above a timeline that 
   expect(css).toContain('.card.front .fc-body > .fc-scroll { min-height: 64px; }')
   // At the top the card hugs its content: a percentage has nothing to measure, so the cap is in vh.
   expect(css).toContain('.front-pin.top .fc-body > .fc-lead, .front-pin.top .fc-body > .fc-latest { max-height: 24vh; }')
+  // Same specificity as the card's caps, so it must come after them to win.
+  const top = css.indexOf('.front-pin.top .fc-body > .fc-lead, .front-pin.top .fc-body > .fc-latest')
+  expect(top).toBeGreaterThan(css.indexOf('.card.front .fc-body > .fc-latest {'))
+  expect(top).toBeGreaterThan(css.indexOf('.fc-lead { flex: 0 1 auto;'))
 })
