@@ -480,8 +480,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   preview tiles, by Settings > What it made, in both panels; no chip row ever wraps. A listed
   card's row (`madeGroups`, `madeChip`, the approved prototype of 2026-12-07) is one chip per
   app, in order shared pages (share.getrush.ai and Claude artifacts, by `siteMark`), PRs, the
-  ticket, pages and docs; with no PR the ticket comes last, so it never takes the lead chip that
-  stays when the rest fold into +N (owner, 2026-12-11 11:51 PM), on one line that never scrolls: each chip is its lead item (what the
+  ticket, pages and docs, on one line that never scrolls (with no PR the ticket comes last, so it
+  never takes the lead chip that stays when the rest fold into +N; owner, 2026-12-11 11:51 PM): each chip is its lead item (what the
   latest reply names, then the newest), which a click opens, a title cut at 120 px, a PR's state
   as the cards' dots with no word (still green merged, a heartbeat while checks run, red when it
   needs a fix, gray otherwise, a closed one's number struck, its word on the dot's hover; owner,
