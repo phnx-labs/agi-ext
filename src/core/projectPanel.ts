@@ -701,6 +701,8 @@ export interface SessionHere {
   editor: 'vscodium' | 'vscode' | 'cursor';
   editorName: string;
   icons: Partial<Record<'vscodium' | 'vscode' | 'cursor' | 'ghostty', string>>;
+  /** Key labels on menus read ⌘ on a Mac and Ctrl elsewhere. */
+  mac?: boolean;
 }
 
 /** This machine's tab onto a session running elsewhere, when it is not simply attached:
@@ -1088,13 +1090,20 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
   ].filter(Boolean);
 }
 
-/** The pinned card's ⋯: Rename, then Close the tab or Hide. A listed card has no ⋯: ⧉ copies the
- *  session id and folder with the rest of the handoff, and multi-select closes or hides (owner
- *  video, 2026-12-09 7:59 PM: "we don't really need this extensive menu"). */
-function cardMenu(place: SessionPlace, opts: { rename?: boolean }): string {
+/** The pinned card's ⋯: the agent tab's own actions with their keys, then Close the tab; with no tab
+ *  here, Snooze. Rename is a click on the title and favorite is ☆, so neither repeats here (owner,
+ *  2026-12-11 11:42 PM). A listed card has no ⋯: ⧉ copies the session id and folder with the rest of
+ *  the handoff, and multi-select closes or hides (owner video, 2026-12-09 7:59 PM). */
+export const TAB_ACTS = [
+  { act: 'detach', label: 'Send to background', command: 'agents.detach', mac: '⌘B', other: 'Ctrl+B' },
+  { act: 'fork', label: 'Fork with a recap', command: 'agents.forkCurrentSession', mac: '⌘⇧S', other: 'Ctrl+Shift+S' },
+] as const;
+function cardMenu(place: SessionPlace, mac: boolean): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
+  const live = place.kind === 'here';
+  const tabActs = live ? TAB_ACTS.map((t) => `<button data-act="${t.act}">${t.label}<span class="k">${mac ? t.mac : t.other}</span></button>`).join('') : '';
   const items = [
-    opts.rename ? '<button data-act="rename">Rename…</button>' : '',
+    tabActs,
     hasTab ? '<button class="danger" data-act="close">Close the tab</button>' : '<button data-act="hide">Snooze until it does something new</button>',
   ].join('');
   return `<details class="cmore"><summary class="act" title="More" aria-label="More">⋯</summary><div class="cmenu">${items}</div></details>`;
@@ -1290,9 +1299,10 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const items = made?.items;
   const ring = (m: NonNullable<MadeItem['merge']>) => mergeRing(m, opts.mergeWith ?? 'squash');
   const groups = items ? madeGroups(items) : [];
-  // One chip per product in `madeGroups`' order; a Linear ticket the row names follows the PRs.
+  // One chip per product in `madeGroups`' order; a Linear ticket the row names follows the PRs, or comes
+  // last: what the agent made leads, and the lead chip is the one that never folds into +N (owner, 2026-12-11 11:51 PM).
   const productChips = groups.map((g) => madeChip(g, now, ring) + (g.app === 'github' ? ticketChip : '')).join('');
-  const chips = items ? (groups.some((g) => g.app === 'github') ? productChips : ticketChip + productChips) : [prs, ticketChip, folderChip].join('');
+  const chips = items ? (groups.some((g) => g.app === 'github') ? productChips : productChips + ticketChip) : [prs, ticketChip, folderChip].join('');
   const asked = short ? short.atMs : askedAt(s);
   const waited = (state === 'asks' || state === 'stuck' || short) && Number.isFinite(asked) && asked > 0 ? Math.max(0, now - asked) : -1;
   // Background work is named on the pill's hover, never a row of its own (owner, 2026-10-22 12:30 PM).
@@ -1451,7 +1461,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Made shelf or the timeline to another position (the patch pairs by position).
     const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-scroll" tabindex="0" aria-label="Recap and what happened, newest first"><div class="fc-latest">${latest}</div>${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div></div>${madeBlock}`;
     const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
-    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, { rename: rename.can }))}</div>`;
+    const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, !!opts.here.mac))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
   const body = opts.front ? frontBody() : `

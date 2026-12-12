@@ -62,6 +62,7 @@ import {
   type TicketGroup,
   tabHead,
   prFacts,
+  TAB_ACTS,
 } from '../core/projectPanel';
 import type { PrFact } from '../core/madeRow';
 import { SESSION_STATE_WORD, agoWords, relTime, sessionStateOf } from '../shared/sessionState';
@@ -128,7 +129,7 @@ const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attach
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown; target?: unknown; after?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown; target?: unknown; after?: unknown; act?: unknown;
 }
 
 interface TabState {
@@ -224,6 +225,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'artifact' && typeof msg.sessionId === 'string' && typeof msg.path === 'string') opened(this.controller.openArtifact(msg.sessionId, host, msg.path));
       // A PR or page opened from a Made row: it is no longer new to you (C5).
       else if (msg.type === 'seen' && typeof msg.key === 'string') void this.controller.markOpened(msg.key);
+      else if (msg.type === 'tabAct' && typeof msg.sessionId === 'string' && typeof msg.act === 'string') void this.controller.tabAct(msg.sessionId, msg.act);
       else if (msg.type === 'close') void this.controller.closeSessions(targets);
       else if (msg.type === 'reopen') void this.controller.reopen(targets);
       else if (msg.type === 'hide') void this.controller.hide(targets, true);
@@ -1243,6 +1245,23 @@ class ProjectPanelController {
     void this.redrawSessions();
   }
 
+  /** ⋯ > Send to background or Fork with a recap: the agent tab's own command, run on the card's tab,
+   *  which becomes the active terminal first since both commands act on it. */
+  async tabAct(sessionId: string, act: string): Promise<void> {
+    const command = TAB_ACTS.find((t) => t.act === act)?.command;
+    const tab = (await terminals.sessionTabs(sessionId)).live?.terminal;
+    if (!command || !tab) return;
+    if (vscode.window.activeTerminal !== tab) {
+      const active = new Promise<void>((done) => {
+        const sub = vscode.window.onDidChangeActiveTerminal((t) => { if (t === tab) { sub.dispose(); done(); } });
+        setTimeout(() => { sub.dispose(); done(); }, 1000);
+      });
+      tab.show(false);
+      await active;
+    }
+    await vscode.commands.executeCommand(command);
+  }
+
   async reopen(targets: SessionTarget[]): Promise<void> {
     for (const t of targets) await this.goToSession(t.sessionId, t.host);
   }
@@ -1279,6 +1298,7 @@ class ProjectPanelController {
       editor,
       editorName: editor === 'vscodium' ? 'VSCodium' : editor === 'cursor' ? 'Cursor' : 'VS Code',
       icons: { vscodium: asset('apps', 'vscodium.png'), vscode: asset('apps', 'vscode.png'), cursor: asset('cursor.png'), ghostty: asset('apps', 'ghostty.png') },
+      mac: process.platform === 'darwin',
     };
   }
 
@@ -2255,6 +2275,7 @@ ${MADE_CSS}
   .cmenu { position: absolute; right: 0; top: 22px; z-index: 6; width: 230px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: 0 8px 22px rgba(0,0,0,.3); cursor: default; }
   .cmenu { width: 200px; padding: 4px; }
   .cmenu button { display: block; width: 100%; padding: 4px 6px; text-align: left; font: inherit; font-size: 11.5px; border: 0; border-radius: 5px; background: none; color: var(--r-text); cursor: pointer; } .cmenu button:hover { background: var(--r-glass-hover); }
+  .cmenu:has(.k) { width: max-content; min-width: 200px; } .cmenu button:has(.k) { display: flex; gap: 18px; white-space: nowrap; } .cmenu button .k { margin-left: auto; color: var(--r-faint); letter-spacing: .04em; }
   .cmenu button.danger { margin-top: 3px; border-top: 1px solid var(--r-edge); border-radius: 0 0 5px 5px; }
   @keyframes breathe { 50% { opacity: .25; } }
   @keyframes heartbeat { 0%, 100% { opacity: .3; transform: scale(.8); } 15% { opacity: 1; transform: scale(1.15); } 30% { opacity: .55; transform: scale(.95); } 45% { opacity: 1; transform: scale(1.1); } 70% { opacity: .3; transform: scale(.8); } }
@@ -3677,7 +3698,7 @@ ${MADE_SCRIPT}
       const kind = act.dataset.act;
       if (kind === 'peek') { e.stopPropagation(); openPeek(card); }
       else if (kind === 'focus' || kind === 'resume') { opening(card); vscode.postMessage({ type: kind, sessionId: card.dataset.session, host: card.dataset.host }); }
-      else if (kind === 'rename') { const t = card.querySelector('.ttl[data-rename="1"]'); if (t) editTitle(t); }
+      else if (kind === 'detach' || kind === 'fork') { act.closest('details')?.removeAttribute('open'); vscode.postMessage({ type: 'tabAct', sessionId: card.dataset.session, act: kind }); }
       else if (kind === 'close') { if (card.dataset.busy === '1') askClose(card); else closeCards([card]); }
       else if (kind === 'hide') closeCards([card]);
       return;
