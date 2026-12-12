@@ -46,3 +46,33 @@ test('the timeline is newest first and stays at the top through a redraw', () =>
   deliver({ type: 'html', tab: 'sessions', html: bothPanels([{ ...a, updates: [...a.updates!, { title: 'Released', detail: '', atMs: NOW - 30_000, level: 'milestone' }] }], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, history: 'all' } }) });
   expect($('.front-pin .fc-act li').textContent).toContain('Released');
 });
+
+test('a long row keeps two lines and opens on a click or Enter; its twin opens with it; a text selection toggles nothing (owner, 2026-12-12 1:03 AM)', () => {
+  // happy-dom lays out no text: give each row's words the height of five lines in a two-line box.
+  const proto = window.HTMLElement.prototype as unknown as object;
+  Object.defineProperty(proto, 'scrollHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('fc-at') ? 100 : 0; } });
+  Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('fc-at') ? 34 : 0; } });
+  const long = 'A long post. '.repeat(40);
+  const twins = { ...a, timeline: { steps: [{ text: long, at: new Date(NOW - 5 * 60_000).toISOString() }, { text: 'Checking.', at: new Date(NOW - 4 * 60_000).toISOString() }, { text: long, at: new Date(NOW - 3 * 60_000).toISOString() }, { text: 'Merged.', at: new Date(NOW - 60_000).toISOString() }] }, updates: [] };
+  deliver({ type: 'html', tab: 'sessions', html: bothPanels([twins], NOW, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, history: 'all' } }) });
+  const rows = () => ([...main.querySelectorAll('.front-pin .fc-act li:not(.fc-earlier)')] as unknown as HTMLElement[]).filter((li) => li.textContent!.includes('A long post'));
+  expect(rows().length).toBeGreaterThanOrEqual(2);
+  // Nothing opens on its own, however much room the box has.
+  expect(rows().every((li) => li.classList.contains('more') && !li.classList.contains('whole'))).toBe(true);
+  expect(rows()[0]!.getAttribute('tabindex')).toBe('0');
+  expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false');
+  rows()[0]!.click();
+  expect(rows().filter((li) => li.classList.contains('whole')).length).toBe(2);
+  expect(rows()[0]!.getAttribute('aria-expanded')).toBe('true');
+  // A redraw keeps them open.
+  deliver({ type: 'html', tab: 'sessions', html: bothPanels([twins], NOW + 1000, { selectedId: 'a', frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, cards: { ...DEFAULT_CARD_SETTINGS, history: 'all' } }) });
+  expect(rows()[1]!.classList.contains('whole')).toBe(true);
+  rows()[1]!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(rows().some((li) => li.classList.contains('whole'))).toBe(false);
+  // Ending a drag that selected some words toggles nothing.
+  const sel = window.getSelection()!; const range = document.createRange(); range.selectNodeContents(rows()[0]!.querySelector('.fc-at')!); sel.removeAllRanges(); sel.addRange(range);
+  rows()[0]!.click();
+  expect(rows()[0]!.classList.contains('whole')).toBe(false);
+  sel.removeAllRanges();
+  delete (proto as Record<string, unknown>).scrollHeight; delete (proto as Record<string, unknown>).clientHeight;
+});
