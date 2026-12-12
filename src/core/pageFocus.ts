@@ -23,3 +23,8 @@ export function showCommands(bar: PanelBar): string[] {
     'workbench.action.focusActiveEditorGroup',
   ];
 }
+
+/** ⌘D shows the Overview, or the AGI panel when Settings › Overview pins it there (owner, 2026-12-11). */
+export function overviewContainer(top: boolean): string {
+  return top ? 'workbench.view.extension.agentsProject' : 'workbench.view.extension.agentsPanel';
+}

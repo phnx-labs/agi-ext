@@ -139,14 +139,17 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   follows the front tab (`onDidChangeFrontTab`) and, beside or below, never takes focus.
   Floating is the editor's modal editor, reached only through `_workbench.open` with group -4
   and a `vscode-browser:` resource, since `openBrowserTab` takes no such column; the overlay
-  holds focus and blocks clicks around it, Esc, its ✕ or ⌘D closes it (hiding), and the agent
+  holds focus and blocks clicks around it, Esc, its ✕ or ⌘; closes it (hiding), and the agent
   gets focus back (`refocusAgent`). The overlay draws no tabs (VSCodium shows them only under
   `workbench.editor.useModal: all`, which floats every file too), so ⌥L lists the front agent's
   pages in a quick pick by the titles the browser reported (`pickPage`). The overlay's last page is closed with the overlay
   (`workbench.action.closeModalEditor`): disposing it through `BrowserTab.close` makes the editor
-  track a copy of it at once that nothing can close. After a reload a floating page waits for ⌘D. Esc hides it only while
-  the page has focus, since Esc in an agent tab interrupts the agent; ⌘D (Ctrl+Alt+D, never
-  Ctrl+D, which is end-of-input in a terminal) toggles it; ⌘S stays the AGI panel's hide.
+  track a copy of it at once that nothing can close. After a reload a floating page waits for ⌘;. Esc hides it only while
+  the page has focus, since Esc in an agent tab interrupts the agent; ⌘; (Ctrl+Alt+;, never
+  Ctrl+D, which is end-of-input in a terminal) toggles it (owner, 2026-12-11: ⌘L stays the page's address bar, as in a browser); ⌘S stays the AGI panel's hide.
+  ⌘D shows and hides the Overview (`agents.overview.show` reveals it without taking focus; each bar's
+  close command hides it, by `activeViewlet`/`activeAuxiliary`), or the AGI panel under Settings > Overview >
+  At the top; a text editor keeps ⌘D as add-next-match. Guard: `src/core/pageFocus.test.ts`.
 - The panel's pages patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`
   in `src/shared/sessionCards.ts`); the overview card's reply box and, under Settings > What it made › Previews, its Made shelf are `data-keep` (a patch updates their
   attributes, never what is drawn inside); both reply boxes are

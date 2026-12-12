@@ -6,7 +6,7 @@ import { runAgentsArgs, runCliArgs } from '../core/agentsBin';
 import { AvatarCache, gravatarUrl } from '../core/avatarCache';
 import { issuesMenu, nextMilestone, openMilestones, parseGoals, type Goals } from '../core/goals';
 import { resolveLaunchTarget, type LaunchTarget } from '../core/launchTarget';
-import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands } from '../core/pageFocus';
+import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands, overviewContainer } from '../core/pageFocus';
 import { mergeNow } from './prMerge.vscode';
 import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
@@ -1609,6 +1609,13 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
       if (!isPanelBar(bar)) return;
       await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, bar);
       await vscode.commands.executeCommand(hideCommand(bar));
+    }),
+    // ⌘D shows the Overview without taking focus from the agent; closing it is the bar's own command (package.json).
+    vscode.commands.registerCommand('agents.overview.show', async () => {
+      const top = cardSettings(getSettings(context).cards).overview === 'top';
+      if ((top ? controller.view : controller.overview).dock.revealSidebar()) return;
+      await vscode.commands.executeCommand(overviewContainer(top));
+      await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
     }),
     vscode.commands.registerCommand('agents.project.showForPage', async (bar: unknown) => {
       if (!isPanelBar(bar)) return;

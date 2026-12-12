@@ -131,6 +131,11 @@
     },
     "commands": [
       {
+        "command": "agents.overview.show",
+        "title": "Show the Overview",
+        "category": "Agents"
+      },
+      {
         "command": "agents.open",
         "title": "Run Agents",
         "icon": {
@@ -1374,15 +1379,45 @@
       {
         "command": "agents.pagePanel.toggle",
         "args": "terminal",
-        "key": "ctrl+alt+d",
-        "mac": "cmd+d",
+        "key": "ctrl+alt+;",
+        "mac": "cmd+;",
         "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.pagePanel.toggle",
+        "key": "ctrl+alt+;",
+        "mac": "cmd+;",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
+      },
+      {
+        "command": "agents.overview.show",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
+        "when": "!editorTextFocus"
+      },
+      {
+        "command": "workbench.action.closeSidebar",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+d",
+        "when": "!editorTextFocus && !agents.overviewTop && sideBarVisible && activeViewlet == 'workbench.view.extension.agentsPanel'"
+      },
+      {
+        "command": "workbench.action.closeAuxiliaryBar",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+d",
+        "when": "!editorTextFocus && !agents.overviewTop && auxiliaryBarVisible && activeAuxiliary == 'workbench.view.extension.agentsPanel'"
+      },
+      {
+        "command": "workbench.action.closeSidebar",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+d",
+        "when": "!editorTextFocus && agents.overviewTop && sideBarVisible && activeViewlet == 'workbench.view.extension.agentsProject'"
+      },
+      {
+        "command": "workbench.action.closeAuxiliaryBar",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+d",
+        "when": "!editorTextFocus && agents.overviewTop && auxiliaryBarVisible && activeAuxiliary == 'workbench.view.extension.agentsProject'"
       },
       {
         "command": "agents.pagePanel.hide",

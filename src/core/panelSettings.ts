@@ -324,7 +324,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   <div class="sh">Pull requests and pages</div>
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}
   <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page in Pages (${kbd('B')}) or on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
-  ${row('A page from an agent opens', `A link in an agent tab or on its card; ${m.modifier.startsWith('⌘') ? '⌘D' : 'Ctrl+Alt+D'} hides and shows it`, picker('links.tabs', PAGE_PLACES, pagePlace(m.linkTabs), 'A page from an agent opens'))}
+  ${row('A page from an agent opens', `A link in an agent tab or on its card; ${m.modifier.startsWith('⌘') ? '⌘;' : 'Ctrl+Alt+;'} hides and shows it`, picker('links.tabs', PAGE_PLACES, pagePlace(m.linkTabs), 'A page from an agent opens'))}
   <div class="sh">Home shows <span class="shsub">a box hidden from its header\u2019s eye comes back here</span></div>
   ${HOME_ROWS.map((r) => toggle(`home.${r.key}`, r.label, r.sub, homePanels(s.home)[r.key])).join('')}
   <div class="sh">More</div>

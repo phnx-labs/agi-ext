@@ -3,7 +3,7 @@
 // agent's tab or any of its cards opened. Below keeps the tab strip and the terminal's width but
 // halves the page's height, which the owner found hard to read (2026-12-08), so right is the
 // default. Floating resizes nothing, so the agent never rewraps. It follows the front tab: another agent in
-// front shows that agent's page, or none. ⌘D hides and shows it, Esc hides it while it has
+// front shows that agent's page, or none. ⌘; hides and shows it, Esc hides it while it has
 // focus, ⌥↑ ⌥↓ flip through the front agent's pages and ⌥L lists them to pick one. Each tab's
 // list is `PagePanelState`.
 
@@ -87,7 +87,7 @@ async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: b
 /** Floating: the editor's modal editor, the overlay Keyboard Shortcuts opens in (owner,
  *  2026-12-09). `openBrowserTab` cannot place a tab there, so the page opens through
  *  `_workbench.open` with the modal group and a browser resource built as `openBrowserTab`
- *  builds one. The overlay blocks clicks around it; Esc, its ✕ or ⌘D closes it, and with it
+ *  builds one. The overlay blocks clicks around it; Esc, its ✕ or ⌘; closes it, and with it
  *  the page: that is hiding. The new tab is the one showing `url` that was not open before, so
  *  a tab an agent's own browser opens meanwhile is never taken for it. */
 async function openFloating(url: string): Promise<vscode.BrowserTab> {
@@ -124,7 +124,7 @@ async function closeTab(tab: vscode.BrowserTab, lastFloating: boolean): Promise<
   else await tab.close();
 }
 
-/** A floating page that closes leaves focus nowhere, so ⌘D (a terminal key) would do nothing:
+/** A floating page that closes leaves focus nowhere, so ⌘; (a terminal key) would do nothing:
  *  the agent behind it gets focus back. */
 function refocusAgent(): void {
   frontTerminal()?.show(false);
@@ -210,7 +210,7 @@ function noteColumn(): void {
 /** Makes the panel show what it should: the front agent's current page unless hidden. Runs one
  *  at a time. `back` is the terminal the gesture came from: once a page opens, the editor no
  *  longer counts that terminal as focused though it still takes typing, so a terminal key
- *  (⌘D, ⌥↑) would go to the shell; focusing it again gives the keys back. */
+ *  (⌘;, ⌥↑) would go to the shell; focusing it again gives the keys back. */
 function display(back?: vscode.Terminal): Promise<void> {
   queue = queue.then(async () => {
     const key = front;
@@ -264,7 +264,7 @@ export function openBeside(from: PageOwner | undefined, url: string, typing = fa
 /** The front terminal, when a key binding says it was pressed there (`args: "terminal"`). */
 const pressedIn = (from: unknown) => (from === 'terminal' ? frontTerminal() : undefined);
 
-/** ⌘D: hides the panel, or brings back the front agent's page. */
+/** ⌘;: hides the panel, or brings back the front agent's page. */
 function togglePagePanel(back?: vscode.Terminal): Promise<void> {
   if (ours) return hidePagePanel();
   if (!front || state.count(front) === 0) {
@@ -275,7 +275,7 @@ function togglePagePanel(back?: vscode.Terminal): Promise<void> {
   return display(back);
 }
 
-/** Esc over the panel, and ⌘D while it shows: closes the tab and remembers the page. */
+/** Esc over the panel, and ⌘; while it shows: closes the tab and remembers the page. */
 function hidePagePanel(): Promise<void> {
   hidden = true;
   return display();
@@ -335,9 +335,9 @@ async function pickPage(back?: vscode.Terminal): Promise<void> {
 }
 
 /** A restart forgets which tab was ours, so the page would stay where it was (right of the
- *  agent after the 0.9.477 update, owner 2026-12-08 7:55 PM) with ⌘D unable to hide it.
+ *  agent after the 0.9.477 update, owner 2026-12-08 7:55 PM) with ⌘; unable to hide it.
  *  The tab showing the page we last showed is closed, and the page comes back in the
- *  current placement for the first agent tab in front; floating, it waits for ⌘D. */
+ *  current placement for the first agent tab in front; floating, it waits for ⌘;. */
 function adoptLeftover(context: vscode.ExtensionContext): void {
   memo = context.workspaceState;
   saved = memo?.get<string>(KEY_OPEN);
@@ -345,7 +345,7 @@ function adoptLeftover(context: vscode.ExtensionContext): void {
   const left = vscode.window.browserTabs.filter((t) => t.url === saved);
   if (left.length === 0) { saved = undefined; void memo?.update(KEY_OPEN, undefined); return; }
   restore = saved;
-  // A window reload never pops an overlay over the agent: the page waits for ⌘D.
+  // A window reload never pops an overlay over the agent: the page waits for ⌘;.
   if (placement() === 'floating') hidden = true;
   queue = queue.then(async () => {
     for (const t of left) { closing.add(t); await t.close(); }
@@ -400,7 +400,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
       vscode.window.onDidCloseBrowserTab((tab) => {
         if (closing.delete(tab)) return;
         if (ours?.tab !== tab) return;
-        // The viewer closed it: hidden until ⌘D or the next link.
+        // The viewer closed it: hidden until ⌘; or the next link.
         const was = ours;
         ours = undefined;
         hidden = true;

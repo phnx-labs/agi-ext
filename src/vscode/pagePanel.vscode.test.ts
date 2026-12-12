@@ -1,5 +1,5 @@
 // The page panel through its real module: links from two agent tabs, the front tab moving
-// between them, ⌘D, Esc, ⌥↑ ⌥↓, and the viewer closing the tab, beside the agent, below it and
+// between them, ⌘;, Esc, ⌥↑ ⌥↓, and the viewer closing the tab, beside the agent, below it and
 // floating over it. The browser tabs and editor groups are the editor's (`openBrowserTab`,
 // `newGroupBelow`, `_workbench.open` into the modal group, `tabGroups` and their events),
 // drawn by the double.
@@ -220,7 +220,7 @@ describe('the page panel beside the agent (the default)', () => {
     expect(shown()).toEqual([PLAN]);
   });
 
-  test('⌘D hides and brings back the page; Esc hides; closing the tab yourself hides it until ⌘D', async () => {
+  test('⌘; hides and brings back the page; Esc hides; closing the tab yourself hides it until ⌘;', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
     await commands.get('agents.pagePanel.toggle')!();
@@ -242,7 +242,7 @@ describe('the page panel beside the agent (the default)', () => {
     expect(shown()).toEqual([PLAN]);
   });
 
-  test('⌘D on an agent with no pages says so and opens nothing', async () => {
+  test('⌘; on an agent with no pages says so and opens nothing', async () => {
     front(tabB, agentB);
     await settle();
     terminals.register(shell, 'CL-1-3', null);
@@ -365,7 +365,7 @@ describe('the page panel below the agent', () => {
     expect(shown()).toEqual([TICKET]);
   });
 
-  test('⌘D closes the group so the agent has its full height, and brings the page back under it', async () => {
+  test('⌘; closes the group so the agent has its full height, and brings the page back under it', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
     await commands.get('agents.pagePanel.toggle')!();
@@ -548,7 +548,7 @@ describe('the page panel floating over the agent', () => {
     expect(opened).toEqual([]);
     expect(shown()).toEqual([TICKET]);
     expect(contexts.get('agents.pagePanel.pages')).toBe(1);
-    // Agent B keeps its page: in front, ⌘D shows it.
+    // Agent B keeps its page: in front, ⌘; shows it.
     await commands.get('agents.pagePanel.hide')!();
     front(tabB, agentB);
     await settle();
@@ -664,11 +664,11 @@ describe('the page panel floating over the agent', () => {
     terminals.unregister(agentD);
   });
 
-  test('Esc or the overlay\'s ✕ closes it and hides the page; ⌘D brings it back floating', async () => {
+  test('Esc or the overlay\'s ✕ closes it and hides the page; ⌘; brings it back floating', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
     // The editor closes the modal editor, and the browser tab with it; the agent gets focus back
-    // so ⌘D, a terminal key, works.
+    // so ⌘;, a terminal key, works.
     await closeOverlay();
     expect(panel.pageBeside()).toBeUndefined();
     expect(refocused).toEqual(['CC - plan']);
@@ -676,7 +676,7 @@ describe('the page panel floating over the agent', () => {
     await commands.get('agents.pagePanel.toggle')!();
     expect(shown()).toEqual([PLAN]);
     expect(floated).toHaveLength(2);
-    // ⌘D over the page hides it the same way.
+    // ⌘; over the page hides it the same way.
     refocused.length = 0;
     await commands.get('agents.pagePanel.toggle')!();
     expect(shown()).toEqual([]);
@@ -820,7 +820,7 @@ describe('a restart with no agent tab in front yet', () => {
 });
 
 describe('a restart while pages float', () => {
-  test('the stored page waits for ⌘D instead of popping over the agent', async () => {
+  test('the stored page waits for ⌘; instead of popping over the agent', async () => {
     tabsSetting = 'floating';
     for (const k of Object.keys(on)) on[k] = [];
     pages = [];
