@@ -1259,6 +1259,8 @@ class ProjectPanelController {
       tab.show(false);
       await active;
     }
+    // Both commands act on the active terminal: if this tab never became it, act on nothing rather than another agent.
+    if (vscode.window.activeTerminal !== tab) { void this.view.notice('That agent\'s tab did not come to the front, so nothing was done'); return; }
     await vscode.commands.executeCommand(command);
   }
 
