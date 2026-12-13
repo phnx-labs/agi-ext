@@ -3942,9 +3942,10 @@ ${MADE_SCRIPT}
     if (d.classList && d.classList.contains('mmore') && d.open) placeMade(d);
   }, true);
   // A wheel over a Made row that runs past its card scrolls the row sideways, until it reaches an end.
+  // An open list inside the row scrolls itself, and a pinch (ctrl + wheel) stays a zoom.
   main.addEventListener('wheel', (e) => {
-    const strip = e.target.closest && e.target.closest('.cstrip');
-    if (!strip || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const strip = e.target.closest && !e.target.closest('.mmenu') && e.target.closest('.cstrip');
+    if (!strip || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     const to = Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth, strip.scrollLeft + e.deltaY));
     if (to === strip.scrollLeft) return;
     strip.scrollLeft = to; e.preventDefault(); e.stopPropagation();

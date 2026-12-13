@@ -203,6 +203,24 @@ test('the wheel over a row that runs past its card scrolls the row sideways, the
   expect(wheel(strip, 0, -60)).toBe(false);
   // A sideways swipe is the row's own scroll, left to the browser.
   expect(wheel(strip, 60, 0)).toBe(false);
+  // A pinch is a zoom, never the row's.
+  // happy-dom's WheelEvent drops ctrlKey from its init, so the pinch sets it on the event.
+  const pinch = Object.defineProperty(new window.WheelEvent('wheel', { deltaY: 60, bubbles: true, cancelable: true }), 'ctrlKey', { value: true }) as unknown as WheelEvent;
+  strip.dispatchEvent(pinch);
+  expect(pinch.defaultPrevented).toBe(false);
+  expect(strip.scrollLeft).toBe(0);
+});
+
+test('the wheel over an open list in the row scrolls the list, and the list stays open', async () => {
+  const strip = fullStrip();
+  strip.scrollLeft = 0;
+  const d = strip.querySelector('.chip.mi[data-app="pages"] .mmore') as unknown as HTMLDetailsElement;
+  (d.querySelector('summary') as unknown as HTMLElement).click();
+  await settle();
+  expect(wheel(d.querySelector('.mrow') as unknown as HTMLElement, 0, 60)).toBe(false);
+  expect(strip.scrollLeft).toBe(0);
+  expect(d.open).toBe(true);
+  d.open = false;
 });
 
 test('a redraw keeps the row where it was scrolled and its open list open', async () => {
