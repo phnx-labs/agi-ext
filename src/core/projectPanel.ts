@@ -1292,8 +1292,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : place.kind === 'here' ? '' : `<button class="act" data-act="focus" title="Focus ${escapeHtml(place.kind === 'window' ? `its tab in ${place.name}` : place.kind === 'ghostty' ? 'its Ghostty window' : 'it')}">${glyph('focus')}</button>`;
   const ticketId = made?.ticket ?? s.ticket ?? '';
   const ticket = ticketId ? ticketFace(ticketId) : null;
-  const ticketChip = ticketId ? `<a class="chip" href="#" data-open-ticket="${escapeHtml(ticketId)}" data-fold="1" title="${escapeHtml(ticket?.title ? `${ticketId}: ${ticket.title}` : `Read ${ticketId}`)}">${LINEAR_MARK}<span class="mt">${escapeHtml(ticketId)}</span></a>` : '';
-  const prs = made?.prs.length ? made.prs.map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" data-fold="3" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`).join('') : s.prStatus ? prMini(s.prStatus) : '';
+  const ticketChip = ticketId ? `<a class="chip" href="#" data-open-ticket="${escapeHtml(ticketId)}" title="${escapeHtml(ticket?.title ? `${ticketId}: ${ticket.title}` : `Read ${ticketId}`)}">${LINEAR_MARK}<span class="mt">${escapeHtml(ticketId)}</span></a>` : '';
+  const prs = made?.prs.length ? made.prs.map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`).join('') : s.prStatus ? prMini(s.prStatus) : '';
   const ran = state === 'ended' && s.startedAtMs && s.lastActivityMs > s.startedAtMs ? s.lastActivityMs - s.startedAtMs : 0;
   const folders = made?.folders ?? [];
   // Previews always show: what you attached, then images the agent made, three at most.
@@ -1301,9 +1301,9 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const attached = opts.thumbs.slice(0, 3).map((t) => `<a class="th in" href="#" data-path="${escapeHtml(t.path)}" title="Attached by you: ${escapeHtml(t.label)}">${thumbImg(t.uri, t.path, t.label)}</a>`);
   const madeImages = folders.flatMap((f) => f.images).slice(0, 3 - attached.length).map((i) => `<a class="th" href="#" data-artifact="${escapeHtml(i.path)}" title="Made by the agent: ${escapeHtml(i.name)}">${thumbImg(i.uri, i.path, i.name)}</a>`);
   const thumbs = [...attached, ...madeImages];
-  const folderChip = folders.length ? `<a class="chip" href="#" data-artifact="${escapeHtml((folders[0].files[0] ?? folders[0].images[0]).path)}" data-fold="1" title="${escapeHtml(folders.map((f) => f.display).join('\n'))}">${glyph('folder')}<span class="mn">${folders.length}</span></a>` : '';
-  // One chip per app on one line that never scrolls: shared pages, PRs, the ticket, pages and docs (approved prototype, 2026-12-07).
-  // A row with no Made read yet (its fields not loaded) is its PR and ticket, fitted the same way.
+  const folderChip = folders.length ? `<a class="chip" href="#" data-artifact="${escapeHtml((folders[0].files[0] ?? folders[0].images[0]).path)}" title="${escapeHtml(folders.map((f) => f.display).join('\n'))}">${glyph('folder')}<span class="mn">${folders.length}</span></a>` : '';
+  // One chip per app on one line that scrolls sideways: shared pages, PRs, the ticket, pages and docs (approved prototype, 2026-12-07).
+  // A row with no Made read yet (its fields not loaded) is its PR and ticket, in the same row.
   const items = made?.items;
   const ring = (m: NonNullable<MadeItem['merge']>) => mergeRing(m, opts.mergeWith ?? 'squash');
   const groups = items ? madeGroups(items) : [];
@@ -1460,8 +1460,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // them all, and "Its posts ▴" goes back: Settings › History, flipped in place.
     const flip = !act ? '' : act.hidden ? `<button class="fc-more lnk" data-history="all" title="Show every step (Settings › History)">${act.hidden} step${act.hidden === 1 ? '' : 's'} ▾</button>`
       : cards.history === 'all' && act.posts ? '<button class="fc-more lnk" data-history="posts" title="Show only its posts (Settings › History)">Its posts ▴</button>' : '';
-    // What it made, as a listed card shows it, with no label: one chip per app and +N more ▾,
-    // fitted to the card (owner, 2026-12-07: "we don't have to waste space by saying made").
+    // What it made, as a listed card shows it, with no label: one chip per app on one line that
+    // scrolls sideways (owner, 2026-12-07: "we don't have to waste space by saying made").
     // Settings > What it made › Previews keeps the Active Session sidebar's tiles
     // (renderMadeShelf), drawn by the page; data-keep keeps a scrolled shelf.
     const madeBlock = cards.made !== 'previews'
@@ -2377,7 +2377,7 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const age = (state === 'asks' || state === 'stuck') && Number.isFinite(asked) ? agoWords(now - asked) : ageWords(s.lastActivityMs, now);
     const place = sessionPlace(s, here);
     const { where, far, reach } = paletteReach(s, place);
-    const prs = (made?.prs ?? []).map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" data-fold="3" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`);
+    const prs = (made?.prs ?? []).map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`);
     const files = (made?.folders ?? []).flatMap((f) => f.files);
     const pages = files.map((f) => `<a class="chip" href="#" data-artifact="${escapeHtml(f.path)}" data-page="${escapeHtml((f.title ?? '') + ' ' + f.path)}" title="${escapeHtml(f.title ? `${f.title}\n${f.path}` : f.path)}">${glyph('folder')}<span class="kc">${escapeHtml(f.title || f.name)}</span></a>`);
     const thumbs = images.map((t) => `<a class="kth" href="#" data-ql="${escapeHtml(t.uri)}" data-name="${escapeHtml(t.label)}" title="Attached by you: ${escapeHtml(t.label)} (click for a quick look)">${thumbImg(t.uri, t.path, t.label)}</a>`);

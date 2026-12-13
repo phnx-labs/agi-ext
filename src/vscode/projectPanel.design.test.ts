@@ -60,7 +60,8 @@ test('a selected card or settings row is outlined in faint gold all the way roun
   expect(css).toContain('.srow.sel { background: var(--r-glass-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 55%, transparent); }')
 })
 
-test('the side panel overview wraps what it made onto lines (three at most, fitStrip); every other row keeps one (owner, 2026-12-12 1:58 AM)', () => {
-  expect(css).toContain('body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }')
-  expect(css).toContain('.cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow: hidden; }')
+test('every Made row is one line that scrolls sideways, the overview too: no second row, no mixed +N more (owner, 2026-12-12 10:47 PM)', () => {
+  expect(css).toContain('.cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;')
+  expect(css).not.toContain('.fc-made .cstrip { flex-wrap: wrap')
+  expect(css).not.toContain('.mover')
 })

@@ -89,7 +89,7 @@ import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSet
 import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { MADE_CARET, madeGroups, madeItems } from '../core/madeRow';
+import { madeGroups, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -1970,15 +1970,11 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .fc-reply { margin-top: 8px; cursor: auto; }
   .fc-reply .reply-box textarea { resize: none; min-height: 32px; border-radius: 8px; }
   .fc-reply .reply-box .reply-mic { top: 4px; right: 4px; }
-  /* A card's Made row (approved prototype, 2026-12-07): one chip per app on one line that never
-     scrolls, led by what its latest reply names, then the newest; +N ▾ lists the rest. A title
-     stops at 120 px; what you have not opened is bold with a dot on its icon. */
-  /* When the row is short of room, fitStrip moves whole chips into one trailing +N ▾ (.mover), the
-     lead's title giving down to about 8 characters first; no chip is ever a bare icon. */
+  /* A card's Made row: one chip per product on one line, led by what its latest reply names, then
+     the newest; each chip's +N ▾ lists the rest of its product. A title stops at 120 px; what you
+     have not opened is bold with a dot on its icon. */
   .cstrip > .chip.mi { max-width: none; }
   .cstrip > .chip .mt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .cstrip > .mx { display: none; }
-  .chip.mi.mover { padding: 1px 2px; } .mover > .mmore > summary { border-left: 0; padding: 0 3px 0 4px; }
   .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
   .chip.mi:hover { border-color: var(--r-caption); }
   /* The page showing beside the agent (src/vscode/pagePanel.vscode.ts): its chip and its +N row. */
@@ -2004,7 +2000,6 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .mmenu { position: fixed; z-index: 1000; width: min(420px, calc(100vw - 26px)); padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
   .mmenu { max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; overscroll-behavior: contain; }
   .mmenu.up:not([hidden]) { display: flex; flex-direction: column-reverse; }
-  .mmenu hr.mgd { border: 0; border-top: 1px solid var(--r-edge); margin: 3px 6px; }
   .mic > .pv, .mrow .mic .th-img, .mrow .mic img[data-thumb] { width: 30px; height: 20px; border-radius: 3px; object-fit: cover; object-position: top; display: block; }
   .mic { position: relative; } .mic > .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   .mic > .play::after { content: ''; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; filter: drop-shadow(0 0 2px #000); }
@@ -2326,11 +2321,12 @@ ${MADE_CSS}
   /* A card always shows the same preview; hover only reveals its icons, so nothing moves. */
   .card .ask, .card .line.said { margin-top: 5px; }
   .card .cstrip, .card .thumbs { margin-top: 6px; }
-  /* One row of chips that scrolls sideways, never a second row (owner video, 2026-10-17). */
-  .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow: hidden; }
+  /* One row of chips that scrolls sideways, never a second row and never a mixed "+N more" (owner
+     video, 2026-10-17; again 2026-12-12 10:47 PM: "not two rows … the row should be scrollable"). */
+  .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .cstrip:hover { scrollbar-color: var(--r-edge) transparent; }
+  .cstrip::-webkit-scrollbar { height: 3px; } .cstrip::-webkit-scrollbar-thumb { background: transparent; border-radius: 2px; } .cstrip:hover::-webkit-scrollbar-thumb { background: var(--r-edge); }
   .cstrip > * { flex: none; }
-  body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }
-  body.overview .card.front .fc-made .cstrip > .chip { max-width: 100%; min-width: 0; }
   .cbot .cstrip { flex: 1; min-width: 0; }
   /* The card's tint is its state: red asks or blocked, green working, yellow idle. */
   .card.st-stuck, .card.st-blocked { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
@@ -3424,8 +3420,6 @@ ${MADE_SCRIPT}
       // A stream tick must not take away a pending "close anyway?" or the open menu.
       const keepConfirm = same ? [...main.querySelectorAll('.confirm')].map((c) => { const card = c.closest('.card'); return [card.dataset.key, placeOf(card), c]; }) : [];
       const menuOpen = same && openMenu();
-      // A row's +N ▾ overflow is the page's own, so the patch drops it; an open one reopens on its card.
-      const moverOpen = same ? [...main.querySelectorAll('.mover > .mmore[open]')].map((d) => { const c = d.closest('.card'); return c ? [c.dataset.key, placeOf(c)] : null; }).filter(Boolean) : [];
       // The tab's heading row (☀, search, ⇅ and its menu) goes into the tab row; the rest into main.
       const page = document.createElement('template'); page.innerHTML = m.html;
       const head = [...page.content.children].find((c) => c.classList.contains('shead')); if (head) head.remove();
@@ -3438,8 +3432,6 @@ ${MADE_SCRIPT}
       main.dataset.tab = m.tab;
       if (same) folds().forEach((d, i) => { const k = d.querySelector('summary')?.textContent || i; if (open.has(k)) d.open = true; });
       // A patch rewrites an open list's style, so it goes back under its chip.
-      fitStrips();
-      for (const [key, place] of moverOpen) { const d = cardsOf('key', key).find((c) => placeOf(c) === place)?.querySelector('.cstrip > .mover:not(.mx) > .mmore'); if (d) d.open = true; }
       for (const d of main.querySelectorAll('.mmore[open]')) placeMade(d);
       observeThumbs(main);
       applyFind();
@@ -3936,105 +3928,6 @@ ${MADE_SCRIPT}
     reveal.style.display = 'block';
   });
   // A Made chip's list opens under its chip at page level, so neither the row nor a column clips it.
-  // A Made row fits its card on one line by moving whole chips into one trailing +N ▾ (.mover),
-  // whose list holds every item they held, under each app's heading. They move in this order: the
-  // ticket and pages (rightmost first), then the shared group; then the lead's title gives down to
-  // about 8 characters; only then does a trailing PR chip move. The lead chip never moves and
-  // neither does +N ▾. A patched row loses data-fit and its moves, so it fits again.
-  function eightChars(el) {
-    const t = el.firstChild;
-    if (!t || t.nodeType !== 3 || !document.createRange) return 0;
-    const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, Math.min(8, t.length));
-    return Math.ceil(r.getBoundingClientRect().width + 0.9 * parseFloat(getComputedStyle(el).fontSize));
-  }
-  const MADE_CARET = ${JSON.stringify(MADE_CARET)};
-  // A plain chip (a card with no Made read yet, or the ticket) becomes one row: its mark, its
-  // words and its link, so a click on the row opens it as the chip did.
-  function plainRow(c) {
-    const r = document.createElement('a');
-    r.className = 'mrow'; r.href = '#'; r.setAttribute('role', 'menuitem');
-    for (const k of ['url', 'artifact', 'openTicket', 'madeKey']) if (c.dataset[k]) r.dataset[k] = c.dataset[k];
-    if (c.title) r.title = c.title;
-    const icon = document.createElement('span'); icon.className = 'mic';
-    const mark = c.querySelector('svg'); if (mark) icon.appendChild(mark.cloneNode(true));
-    const words = document.createElement('span'); words.className = 'mrt';
-    // A folder chip's number is how many folders; its row names the first, as its tooltip does.
-    words.textContent = c.dataset.artifact && c.title ? c.title.split('\\n')[0] : (c.querySelector('.mt, .mn') || c).textContent.trim();
-    r.append(icon, words);
-    return r;
-  }
-  function fillMover(mover, moved) {
-    const menu = mover.querySelector('.mmenu'); menu.textContent = '';
-    // Each product stays together, a hairline between them; every row carries its product's icon.
-    for (const c of moved) {
-      if (menu.firstChild) menu.appendChild(Object.assign(document.createElement('hr'), { className: 'mgd' }));
-      const list = c.querySelector('.mmenu');
-      if (list) { for (const n of list.children) menu.appendChild(n.cloneNode(true)); continue; }
-      menu.appendChild(plainRow(c));
-    }
-  }
-  // The Overview in the side panel has the room: its row wraps onto up to three lines before
-  // anything moves into +N more (owner, 2026-12-12 1:58 AM); every other row keeps to one line.
-  const MADE_LINES = 3;
-  function fitStrip(strip) {
-    const w = strip.clientWidth;
-    if (!w) return;
-    const wrap = document.body.classList.contains('overview') && !!strip.closest('.card.front');
-    const chips = [...strip.children].filter((c) => c.classList.contains('chip') && !c.classList.contains('mover'));
-    let mover = strip.querySelector(':scope > .mover');
-    if (!mover) {
-      mover = document.createElement('span'); mover.className = 'chip mi mover mx';
-      mover.innerHTML = '<details class="mmore"><summary></summary><div class="mmenu" role="menu"></div></details>';
-      strip.appendChild(mover);
-    }
-    const sum = mover.querySelector('summary');
-    const title = chips[0] && chips[0].querySelector('.mt');
-    const moved = [];
-    const count = (c) => c.querySelectorAll('.mmenu .mrow').length || 1;
-    const sync = () => {
-      const n = moved.reduce((t, c) => t + count(c), 0);
-      mover.classList.toggle('mx', !n);
-      sum.innerHTML = '+' + n + ' more' + MADE_CARET;
-      sum.setAttribute('aria-label', 'Show ' + n + ' more');
-      sum.title = n + ' more';
-    };
-    const move = (c) => { moved.push(c); c.classList.add('mx'); sync(); };
-    const back = (c) => { moved.splice(moved.indexOf(c), 1); c.classList.remove('mx'); sync(); };
-    for (const c of chips) c.classList.remove('mx');
-    sync();
-    if (title) title.style.maxWidth = '';
-    const lines = () => new Set([...strip.children].filter((c) => !c.classList.contains('mx')).map((c) => c.offsetTop)).size;
-    const over = () => (wrap ? lines() - MADE_LINES : strip.scrollWidth - strip.clientWidth);
-    // The floor is the title's own first 8 characters and the ellipsis, measured as drawn.
-    const floor = title ? Math.min(title.offsetWidth, eightChars(title)) : 0;
-    const shrinkLead = () => { if (!title || wrap) return; title.style.maxWidth = ''; const need = over(); if (need > 0) title.style.maxWidth = Math.max(floor, title.offsetWidth - need) + 'px'; };
-    const folds = (n) => chips.slice(1).filter((c) => c.dataset.fold === n).reverse();
-    for (const c of [...folds('1'), ...folds('2')]) { if (over() <= 0) break; move(c); }
-    shrinkLead();
-    for (const c of folds('3')) { if (over() <= 0) break; move(c); shrinkLead(); }
-    // A moved PR can leave room: what moved before it comes back, the last moved first, while the lead keeps its whole title.
-    if (moved.some((c) => c.dataset.fold === '3')) {
-      for (const c of moved.filter((m) => m.dataset.fold !== '3').reverse()) {
-        back(c); if (title) title.style.maxWidth = '';
-        if (over() > 0) { move(c); break; }
-      }
-      shrinkLead();
-    }
-    // The list reads in the row's order; a moved chip's own list is closed.
-    moved.sort((x, y) => chips.indexOf(x) - chips.indexOf(y));
-    for (const c of moved) { const d = c.querySelector('.mmore'); if (d) d.open = false; }
-    fillMover(mover, moved);
-    const d = mover.querySelector('.mmore');
-    if (!moved.length) d.open = false; else if (d.open) placeMade(d);
-    strip.dataset.fit = String(w);
-  }
-  const stripSize = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => { for (const e of es) if (e.target.dataset.fit !== String(e.target.clientWidth)) fitStrip(e.target); }) : null;
-  // A patch that removes a row's strip lets go of it here, so the observer holds only strips on the page.
-  const observedStrips = new Set();
-  function fitStrips() {
-    for (const s of observedStrips) if (!s.isConnected) { stripSize.unobserve(s); observedStrips.delete(s); }
-    for (const s of main.querySelectorAll('.cstrip')) { if (stripSize && !observedStrips.has(s)) { stripSize.observe(s); observedStrips.add(s); } if (!s.dataset.fit) fitStrip(s); }
-  }
   function placeMade(d) {
     const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
     const w = m.offsetWidth, h = m.offsetHeight;
@@ -4048,6 +3941,14 @@ ${MADE_SCRIPT}
     const d = e.target;
     if (d.classList && d.classList.contains('mmore') && d.open) placeMade(d);
   }, true);
+  // A wheel over a Made row that runs past its card scrolls the row sideways, until it reaches an end.
+  main.addEventListener('wheel', (e) => {
+    const strip = e.target.closest && e.target.closest('.cstrip');
+    if (!strip || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const to = Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth, strip.scrollLeft + e.deltaY));
+    if (to === strip.scrollLeft) return;
+    strip.scrollLeft = to; e.preventDefault(); e.stopPropagation();
+  }, { passive: false, capture: true });
   // Only a scroll that moves the chip closes its list. The activity box keeping its newest step in
   // view, or the list's own scroll, leaves it open (owner video, 2026-12-12 2:52 AM: "it closes automatically").
   document.addEventListener('scroll', (e) => {

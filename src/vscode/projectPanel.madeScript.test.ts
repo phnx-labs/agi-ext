@@ -116,27 +116,6 @@ test('a list that opens upward puts its newest row at the bottom, next to the ch
   await openList('a');
 });
 
-test('a redraw keeps the list open after its row was fitted (owner, live on 0.9.507: it still closed while the agent worked)', async () => {
-  // In the editor the strip has a width, so fitStrip marks it data-fit; the markup never carries
-  // that mark, and counting it rebuilt the row, and closed its list, on every redraw.
-  const proto = window.HTMLElement.prototype as unknown as object;
-  const width = Object.getOwnPropertyDescriptor(proto, 'clientWidth');
-  Object.defineProperty(proto, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('cstrip') ? 300 : 0; } });
-  try {
-    tick++;
-    deliver({ type: 'html', tab: 'sessions', html: draw() });
-    expect($('.card[data-session="a"] .cstrip').dataset.fit).toBe('300');
-    if (!list('a').open) await openList('a');
-    const before = list('a');
-    tick++;
-    deliver({ type: 'html', tab: 'sessions', html: draw() });
-    expect(list('a')).toBe(before);
-    expect(list('a').open).toBe(true);
-  } finally {
-    if (width) Object.defineProperty(proto, 'clientWidth', width); else delete (proto as Record<string, unknown>).clientWidth;
-  }
-});
-
 test('a click inside the list that misses a row, or on the chip\'s border, reaches no card', () => {
   for (const el of [list('a').querySelector('.mmenu')]) {
     sent.length = 0;
@@ -170,36 +149,17 @@ test('a row opens its page, is reported seen, and closes the list', async () => 
   expect(list('b').open).toBe(false);
 });
 
-// happy-dom lays nothing out, so a strip's widths come from one fixed model: an icon and padding
-// per drawn chip plus 6.5 px per drawn character, 4 px between chips; a moved chip draws nothing.
-const drawnText = (c: HTMLElement) => {
-  const parts = [...c.querySelectorAll(':scope > .mgo, :scope > .mmore > summary')].map((t) => t.textContent ?? '');
-  return parts.length ? parts.join('') : (c.textContent ?? '').trim();
-};
-const shown = (strip: HTMLElement) => ([...strip.children] as unknown as HTMLElement[]).filter((c) => !c.classList.contains('mx'));
-// Every strip is that wide: a patch replaces a fitted strip, and the new one must measure too.
-let stripWidth = 0;
+// happy-dom lays nothing out, so a row's widths are set by hand: 180 px of room, 600 px of chips.
 const proto = window.HTMLElement.prototype;
-for (const [name, strip] of [['clientWidth', () => stripWidth], ['scrollWidth', (s: HTMLElement) => shown(s).reduce((w, c, i) => w + 24 + drawnText(c).length * 6.5 + (i ? 4 : 0), 0)]] as const) {
+for (const [name, width] of [['clientWidth', 180], ['scrollWidth', 600]] as const) {
   const mine = Object.getOwnPropertyDescriptor(proto, name);
   const own = mine ?? Object.getOwnPropertyDescriptor(window.Element.prototype, name)!;
-  Object.defineProperty(proto, name, { configurable: true, get(this: HTMLElement) { return this.classList?.contains('cstrip') ? strip(this) : own.get!.call(this); } });
+  Object.defineProperty(proto, name, { configurable: true, get(this: HTMLElement) { return this.classList?.contains('cstrip') ? width : own.get!.call(this); } });
   // happy-dom shares its element classes between windows, so the next test file gets them back.
   afterAll(() => { if (mine) Object.defineProperty(proto, name, mine); else delete (proto as unknown as Record<string, unknown>)[name]; });
 }
-const sizeStrip = (strip: HTMLElement, width: number) => {
-  stripWidth = width;
-  delete strip.dataset.fit;
-};
-const mover = (strip: HTMLElement) => strip.querySelector(':scope > .mover') as unknown as HTMLElement;
-const moverList = (strip: HTMLElement) => mover(strip).querySelector('.mmore') as unknown as HTMLDetailsElement;
-const menuOf = (strip: HTMLElement) => ([...mover(strip).querySelectorAll('.mmenu > :not(hr)')] as unknown as HTMLElement[])
-  .map((n) => n.querySelector('.mrt')!.textContent ?? '');
-// Every chip left in the row shows words, never a bare icon.
-const noBareIcon = (strip: HTMLElement) => expect(shown(strip).filter((c) => !drawnText(c).trim())).toEqual([]);
 
-// A card whose shared pages lead and whose PRs, ticket and page do not fit: they move whole into
-// one trailing +4 ▾ (2 PRs, the ticket, the page), whose list names each under its app.
+// A card whose shared pages lead, then its PRs, then its ticket: more than its row has room for.
 const prUrl = (n: number) => `https://github.com/phnx-labs/agents-cli/pull/${n}`;
 const fullMade = (s: Row) => ({
   prs: [], ticket: 'PHNX-4705', folders: [],
@@ -208,90 +168,68 @@ const fullMade = (s: Row) => ({
     touched: [], said: '',
     files: [{ path: '/w/.agents/artifacts/2026-12-07/release-notes/index.html', name: 'index.html', title: 'Release notes', editedAtMs: NOW - 5 * 60_000 }],
     shared: [share(s.sessionId, 'one', 1), share(s.sessionId, 'two', 2), share(s.sessionId, 'three', 3)],
-    fact: (k: string) => (k === prUrl(7219) ? { url: prUrl(7219), slug: 'phnx-labs/agents-cli', number: 7219, title: 'Sixtyfour: finish its setup', word: 'Conflicts', tone: 'bad' as const, ready: false, atMs: NOW - 3_600_000 } : undefined),
-    known: [], opened: () => undefined, since: NOW - 86_400_000,
+    fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000,
   }),
 });
 const full = () => renderSessions([row('f', 0, { ticket: 'PHNX-4705', lastResponse: `Update ${tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: fullMade });
 const fullStrip = () => $('.card[data-session="f"] .cstrip');
 const redraw = () => { tick++; deliver({ type: 'html', tab: 'sessions', html: full() }); };
+const wheel = (el: HTMLElement, deltaX: number, deltaY: number) => {
+  const e = new window.WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true }) as unknown as WheelEvent;
+  el.dispatchEvent(e);
+  return e.defaultPrevented;
+};
 
-test('chips that do not fit move whole into one +N ▾ whose list is one row each, no headings', () => {
+test('a row short of room keeps one chip per product in one line that scrolls sideways, never a mixed +N more (owner, 2026-12-12 10:47 PM)', () => {
   deliver({ type: 'html', tab: 'sessions', html: full() });
-  sizeStrip(fullStrip(), 180);
-  redraw();
   const strip = fullStrip();
-  expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
-  expect(shown(strip).map((c) => c.dataset.app ?? c.className)).toEqual(['pages', 'chip mi mover']);
-  // Release notes is a page, so it rides the Pages chip with the shares (owner, 2026-12-11: one chip per product).
-  expect(drawnText(mover(strip))).toBe('+3 more');
-  expect(menuOf(strip)).toEqual(['#7219 Sixtyfour: finish its setup', '#243', 'PHNX-4705']);
-  // Each product's rows stay together, a hairline between products and no heading (owner, 2026-12-11 8:35 PM).
-  expect(([...mover(strip).querySelectorAll('.mmenu > *')] as unknown as HTMLElement[]).map((n) => n.tagName === 'HR' ? '—' : 'row')).toEqual(['row', 'row', '—', 'row']);
-  // What this session made stays bold in the list too.
-  expect(([...mover(strip).querySelectorAll('.mrow.mine')] as unknown as HTMLElement[]).map((r) => r.querySelector('.mrt')!.textContent)).toEqual(['#7219 Sixtyfour: finish its setup', '#243']);
-  // A PR's word keeps its color in the list.
-  expect((mover(strip).querySelector('.mrow .mw.pr-bad') as unknown as HTMLElement).textContent).toBe('Conflicts');
-  noBareIcon(strip);
+  expect(([...strip.children] as unknown as HTMLElement[]).map((c) => c.dataset.app ?? c.className)).toEqual(['pages', 'github', 'chip']);
+  expect(strip.querySelector('.mover')).toBeNull();
+  expect(strip.textContent).not.toContain('more');
+  expect(page).toContain('.cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto;');
+  expect(page).not.toContain('flex-wrap: wrap; row-gap: 4px');
+  // Each product keeps its own list: the PRs' +1 ▾ lists both PRs and nothing else.
+  const prs = strip.querySelector('.chip.mi[data-app="github"]') as unknown as HTMLElement;
+  expect(([...prs.querySelectorAll('.mmenu .mrt')] as unknown as HTMLElement[]).map((r) => r.textContent)).toEqual(['#7219', '#243']);
 });
 
-test('with room for everything there is no +N ▾ and every chip stays in the row', () => {
-  sizeStrip(fullStrip(), 2000);
-  redraw();
-  expect(shown(fullStrip()).map((c) => c.dataset.app ?? c.className)).toEqual(['pages', 'github', 'chip']);
-  noBareIcon(fullStrip());
-  sizeStrip(fullStrip(), 180);
-  redraw();
+test('the wheel over a row that runs past its card scrolls the row sideways, then lets the page scroll at its end', () => {
+  const strip = fullStrip();
+  strip.scrollLeft = 0;
+  expect(wheel(strip.querySelector('.chip') as unknown as HTMLElement, 0, 60)).toBe(true);
+  expect(strip.scrollLeft).toBe(60);
+  // At its start, a wheel back toward it is the page's.
+  strip.scrollLeft = 0;
+  expect(wheel(strip, 0, -60)).toBe(false);
+  // A sideways swipe is the row's own scroll, left to the browser.
+  expect(wheel(strip, 60, 0)).toBe(false);
 });
 
-test('+N ▾ opens by its summary click, a redraw keeps it open under its chip, Esc closes it', async () => {
-  sent.length = 0;
-  (mover(fullStrip()).querySelector('summary') as unknown as HTMLElement).click();
+test('a redraw keeps the row where it was scrolled and its open list open', async () => {
+  const strip = fullStrip();
+  strip.scrollLeft = 120;
+  const d = strip.querySelector('.chip.mi[data-app="github"] .mmore') as unknown as HTMLDetailsElement;
+  (d.querySelector('summary') as unknown as HTMLElement).click();
   await settle();
-  expect(moverList(fullStrip()).open).toBe(true);
-  expect(sent).toEqual([]);
   redraw();
-  expect($$('.mmore[open]')).toHaveLength(1);
-  expect(moverList(fullStrip()).open).toBe(true);
-  expect((mover(fullStrip()).querySelector('.mmenu') as unknown as HTMLElement).style.top).not.toBe('');
+  expect(fullStrip()).toBe(strip);
+  expect(strip.scrollLeft).toBe(120);
+  expect(d.open).toBe(true);
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
-  expect($$('.mmore[open]')).toHaveLength(0);
+  expect(d.open).toBe(false);
 });
 
-test('a row in the +N ▾ list is reported seen, then opens, and the list closes', async () => {
-  const strip = fullStrip();
-  (mover(strip).querySelector('summary') as unknown as HTMLElement).click();
-  await settle();
-  sent.length = 0;
-  (mover(strip).querySelectorAll('.mrow')[0] as unknown as HTMLElement).click();
-  expect(sent).toEqual([{ type: 'seen', key: prUrl(7219) } as never, { type: 'open', url: prUrl(7219), external: false, sessionId: 'f' }]);
-  expect($$('.mmore[open]')).toHaveLength(0);
-  (mover(strip).querySelector('summary') as unknown as HTMLElement).click();
-  await settle();
-  sent.length = 0;
-  (([...mover(strip).querySelectorAll('.mrow')] as unknown as HTMLElement[]).find((r) => r.textContent!.includes('PHNX-4705'))!).click();
-  expect(sent).toEqual([{ type: 'ticketTab', id: 'PHNX-4705' } as never]);
-});
-
-// A card with no Made read yet draws its PRs, ticket and folder as plain chips; they move into
-// the same +N ▾, the first PR keeping its whole number in the row.
-test('a card with no Made read yet moves its PRs, ticket and folder into +N ▾ instead of clipping them', () => {
+test('a card with no Made read yet keeps its PRs, ticket and folder as chips in the same scrolling row', () => {
   const plainMade = () => ({
     prs: [{ label: 'agents-cli #7219', url: 'https://github.com/phnx-labs/agents-cli/pull/7219' }, { label: 'agi-ext #250', url: 'https://github.com/phnx-labs/agi-ext/pull/250' }],
     ticket: 'PHNX-4705',
     folders: [{ name: 'made-row', display: '.agents/artifacts/made-row', files: [{ name: 'index.html', path: '/w/.agents/artifacts/made-row/index.html' }], images: [] }],
   });
-  const narrow = () => renderSessions([row('n', 0, { lastResponse: `Update ${tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: plainMade });
-  deliver({ type: 'html', tab: 'sessions', html: narrow() });
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions([row('n', 0, { lastResponse: `Update ${++tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: plainMade }) });
   const strip = $('.card[data-session="n"] .cstrip');
-  expect(([...strip.children] as unknown as HTMLElement[]).map((c) => c.dataset.fold)).toEqual(['3', '3', '1', '1']);
-  sizeStrip(strip, 215);
-  tick++;
-  deliver({ type: 'html', tab: 'sessions', html: narrow() });
-  expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
-  expect(shown(strip).map(drawnText)).toEqual(['agents-cli #7219', '+3 more']);
-  expect(menuOf(strip)).toEqual(['agi-ext #250', 'PHNX-4705', '.agents/artifacts/made-row']);
-  noBareIcon(strip);
+  expect(([...strip.children] as unknown as HTMLElement[]).map((c) => (c.textContent ?? '').trim())).toEqual(['agents-cli #7219', 'agi-ext #250', 'PHNX-4705', '1']);
+  expect((strip.lastElementChild as unknown as HTMLElement).dataset.artifact).toBe('/w/.agents/artifacts/made-row/index.html');
+  expect(strip.querySelector('.mover')).toBeNull();
 });
 
 // The row's prFacts (agents-cli 1.23.74): two PRs this session opened, one merged with 3 commits
@@ -312,7 +250,6 @@ test('a PR list runs newest first (owner, 2026-12-12 2:02 AM): what this session
       files: [], said: '', shared: [], fact: () => undefined, known: [], opened: () => undefined, since: NOW - 86_400_000,
     }),
   });
-  sizeStrip($('.cstrip'), 2000);
   deliver({ type: 'html', tab: 'sessions', html: renderSessions([row('p', 0, { lastResponse: `Update ${++tick}.` })], NOW, { selectedId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor: factsMade }) });
   const chip = $('.card[data-session="p"] .chip.mi[data-app="github"]');
   (chip.querySelector('.mmore > summary') as unknown as HTMLElement).click();

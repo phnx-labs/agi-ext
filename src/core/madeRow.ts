@@ -282,9 +282,7 @@ const tipOf = (i: MadeItem, now: number) => {
 };
 
 /** One app's chip: its lead item, which a click opens, a ready lead PR's merge ring (`ring`), and
- *  `+N ▾` listing every item, each opening as the chip does. Unread is bold with a dot on the icon.
- *  A chip of one item carries the same list, hidden: the row's overflow chip copies it when the
- *  chip moves there. */
+ *  `+N ▾` listing every item, each opening as the chip does. Unread is bold with a dot on the icon. */
 export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<MadeItem['merge']>) => string): string {
   const [lead, ...rest] = g.items as [MadeItem, ...MadeItem[]];
   const icon = (i: MadeItem) => `<span class="mic">${iconOf(i)}${i.read !== 'seen' ? '<i class="rd" aria-hidden="true"></i>' : ''}</span>`;
@@ -311,12 +309,8 @@ export function madeChip(g: MadeGroup, now: number, ring: (merge: NonNullable<Ma
   // One row per item and nothing else (owner, 2026-12-07: no headings), newest first; what this
   // session made is bold, what it only touched or linked muted.
   const rows = g.items.map(row).join('');
-  const menu = (hidden: boolean) => `<div class="mmenu" role="menu"${hidden ? ' hidden' : ''}>${rows}</div>`;
   const more = rest.length
-    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${productWords(g.app).toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${productWords(g.app).toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary>${menu(false)}</details>`
-    : menu(true);
-  // When the row is short of room, whole chips move into its one trailing +N ▾: files and pages
-  // first, other products next, PRs last (fitStrip in the page script).
-  const fold = ` data-fold="${['files', 'images', 'videos', 'pages'].includes(g.app) ? 1 : g.app === 'github' ? 3 : 2}"`;
-  return `<span class="chip mi mg" data-app="${escapeHtml(g.app)}" title="${escapeHtml(productWords(g.app))}"${fold}>${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
+    ? `<details class="mmore"><summary title="${escapeHtml(`${rest.length} more ${productWords(g.app).toLowerCase()}`)}" aria-label="${escapeHtml(`Show all ${g.items.length} ${productWords(g.app).toLowerCase()}`)}">+${rest.length}${MADE_CARET}</summary><div class="mmenu" role="menu">${rows}</div></details>`
+    : '';
+  return `<span class="chip mi mg" data-app="${escapeHtml(g.app)}" title="${escapeHtml(productWords(g.app))}">${body}${lead.merge ? ring(lead.merge) : ''}${more}</span>`;
 }
