@@ -395,8 +395,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   chips, one per product with that product's own mark: GitHub PRs, Pages (pages it wrote and their
   share.getrush.ai shares), Images, Videos and Files on disk (pictures, videos and PDFs it produced,
   each its own picture or first frame with ▶; owner, 2026-12-12 1:58 AM), then any other site by its host (claude.ai, Linear, GitLab, Google Docs);
-  `productOf`, `src/core/madeRow.ts`, never per kind (owner, 2026-12-11 8:35 PM). `+N more ▾`
-  keeps each product's rows together with a hairline between products and no headings. Pointing at
+  `productOf`, `src/core/madeRow.ts`, never per kind (owner, 2026-12-11 8:35 PM). Pointing at
   a small picture floats a larger copy only with Settings > A card shows > Larger picture on hover,
   off by default (`hoverPreview`, the card's `.zoom`; owner, 2026-12-12 1:58 AM). Settings > A card shows turns each
   part off, down to the logo and title on one line (owner video, 2026-10-17), with a preview
@@ -477,7 +476,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   never an ask): its latest words and the tool it runs while it works (whatever Settings >
   Command says for listed cards), else its latest words, with "N steps ▾" at its end when steps
   are hidden. What it made as a listed card's
-  Made row with no label (one chip per product and `+N more ▾`, fitted by `fitStrip`; owner,
+  Made row with no label (one chip per product on one line that scrolls sideways; owner,
   2026-12-07: "we don't have to waste space by saying
   made"), or the sidebar's tiles under Settings > What it made > Previews; and a reply box at the
   bottom. It follows the front tab and nothing else: no ‹ › and no place among
@@ -492,13 +491,14 @@ in the same PR. Never loosen a guarding test to get a change through.
   when (`FrontHistory`). What a session was started with is a card
   part, First message, off by default and with no "started:" word. No row only for its
   state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is one row of chips or the
-  preview tiles, by Settings > What it made, in both panels; no chip row wraps except the side
-  panel's Overview, which has the room for three lines before +N more (`MADE_LINES`, fitStrip;
-  owner, 2026-12-12 1:58 AM). A listed
+  preview tiles, by Settings > What it made, in both panels; no chip row ever wraps, the
+  Overview's included (owner, 2026-12-12 10:47 PM: "not two rows … the row should be
+  scrollable"). A listed
   card's row (`madeGroups`, `madeChip`, the approved prototype of 2026-12-07) is one chip per
   app, in order shared pages (share.getrush.ai and Claude artifacts, by `siteMark`), PRs, the
-  ticket, pages and docs, on one line that never scrolls (with no PR the ticket comes last, so it
-  never takes the lead chip that stays when the rest fold into +N; owner, 2026-12-11 11:51 PM): each chip is its lead item, the
+  ticket, pages and docs, on one line that scrolls sideways when it runs past the card, a vertical
+  wheel over it scrolling it too (with no PR the ticket comes last, so it never takes the lead chip;
+  owner, 2026-12-11 11:51 PM): each chip is its lead item, the
   one created or changed last (owner, 2026-12-12 2:02 AM), which a click opens, a title cut at 120 px, a PR's state
   as the cards' dots with no word (still green merged, a heartbeat while checks run, red when it
   needs a fix, gray otherwise, a closed one's number struck, its word on the dot's hover; owner,
@@ -511,10 +511,9 @@ in the same PR. Never loosen a guarding test to get a change through.
   its action. A PR row's facts are the row's `prFacts` (`Ready · 4 commits · 23h`,
   `Closed` alone); an open PR's word stays Review's when its list holds it (ring parity), and a
   PR with no facts yet has no word. The extension never reads a PR for these.
-  Short of room, `fitStrip` in the page script moves whole chips into one trailing `+N more ▾`
-  (`.mover`, a `.mmore` like a group's, one row per item): the ticket and pages
-  first, then a trailing shared group, then gives the lead's title down to its first 8 characters,
-  and only then moves a PR chip. No chip is ever a bare icon (owner, 2026-12-07). The last row's hover icons
+  Nothing folds into a shared `+N more`: every product keeps its own chip and its own list, so a
+  list never mixes products (owner, 2026-12-12 10:47 PM: "we should group properly"). No chip is
+  ever a bare icon (owner, 2026-12-07). The last row's hover icons
   show in the machine and age's place (one slot, `.cmeta`), so the row is as wide on hover as at rest.
   A page whose folder under `.agents/artifacts/` has a shared link's name is that link's page (the
   folder's HTML page, else its newest, so one share is one item): it opens the link from the row

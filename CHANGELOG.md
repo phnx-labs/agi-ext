@@ -4,7 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.509] - Unreleased
+## [0.9.510] - Unreleased
+
+- What an agent made stays on one line, in every card and on the Overview, and that line scrolls
+  sideways when it runs past the card: swipe it, or turn the wheel over it. Every product keeps its
+  own chip and its own +N list, so a list never mixes pull requests, pages and tickets. The row no
+  longer wraps onto a second line or gathers chips into one "+20 more".
+
+## [0.9.509] - 2026-12-12
 
 - The Overview shows the subagents the agent started this turn, one line each under what it is
   doing now: a green beating dot while it runs, a still green dot once done, red if it failed, with
