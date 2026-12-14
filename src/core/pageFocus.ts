@@ -24,7 +24,7 @@ export function showCommands(bar: PanelBar): string[] {
   ];
 }
 
-/** ⌘D shows the Overview, or the AGI panel when Settings › Overview pins it there (owner, 2026-12-11). */
+/** Where Show the Overview goes: its own view, or the AGI panel when Settings › Overview pins it there (owner, 2026-12-11). */
 export function overviewContainer(top: boolean): string {
   return top ? 'workbench.view.extension.agentsProject' : 'workbench.view.extension.agentsPanel';
 }
