@@ -2545,7 +2545,7 @@ ${MADE_CSS}
   /* What was typed, marked where the row shows it, as a browser's find marks it (owner, 2026-12-09). */
   .krow mark.khit { background: #ffe14d; color: #1f1c16; border-radius: 2px; padding: 0 1px; }
   .kother { order: 90; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px; padding: 7px 10px; border: 1px dashed var(--r-edge); border-radius: 8px; background: none; color: var(--r-caption); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
-  .kother b { color: var(--r-text); font-weight: 600; } .kother:hover { background: var(--r-glass-hover); }
+  .kother b { color: var(--r-text); font-weight: 600; } button.kother:hover { background: var(--r-glass-hover); } div.kother { cursor: default; }
   .krow .kmeta .pill { flex: none; }
   /* ⌘K palette rows. */
   .krow.ended { opacity: .55; }
@@ -4034,17 +4034,20 @@ ${MADE_SCRIPT}
     if (!rows.some((r) => r.dataset.session === kpicked)) kpicked = rows[0] ? rows[0].dataset.session : null;
     for (const r of klist.querySelectorAll('.krow')) r.setAttribute('aria-selected', String(r.dataset.session === kpicked));
   }
-  // Rows rank by how well they match (paletteMatch), then keep the host's order; the best
-  // 60 show, and the footer says how many more the words would need to narrow. Only this
-  // window's sessions list; another window's matches wait behind one line that opens them
-  // (owner, 2026-12-09: "this search is showing me sessions from the other workspace window").
+  // Rows rank by how well they match (paletteMatch), then keep the host's order, so a live
+  // session leads an ended one that matches as well; the best 60 show, and the footer says how
+  // many more the words would need to narrow. Only this window's sessions list; another
+  // window's matches wait behind one line that opens them (owner, 2026-12-09: "this search is
+  // showing me sessions from the other workspace window"), and list under it on their own when
+  // nothing here matches (owner, 2026-12-14).
   let kother = false;
   function kfilter() {
-    const ranked = [...klist.querySelectorAll('.krow')].map((r, i) => ({ r, i, other: r.dataset.scope === 'other', t: paletteMatch({ ids: r.dataset.ids, title: r.dataset.title, text: r.dataset.text, said: r.dataset.said, refs: r.dataset.refs, state: r.dataset.state }, kq.value) }));
+    const ranked = [...klist.querySelectorAll('.krow')].map((r, i) => ({ r, i, other: r.dataset.scope === 'other', t: paletteMatch({ ids: r.dataset.ids, title: r.dataset.title, text: r.dataset.text, said: r.dataset.said, refs: r.dataset.refs, state: r.dataset.state, pages: r.dataset.pages, prs: r.dataset.prs, agent: r.dataset.agent }, kq.value) }));
     const hits = ranked.filter((x) => x.t !== null && !x.other).sort((a, b) => a.t - b.t || a.i - b.i);
     const typed = !!kq.value.trim();
     const away = typed ? ranked.filter((x) => x.t !== null && x.other).sort((a, b) => a.t - b.t || a.i - b.i) : [];
-    const shownSet = new Set([...hits.slice(0, 60), ...(kother ? away.slice(0, 60) : [])].map((x) => x.r));
+    const awayOpen = kother || (typed && !hits.length);
+    const shownSet = new Set([...hits.slice(0, 60), ...(awayOpen ? away.slice(0, 60) : [])].map((x) => x.r));
     for (const x of ranked) { x.r.hidden = !shownSet.has(x.r); x.r.style.order = String(x.other ? 91 + (x.t ?? 0) : x.t ?? 0); khighlight(x.r, x.r.hidden ? null : x.t, kq.value); }
     for (const el of klist.querySelectorAll('.kempty:not(.kwait), .kmore, .ksep, .kother')) el.remove();
     // Rows found only by a typo-tolerant match come after every direct one, under their own heading.
@@ -4053,16 +4056,18 @@ ${MADE_SCRIPT}
     if (!hits.length && !away.length && !klist.dataset.waiting) { const d = document.createElement('div'); d.className = 'kempty'; d.textContent = typed ? 'Nothing matches “' + kq.value.trim() + '”' : 'No sessions in this window yet'; klist.append(d); }
     if (hits.length > 60) { const d = document.createElement('div'); d.className = 'kempty kmore'; d.style.order = '89'; d.textContent = (hits.length - 60) + ' more · type to narrow'; klist.append(d); }
     if (away.length) {
-      const b = document.createElement('button'); b.className = 'kother'; b.style.order = '90'; b.setAttribute('aria-expanded', String(kother));
+      // With nothing here the line only heads them; there is nothing to hide them behind.
+      const b = document.createElement(hits.length ? 'button' : 'div'); b.className = 'kother'; b.style.order = '90';
       const n = document.createElement('span'); const strong = document.createElement('b');
       strong.textContent = away.length + (away.length === 1 ? ' match' : ' matches'); n.append(strong, ' in other windows');
-      const act = document.createElement('span'); act.textContent = kother ? 'Hide ↑' : 'Show ↓';
-      b.append(n, act); klist.append(b);
+      b.append(n);
+      if (hits.length) { b.setAttribute('aria-expanded', String(kother)); const act = document.createElement('span'); act.textContent = kother ? 'Hide ↑' : 'Show ↓'; b.append(act); }
+      klist.append(b);
     }
     for (const strip of klist.querySelectorAll('.krow:not([hidden]) .ksub')) kfade(strip);
     kmark();
   }
-  klist.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.kother')) { kother = !kother; kfilter(); kq.focus(); } });
+  klist.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button.kother')) { kother = !kother; kfilter(); kq.focus(); } });
   // What was typed is marked where the row shows it, as a browser's find does: the title, a PR's
   // or page's chip (scrolled into view), the line under it. A row matched only by what was said
   // in it shows that snippet on its second line, marked the same way; nothing says why in words.
@@ -4104,16 +4109,20 @@ ${MADE_SCRIPT}
       const hit = kmarkText(el, words);
       // A row with chips hides its recap (.kalt) unless only the recap holds the match (below).
       if (el.classList.contains('kalt')) { el.classList.remove('why'); if (hit) recap = el; continue; }
-      shown = shown || hit;
       const chip = el.closest('.chip');
+      // A page or PR match shows only on its chip: a title sharing a word does not explain it.
+      shown = shown || (hit && (!!chip || t > 4));
       if (chip && hit) { const strip = chip.parentElement; strip.scrollLeft = Math.max(0, chip.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
     }
     // Matched in text the row does not show (what was said, a branch, a path): that piece is its
     // second line, marked the same way; nothing says why in words.
-    if (shown || !words.length || (t !== 3 && t !== 4)) return;
+    if (shown || !words.length || t === null || t < 3 || t > 6) return;
     if (recap) { recap.classList.add('why'); return; }
     const typed = words.join(' ');
-    const cut = saidSnippet(r.dataset.said || '', typed) || saidSnippet(r.dataset.text || '', typed);
+    // A PR's title, a page's path, what was said: the piece the match is in, the tier's first.
+    const from = t === 3 ? ['pages', 'prs', 'said', 'text'] : t === 4 ? ['prs', 'pages', 'said', 'text'] : ['said', 'prs', 'pages', 'text'];
+    let cut = null;
+    for (const k of from) { cut = saidSnippet(r.dataset[k] || '', typed); if (cut) break; }
     if (!cut) return;
     if (!n) { n = document.createElement('span'); n.className = 'knote'; r.insertBefore(n, r.querySelector('.kopen')); }
     n.dataset.was = n.dataset.plain ?? n.textContent;
