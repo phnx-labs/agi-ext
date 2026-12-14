@@ -9,6 +9,8 @@ type Provider = { resolveWebviewView(view: unknown): void };
 const providers = new Map<string, Provider>();
 const noop = { dispose() { /* noop */ } };
 const win: { activeTerminal: unknown; terminals: unknown[] } = { activeTerminal: undefined, terminals: [] };
+const ran: unknown[][] = [];
+const placed = () => ran.filter((a) => a[0] === 'setContext' && a[1] === 'agents.overviewTop').map((a) => a[2]);
 mock.module('vscode', () => vscodeDouble({
   window: Object.assign(win, {
     registerWebviewViewProvider: (id: string, p: Provider) => { providers.set(id, p); return noop; },
@@ -18,7 +20,7 @@ mock.module('vscode', () => vscodeDouble({
     tabGroups: { all: [], onDidChangeTabs: () => noop, onDidChangeTabGroups: () => noop },
   }),
   workspace: { workspaceFolders: undefined, getConfiguration: () => ({ get: (_k: string, d?: unknown) => d, inspect: () => undefined, update: () => Promise.resolve() }) },
-  commands: { registerCommand: () => noop, executeCommand: () => Promise.resolve(undefined) },
+  commands: { registerCommand: () => noop, executeCommand: (...args: unknown[]) => { ran.push(args); return Promise.resolve(undefined); } },
   env: { appName: 'VSCodium' },
   Uri: { joinPath: () => ({ toString: () => '' }), file: (p: string) => ({ fsPath: p, toString: () => p }) },
 }));
@@ -33,6 +35,8 @@ const memento = () => { const m = new Map<string, unknown>(); return { get: (k: 
 const globalState = memento();
 globalState.update('agentSettings', getDefaultSettings());
 registerProjectPanel({ subscriptions: [], globalState, workspaceState: memento(), extensionUri: { fsPath: '/ext' }, extensionPath: '/ext' } as never);
+// Where the overview goes is known before any view draws, so the right sidebar's view hides from the start.
+const placedAtStart = placed();
 
 const page = (visible: boolean) => {
   let send: (msg: unknown) => void = () => undefined;
@@ -93,6 +97,22 @@ test('turning on Settings > Activity bar on the overview redraws the overview at
   panel.send({ type: 'setting', key: 'cards.activityBar', value: false });
   await settle(150);
   expect(lastHtml()).toContain('<div class="fc-bar"></div>');
+});
+
+test('the overview\'s place is set when the extension starts, before anything draws', () => {
+  expect(placedAtStart).toEqual([false]);
+});
+
+test('Settings > Overview > At the top hides the right view at once and never draws the card there; back to the right shows it again', async () => {
+  panel.send({ type: 'setting', key: 'cards.overview', value: 'top' });
+  await settle(150);
+  expect(placed().at(-1)).toBe(true);
+  expect(lastHtml()).not.toContain('data-session="claude-1"');
+  expect(lastHtml()).toContain('The Overview is at the top of the AGI panel');
+  panel.send({ type: 'setting', key: 'cards.overview', value: 'right' });
+  await settle(150);
+  expect(placed().at(-1)).toBe(false);
+  expect(lastHtml()).toContain('data-session="claude-1"');
 });
 
 test('once the views are disposed, this window demands no stream', () => {

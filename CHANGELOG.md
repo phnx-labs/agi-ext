@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.511] - Unreleased
+
+- With Settings > Overview set to "At the top of the AGI panel", the front tab's card no longer
+  also shows in the right sidebar. The right Overview hides as soon as the window starts, and if
+  the editor keeps it open anyway it says where the card is instead of showing it a second time.
+
 ## [0.9.510] - Unreleased
 
 - What an agent made stays on one line, in every card and on the Overview, and that line scrolls

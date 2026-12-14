@@ -656,13 +656,11 @@ function errorText(e: unknown): string {
 }
 
 /** Settings › Overview: "At the top of the AGI panel" hides the right sidebar's Overview view
- *  (package.json, `!agents.overviewTop`) and pins the card above the list instead. */
-let overviewTop: boolean | undefined;
-function syncOverviewPlace(place: 'right' | 'top'): void {
-  const top = place === 'top';
-  if (top === overviewTop) return;
-  overviewTop = top;
-  void vscode.commands.executeCommand('setContext', 'agents.overviewTop', top);
+ *  (package.json, `!agents.overviewTop`) and pins the card above the list instead. Set at
+ *  activation and on every change, so the view is hidden before anything draws. */
+const overviewOnTop = (context: vscode.ExtensionContext) => cardSettings(getSettings(context).cards).overview === 'top';
+function syncOverviewPlace(context: vscode.ExtensionContext): void {
+  void vscode.commands.executeCommand('setContext', 'agents.overviewTop', overviewOnTop(context));
 }
 
 class ProjectPanelController {
@@ -1125,7 +1123,7 @@ class ProjectPanelController {
     if (key.startsWith('pages.')) await vscode.commands.executeCommand('agents.pages.refresh');
     if (key.startsWith('home.')) void this.board.redrawSessions();
     // The overview is its own page, always shown: a card setting redraws it now, not at the next stream fact.
-    if (key.startsWith('cards.')) void this.redrawSessions();
+    if (key.startsWith('cards.')) { syncOverviewPlace(this.context); void this.redrawSessions(); }
   }
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
@@ -1340,6 +1338,8 @@ class ProjectPanelController {
 
   /** The right sidebar: the front tab's card, or the Sessions tab's card under the pointer. */
   overviewHtml(p: ProjectRef | null, webview: vscode.Webview): string {
+    // With the card at the top of the AGI panel, an editor that still shows this view never shows the card twice.
+    if (overviewOnTop(this.context)) return '<div class="empty">The Overview is at the top of the AGI panel (Settings › Overview).</div>';
     if (!sessionPresentationStore.hasSeenReset()) return '<div class="empty">Waiting for the session stream…</div>';
     const { rows, opts } = this.listOptions(p, webview);
     return renderOverview(rows, Date.now(), { ...opts, peek: this.peeked });
@@ -1397,7 +1397,6 @@ class ProjectPanelController {
       return made;
     };
     const cards = cardSettings(getSettings(this.context).cards);
-    syncOverviewPlace(cards.overview);
     // The overview's Made shelf, with no Share, drawn as one row of chips unless Settings asks for previews.
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
@@ -1611,6 +1610,7 @@ export function snoozeIfFinished(sessionId: string): void {
 export function registerProjectPanel(context: vscode.ExtensionContext): void {
   const controller = new ProjectPanelController(context);
   activeController = controller;
+  syncOverviewPlace(context);
   context.subscriptions.push({ dispose: () => { if (activeController === controller) activeController = undefined; } });
   // A recording still running when the window goes away ends without being transcribed.
   context.subscriptions.push({ dispose: () => dictation.cancel() });
@@ -1651,7 +1651,7 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     }),
     // ⌘D shows the Overview without taking focus from the agent; closing it is the bar's own command (package.json).
     vscode.commands.registerCommand('agents.overview.show', async () => {
-      const top = cardSettings(getSettings(context).cards).overview === 'top';
+      const top = overviewOnTop(context);
       if ((top ? controller.view : controller.overview).dock.revealSidebar()) return;
       await vscode.commands.executeCommand(overviewContainer(top));
       await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');

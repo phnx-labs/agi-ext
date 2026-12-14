@@ -196,7 +196,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
 - Settings > Overview places the overview "In the right sidebar" (default) or "At the top of the
   AGI panel": then the front tab's card is pinned above the session list, hugging its content
   with its timeline capped, and the context key `agents.overviewTop` hides the sidebar view
-  (`syncOverviewPlace`; owner, 2026-12-11 8:22 PM: "easy to bring this preview back to the top").
+  (`syncOverviewPlace`, set at activation and on every change, before any view draws; owner,
+  2026-12-11 8:22 PM: "easy to bring this preview back to the top"). An editor that still shows
+  the sidebar view then gets one line saying where the card is, never the card a second time
+  (owner, 2026-12-14 2:25 AM: "it shows twice").
   The view switches (Minimal, Compact, Default, Extended as icons, then Groups) end the first
   group's header row (`quickSwitches`); ⇅ stays in the title bar. A listed card never spends a
   row on its machine alone: the age's hover names it (owner, 2026-12-11 8:49 PM).
