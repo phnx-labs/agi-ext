@@ -78,7 +78,7 @@ test('Background group off (the default): cards stay in their project group with
   for (const group of ['topic', 'off'] as const) {
     const html = draw({ group })
     expect(html).not.toContain('data-group="sent-to-background"')
-    expect(html).not.toContain('<b>Background</b>')
+    expect(html).not.toContain('<b>Sent to background</b>')
     expect(ids(html).sort()).toEqual(['asks', 'ended', 'tab', 'working'])
   }
   expect(ids(sectionOf(draw(), 'here')).sort()).toEqual(['asks', 'ended', 'tab', 'working'])
@@ -87,7 +87,7 @@ test('Background group off (the default): cards stay in their project group with
 test('Background group on with Groups: a copy group under Favorites, each card still in its project group', () => {
   const html = draw({ background: true, favorites: ['tab'] })
   const bg = sectionOf(html, 'sent-to-background')
-  expect(bg).toContain('<b>Background</b> <span class="n">3</span>')
+  expect(bg).toContain('<b>Sent to background</b> <span class="n">3</span>')
   expect(ids(bg)).toEqual(expect.arrayContaining(['working', 'asks', 'ended']))
   expect(ids(bg)).not.toContain('tab')
   expect(html.indexOf('data-group="favorites"')).toBeLessThan(html.indexOf('data-group="sent-to-background"'))

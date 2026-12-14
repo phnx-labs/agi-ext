@@ -1747,7 +1747,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // Settings › Background group: what you sent to the background, under Favorites; with Groups on
   // also in their own group, as Favorites are. Off, they stay where they are, marked ☁ (owner, 2026-12-14).
   const bgItems = cards.background ? all.filter((x) => sentToBackground(x.row)) : [];
-  const bgGroup = (items: typeof bgItems, copy: boolean): Group => ({ key: BACKGROUND_GROUP, name: 'Background', sub: '', icon: '<span class="bgm">☁\uFE0E</span>', items, copy });
+  const bgGroup = (items: typeof bgItems, copy: boolean): Group => ({ key: BACKGROUND_GROUP, name: 'Sent to background', sub: '', icon: '<span class="bgm">☁\uFE0E</span>', items, copy });
   // Groups off is one list: the starred ones, each once, with no header and no divider, then the
   // rest in the list's sort, ended last (owner, 2026-12-09: "the favorite ones can be at the top,
   // and the other ones can just go there").
