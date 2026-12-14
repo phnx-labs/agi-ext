@@ -4,11 +4,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.514] - Unreleased
+## [0.9.515] - Unreleased
 
-- The card at the top of the AGI panel can be resized again: drag the grip under it. Its history
-  of updates shrinks or grows to fill the height you set, which stays for every session in that
-  window; double-click the grip to fit the card to what it shows again.
 - A session you send to the background is a normal card with ☁ where the star sits, on the
   card and in ⌘K. Its dot shows what it is really doing: working while the background run is
   alive, asking when it is waiting on you, and no longer "Running" once the run has ended. ⌘K no
@@ -18,6 +15,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   sent to the background in their own group under Favorites, headed "Sent to background".
 - ⌘B shows one notification, "Sent to background". A finished session sent to the background
   stays on the list instead of being snoozed.
+
+## [0.9.514] - Unreleased
+
+- The card at the top of the AGI panel can be resized again: drag the grip under it. Its history
+  of updates shrinks or grows to fill the height you set, which stays for every session in that
+  window; double-click the grip to fit the card to what it shows again.
 
 ## [0.9.513] - Unreleased
 
