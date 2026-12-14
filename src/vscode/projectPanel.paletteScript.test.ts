@@ -262,3 +262,32 @@ test('with no match here, another window\'s typo-only match stays behind Show', 
   expect($('.kother').textContent).toBe('1 match in other windowsShow ↓');
   key('Escape');
 });
+
+// Owner, 2026-12-14 6:24 AM: ⌘K pressed again closes it, and so does clicking a terminal or a tab.
+test('⌘K pressed while it is open closes it, as Esc does', () => {
+  deliver({ type: 'palette', html: HTML, waiting: false });
+  sent.length = 0;
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }) as unknown as Event);
+  expect($('.kscrim').hidden).toBe(true);
+  expect(sent.map((m) => m.type)).toEqual(['paletteClosed']);
+});
+
+test('focus leaving the page asks the host, which closes it only when focus stayed in the window', () => {
+  deliver({ type: 'palette', html: HTML, waiting: false });
+  sent.length = 0;
+  window.dispatchEvent(new window.Event('blur') as unknown as Event);
+  expect(sent.map((m) => m.type)).toEqual(['paletteBlur']);
+  // Focus came back to the page before the host answered: it stays open.
+  const hasFocus = document.hasFocus;
+  document.hasFocus = () => true;
+  deliver({ type: 'paletteClose' });
+  expect($('.kscrim').hidden).toBe(false);
+  document.hasFocus = () => false;
+  deliver({ type: 'paletteClose' });
+  expect($('.kscrim').hidden).toBe(true);
+  document.hasFocus = hasFocus;
+  // Closed already, a blur asks nothing.
+  sent.length = 0;
+  window.dispatchEvent(new window.Event('blur') as unknown as Event);
+  expect(sent).toEqual([]);
+});
