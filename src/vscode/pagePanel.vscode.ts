@@ -22,6 +22,9 @@ const KEY_PAGES = 'agents.pagePanel.pages';
 const KEY_FLOATING = 'agents.pagePanel.floating';
 /** The agent's tab sits in the overlay, left of its page. */
 const KEY_SPLIT = 'agents.pagePanel.split';
+/** The viewer's `workbench.editor.useModal` while a split's move has it at `all`, kept in
+ *  globalState so the next activation puts it back if the window died in between. */
+const KEY_MODAL_WAS = 'agents.pagePanel.useModalWas';
 /** The page our tab shows, kept in workspaceState so a restart can find the tab it left. */
 const KEY_OPEN = 'agents.pagePanel.open';
 
@@ -49,6 +52,7 @@ let split: { agent: vscode.Terminal; agentGroup: vscode.TabGroup; pageGroup: vsc
 /** Where pages open now; a settings change that leaves it the same moves nothing. */
 let placed: LinkTabs | undefined;
 let memo: vscode.Memento | undefined;
+let globalMemo: vscode.Memento | undefined;
 let saved: string | undefined;
 /** The page a restart closed, shown again for the first agent tab in front. */
 let restore: string | undefined;
@@ -133,11 +137,17 @@ async function closeTab(tab: vscode.BrowserTab, lastFloating: boolean): Promise<
   if (lastFloating && split) {
     // Closing the overlay closes every editor in it, and the agent's terminal with it: both go
     // back to the window first, and the page closes there.
-    split = undefined;
-    await vscode.commands.executeCommand('workbench.action.moveModalEditorToMain');
+    await unsplit();
     await tab.close();
   } else if (lastFloating) await vscode.commands.executeCommand('workbench.action.closeModalEditor');
   else await tab.close();
+}
+
+/** Every editor in the overlay, the agent's tab and its page, goes back to the window. */
+async function unsplit(): Promise<void> {
+  if (!split) return;
+  split = undefined;
+  await vscode.commands.executeCommand('workbench.action.moveModalEditorToMain');
 }
 
 /** A floating page that closes leaves focus nowhere, so ⌘; (a terminal key) would do nothing:
@@ -237,6 +247,9 @@ function display(back?: vscode.Terminal): Promise<void> {
     const url = key && !hidden ? state.current(key) : undefined;
     const old = ours;
     if (old && url && old.url === url && old.key === key) { sync(); return; }
+    // Another agent's page: the split agent goes back to the window with its page, which then
+    // closes there like any tab, and the new page floats alone.
+    if (split && old && url && old.key !== key) { await unsplit(); old.floating = false; }
     if (url && key) {
       const floating = placement() === 'floating';
       const { viewColumn, refocus } = floating ? { viewColumn: undefined, refocus: false } : await pageColumn();
@@ -330,29 +343,53 @@ function splitPagePanel(): Promise<void> {
     const agent = page?.floating ? terminals.getById(page.key)?.terminal : undefined;
     const pageGroup = vscode.window.tabGroups.activeTabGroup;
     if (!agent || split || !pageGroup || pageGroup.activeTab?.input instanceof vscode.TabInputTerminal) return;
-    await withEveryEditorFloating(async () => {
-      agent.show(false);
-      await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'group', value: pageGroup.viewColumn });
-      await vscode.commands.executeCommand('moveActiveEditor', { to: 'left', by: 'group' });
-    });
-    const agentGroup = vscode.window.tabGroups.activeTabGroup;
-    if (agentGroup && agentGroup !== pageGroup && agentGroup.activeTab?.input instanceof vscode.TabInputTerminal) split = { agent, agentGroup, pageGroup };
-    sync();
+    const home = column;
+    try {
+      await withEveryEditorFloating(async () => {
+        agent.show(false);
+        await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'group', value: pageGroup.viewColumn });
+        await vscode.commands.executeCommand('moveActiveEditor', { to: 'left', by: 'group' });
+      });
+    } finally {
+      const agentGroup = vscode.window.tabGroups.activeTabGroup;
+      const inOwnGroup = agentGroup && agentGroup !== pageGroup && agentGroup.activeTab?.input instanceof vscode.TabInputTerminal;
+      if (inOwnGroup) split = { agent, agentGroup, pageGroup };
+      // Half moved, the agent shares the page's group: it goes back where it was, so the overlay's
+      // close never takes it.
+      else if (agentGroup === pageGroup && agentGroup.activeTab?.input instanceof vscode.TabInputTerminal && home !== undefined) {
+        await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'group', value: home });
+      }
+      sync();
+    }
   }).catch((e) => {
     void vscode.window.showWarningMessage(`Could not show the agent beside its page: ${e instanceof Error ? e.message : String(e)}`);
   });
   return queue;
 }
 
-/** Runs `move` with `workbench.editor.useModal` at `all`, where it is set, then puts it back. */
+/** Runs `move` with `workbench.editor.useModal` at `all`, then puts back the viewer's value,
+ *  unless they changed it meanwhile. A folder's own value would win over any write, so it refuses. */
 async function withEveryEditorFloating(move: () => Promise<void>): Promise<void> {
   const editor = vscode.workspace.getConfiguration('workbench.editor');
   if (editor.get<string>('useModal') === 'all') return move();
   const set = editor.inspect<string>('useModal');
-  const target = set?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-  const was = target === vscode.ConfigurationTarget.Workspace ? set?.workspaceValue : set?.globalValue;
-  await editor.update('useModal', 'all', target);
-  try { await move(); } finally { await editor.update('useModal', was, target); }
+  if (set?.workspaceFolderValue !== undefined) throw new Error('workbench.editor.useModal is set in this folder\'s settings');
+  const workspace = set?.workspaceValue !== undefined;
+  const was: ModalWas = { value: workspace ? set?.workspaceValue : set?.globalValue, workspace };
+  await globalMemo?.update(KEY_MODAL_WAS, was);
+  await editor.update('useModal', 'all', workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+  try { await move(); } finally { await restoreModal(was); }
+}
+
+interface ModalWas { value: string | undefined; workspace: boolean }
+
+/** Puts back the `useModal` a split's move replaced, if it still reads `all`. */
+async function restoreModal(was = globalMemo?.get<ModalWas>(KEY_MODAL_WAS)): Promise<void> {
+  if (!was) return;
+  await globalMemo?.update(KEY_MODAL_WAS, undefined);
+  const editor = vscode.workspace.getConfiguration('workbench.editor');
+  if (editor.get<string>('useModal') !== 'all') return;
+  await editor.update('useModal', was.value, was.workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
 }
 
 /** Closes the page showing and shows it again where `agents.links.tabs` now says. */
@@ -414,6 +451,9 @@ async function pickPage(back?: vscode.Terminal): Promise<void> {
  *  current placement for the first agent tab in front; floating, it waits for ⌘;. */
 function adoptLeftover(context: vscode.ExtensionContext): void {
   memo = context.workspaceState;
+  globalMemo = context.globalState;
+  // A window that died during a split's move left the viewer's useModal at `all`.
+  void restoreModal().catch(() => undefined);
   saved = memo?.get<string>(KEY_OPEN);
   if (!saved || !apiAvailable()) return;
   const left = vscode.window.browserTabs.filter((t) => t.url === saved);

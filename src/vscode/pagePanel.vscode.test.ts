@@ -23,6 +23,8 @@ let groups: Group[] = [group];
 let overlay: Group[] = [];
 let activeGroup = group;
 const renumber = () => [...groups, ...overlay].forEach((g, i) => { g.viewColumn = i + 1; });
+/** A `moveActiveEditor` direction the editor refuses once. */
+let failMove: string | undefined;
 /** Every `workbench.editor.useModal` the panel wrote, in order. */
 const modalWrites: unknown[] = [];
 /** Terminals the editor closed: the overlay closes every editor in it. */
@@ -176,6 +178,7 @@ mock.module('vscode', () => vscodeDouble({
       }
       if (id === 'moveActiveEditor') {
         const a = key as { to: string; value?: number };
+        if (a.to === failMove) { failMove = undefined; throw new Error('the editor refused the move'); }
         if (a.to === 'position') moveTab([...groups, ...overlay][a.value! - 1]!);
         if (a.to === 'left') {
           const g: Group = { viewColumn: 0, tabs: [], activeTab: undefined };
@@ -240,7 +243,10 @@ const marks: (string | undefined)[] = [];
 /** This workspace's workspaceState, kept across the restart the last test simulates. */
 const stored = new Map<string, unknown>();
 const workspaceState = { get: (k: string) => stored.get(k), update: async (k: string, v: unknown) => { stored.set(k, v); } };
-panel.registerPagePanel({ subscriptions: [], workspaceState } as never);
+/** This machine's globalState, where a split's move notes the useModal it replaced. */
+const kept = new Map<string, unknown>();
+const globalState = { get: (k: string) => kept.get(k), update: async (k: string, v: unknown) => { if (v === undefined) kept.delete(k); else kept.set(k, v); } };
+panel.registerPagePanel({ subscriptions: [], workspaceState, globalState } as never);
 panel.onDidChangePagePanel((url) => marks.push(url));
 const front = (tab: FakeTab, t: unknown, g: Group = group) => { activeGroup = g; g.activeTab = tab; win.activeTerminal = t; emit('active'); };
 const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -903,6 +909,40 @@ describe('the page panel floating over the agent', () => {
     await setTabs('floating');
   });
 
+  test('a move the editor refuses halfway puts the agent back in the window: never left in the page\'s group', async () => {
+    const warned: string[] = [];
+    const warn = win.showWarningMessage;
+    win.showWarningMessage = (text: string) => { warned.push(text); return undefined as never; };
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    failMove = 'left';
+    await commands.get('agents.pagePanel.split')!();
+    await settle();
+    win.showWarningMessage = warn;
+    expect(warned[0]).toContain('Could not show the agent beside its page');
+    expect(group.tabs).toContain(tabA);
+    expect(inOverlay()).toEqual([[PLAN]]);
+    expect(useModal).toBe('some');
+    expect(contexts.get('agents.pagePanel.split')).toBe(false);
+  });
+
+  test('another agent\'s page while split: the agent goes back to the window and the new page floats alone', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    await commands.get('agents.pagePanel.split')!();
+    await settle();
+    front(tabB, agentB);
+    panel.openBeside(agentB, PR);
+    await settle();
+    expect(killed).toEqual([]);
+    expect(group.tabs).toContain(tabA);
+    expect(inOverlay()).toEqual([[PR]]);
+    expect(shown()).toEqual([PR]);
+    expect(contexts.get('agents.pagePanel.split')).toBe(false);
+    await commands.get('agents.pagePanel.hide')!();
+    front(tabA, agentA);
+  });
+
   test('the overlay\'s ✕ closes the agent\'s terminal with it (VSCodium closes every editor in it); the split ends', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
@@ -951,6 +991,31 @@ describe('a restart of the extension host', () => {
     expect(opened.at(-1)).toEqual({ url: PLAN, viewColumn: groups.indexOf(groups.find((g) => g.tabs.some((t) => t.label === PLAN))!) + 1, preserveFocus: true });
     // It sits under the agent's group, not right of it.
     expect(groups[groups.indexOf(group) + 1]!.tabs.map((t) => t.label)).toEqual([PLAN]);
+  });
+});
+
+describe('a restart after a split\'s move was cut short', () => {
+  test('useModal left at all goes back to the viewer\'s value; one they changed since is left alone', async () => {
+    kept.set('agents.pagePanel.useModalWas', { value: 'some', workspace: false });
+    useModal = 'all';
+    modalWrites.length = 0;
+    for (const k of Object.keys(on)) on[k] = [];
+    const fresh = await import('./pagePanel.vscode.ts?modal-crash');
+    fresh.registerPagePanel({ subscriptions: [], workspaceState, globalState } as never);
+    await settle();
+    expect(useModal).toBe('some');
+    expect(modalWrites).toEqual(['some']);
+    expect(kept.has('agents.pagePanel.useModalWas')).toBe(false);
+    // The viewer set it themselves after the crash: nothing is written.
+    kept.set('agents.pagePanel.useModalWas', { value: 'some', workspace: false });
+    useModal = 'off';
+    modalWrites.length = 0;
+    const again = await import('./pagePanel.vscode.ts?modal-crash-2');
+    again.registerPagePanel({ subscriptions: [], workspaceState, globalState } as never);
+    await settle();
+    expect(modalWrites).toEqual([]);
+    expect(useModal).toBe('off');
+    useModal = 'some';
   });
 });
 

@@ -10,8 +10,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   the same: the agent's tab moves into the floating window, left of its page, so you read the page
   and type to the agent side by side there. ⌥↑ ⌥↓ flip the page beside it. ⌘; or Esc on the page
   moves the agent back into the window before the floating window closes. The floating window's ✕,
-  or a click outside it, closes the agent's terminal with it: VSCodium closes everything inside.
-  For the move the extension sets `workbench.editor.useModal` to `all` and back to your value.
+  or a click outside it, closes the agent's tab with it and ends the agent running there, with no
+  prompt: VSCodium closes everything inside. For the move the extension sets
+  `workbench.editor.useModal` to `all` and back to your value; if the window dies mid-move, the
+  next start puts your value back. Another agent's page, or a refused move, brings the agent back
+  into the window.
 
 ## [0.9.513] - Unreleased
 
