@@ -62,15 +62,21 @@ test('dragging the grip sets the card\'s height, which the history gives up firs
   grip().dispatchEvent(pointer('pointermove', 0));
   grip().dispatchEvent(pointer('pointerup', 0));
   expect(state.fcH).toBe(220);
+  // Never taller than the panel (600 px here) leaves room for.
+  grip().dispatchEvent(pointer('pointerdown', 0));
+  grip().dispatchEvent(pointer('pointermove', 2000));
+  grip().dispatchEvent(pointer('pointerup', 2000));
+  expect(state.fcH).toBe(520);
   // A redraw keeps it.
   deliver({ type: 'html', tab: 'sessions', html: draw().replace('Done.', 'Done again.') });
   expect(root.dataset.fch).toBe('1');
 });
 
-test('a click on the grip without a drag sets nothing; a double-click fits the card to what it shows again', () => {
+test('a click on the grip, even with a pixel of jitter, sets nothing; a double-click fits the card to what it shows again', () => {
   const before = state.fcH;
   grip().dispatchEvent(pointer('pointerdown', 100));
-  grip().dispatchEvent(pointer('pointerup', 100));
+  grip().dispatchEvent(pointer('pointermove', 101));
+  grip().dispatchEvent(pointer('pointerup', 101));
   expect(state.fcH).toBe(before);
   grip().dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }) as unknown as Event);
   expect(state.fcH).toBeUndefined();

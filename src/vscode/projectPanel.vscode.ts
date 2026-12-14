@@ -2780,7 +2780,8 @@ ${MADE_SCRIPT}
     const y0 = e.clientY, h0 = card.getBoundingClientRect().height, root = document.documentElement;
     let h = h0, moved = false;
     grip.setPointerCapture(e.pointerId);
-    const move = (ev) => { moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, h0 + ev.clientY - y0))); root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; };
+    // A few pixels of jitter in a click is not a drag; the card never grows past the panel's height.
+    const move = (ev) => { if (!moved && Math.abs(ev.clientY - y0) < 3) return; moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, innerHeight - 80, h0 + ev.clientY - y0))); root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; };
     // A click without a drag sets nothing; a cancelled drag keeps where it got to.
     const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) vscode.setState(Object.assign({}, vscode.getState() || {}, { fcH: h })); };
     grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
