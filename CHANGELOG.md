@@ -6,6 +6,9 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.515] - Unreleased
 
+- ⌘K closes when you press ⌘K again, and when you click a terminal or an editor tab in the
+  same window. Before, ⌘K only went back to the search box, and the palette stayed open over
+  the panel after you clicked away. Switching to another app still leaves it open.
 - A session you send to the background is a normal card with ☁ where the star sits, on the
   card and in ⌘K. Its dot shows what it is really doing: working while the background run is
   alive, asking when it is waiting on you, and no longer "Running" once the run has ended. ⌘K no
