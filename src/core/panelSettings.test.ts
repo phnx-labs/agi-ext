@@ -178,7 +178,7 @@ test('Shortcuts names each command with its real default key, and a click change
   const html = renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
   const keys = [...html.matchAll(/data-keys="([^"]+)"[^>]*>([^<]+)</g)].map((m) => ({ command: m[1], words: m[2] }))
   expect(keys.slice(0, 5).map((k) => `${k.words} ${k.command}`)).toEqual([
-    '⌘B agents.detach', '⌘W workbench.action.closeActiveEditor', '⌘⇧D agents.forkCurrentSession', '⌘⇧T agents.reopenLastSession', '⌘K agents.searchSessions',
+    '⌘B agents.detach', '⌘W workbench.action.closeActiveEditor', 'None agents.forkCurrentSession', '⌘⇧T agents.reopenLastSession', '⌘K agents.searchSessions',
   ])
   expect(keys.at(-1)).toEqual({ command: 'agents.lead.talk', words: 'None' })
   const mac = (words: string) => words.replace('⌘', 'cmd+').replace('⇧', 'shift+').toLowerCase()

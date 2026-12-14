@@ -264,15 +264,31 @@ export function defaultQuickLaunch(): QuickLaunchConfig {
   return { slots: Object.fromEntries(DEFAULT_QUICK_LAUNCH_AGENTS.map((agent, i) => [String(i + 1), { agent }])) };
 }
 
-// Slots saved before 0.9.518 carried a model, mode, label or flags (⌘⇧1 Claude Opus, ⌘⇧2 Claude
-// Haiku by default). Those settings are replaced once by the agent-per-digit defaults.
+// Slots saved before 0.9.518 carried a model, mode, label or flags. Each slot drops them once and
+// keeps its agent and machine; a slot that was a shipped default (⌘⇧1 Claude Opus, ⌘⇧2 Claude
+// Haiku) or names an agent AGI cannot launch takes its digit's new default.
 const LEGACY_SLOT_FIELDS = ['model', 'modelAlias', 'mode', 'version', 'extraFlags', 'label'];
+const OLD_DEFAULT_ALIAS: Record<string, string> = { '1': 'opus', '2': 'haiku' };
 
 export function migrateModelQuickLaunch(config: QuickLaunchConfig): boolean {
-  const slots = Object.values(config.slots ?? {}) as unknown as Record<string, unknown>[];
-  if (!slots.some((s) => LEGACY_SLOT_FIELDS.some((f) => f in s))) return false;
-  config.slots = defaultQuickLaunch().slots;
-  return true;
+  const slots = config.slots ?? {};
+  const defaults = defaultQuickLaunch().slots ?? {};
+  let changed = false;
+  for (const [digit, raw] of Object.entries(slots)) {
+    const s = raw as unknown as Record<string, unknown> | null;
+    if (!s || typeof s !== 'object') { delete slots[digit]; changed = true; continue; }
+    if (!LEGACY_SLOT_FIELDS.some((f) => f in s)) continue;
+    changed = true;
+    const wasDefault = s.agent === 'claude' && s.modelAlias === OLD_DEFAULT_ALIAS[digit] && !s.runOn;
+    const known = (DEFAULT_QUICK_LAUNCH_AGENTS as readonly unknown[]).includes(s.agent);
+    if ((wasDefault || !known) && defaults[digit]) { slots[digit] = { ...defaults[digit]! }; continue; }
+    if (!known) { delete slots[digit]; continue; }
+    const kept: QuickLaunchSlot = { agent: s.agent as string };
+    if (typeof s.runOn === 'string') kept.runOn = s.runOn;
+    if (Array.isArray(s.balancePool)) kept.balancePool = s.balancePool as string[];
+    slots[digit] = kept;
+  }
+  return changed;
 }
 
 // Default settings (pure function)

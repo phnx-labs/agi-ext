@@ -312,7 +312,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   <div class="sh">Agent tabs <span class="shsub">click a key to change it</span></div>
   <div class="krow">${key(`${mod}B`, 'agents.detach')}<span>Send to background <small>click its card to bring it back</small></span></div>
   <div class="krow">${key(`${mod}W`, 'workbench.action.closeActiveEditor')}<span>Close <small>ends the agent too</small></span></div>
-  <div class="krow">${kbd('D', 'agents.forkCurrentSession')}<span>Fork <small>a new agent reads it and catches up</small></span></div>
+  <div class="krow">${key('None', 'agents.forkCurrentSession')}<span>Fork <small>a new agent reads it and catches up</small></span></div>
   <div class="krow">${kbd('T', 'agents.reopenLastSession')}<span>Reopen last closed</span></div>
   <div class="krow">${key(`${mod}K`, 'agents.searchSessions')}<span>Find a session</span></div>
   <div class="sh">New agents</div>

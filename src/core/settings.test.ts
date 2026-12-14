@@ -30,12 +30,22 @@ describe('quick launch', () => {
     expect(defaultQuickLaunch().slots?.['2']).toEqual({ agent: 'codex' });
   });
 
-  test('slots saved with a model are replaced once by the defaults; agent-only slots are kept', () => {
-    const old = { slots: { '1': { agent: 'claude', modelAlias: 'opus', label: 'Claude Opus', model: 'claude-opus-4-7' }, '4': { agent: 'opencode' } } } as unknown as QuickLaunchConfig;
+  test('slots saved with a model drop it once, keeping agent and machine; old defaults and unknown agents take the new default', () => {
+    // The owner's zion slots on 2026-12-14, plus a custom slot with a machine and a ninth slot.
+    const old = { slots: {
+      '1': { agent: 'claude', modelAlias: 'opus', label: 'Claude Opus', model: 'claude-opus-4-7' },
+      '2': { agent: 'claude', modelAlias: 'haiku', label: 'Claude Haiku', model: 'claude-haiku-4-5-20251001' },
+      '3': { agent: 'gemini', mode: 'edit' },
+      '4': { agent: 'opencode' },
+      '5': { agent: 'codex', runOn: 'balanced', balancePool: ['m1'], model: 'x' },
+      '9': { agent: 'kimi', extraFlags: '--fast' },
+      '0': null,
+    } } as unknown as QuickLaunchConfig;
     expect(migrateModelQuickLaunch(old)).toBe(true);
-    expect(old).toEqual(defaultQuickLaunch());
-    const mine: QuickLaunchConfig = { slots: { '1': { agent: 'codex', runOn: 'balanced' } } };
-    expect(migrateModelQuickLaunch(mine)).toBe(false);
-    expect(mine.slots?.['1']).toEqual({ agent: 'codex', runOn: 'balanced' });
+    expect(old.slots).toEqual({
+      '1': { agent: 'claude' }, '2': { agent: 'codex' }, '3': { agent: 'opencode' }, '4': { agent: 'opencode' },
+      '5': { agent: 'codex', runOn: 'balanced', balancePool: ['m1'] }, '9': { agent: 'kimi' },
+    });
+    expect(migrateModelQuickLaunch(old)).toBe(false);
   });
 });

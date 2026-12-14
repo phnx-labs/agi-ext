@@ -1445,7 +1445,6 @@ export async function activate(context: vscode.ExtensionContext) {
     const agentConfig = getBuiltInByTitle(context.extensionPath, builtInDef.title);
     if (!agentConfig) return;
 
-
     let host: string | undefined;
     if (forceHostPick) {
       const picked = await pickLaunchHost(`Run ${builtInDef.title} on…`);
