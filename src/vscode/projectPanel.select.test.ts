@@ -28,6 +28,7 @@ const { getDefaultSettings, DEFAULT_CARD_SETTINGS } = await import('../core/sett
 
 const memento = () => { const m = new Map<string, unknown>(); return { get: (k: string, d?: unknown) => (m.has(k) ? m.get(k) : d), update: (k: string, v: unknown) => { m.set(k, v); return Promise.resolve(); } }; };
 const globalState = memento();
+globalState.update('agentSettings', getDefaultSettings());
 registerProjectPanel({ subscriptions: [], globalState, workspaceState: memento(), extensionUri: { fsPath: '/ext' }, extensionPath: '/ext' } as never);
 
 let send: (msg: unknown) => void = () => undefined;
