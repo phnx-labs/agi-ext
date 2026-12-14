@@ -336,6 +336,15 @@ test('a parked agent keeps its card in its project after its process is gone', (
   expect(snoozed).toContain('1 snoozed')
 })
 
+test('a background run that ended is listed, and snoozing it leaves the snoozed line', () => {
+  const ran = row({ sessionId: 'ran', host: 'this-mac', presence: 'background', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/rush', lastActivityMs: NOW - 60_000 })
+  const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
+  expect(bothPanels([ran], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toContain('data-session="ran"')
+  const snoozed = bothPanels([ran], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { ran: NOW - 60_000 } }) })
+  expect(snoozed).not.toContain('data-session="ran"')
+  expect(snoozed).toContain('1 snoozed')
+})
+
 test('a snoozed card leaves the list until it does something new, and one faint line brings it back', () => {
   const quiet = row({ sessionId: 'quiet', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW - 3_600_000 })
   const moved = row({ sessionId: 'moved', host: 'this-mac', phase: 'idle', liveStatus: 'idle', lastActivityMs: NOW })
