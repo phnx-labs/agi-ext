@@ -150,11 +150,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   With none of the agent's pages opened yet, ⌘; opens the first chip of its Made row, its newest
   page or Rush share, else its newest PR (`openNewestMade`; owner, 2026-12-12 2:02 AM: "the
   latest artifact should just open"); with neither, the status bar says "Nothing to show yet".
-  ⌘D shows and hides the Overview (`agents.overview.show` reveals it without taking focus; each bar's
-  close command hides it, by `activeViewlet`/`activeAuxiliary`). Under Settings > Overview > At the
-  top it shows and hides the panel on the window's right (the side bar when
-  `workbench.sideBar.location` is right, else the secondary bar), whatever it holds (owner,
-  2026-12-14 2:25 AM: "when I do command d it should still hide the side panel on the right"); a
+  ⌘D shows and hides the panel on the window's right (the side bar when
+  `workbench.sideBar.location` is right, else the secondary bar), whatever it holds, wherever the
+  Overview is (owner, 2026-12-14 8:30 AM: "the command d should be the right side panel"); a
   text editor keeps ⌘D as add-next-match. Guard: `src/core/pageFocus.test.ts`.
 - The panel's pages patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`
   in `src/shared/sessionCards.ts`); the overview card's reply box and, under Settings > What it made › Previews, its Made shelf are `data-keep` (a patch updates their
@@ -373,7 +371,7 @@ in the same PR. Never loosen a guarding test to get a change through.
    characters at most). No labels such as "Made", "recap", "IMPORTANT" or "started:". A
    listed card has no ⋯ menu: its actions are icons (⧉ copies a handoff that already carries
    the session id and folder; ☆; ↗ or ▶), and close or hide goes through multi-select. Only
-   the overview's card has ⋯: Send to background (⌘B) and Fork with a recap (⌘⇧S) with their keys, run
+   the overview's card has ⋯: Send to background (⌘B) and Fork with a recap (no default key) with their keys, run
    on the card's tab (`tabAct`), then Close the tab; Snooze with no tab here. No Rename (the title renames)
    and no favorite (☆) in it (owner, 2026-12-11 11:42 PM). Guards:
    `projectPanel.menuScript.test.ts`, `projectPanel.askScript.test.ts`,

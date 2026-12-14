@@ -25,15 +25,10 @@ interface CommandAlias {
   flags: string;          // Additional CLI flags (e.g., "--model claude-haiku-4-5-20251001")
 }
 
-// Quick launch slot for keyboard shortcuts (Cmd+Shift+0..9)
+// Quick launch slot for keyboard shortcuts (Cmd+Shift+0..9). A slot is an agent and
+// where it runs; the agent picks its own model (owner, 2026-12-14).
 export interface QuickLaunchSlot {
   agent: string;          // Built-in agent key: "claude" | "codex" | etc.
-  version?: string;       // Pinned agents-cli version (e.g., "1.2.6"); empty = default
-  mode?: 'plan' | 'edit'; // CLI --mode; omit to use agent default
-  model?: string;         // Concrete model id (e.g., "claude-opus-4-7-20260115")
-  modelAlias?: string;    // Agents-cli alias (e.g., "opus", "haiku") — resolved to a concrete id on first launch
-  extraFlags?: string;    // Free-form CLI flags appended last (e.g., "--reasoning high")
-  label?: string;         // Display label for dashboard
   // Where ⌘⇧<n> spawns this agent. Omitted or 'local' = this machine (today's
   // behavior). A registered device name = offload onto that host over SSH via
   // `agents run --device`. 'balanced' = pick the least-busy online device at
@@ -111,7 +106,7 @@ export interface AgentSettings {
   };
   custom: CustomAgentConfig[];
   aliases: CommandAlias[];
-  quickLaunch?: QuickLaunchConfig;  // Quick launch slots for Cmd+Shift+1/2/3
+  quickLaunch?: QuickLaunchConfig;  // Quick launch slots for Cmd+Shift+0..9
   prompts: PromptEntry[];
   editor: EditorPreferences;
   display: DisplayPreferences;
@@ -262,39 +257,36 @@ export const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
   showSessionIdInTitles: false,
 };
 
-export const DEFAULT_QUICK_LAUNCH: QuickLaunchConfig = {
-  slots: {
-    '1': { agent: 'claude', modelAlias: 'opus', label: 'Claude Opus' },
-    '2': { agent: 'claude', modelAlias: 'haiku', label: 'Claude Haiku' },
-  },
-};
+// ⌘⇧1..8 open each agent in the order the pickers list them, with its own default model.
+export const DEFAULT_QUICK_LAUNCH_AGENTS = ['claude', 'codex', 'opencode', 'cursor', 'antigravity', 'grok', 'kimi', 'droid'] as const;
 
-// Model ids shipped as hardcoded defaults in earlier extension versions.
-// Map them to aliases so agents-cli can resolve the current concrete model on launch.
-const STALE_CLAUDE_MODEL_TO_ALIAS: Record<string, string> = {
-  'claude-opus-4-5': 'opus',
-  'claude-sonnet-4-5': 'sonnet',
-  'claude-haiku-4-5': 'haiku',
-};
-
-function migrateStaleSlot(slot: QuickLaunchSlot | undefined): boolean {
-  if (!slot || slot.agent !== 'claude' || !slot.model) return false;
-  const alias = STALE_CLAUDE_MODEL_TO_ALIAS[slot.model];
-  if (!alias) return false;
-  slot.model = undefined;
-  slot.modelAlias = alias;
-  return true;
+export function defaultQuickLaunch(): QuickLaunchConfig {
+  return { slots: Object.fromEntries(DEFAULT_QUICK_LAUNCH_AGENTS.map((agent, i) => [String(i + 1), { agent }])) };
 }
 
-export function migrateStaleClaudeQuickLaunch(quickLaunch: QuickLaunchConfig): boolean {
+// Slots saved before 0.9.518 carried a model, mode, label or flags. Each slot drops them once and
+// keeps its agent and machine; a slot that was a shipped default (⌘⇧1 Claude Opus, ⌘⇧2 Claude
+// Haiku) or names an agent AGI cannot launch takes its digit's new default.
+const LEGACY_SLOT_FIELDS = ['model', 'modelAlias', 'mode', 'version', 'extraFlags', 'label'];
+const OLD_DEFAULT_ALIAS: Record<string, string> = { '1': 'opus', '2': 'haiku' };
+
+export function migrateModelQuickLaunch(config: QuickLaunchConfig): boolean {
+  const slots = config.slots ?? {};
+  const defaults = defaultQuickLaunch().slots ?? {};
   let changed = false;
-  if (migrateStaleSlot(quickLaunch.slot1)) changed = true;
-  if (migrateStaleSlot(quickLaunch.slot2)) changed = true;
-  if (migrateStaleSlot(quickLaunch.slot3)) changed = true;
-  if (quickLaunch.slots) {
-    for (const k of Object.keys(quickLaunch.slots)) {
-      if (migrateStaleSlot(quickLaunch.slots[k])) changed = true;
-    }
+  for (const [digit, raw] of Object.entries(slots)) {
+    const s = raw as unknown as Record<string, unknown> | null;
+    if (!s || typeof s !== 'object') { delete slots[digit]; changed = true; continue; }
+    if (!LEGACY_SLOT_FIELDS.some((f) => f in s)) continue;
+    changed = true;
+    const wasDefault = s.agent === 'claude' && s.modelAlias === OLD_DEFAULT_ALIAS[digit] && !s.runOn;
+    const known = (DEFAULT_QUICK_LAUNCH_AGENTS as readonly unknown[]).includes(s.agent);
+    if ((wasDefault || !known) && defaults[digit]) { slots[digit] = { ...defaults[digit]! }; continue; }
+    if (!known) { delete slots[digit]; continue; }
+    const kept: QuickLaunchSlot = { agent: s.agent as string };
+    if (typeof s.runOn === 'string') kept.runOn = s.runOn;
+    if (Array.isArray(s.balancePool)) kept.balancePool = s.balancePool as string[];
+    slots[digit] = kept;
   }
   return changed;
 }
@@ -315,7 +307,7 @@ export function getDefaultSettings(): AgentSettings {
     },
     custom: [],
     aliases: [],
-    quickLaunch: { ...DEFAULT_QUICK_LAUNCH },
+    quickLaunch: defaultQuickLaunch(),
     prompts: [],
     editor: { markdownViewerEnabled: true },
     display: { ...DEFAULT_DISPLAY_PREFERENCES }
