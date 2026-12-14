@@ -3,9 +3,9 @@
   "extension": "swarmify.swarm-ext",
   "generatedBy": "bun scripts/gen-docs.ts",
   "counts": {
-    "commands": 146,
+    "commands": 144,
     "settings": 11,
-    "keybindings": 65,
+    "keybindings": 64,
     "menuItems": 63,
     "views": 2,
     "viewContainers": 2,
@@ -207,14 +207,6 @@
       {
         "command": "agents.cyclePrevTerminal",
         "title": "Agents: Cycle Previous Terminal"
-      },
-      {
-        "command": "agents.newAgentHSplit",
-        "title": "Agents: New Split (Below)"
-      },
-      {
-        "command": "agents.newAgentVSplit",
-        "title": "Agents: New Split (Side)"
       },
       {
         "command": "agents.pages.open",
@@ -1118,11 +1110,6 @@
         "mac": "cmd+shift+i"
       },
       {
-        "command": "agents.newAgentVSplit",
-        "key": "ctrl+shift+v",
-        "mac": "cmd+shift+v"
-      },
-      {
         "command": "agents.prompts",
         "key": "ctrl+shift+'",
         "mac": "cmd+shift+'"
@@ -1194,8 +1181,8 @@
       },
       {
         "command": "agents.forkCurrentSession",
-        "key": "ctrl+shift+s",
-        "mac": "cmd+shift+s",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
         "when": "terminalFocus && agents.activeIsAgent"
       },
       {

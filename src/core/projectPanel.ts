@@ -1117,7 +1117,7 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
  *  the handoff, and multi-select closes or hides (owner video, 2026-12-09 7:59 PM). */
 export const TAB_ACTS = [
   { act: 'detach', label: 'Send to background', command: 'agents.detach', mac: '⌘B', other: 'Ctrl+B' },
-  { act: 'fork', label: 'Fork with a recap', command: 'agents.forkCurrentSession', mac: '⌘⇧S', other: 'Ctrl+Shift+S' },
+  { act: 'fork', label: 'Fork with a recap', command: 'agents.forkCurrentSession', mac: '⌘⇧D', other: 'Ctrl+Shift+D' },
 ] as const;
 function cardMenu(place: SessionPlace, mac: boolean): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
