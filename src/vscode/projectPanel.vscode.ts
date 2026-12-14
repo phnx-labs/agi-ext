@@ -220,7 +220,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'search') void this.openPalette();
       else if (msg.type === 'paletteClosed') this.paletteOpen = false;
       // The window's own focus change reaches the host just after the page's blur.
-      else if (msg.type === 'paletteBlur') setTimeout(() => { if (vscode.window.state.focused) void view.webview.postMessage({ type: 'paletteClose' }); }, 150);
+      else if (msg.type === 'paletteBlur') setTimeout(() => { if (this.view === view && vscode.window.state.focused) void view.webview.postMessage({ type: 'paletteClose' }); }, 150);
       else if (msg.type === 'paletteGo' && typeof msg.sessionId === 'string') opened(this.controller.paletteGo(msg.sessionId, host, msg.here === true));
       else if (msg.type === 'copy' && typeof msg.text === 'string') void vscode.env.clipboard.writeText(msg.text);
       else if ((msg.type === 'focus' || msg.type === 'resume') && typeof msg.sessionId === 'string') opened(this.controller.goToSession(msg.sessionId, host));
