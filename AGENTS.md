@@ -198,7 +198,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   time as the line before which nothing counts as new (`agents.made.since`).
 - Settings > Overview places the overview "In the right sidebar" (default) or "At the top of the
   AGI panel": then the front tab's card is pinned above the session list, hugging its content
-  with its timeline capped, and the context key `agents.overviewTop` hides the sidebar view
+  with its timeline capped until its grip sets a height for this window's panel (`fcH` in the
+  webview's state; the history takes what is left, scrolling; a saved height never outgrows a
+  shorter panel; a double-click fits it again; owner, 2026-12-14 4:19 AM: "I should be able to
+  resize it"), and the context key `agents.overviewTop` hides the sidebar view
   (`syncOverviewPlace`, set at activation and on every change, before any view draws; owner,
   2026-12-11 8:22 PM: "easy to bring this preview back to the top"). An editor that still shows
   the sidebar view then gets one line saying where the card is, never the card a second time
@@ -243,12 +246,12 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `resumeSessionTab` says where it runs and starts nothing (`runningUnshown`), since `agents run
   --resume` would start a second agent on it (owner video, 2026-10-19). The two exceptions
   (`rejoinable`): an agent you sent to the background (⌘B, `presence` background; its
-  card stays in its project's group marked ☁, `data-rejoin`) and a tab agents-cli reports gone
+  card stays in its project's group marked ☁ in the star's slot, `sentToBackground`, `data-rejoin`) and a tab agents-cli reports gone
   (`observerTerminals[].connection.state === 'dropped'` on this machine's entry). Its card's
   click, ▶, ⌘K's Enter and (for gone tabs) a section's Reopen all open a tab
   running `agents ps focus <id>` (`rejoinSpawnRequest`, `src/core/spawn.ts`), which joins that
   agent. One that had finished is parked: no process, `presence` parked on its history row. Its
-  card keeps the ☁ in its project's group (`sessionPlace`), and its click resumes it the usual
+  card keeps the ☁ in its project's group, or under Background when it started outside this window's folders, never in the hidden Ended, and ⌘K does not grey it (`sessionPlace`; owner, 2026-12-14), and its click resumes it the usual
   way, since `rejoinable` skips history rows. A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
   row or a button (owner, 2026-12-03). No per-selection fetch. A plain shell in
   front clears the subject, so the sidebar names the shell (`followFrontTerminal`).
@@ -324,7 +327,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   from the overview its tab stays in front, and from the list it selects that session
   without changing the tab in front (owner video, 2026-11-07 0:04). The project Lead's
   `draft` on an ask is one more such button, ★ on the question's line, and ▾ > Edit the draft
-  opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's.
+  opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's. One exception: ⌘B's
+  plain "Sent to background" (owner, 2026-12-14).
 - Project attribution is the CLI's own `confirmedProject` (`projectSessions`,
   `src/core/projectPanel.ts`); the extension never guesses a project from a cwd. One stopgap
   until agents-cli aliases ship: a row whose checkout is one of the project's own repository
@@ -575,7 +579,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   a red card leading its own group, by urgency, then wait; then finished turns, then what
   works, then what ended (`TIER`; Name and this window's group under Tab order keep their
   own order after the asks). The list opens with Favorites (when any are
-  starred), then the groups; Settings > Ready for review and Idle groups (off) brings back
+  starred), then Background when Settings > Background group asks for it (off by default; owner,
+  2026-12-14), then the groups; Settings > Ready for review and Idle groups (off) brings back
   those two groups for sessions with no tab here (owner video, 2026-10-22 6:42 AM). Every
   section moves with ↑ ↓ on its header's hover (`moveSection`, `arrangeSections`: a placed
   section takes its slots in the chosen order, a new one keeps its own; Settings resets it).
@@ -606,7 +611,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   `agents.project.show.*`; `HEADER_TAB_COMMANDS`), since an extension's button cannot toggle; the
   number goes on the bar's own icon (`badge`). The same buttons ride the panel's editor tab when it
   pops out. ⌘K (or 🔍) is the one search: the session palette, which reopens holding its last
-  words, except on Review and Issues, where it opens the filter field above the list until Esc
+  words; ⌘K again, Esc, or focus moving to a terminal or tab in this window closes it (switching
+  apps does not: the page's `blur` asks the host, which checks `vscode.window.state.focused`), except on Review and Issues, where it opens the filter field above the list until Esc
   (each tab keeps its words); ⇅ on Issues picks the milestone it lists (`tabHead`, `issuesMenu`).
   ⌃1–⌃4 switch the tabs. ⛶ and the divider before it are VS Code's own.
 - **A click selects and brings its tab forward; it never resumes.** A card click shows the

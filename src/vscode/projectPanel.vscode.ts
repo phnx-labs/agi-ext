@@ -219,6 +219,8 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'openSession' && typeof msg.sessionId === 'string') void this.controller.goToSession(msg.sessionId, host);
       else if (msg.type === 'search') void this.openPalette();
       else if (msg.type === 'paletteClosed') this.paletteOpen = false;
+      // The window's own focus change reaches the host just after the page's blur.
+      else if (msg.type === 'paletteBlur') setTimeout(() => { if (this.view === view && vscode.window.state.focused) void view.webview.postMessage({ type: 'paletteClose' }); }, 150);
       else if (msg.type === 'paletteGo' && typeof msg.sessionId === 'string') opened(this.controller.paletteGo(msg.sessionId, host, msg.here === true));
       else if (msg.type === 'copy' && typeof msg.text === 'string') void vscode.env.clipboard.writeText(msg.text);
       else if ((msg.type === 'focus' || msg.type === 'resume') && typeof msg.sessionId === 'string') opened(this.controller.goToSession(msg.sessionId, host));
@@ -1215,11 +1217,6 @@ class ProjectPanelController {
     await this.savePrefs({ ...prefs, folded });
   }
 
-  async snoozeIfFinished(sessionId: string): Promise<void> {
-    const row = this.presented().find((r) => r.sessionId === sessionId);
-    if (row && ['idle', 'review'].includes(sessionStateOf(row))) await this.hide([{ sessionId, host: row.host }], true);
-  }
-
   /** Hide a session until it moves again, or bring it back. */
   async hide(targets: SessionTarget[], on: boolean): Promise<void> {
     const prefs = this.prefs();
@@ -1599,13 +1596,6 @@ export function notifyProjectPanelSessionUpdate(): void {
   void controller.redrawSessions();
 }
 
-/** ⌘B sent this session to the background. One that has finished is snoozed at once: its card
- *  folds into the snoozed line until it does something new. One still working keeps its card.
- *  @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
-export function snoozeIfFinished(sessionId: string): void {
-  void activeController?.snoozeIfFinished(sessionId);
-}
-
 /** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
 export function registerProjectPanel(context: vscode.ExtensionContext): void {
   const controller = new ProjectPanelController(context);
@@ -1867,6 +1857,11 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   /* At the top of the AGI panel (Settings › Overview): the card hugs what it shows, its scrolling part capped, the list under it. */
   .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
   .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
+  /* Dragged to a height (data-fch), the card keeps it for every session and its history fills what is left, scrolling. */
+  html[data-fch] .front-pin.top .card.front { height: var(--fc-h); max-height: max(220px, calc(100vh - 80px)); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }
+  .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+  .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
+  .fc-grip:hover::before { background: var(--r-gold-line); }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
@@ -2296,6 +2291,8 @@ ${MADE_CSS}
   .act.fav::before { content: '☆'; font-size: 13px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
   .top > .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top > .fav { display: grid; }
   .rt .fav:not(.on) { visibility: hidden; } .card:is(:hover, :focus-within) .rt .fav { visibility: visible; }
+  /* Sent to the background: ☁ in the star's slot, always in view, as a ★ is (owner, 2026-12-14). */
+  .bgm { font-family: var(--vscode-font-family); font-size: 13px; line-height: 1; color: var(--r-caption); cursor: default; }
   /* A starred card in the one list (or Favorites) drags among the starred: its grip shows on hover, and a line marks where it lands. */
   .card[data-reorder] { position: relative; } .card[data-reorder] .grip { position: absolute; left: 0; top: 9px; width: 9px; font-size: 10px; line-height: 12px; letter-spacing: -2px; color: var(--r-faint); cursor: grab; opacity: 0; text-align: center; }
   .card[data-reorder]:hover .grip { opacity: 1; }
@@ -2760,6 +2757,32 @@ ${MADE_SCRIPT}
       { transform: 'translateX(' + (dir * 24) + 'px)', opacity: 0.5 }, { transform: 'none', opacity: 1 },
     ], { duration: 150, easing: 'ease-out' });
   }
+  // The card's height at the top of the AGI panel, set by its grip and kept for this window's
+  // panel; none until you drag it, and a double-click goes back to fitting what it shows.
+  const FC_MIN = 220, FC_MAX = 900;
+  function applyFrontHeight() {
+    const h = (vscode.getState() || {}).fcH, root = document.documentElement;
+    if (h) { root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; } else { root.style.removeProperty('--fc-h'); delete root.dataset.fch; }
+  }
+  applyFrontHeight();
+  main.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    const grip = e.target.closest && e.target.closest('.fc-grip'); if (!grip) return;
+    const card = grip.parentElement.querySelector('.card.front'); if (!card) return;
+    e.preventDefault();
+    const y0 = e.clientY, h0 = card.getBoundingClientRect().height, root = document.documentElement;
+    let h = h0, moved = false;
+    grip.setPointerCapture(e.pointerId);
+    // A few pixels of jitter in a click is not a drag; the card never grows past the panel's height.
+    const move = (ev) => { if (!moved && Math.abs(ev.clientY - y0) < 3) return; moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, innerHeight - 80, h0 + ev.clientY - y0))); root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; };
+    // A click without a drag sets nothing; a cancelled drag keeps where it got to.
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) vscode.setState(Object.assign({}, vscode.getState() || {}, { fcH: h })); };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  main.addEventListener('dblclick', (e) => {
+    if (!(e.target.closest && e.target.closest('.fc-grip'))) return;
+    const st = Object.assign({}, vscode.getState() || {}); delete st.fcH; vscode.setState(st); applyFrontHeight();
+  });
   function activityBox() { return main.querySelector('.front-pin .fc-scroll'); }
   // The timeline is newest first: every row keeps two lines and opens whole on a click, a second
   // click folds it (owner, 2026-12-12 1:03 AM: long posts show "only when I click on them"); rows
@@ -4192,10 +4215,14 @@ ${MADE_SCRIPT}
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault(); e.stopPropagation();
-      // Open already: back to the box with its words selected; nothing is sent again.
-      find();
+      // Open already: ⌘K closes it, as Esc does.
+      if (!kscrim.hidden) kclose(); else find();
     }
   }, true);
+  // Focus left the panel. The host closes ⌘K when it went to a terminal or a tab in this
+  // window, and leaves it open when the whole app lost focus (switching to another app).
+  window.addEventListener('blur', () => { if (!kscrim.hidden) vscode.postMessage({ type: 'paletteBlur' }); });
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'paletteClose' && !document.hasFocus()) kclose(); });
   kq.addEventListener('input', () => { kpicked = null; kfilter(); klist.scrollTop = 0; });
   kq.addEventListener('keydown', (e) => {
     // ⌘/Ctrl keys go on to the webview host, which runs copy, paste and cut for the page.

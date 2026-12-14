@@ -62,6 +62,7 @@ const CARD_PART_ROWS: Record<(typeof CARD_PARTS)[number], { label: string; sub: 
 /** What Sessions lists. */
 const LIST_PART_ROWS: Record<(typeof LIST_PARTS)[number], { label: string; sub: string }> = {
   favorites: { label: 'Favorites group', sub: 'Sessions you starred (☆ on a card), on top in the order you drag them into; with Groups on, also in their own group' },
+  background: { label: 'Background group', sub: 'Sessions you sent to the background, in their own group' },
   finishedGroups: { label: 'Ready for review and Idle groups', sub: 'Finished sessions with no tab here in groups of their own; off lists them in their place, after what asks' },
 };
 
@@ -293,6 +294,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${row('Group', 'By topic: what each session is about, as agents-cli names it. Off: one list, starred sessions first', picker('list.group', [{ value: 'topic', label: 'By topic' }, { value: 'off', label: 'Off' }], m.list.group, 'Group'))}
   ${row('Order', 'Needs you first: a section with a session that asks moves to the top', picker('list.sections', [{ value: 'needs', label: 'Needs you first' }, { value: 'order', label: 'Your order' }], m.list.sections, 'Order'))}
   ${listToggle('favorites')}
+  ${listToggle('background')}
   ${listToggle('finishedGroups')}
   ${row('Ended sessions', 'The most recent ones, as the last section; ⌘K finds every one', picker('list.ended', [{ value: 'off', label: 'Off' }, { value: '10', label: 'Last 10' }, { value: '25', label: 'Last 25' }, { value: 'all', label: 'All' }], m.list.ended, 'Ended sessions'))}
   <div class="srow"><span><b>Section order</b><small>${m.list.ordered ? 'Your order, from ↑ ↓ on a section\'s header' : 'Move a section with ↑ ↓ on its header'}</small></span>${m.list.ordered ? '<button class="rbtn" data-reset-order>Reset</button>' : ''}</div>

@@ -4,12 +4,42 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.514] - Unreleased
+## [0.9.518] - Unreleased
 
 - A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
   the same: the page moves right of the agent so you can read it and type to the agent side by side.
   It stays there, flips with ⌥↑ ⌥↓ included, until you hide it; the next ⌘; floats it again. The
   setting under Settings > A page from an agent opens does not change.
+
+## [0.9.517] - Unreleased
+
+- A session you send to the background stays in the list after it is parked, with its ☁. Before,
+  one that had finished its turn and started outside this window's folders dropped into the
+  hidden Ended group, and ⌘K showed it greyed out like an ended session.
+
+## [0.9.516] - Unreleased
+
+- ⌘K closes when you press ⌘K again, and when you click a terminal or an editor tab in the
+  same window. Before, ⌘K only went back to the search box, and the palette stayed open over
+  the panel after you clicked away. Switching to another app still leaves it open.
+
+## [0.9.515] - Unreleased
+
+- A session you send to the background is a normal card with ☁ where the star sits, on the
+  card and in ⌘K. Its dot shows what it is really doing: working while the background run is
+  alive, asking when it is waiting on you, and no longer "Running" once the run has ended. ⌘K no
+  longer says "Running in the background" for a run that has stopped, and a background agent
+  that is gone resumes on Enter. Click the card to bring it back in a tab; the ☁ goes away.
+- New setting, Settings > Session list > Background group (off by default): the sessions you
+  sent to the background in their own group under Favorites, headed "Sent to background".
+- ⌘B shows one notification, "Sent to background". A finished session sent to the background
+  stays on the list instead of being snoozed.
+
+## [0.9.514] - Unreleased
+
+- The card at the top of the AGI panel can be resized again: drag the grip under it. Its history
+  of updates shrinks or grows to fill the height you set, which stays for every session in that
+  window; double-click the grip to fit the card to what it shows again.
 
 ## [0.9.513] - Unreleased
 
@@ -3474,7 +3504,6 @@ palette commands, settings panel, and session preview render as in 0.9.370.
   `apps/factory/src/vscode/remoteSessions.vscode.ts`,
   `apps/factory/src/vscode/settings.vscode.ts`,
   `apps/factory/src/monitor/snapshotDetector.ts`.
-
 
 - **Resume / restore always routes through `agents run --resume`.** Removed the
   per-harness raw binary fallback (`claude -r`, `codex resume`, `cursor-agent
