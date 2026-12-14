@@ -881,7 +881,9 @@
         "agents.pagePanel.list",
         "agents.overview.show",
         "workbench.action.closeSidebar",
-        "workbench.action.closeAuxiliaryBar"
+        "workbench.action.closeAuxiliaryBar",
+        "workbench.action.toggleSidebarVisibility",
+        "workbench.action.toggleAuxiliaryBar"
       ]
     },
     "customEditors": [
@@ -1018,7 +1020,7 @@
         "command": "agents.overview.show",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "!editorTextFocus"
+        "when": "!editorTextFocus && !agents.overviewTop"
       },
       {
         "command": "workbench.action.closeSidebar",
@@ -1033,16 +1035,16 @@
         "when": "!editorTextFocus && !agents.overviewTop && auxiliaryBarVisible && activeAuxiliary == 'workbench.view.extension.agentsPanel'"
       },
       {
-        "command": "workbench.action.closeSidebar",
+        "command": "workbench.action.toggleSidebarVisibility",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "!editorTextFocus && agents.overviewTop && sideBarVisible && activeViewlet == 'workbench.view.extension.agentsProject'"
+        "when": "!editorTextFocus && agents.overviewTop && config.workbench.sideBar.location == 'right'"
       },
       {
-        "command": "workbench.action.closeAuxiliaryBar",
+        "command": "workbench.action.toggleAuxiliaryBar",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "!editorTextFocus && agents.overviewTop && auxiliaryBarVisible && activeAuxiliary == 'workbench.view.extension.agentsProject'"
+        "when": "!editorTextFocus && agents.overviewTop && config.workbench.sideBar.location != 'right'"
       },
       {
         "command": "agents.pagePanel.hide",
