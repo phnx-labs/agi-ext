@@ -251,3 +251,14 @@ test('a PR\'s title finds the session and shows on its second line, marked; the 
   expect(shown()).toEqual(['Editable things', 'Skills tab']);
   key('Escape');
 });
+
+// Review of #312: with nothing here, only a direct match opens another window's rows on its own;
+// a typo-only one stays behind Show, so a near miss never reads as an answer.
+test('with no match here, another window\'s typo-only match stays behind Show', () => {
+  deliver({ type: 'palette', html: HTML, waiting: false });
+  type('pricng');
+  expect(shown()).toEqual([]);
+  expect($('.kother').tagName).toBe('BUTTON');
+  expect($('.kother').textContent).toBe('1 match in other windowsShow ↓');
+  key('Escape');
+});

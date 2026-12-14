@@ -2444,8 +2444,9 @@ export function paletteWords(query: string): string[] {
 
 /** How well a row matches what was typed; lower is better, null for no match. An exact
  *  session id (0); one of its PR or ticket numbers in any form (`paletteWords`) or a title
- *  that starts with it (1); a title holding every word (2); a page or image it made holding
- *  every word (3); a PR or ticket, by number or title (4); every word anywhere on the row,
+ *  that starts with it (1); a title holding every word (2); the titles of the pages and the
+ *  names of the images it made holding every word between them (3); its PRs and tickets, by
+ *  number or title (4); every word anywhere on the row,
  *  its agent, model, topic, project and state included, so "codex mac" finds a Codex session
  *  about the Mac (5); what was said in it (`paletteSaid`, 6); and last a word one or two typos
  *  away, "prject" for "project" (7; owner video, 2026-11-04 5:57 PM). Owner, 2026-12-12:

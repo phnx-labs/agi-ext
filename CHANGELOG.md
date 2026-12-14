@@ -25,7 +25,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   something; it leads the ended sessions instead. Among equal matches, a live session comes before
   an ended one.
 - When nothing in this window matches, ⌘K lists the matches from other windows straight away
-  instead of hiding them behind "Show".
+  instead of hiding them behind "Show". A match by a typo alone still waits behind "Show".
 
 ## [0.9.510] - Unreleased
 

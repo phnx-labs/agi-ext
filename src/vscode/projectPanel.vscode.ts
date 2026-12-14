@@ -4046,7 +4046,9 @@ ${MADE_SCRIPT}
     const hits = ranked.filter((x) => x.t !== null && !x.other).sort((a, b) => a.t - b.t || a.i - b.i);
     const typed = !!kq.value.trim();
     const away = typed ? ranked.filter((x) => x.t !== null && x.other).sort((a, b) => a.t - b.t || a.i - b.i) : [];
-    const awayOpen = kother || (typed && !hits.length);
+    // Opened on its own only for a direct match: a typo-only one stays behind Show, as it is no answer.
+    const awayAuto = typed && !hits.length && away.some((x) => x.t < ${PALETTE_FUZZY});
+    const awayOpen = kother || awayAuto;
     const shownSet = new Set([...hits.slice(0, 60), ...(awayOpen ? away.slice(0, 60) : [])].map((x) => x.r));
     for (const x of ranked) { x.r.hidden = !shownSet.has(x.r); x.r.style.order = String(x.other ? 91 + (x.t ?? 0) : x.t ?? 0); khighlight(x.r, x.r.hidden ? null : x.t, kq.value); }
     for (const el of klist.querySelectorAll('.kempty:not(.kwait), .kmore, .ksep, .kother')) el.remove();
@@ -4056,12 +4058,12 @@ ${MADE_SCRIPT}
     if (!hits.length && !away.length && !klist.dataset.waiting) { const d = document.createElement('div'); d.className = 'kempty'; d.textContent = typed ? 'Nothing matches “' + kq.value.trim() + '”' : 'No sessions in this window yet'; klist.append(d); }
     if (hits.length > 60) { const d = document.createElement('div'); d.className = 'kempty kmore'; d.style.order = '89'; d.textContent = (hits.length - 60) + ' more · type to narrow'; klist.append(d); }
     if (away.length) {
-      // With nothing here the line only heads them; there is nothing to hide them behind.
-      const b = document.createElement(hits.length ? 'button' : 'div'); b.className = 'kother'; b.style.order = '90';
+      // Opened on its own, the line only heads them; there is nothing to hide them behind.
+      const b = document.createElement(awayAuto ? 'div' : 'button'); b.className = 'kother'; b.style.order = '90';
       const n = document.createElement('span'); const strong = document.createElement('b');
       strong.textContent = away.length + (away.length === 1 ? ' match' : ' matches'); n.append(strong, ' in other windows');
       b.append(n);
-      if (hits.length) { b.setAttribute('aria-expanded', String(kother)); const act = document.createElement('span'); act.textContent = kother ? 'Hide ↑' : 'Show ↓'; b.append(act); }
+      if (!awayAuto) { b.setAttribute('aria-expanded', String(kother)); const act = document.createElement('span'); act.textContent = kother ? 'Hide ↑' : 'Show ↓'; b.append(act); }
       klist.append(b);
     }
     for (const strip of klist.querySelectorAll('.krow:not([hidden]) .ksub')) kfade(strip);
