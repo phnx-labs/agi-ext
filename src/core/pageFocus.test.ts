@@ -30,16 +30,21 @@ test('hiding closes the bar that holds the panel; restoring reopens it and gives
   expect(showCommands('primary')).toEqual(['workbench.action.toggleSidebarVisibility', 'workbench.action.focusActiveEditorGroup'])
 })
 
-test('⌘D shows and hides the Overview, or the AGI panel when the Overview is pinned there; ⌘; is the page beside the agent (owner, 2026-12-11 10:12 PM)', () => {
+test('⌘D shows and hides the Overview on the right; with the Overview at the top of the AGI panel it shows and hides whatever panel is on the right, never the AGI panel (owner, 2026-12-14 2:25 AM: "when I do command d it should still hide the side panel on the right"); ⌘; is the page beside the agent', () => {
   const cmdD = bindings.filter((k) => k.mac === 'cmd+d')
   // A later binding wins when two match, so "show" comes first and each bar's close after it.
-  expect(cmdD.map((k) => k.command)).toEqual(['agents.overview.show', 'workbench.action.closeSidebar', 'workbench.action.closeAuxiliaryBar', 'workbench.action.closeSidebar', 'workbench.action.closeAuxiliaryBar'])
+  expect(cmdD.map((k) => k.command)).toEqual(['agents.overview.show', 'workbench.action.closeSidebar', 'workbench.action.closeAuxiliaryBar', 'workbench.action.toggleSidebarVisibility', 'workbench.action.toggleAuxiliaryBar'])
   // A text editor keeps ⌘D as "add the next match".
   for (const k of cmdD) expect(k.when).toStartWith('!editorTextFocus')
-  const closes = cmdD.slice(1)
-  expect(closes.slice(0, 2).every((k) => k.when!.includes('!agents.overviewTop') && k.when!.endsWith("== 'workbench.view.extension.agentsPanel'"))).toBe(true)
-  expect(closes.slice(2).every((k) => k.when!.includes(' agents.overviewTop') && k.when!.endsWith("== 'workbench.view.extension.agentsProject'"))).toBe(true)
-  expect(closes.map((k) => k.when!.match(/(sideBarVisible && activeViewlet|auxiliaryBarVisible && activeAuxiliary)/)![1])).toEqual(['sideBarVisible && activeViewlet', 'auxiliaryBarVisible && activeAuxiliary', 'sideBarVisible && activeViewlet', 'auxiliaryBarVisible && activeAuxiliary'])
+  expect(cmdD[0]!.when).toBe('!editorTextFocus && !agents.overviewTop')
+  const closes = cmdD.slice(1, 3)
+  expect(closes.every((k) => k.when!.includes('!agents.overviewTop') && k.when!.endsWith("== 'workbench.view.extension.agentsPanel'"))).toBe(true)
+  expect(closes.map((k) => k.when!.match(/(sideBarVisible && activeViewlet|auxiliaryBarVisible && activeAuxiliary)/)![1])).toEqual(['sideBarVisible && activeViewlet', 'auxiliaryBarVisible && activeAuxiliary'])
+  // At the top: the bar on the window's right is the side bar when it sits right, else the secondary bar.
+  expect(cmdD.slice(3).map((k) => k.when)).toEqual([
+    "!editorTextFocus && agents.overviewTop && config.workbench.sideBar.location == 'right'",
+    "!editorTextFocus && agents.overviewTop && config.workbench.sideBar.location != 'right'",
+  ])
   expect(overviewContainer(false)).toBe('workbench.view.extension.agentsPanel')
   expect(overviewContainer(true)).toBe('workbench.view.extension.agentsProject')
   // The page moved off ⌘D to ⌘;, in an agent tab and on the page; ⌘L stays the page's address bar.
