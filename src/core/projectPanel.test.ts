@@ -299,7 +299,7 @@ test('a session lives where its tab is: this window, another window by its works
 
 // Owner, 2026-12-10: "they're both in the same repo, they're just in background". One sent to the
 // background from this project stays in its group, after the tabs, marked ☁; one from elsewhere keeps Background.
-test('an agent sent to the background keeps its project group with a ☁ before its title', () => {
+test('an agent sent to the background keeps its project group with a ☁ in its star slot', () => {
   const bg = row({ sessionId: 'bg', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/agents/.agents/worktrees/fix', lastActivityMs: NOW })
   const far = row({ sessionId: 'far', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/rush', lastActivityMs: NOW })
   // A folder of the same name inside another project is not this window's.
@@ -316,20 +316,32 @@ test('an agent sent to the background keeps its project group with a ☁ before 
   // Its click joins the agent (the page script sends focus for data-rejoin), as a gone tab's does.
   expect(here).toMatch(/data-session="bg"[^>]*data-rejoin="1"/)
   expect(here).not.toMatch(/data-session="tab"[^>]*data-rejoin/)
-  expect(html).toContain('aria-label="In the background"')
-  expect(card(far)).not.toContain('aria-label="In the background"')
+  expect(here).toMatch(/data-session="bg"[\s\S]*?<span class="rt"><span class="bgm" title="In the background"/)
+  // Owner, 2026-12-14: every session in the background carries the ☁, wherever it is listed.
+  expect(card(far)).toContain('aria-label="In the background"')
 })
 
 // Owner, 2026-12-11: "it sent one thing to the background but it disappeared from here". A finished agent
-// sent to the background is parked: no process, but its card stays in its project with ☁, and a snooze still says so.
+// sent to the background is parked: no process, but its card stays in its project with ☁.
 test('a parked agent keeps its card in its project after its process is gone', () => {
   const parked = row({ sessionId: 'parked', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/agents', lastActivityMs: NOW - 60_000 })
   const elsewhere = row({ sessionId: 'elsewhere', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/rush', lastActivityMs: NOW - 60_000 })
   const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
   expect(sessionPlace(parked, here_)).toMatchObject({ kind: 'background', key: 'here' })
-  expect(sessionPlace(elsewhere, here_)).toMatchObject({ kind: 'ended' })
+  // Owner, 2026-12-14: one parked from another folder still shows, under Background, not in the hidden Ended.
+  expect(sessionPlace(elsewhere, here_)).toMatchObject({ kind: 'background', key: 'background' })
+  expect(bothPanels([elsewhere], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toContain('data-session="elsewhere"')
   expect(bothPanels([parked], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toMatch(/data-session="parked"[^>]*data-rejoin="1"/)
   const snoozed = bothPanels([parked], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { parked: NOW - 60_000 } }) })
+  expect(snoozed).toContain('1 snoozed')
+})
+
+test('a background run that ended is listed, and snoozing it leaves the snoozed line', () => {
+  const ran = row({ sessionId: 'ran', host: 'this-mac', presence: 'background', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/rush', lastActivityMs: NOW - 60_000 })
+  const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
+  expect(bothPanels([ran], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toContain('data-session="ran"')
+  const snoozed = bothPanels([ran], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { ran: NOW - 60_000 } }) })
+  expect(snoozed).not.toContain('data-session="ran"')
   expect(snoozed).toContain('1 snoozed')
 })
 

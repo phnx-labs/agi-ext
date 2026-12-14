@@ -225,9 +225,8 @@ async function detachAgentToBackground(): Promise<void> {
     return;
   }
   target?.dispose();
-  // Its card says where it went (☁ in its group, or the snoozed line); a click on the card brings it back.
-  const { snoozeIfFinished } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
-  snoozeIfFinished(id);
+  // Its card stays where it was, marked ☁; a click on it brings it back (owner, 2026-12-14).
+  void vscode.window.showInformationMessage('Sent to background');
 }
 
 // Bring a backgrounded/parked agent to the foreground: pick from the CLI's

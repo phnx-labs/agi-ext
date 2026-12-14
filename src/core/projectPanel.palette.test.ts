@@ -214,7 +214,7 @@ test('a machine never carries a dot, alive or ended', () => {
   // (owner, 2026-11-05 3:24 AM), and Enter opens it in place, naming the machine.
   expect(rowOf('live-ask')).toContain('<span class="kapp far" title="Background" role="img" aria-label="Background">')
   expect(rowOf('live-ask')).not.toContain('>Background<')
-  expect(rowOf('live-ask')).toContain('Running in the background on s0 with no tab here')
+  expect(rowOf('live-ask')).toContain('In the background on s0 with no tab here')
   expect(html).not.toContain('class="run"')
 })
 
