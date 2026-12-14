@@ -218,6 +218,9 @@ export interface CardSettings {
   activityBar: boolean;
   /** Starred sessions repeated in a Favorites group on top of the list (owner video, 2026-10-19 1:42 AM). */
   favorites: boolean;
+  /** Sessions you sent to the background repeated in a Background group under Favorites; off by
+   *  default, their cards stay in place marked ☁ (owner, 2026-12-14). */
+  background: boolean;
   /** Ready for review and Idle sessions with no tab here in groups of their own; off lists
    *  them in their place, after what asks and before what works (owner video, 2026-10-22 6:42 AM). */
   finishedGroups: boolean;
@@ -227,12 +230,12 @@ export interface CardSettings {
 export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'hoverPreview', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity', 'activityBar'] as const;
 
 /** What Sessions lists, as Settings > Session list toggles it. */
-export const LIST_PARTS = ['favorites', 'finishedGroups'] as const;
+export const LIST_PARTS = ['favorites', 'background', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
   asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips', history: 'posts', overview: 'right',
   description: true, chips: true, previews: true, hoverPreview: false, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
-  command: false, activity: true, activityBar: false, favorites: true, finishedGroups: false,
+  command: false, activity: true, activityBar: false, favorites: true, background: false, finishedGroups: false,
 };
 
 /** The stored card settings with any value this version does not know read as its default. */
@@ -250,7 +253,7 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     overview: v?.overview === 'top' ? 'top' : d.overview,
     description: part('description'), chips: part('chips'), previews: part('previews'), hoverPreview: part('hoverPreview'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
     command: part('command'), activity: part('activity'), activityBar: part('activityBar'),
-    favorites: part('favorites'), finishedGroups: part('finishedGroups'),
+    favorites: part('favorites'), background: part('background'), finishedGroups: part('finishedGroups'),
   };
 }
 

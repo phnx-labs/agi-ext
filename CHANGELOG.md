@@ -6,6 +6,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.512] - Unreleased
 
+- A session you send to the background is a normal card with ☁ where the star sits, on the
+  card and in ⌘K. Its dot shows what it is really doing: working while the background run is
+  alive, asking when it is waiting on you, and no longer "Running" once the run has ended. ⌘K no
+  longer says "Running in the background" for a run that has stopped, and a background agent
+  that is gone resumes on Enter. Click the card to bring it back in a tab; the ☁ goes away.
+- New setting, Settings > Session list > Background group (off by default): the sessions you
+  sent to the background in their own group under Favorites.
+- ⌘B shows one notification, "Sent to background". A finished session sent to the background
+  stays on the list instead of being snoozed.
+
 - ⌘D always shows and hides the panel on the right of the window. With Settings > Overview set to
   "At the top of the AGI panel" it used to hide the AGI panel instead; now it toggles whichever
   panel sits on the right.

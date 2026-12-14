@@ -1215,11 +1215,6 @@ class ProjectPanelController {
     await this.savePrefs({ ...prefs, folded });
   }
 
-  async snoozeIfFinished(sessionId: string): Promise<void> {
-    const row = this.presented().find((r) => r.sessionId === sessionId);
-    if (row && ['idle', 'review'].includes(sessionStateOf(row))) await this.hide([{ sessionId, host: row.host }], true);
-  }
-
   /** Hide a session until it moves again, or bring it back. */
   async hide(targets: SessionTarget[], on: boolean): Promise<void> {
     const prefs = this.prefs();
@@ -1597,13 +1592,6 @@ export function notifyProjectPanelSessionUpdate(): void {
   const controller = activeController;
   if (!controller) return;
   void controller.redrawSessions();
-}
-
-/** ⌘B sent this session to the background. One that has finished is snoozed at once: its card
- *  folds into the snoozed line until it does something new. One still working keeps its card.
- *  @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
-export function snoozeIfFinished(sessionId: string): void {
-  void activeController?.snoozeIfFinished(sessionId);
 }
 
 /** @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
@@ -2296,6 +2284,8 @@ ${MADE_CSS}
   .act.fav::before { content: '☆'; font-size: 13px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
   .top > .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top > .fav { display: grid; }
   .rt .fav:not(.on) { visibility: hidden; } .card:is(:hover, :focus-within) .rt .fav { visibility: visible; }
+  /* Sent to the background: ☁ in the star's slot, always in view, as a ★ is (owner, 2026-12-14). */
+  .bgm { font-family: var(--vscode-font-family); font-size: 13px; line-height: 1; color: var(--r-caption); cursor: default; }
   /* A starred card in the one list (or Favorites) drags among the starred: its grip shows on hover, and a line marks where it lands. */
   .card[data-reorder] { position: relative; } .card[data-reorder] .grip { position: absolute; left: 0; top: 9px; width: 9px; font-size: 10px; line-height: 12px; letter-spacing: -2px; color: var(--r-faint); cursor: grab; opacity: 0; text-align: center; }
   .card[data-reorder]:hover .grip { opacity: 1; }

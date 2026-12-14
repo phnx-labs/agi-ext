@@ -243,7 +243,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `resumeSessionTab` says where it runs and starts nothing (`runningUnshown`), since `agents run
   --resume` would start a second agent on it (owner video, 2026-10-19). The two exceptions
   (`rejoinable`): an agent you sent to the background (⌘B, `presence` background; its
-  card stays in its project's group marked ☁, `data-rejoin`) and a tab agents-cli reports gone
+  card stays in its project's group marked ☁ in the star's slot, `sentToBackground`, `data-rejoin`) and a tab agents-cli reports gone
   (`observerTerminals[].connection.state === 'dropped'` on this machine's entry). Its card's
   click, ▶, ⌘K's Enter and (for gone tabs) a section's Reopen all open a tab
   running `agents ps focus <id>` (`rejoinSpawnRequest`, `src/core/spawn.ts`), which joins that
@@ -324,7 +324,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   from the overview its tab stays in front, and from the list it selects that session
   without changing the tab in front (owner video, 2026-11-07 0:04). The project Lead's
   `draft` on an ask is one more such button, ★ on the question's line, and ▾ > Edit the draft
-  opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's.
+  opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's. One exception: ⌘B's
+  plain "Sent to background" (owner, 2026-12-14).
 - Project attribution is the CLI's own `confirmedProject` (`projectSessions`,
   `src/core/projectPanel.ts`); the extension never guesses a project from a cwd. One stopgap
   until agents-cli aliases ship: a row whose checkout is one of the project's own repository
@@ -575,7 +576,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   a red card leading its own group, by urgency, then wait; then finished turns, then what
   works, then what ended (`TIER`; Name and this window's group under Tab order keep their
   own order after the asks). The list opens with Favorites (when any are
-  starred), then the groups; Settings > Ready for review and Idle groups (off) brings back
+  starred), then Background when Settings > Background group asks for it (off by default; owner,
+  2026-12-14), then the groups; Settings > Ready for review and Idle groups (off) brings back
   those two groups for sessions with no tab here (owner video, 2026-10-22 6:42 AM). Every
   section moves with ↑ ↓ on its header's hover (`moveSection`, `arrangeSections`: a placed
   section takes its slots in the chosen order, a new one keeps its own; Settings resets it).

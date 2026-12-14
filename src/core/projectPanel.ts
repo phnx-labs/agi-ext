@@ -394,6 +394,15 @@ function backgroundKind(s: Pick<SessionLike, 'context' | 'presence'>): string | 
   return null;
 }
 
+/** You sent it to the background and have not brought it back: its agent runs headless
+ *  (`presence` background) or waits with no process (parked), and no tab here shows it. */
+export function sentToBackground(s: Pick<SessionLike, 'presence' | 'tabHere'>): boolean {
+  return (s.presence === 'background' || s.presence === 'parked') && !s.tabHere;
+}
+
+/** Its mark in the star's slot, on a card and a ⌘K row alike; a favorite's ★ takes the slot. */
+const BACKGROUND_MARK = '<span class="bgm" title="In the background" aria-label="In the background">☁\uFE0E</span>';
+
 /** One row per session id: a live row wins over its ended or previous twin. */
 export function preferLive<T extends { sessionId: string; phase?: string; liveStatus?: string; state?: string }>(rows: T[]): T[] {
   const ended = (r: T) => r.state === 'inactive' || r.phase === 'done' || r.liveStatus === 'closed';
@@ -624,6 +633,8 @@ type EndedShown = 'off' | '10' | '25' | 'all';
 const ENDED_SHOWN: readonly EndedShown[] = ['off', '10', '25', 'all'];
 /** The Idle group's key (Settings > Ready for review and Idle groups), folded by default. */
 const IDLE_GROUP = 'idle';
+/** The Background group's key; `background` is the place group of headless, team and cloud runs. */
+const BACKGROUND_GROUP = 'sent-to-background';
 
 export const DEFAULT_SESSION_PREFS: SessionListPrefs = { sort: 'tab', showLeftover: true, ended: 'off', showOpen: true, folded: [ENDED_GROUP, IDLE_GROUP], hidden: {}, todayOnly: false, view: 'default', group: 'topic', order: [], sections: 'needs', v: 6 };
 
@@ -1378,8 +1389,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     : `No tab here${conn.sinceMs ? `: it closed ${ageWords(conn.sinceMs, now)} ago` : ''}. The agent is still running on ${place.device}; click to reopen its tab.`;
   const connMark = !conn ? '' : conn.state === 'reconnecting' ? glyph('reconnecting', 'ic cn spin') : glyph('noTab', 'ic cn');
   const host = cards.machine ? `<span class="hst${conn ? ` conn-${conn.state}` : ''}" title="${escapeHtml(connTip)}">${repoTag}${connMark}${escapeHtml(shortDevice(place.device))}</span>` : '';
-  const fork = (s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '')
-    + (place.kind === 'background' && place.key === 'here' ? `<span class="fork" title="In the background: no tab. Click to bring it back." aria-label="In the background">${glyph('cloud')}</span>` : '');
+  const fork = s.forkOf ? `<span class="fork" title="${escapeHtml(`Forked from ${s.forkOf.slice(0, 8)}`)}" aria-label="Fork">${glyph('fork')}</span>` : '';
   // Copy: what another agent needs to pick this session up (`sessionBrief`). It shows on hover, just before the slots.
   const copy = `<button class="act cpy" data-copy="${escapeHtml(sessionBrief(s, place.device, opts.here.device, made))}" title="Copy ${COPY_WHAT}" aria-label="Copy a handoff for another agent">${glyph('copy')}</button>`;
   // Every card stars with one ☆ in the star's slot: shown on hover, and kept in view as a gold ★ once
@@ -1387,7 +1397,8 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   // session stars nothing unless it already is one (owner, 2026-11-06).
   const favWords = opts.favorite ? 'Remove from Favorites' : 'Add to Favorites';
   const logo = harnessLogo(s.agentType);
-  const fav = state !== 'ended' || opts.favorite ? `<button class="act fav${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}"></button>` : '';
+  const fav = !opts.favorite && sentToBackground(s) ? BACKGROUND_MARK
+    : state !== 'ended' || opts.favorite ? `<button class="act fav${opts.favorite ? ' on' : ''}" data-favlogo="${escapeHtml(s.sessionId)}" aria-pressed="${!!opts.favorite}" title="${favWords}" aria-label="${favWords}"></button>` : '';
   // A click on a title it can rename edits it in place, on every card (owner video, 2026-11-24
   // 5:00 PM and 5:56 PM: "click on the title and be able to edit the title"); the pinned card's
   // other titles still copy the session, as its ⧉ does. The page keeps what is typed while
@@ -1487,7 +1498,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
   const cls = `card st-${opts.blocked ? 'blocked' : metAsk ? 'met' : state}${short ? ' short' : ''}${urgency}${opts.compact ? ' compact' : ''}${opts.selected ? ' sel' : ''}${opts.front ? ' front' : ''}${cards.hoverPreview ? ' zoom' : ''}${waited >= 0 && waited < FRESH_MS ? ' fresh' : ''}`;
   // What the Sessions tab's peek counts, from the row alone; a field the row lacks is left out.
   const peek = board ? ` data-peek="${escapeHtml(JSON.stringify(peekFacts(s, said, cards.machine ? place.device : '')))}"` : '';
-  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''}${place.kind === 'background' && place.key === 'here' ? ' data-rejoin="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag || opts.reorder ? ' draggable="true"' : ''}${opts.reorder ? ' data-reorder="1"' : ''}`;
+  const attrs = `title="${escapeHtml(tip)}${waited >= 0 ? ` · waiting ${waitFor(waited)}` : ''}"${peek} tabindex="0" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-busy="${busy ? 1 : 0}" data-tab="${hasTab ? 1 : 0}"${gone ? ' data-gone="1"' : ''}${sentToBackground(s) ? ' data-rejoin="1"' : ''} data-here="${place.kind === 'here' && state !== 'ended' ? 1 : 0}" data-title="${escapeHtml(title)}"${opts.drag || opts.reorder ? ' draggable="true"' : ''}${opts.reorder ? ' data-reorder="1"' : ''}`;
   // data-key pairs the card with its node across a redraw; data-h skips one whose markup is unchanged.
   return `<div class="${cls}" ${attrs} data-key="${escapeHtml(`${s.sessionId}@${s.host}`)}" data-h="${fieldsHash(cls + attrs + body)}">${body}</div>`;
 }
@@ -1733,6 +1744,10 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // and with Groups on still in their own group as well (owner video, 2026-10-19 1:42 AM).
   const favRank = new Map([...(opts.favorites ?? [])].map((id, i) => [id, i]));
   const favItems = cards.favorites ? all.filter((x) => favRank.has(x.row.sessionId)).sort((a, b) => favRank.get(a.row.sessionId)! - favRank.get(b.row.sessionId)!) : [];
+  // Settings › Background group: what you sent to the background, under Favorites; with Groups on
+  // also in their own group, as Favorites are. Off, they stay where they are, marked ☁ (owner, 2026-12-14).
+  const bgItems = cards.background ? all.filter((x) => sentToBackground(x.row)) : [];
+  const bgGroup = (items: typeof bgItems, copy: boolean): Group => ({ key: BACKGROUND_GROUP, name: 'Background', sub: '', icon: '<span class="bgm">☁\uFE0E</span>', items, copy });
   // Groups off is one list: the starred ones, each once, with no header and no divider, then the
   // rest in the list's sort, ended last (owner, 2026-12-09: "the favorite ones can be at the top,
   // and the other ones can just go there").
@@ -1740,8 +1755,13 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // before the right sidebar had it (owner, 2026-12-11 8:09 PM: "very easy to bring this preview
   // back to the top of the left panel"); it hugs what it shows, its history capped.
   const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${card(front, true)}</div>` : '';
-  if (prefs.group === 'off' && !opts.board) return head + pin + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
+  if (prefs.group === 'off' && !opts.board) {
+    const flatBg = bgItems.filter((x) => !favItems.includes(x));
+    const background = flatBg.length ? section(bgGroup(flatBg, false)) : '';
+    return head + pin + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
+  }
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
+  const bgs: Group[] = bgItems.length ? [bgGroup(bgItems, true)] : [];
   const quietGroups: Group[] = [{ key: 'review', name: BALL_WORD.review, sub: '', icon: ballIcon('review'), items: byBall('review') },
       { key: IDLE_GROUP, name: BALL_WORD.idle, sub: 'finished, no tab here', icon: ballIcon('idle'), items: byBall('idle') }]
       .filter((g) => g.items.length);
@@ -1777,7 +1797,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
     ended.more = ended.items.length - cap;
     ended.items = [...ended.items].sort((a, b) => b.row.lastActivityMs - a.row.lastActivityMs).slice(0, cap);
   }
-  const arranged = arrangeSections([...favs, ...quietGroups, ...byTopic.values(), ...byKey.values()], prefs.order);
+  const arranged = arrangeSections([...favs, ...bgs, ...quietGroups, ...byTopic.values(), ...byKey.values()], prefs.order);
   // Needs you first: Favorites stay on top; every section holding your move goes next, the one
   // whose most pressing ask leads goes first; the others keep the viewer's order.
   const lead = (g: Group) => ordered(g.items).find((x) => ball(x.row) === 'move');
@@ -1791,10 +1811,11 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
 }
 
 /** Groups off: one section with no header, the starred sessions first in their saved order,
- *  then what is live in the list's sort, then the most recent ended ones (Settings caps them). */
+ *  then what is live in the list's sort, then the most recent ended ones (Settings caps them).
+ *  The Background group, when Settings shows it, is the one header, between the starred and the rest. */
 function flatList(starred: { row: SessionLike; place: SessionPlace }[], rest: { row: SessionLike; place: SessionPlace }[], o: {
   prefs: SessionListPrefs; ordered: (items: { row: SessionLike; place: SessionPlace }[]) => { row: SessionLike; place: SessionPlace }[];
-  card: (x: { row: SessionLike; place: SessionPlace }) => string; searchKey?: string;
+  card: (x: { row: SessionLike; place: SessionPlace }) => string; searchKey?: string; background?: string;
 }): string {
   const live = rest.filter((x) => x.place.kind !== 'ended');
   const ended = rest.filter((x) => x.place.kind === 'ended').sort((a, b) => b.row.lastActivityMs - a.row.lastActivityMs);
@@ -1804,8 +1825,10 @@ function flatList(starred: { row: SessionLike; place: SessionPlace }[], rest: { 
   const more = ended.length - kept.length;
   const emptyRow = empties.length ? `<div class="emptyrow">${empties.length} empty session${empties.length === 1 ? '' : 's'} hidden (Untitled, no messages) · <button class="lnk" data-show-empty>Show</button></div><div class="empties" hidden>${empties.map((x) => o.card(x)).join('')}</div>` : '';
   const moreRow = more ? `<div class="emptyrow">${more} older ended session${more === 1 ? '' : 's'} not shown · ${escapeHtml(o.searchKey ?? '⌘K')} finds them</div>` : '';
-  const cards = [...starred, ...o.ordered(live), ...kept.filter((x) => !empties.includes(x))].map((x) => o.card(x)).join('');
-  return `<section class="grp flat" data-group="list"><div class="items">${cards}${emptyRow}${moreRow}</div></section>`;
+  const lower = [...o.ordered(live), ...kept.filter((x) => !empties.includes(x))].map((x) => o.card(x)).join('');
+  if (!o.background) return `<section class="grp flat" data-group="list"><div class="items">${starred.map((x) => o.card(x)).join('')}${lower}${emptyRow}${moreRow}</div></section>`;
+  const top = starred.length ? `<section class="grp flat" data-group="list"><div class="items">${starred.map((x) => o.card(x)).join('')}</div></section>` : '';
+  return `${top}${o.background}<section class="grp flat" data-group="list-rest"><div class="items">${lower}${emptyRow}${moreRow}</div></section>`;
 }
 
 /** The Sessions tab's Needs you lane, pinned first: what holds your move by urgency and wait,
@@ -2348,14 +2371,17 @@ function paletteSaid(s: SessionLike): string {
  *  sentence an opened row says, which does name it. */
 function paletteReach(s: SessionLike, place: SessionPlace): { where: string; far: string; reach: 'here' | 'focus' | 'resume' | 'none' } {
   const device = shortDevice(place.device);
-  if (place.kind === 'ended' || place.kind === 'leftover') return { where: '', far: '', reach: s.resumable === false ? 'none' : 'resume' };
+  const resume: 'none' | 'resume' = s.resumable === false ? 'none' : 'resume';
+  if (place.kind === 'ended' || place.kind === 'leftover') return { where: '', far: '', reach: resume };
   if (place.kind === 'here') return { where: '', far: '', reach: 'here' };
   if (place.kind === 'window') return { where: place.name, far: '', reach: 'focus' };
+  // An agent the CLI sees gone resumes as an ended one does; only a live one is answered in place.
+  const unreachable = (where: string, far: string): ReturnType<typeof paletteReach> => (s.pidAlive === false ? { where, far: '', reach: resume } : { where, far, reach: 'none' });
   // Ghostty known only from the row's terminal app, with no terminal agents-cli sees showing it,
   // cannot come forward: the focus path would end in a refused resume ("Could not resume …").
-  if (place.kind === 'ghostty') return (s.observers ?? []).some((o) => /ghostty/i.test(o.viewingIn)) ? { where: 'Ghostty', far: '', reach: 'focus' } : { where: 'Ghostty', far: `Ghostty on ${device}`, reach: 'none' };
-  if (place.kind === 'background') return backgroundKind(s) === 'background' ? { where: 'Background', far: '', reach: 'focus' } : { where: 'Background', far: `the background on ${device}`, reach: 'none' };
-  return { where: 'Terminal', far: `a terminal on ${device}`, reach: 'none' };
+  if (place.kind === 'ghostty') return (s.observers ?? []).some((o) => /ghostty/i.test(o.viewingIn)) ? { where: 'Ghostty', far: '', reach: 'focus' } : unreachable('Ghostty', `Ghostty on ${device}`);
+  if (place.kind === 'background') return backgroundKind(s) === 'background' ? { where: 'Background', far: '', reach: 'focus' } : unreachable('Background', `the background on ${device}`);
+  return unreachable('Terminal', `a terminal on ${device}`);
 }
 
 /** An ask opened in place in ⌘K: the question in full and its choices, each one
@@ -2403,8 +2429,9 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const refs = [...(made?.prs ?? []).map((p) => p.label.match(/#(\d+)/)?.[1] ?? ''), made?.ticket ?? '', s.ticket ?? ''].filter(Boolean).join(' ');
     // The app it runs in is its icon under the agent's logo, its name only on hover (owner,
     // 2026-11-05 3:24 AM: "show it directly under the agent's icon … do not show the name").
-    const app = where ? `<span class="kapp${reach === 'none' ? ' far' : ''}" title="${escapeHtml(place.kind === 'window' ? `${where} window` : where)}" role="img" aria-label="${escapeHtml(where)}">${placeIcon(place, here)}</span>` : '';
-    const star = `<button class="kstar" data-fav="${escapeHtml(s.sessionId)}" aria-pressed="${fav}" title="${fav ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${fav ? 'Remove from Favorites' : 'Add to Favorites'}">${fav ? '★' : '☆'}</button>`;
+    const away = sentToBackground(s);
+    const app = where && !away ? `<span class="kapp${reach === 'none' ? ' far' : ''}" title="${escapeHtml(place.kind === 'window' ? `${where} window` : where)}" role="img" aria-label="${escapeHtml(where)}">${placeIcon(place, here)}</span>` : '';
+    const star = away && !fav ? BACKGROUND_MARK : `<button class="kstar" data-fav="${escapeHtml(s.sessionId)}" aria-pressed="${fav}" title="${fav ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${fav ? 'Remove from Favorites' : 'Add to Favorites'}">${fav ? '★' : '☆'}</button>`;
     // Its state is the cards' dot, the word on hover (owner, 2026-12-09); an ended row is dimmed, "Ended" on its age's hover.
     const verdict = state === 'idle' ? verdictChipOf(state, s.doneVerdict, s.turnVerdict?.goal?.state === 'met' ? s.turnVerdict : null) : null;
     const look = dotLookOf(state, { urgent: ['high', 'urgent'].includes(urgencyOf(s.attention?.state === 'open' ? s.attention : null)), done: verdict?.tone === 'ok' });
@@ -2412,7 +2439,7 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const dot = state === 'ended' ? '' : `<span class="pill st-${look} solo" title="${escapeHtml(stateWords)}" role="img" aria-label="${escapeHtml(stateWords)}"><i></i></span>`;
     // Opened in place by Enter when its agent runs where nothing here can bring it forward.
     const inPlace = reach === 'none' && far && state !== 'ended'
-      ? `<div class="kopen" hidden><p>Running in ${escapeHtml(far)} with no tab here, so ⌘K answers it here and never resumes it.</p>${paletteAsk(s)}</div>` : '';
+      ? `<div class="kopen" hidden><p>In ${escapeHtml(far)} with no tab here, so ⌘K answers it here and never resumes it.</p>${paletteAsk(s)}</div>` : '';
     // Another window's session matches only under the "N matches in other windows" line (`kfilter`).
     const scope = inThisWindow(s, place, folders) ? 'here' : 'other';
     // The same three slots as a card's title row: ☆, the age, the dot at the right edge.
