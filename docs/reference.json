@@ -3,10 +3,10 @@
   "extension": "swarmify.swarm-ext",
   "generatedBy": "bun scripts/gen-docs.ts",
   "counts": {
-    "commands": 145,
+    "commands": 146,
     "settings": 11,
-    "keybindings": 61,
-    "menuItems": 64,
+    "keybindings": 62,
+    "menuItems": 65,
     "views": 2,
     "viewContainers": 2,
     "customEditors": 2,
@@ -593,11 +593,18 @@
         "category": "Agents"
       },
       {
-        "command": "agents.pagePanel.dock",
-        "title": "Move the Page Beside the Agent",
+        "command": "agents.pagePanel.split",
+        "title": "Show the Agent Beside Its Page",
         "category": "Agents",
         "icon": "$(split-horizontal)",
-        "enablement": "agents.pagePanel.floating"
+        "enablement": "agents.pagePanel.floating && !agents.pagePanel.split"
+      },
+      {
+        "command": "agents.pagePanel.message",
+        "title": "Message the Agent That Made This Page",
+        "category": "Agents",
+        "icon": "$(comment)",
+        "enablement": "agents.pagePanel.active"
       },
       {
         "command": "agents.project.hideForPage",
@@ -1055,18 +1062,24 @@
         "command": "agents.pagePanel.list",
         "args": "terminal",
         "key": "alt+l",
-        "when": "terminalFocus && agents.activeIsAgent && agents.pagePanel.pages > 1"
+        "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.pagePanel.list",
         "key": "alt+l",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {
-        "command": "agents.pagePanel.dock",
+        "command": "agents.pagePanel.split",
         "key": "ctrl+\\",
         "mac": "cmd+\\",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split"
+      },
+      {
+        "command": "agents.pagePanel.message",
+        "key": "ctrl+'",
+        "mac": "cmd+'",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {
         "command": "agents.project.hideForPage",
@@ -1251,9 +1264,14 @@
     "menus": {
       "modalEditor/editorTitle": [
         {
-          "command": "agents.pagePanel.dock",
-          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "command": "agents.pagePanel.split",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split",
           "group": "navigation"
+        },
+        {
+          "command": "agents.pagePanel.message",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "group": "navigation@0"
         }
       ],
       "editor/title": [

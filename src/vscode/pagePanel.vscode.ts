@@ -13,13 +13,20 @@ import { PagePanelState } from '../core/pagePanel';
 import type { LinkTabs } from '../core/webviewSecurity';
 import { onDidChangeFrontTab, frontTerminal } from './frontTab.vscode';
 import * as terminals from './terminals.vscode';
+import { deliverReply } from './sessionReply';
+import { runAgentsArgs } from '../core/agentsBin';
 
 const KEY_SHOWN = 'agents.pagePanel.shown';
 /** Our tab is the editor's active browser tab; with `activeEditor == 'workbench.editor.browser'` it has focus. */
 const KEY_ACTIVE = 'agents.pagePanel.active';
 const KEY_PAGES = 'agents.pagePanel.pages';
-/** The page shows in the floating overlay, whose ⌘\ and header button move it beside the agent. */
+/** The page shows in the floating overlay, whose ⌘\ and header button bring the agent in beside it. */
 const KEY_FLOATING = 'agents.pagePanel.floating';
+/** The agent's tab sits in the overlay, left of its page. */
+const KEY_SPLIT = 'agents.pagePanel.split';
+/** The viewer's `workbench.editor.useModal` while a split's move has it at `all`, kept in
+ *  workspaceState so this window's next activation puts it back if the window died in between. */
+const KEY_MODAL_WAS = 'agents.pagePanel.useModalWas';
 /** The page our tab shows, kept in workspaceState so a restart can find the tab it left. */
 const KEY_OPEN = 'agents.pagePanel.open';
 
@@ -42,8 +49,16 @@ let below: { group: vscode.TabGroup; under: vscode.TabGroup | undefined } | unde
 /** Every group the panel made; one it no longer shows a page in is closed once empty. */
 const made = new Set<vscode.TabGroup>();
 let hidden = false;
-/** The viewer moved a floating page beside the agent (⌘\): pages open there until the panel hides. */
-let docked = false;
+/** The floating page the viewer's click just closed, and when: a page it opened in a new tab
+ *  arrives right after it (`followFromFloat`). */
+let floatGone: { key: string; at: number } | undefined;
+/** A tab the panel did not open that appeared while a page floated: if the overlay closes right
+ *  after, the floating page opened it. */
+let stray: { tab: vscode.BrowserTab; at: number } | undefined;
+/** The panel is opening a tab of its own: whatever opens now is not the floating page's. */
+let opening = 0;
+/** The agent's tab moved into the overlay beside its page (⌘\), the groups each sits in there, until the overlay closes. */
+let split: { agent: vscode.Terminal; agentGroup: vscode.TabGroup; pageGroup: vscode.TabGroup } | undefined;
 /** Where pages open now; a settings change that leaves it the same moves nothing. */
 let placed: LinkTabs | undefined;
 let memo: vscode.Memento | undefined;
@@ -65,12 +80,6 @@ function placement(): LinkTabs {
   return vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'beside');
 }
 
-/** Where the panel shows a page now: the setting, unless the viewer moved a floating page beside the agent. */
-function shownAt(): LinkTabs {
-  const p = placement();
-  return docked && p === 'floating' ? 'beside' : p;
-}
-
 /** Whether links from agent tabs and the pinned card open in the page panel. */
 export function pagePanelOn(): boolean {
   const p = placement();
@@ -84,7 +93,7 @@ const alive = (g: vscode.TabGroup) => vscode.window.tabGroups.all.includes(g);
  *  new group, so the agent's tab is brought forward first (the split is from the active group)
  *  and gets focus back once the page opens (`refocus`). */
 async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: boolean }> {
-  if (shownAt() !== 'below') return { viewColumn: column !== undefined ? column + 1 : vscode.ViewColumn.Beside, refocus: false };
+  if (placement() !== 'below') return { viewColumn: column !== undefined ? column + 1 : vscode.ViewColumn.Beside, refocus: false };
   if (below && alive(below.group) && below.under === agentGroup) return { viewColumn: below.group.viewColumn, refocus: false };
   frontTerminal()?.show(false);
   await vscode.commands.executeCommand('workbench.action.newGroupBelow');
@@ -101,6 +110,10 @@ async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: b
  *  the page: that is hiding. The new tab is the one showing `url` that was not open before, so
  *  a tab an agent's own browser opens meanwhile is never taken for it. */
 async function openFloating(url: string): Promise<vscode.BrowserTab> {
+  // Split, the next page joins the page's own group in the overlay, never the agent's. A column
+  // there is that group's index across the window's and the overlay's groups, and a browser page
+  // may open in the overlay's groups (VSCodium 1.135).
+  const into = split && alive(split.pageGroup) ? split.pageGroup.viewColumn - 1 : MODAL_GROUP;
   if (vscode.workspace.getConfiguration('workbench.editor').get<string>('useModal') === 'off') {
     throw new Error('Floating pages need the editor setting workbench.editor.useModal set to some or all');
   }
@@ -116,7 +129,7 @@ async function openFloating(url: string): Promise<vscode.BrowserTab> {
   });
   try {
     const resource = vscode.Uri.from({ scheme: 'vscode-browser', path: `/${randomUUID()}` });
-    await vscode.commands.executeCommand('_workbench.open', resource, [MODAL_GROUP, { viewState: { url }, pinned: true }]);
+    await vscode.commands.executeCommand('_workbench.open', resource, [into, { viewState: { url }, pinned: true }]);
     const tab = vscode.window.browserTabs.find(fresh) ?? await opened;
     if (!tab) throw new Error('the floating page did not open');
     return tab;
@@ -130,8 +143,20 @@ async function openFloating(url: string): Promise<vscode.BrowserTab> {
  *  (`closeModalEditor`), since disposing it through the API makes the editor track a fresh copy
  *  of the page at once that no one can close (VSCodium 1.135: open, close, open). */
 async function closeTab(tab: vscode.BrowserTab, lastFloating: boolean): Promise<void> {
-  if (lastFloating) await vscode.commands.executeCommand('workbench.action.closeModalEditor');
+  if (lastFloating && split) {
+    // Closing the overlay closes every editor in it, and the agent's terminal with it: both go
+    // back to the window first, and the page closes there.
+    await unsplit();
+    await tab.close();
+  } else if (lastFloating) await vscode.commands.executeCommand('workbench.action.closeModalEditor');
   else await tab.close();
+}
+
+/** Every editor in the overlay, the agent's tab and its page, goes back to the window. */
+async function unsplit(): Promise<void> {
+  if (!split) return;
+  split = undefined;
+  await vscode.commands.executeCommand('workbench.action.moveModalEditorToMain');
 }
 
 /** A floating page that closes leaves focus nowhere, so ⌘; (a terminal key) would do nothing:
@@ -198,6 +223,7 @@ function syncActive(): void {
 function sync(): void {
   void vscode.commands.executeCommand('setContext', KEY_SHOWN, !!ours);
   void vscode.commands.executeCommand('setContext', KEY_FLOATING, !!ours?.floating);
+  void vscode.commands.executeCommand('setContext', KEY_SPLIT, !!split);
   if (apiAvailable()) syncActive();
   void vscode.commands.executeCommand('setContext', KEY_PAGES, front ? state.count(front) : 0);
   const url = pageBeside();
@@ -215,6 +241,8 @@ function noteFront(t: PageOwner | undefined): void {
 
 function noteColumn(): void {
   const group = vscode.window.tabGroups.activeTabGroup;
+  // The agent's group in the overlay is not where a page beside or below it would open.
+  if (split && group === split.agentGroup) return;
   if (group?.activeTab?.input instanceof vscode.TabInputTerminal) { column = group.viewColumn; agentGroup = group; }
 }
 
@@ -228,12 +256,19 @@ function display(back?: vscode.Terminal): Promise<void> {
     const url = key && !hidden ? state.current(key) : undefined;
     const old = ours;
     if (old && url && old.url === url && old.key === key) { sync(); return; }
+    // Another agent's page: the split agent goes back to the window with its page, which then
+    // closes there like any tab, and the new page floats alone.
+    if (split && old && url && old.key !== key) { await unsplit(); old.floating = false; }
     if (url && key) {
-      const floating = shownAt() === 'floating';
+      const floating = placement() === 'floating';
       const { viewColumn, refocus } = floating ? { viewColumn: undefined, refocus: false } : await pageColumn();
-      const tab = viewColumn === undefined
-        ? await openFloating(url)
-        : await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
+      // A page the panel shows now is the viewer's own choice: a float closed just before opened nothing.
+      floatGone = undefined;
+      stray = undefined;
+      opening++;
+      const tab = await Promise.resolve(viewColumn === undefined
+        ? openFloating(url)
+        : vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true })).finally(() => { opening--; });
       // The viewer closed the old page while this one opened: they hid the panel.
       if (old && ours !== old) { closing.add(tab); await closeTab(tab, floating); await sweepGroups(); sync(); return; }
       ours = { tab, url, key, floating };
@@ -275,11 +310,17 @@ export function openBeside(from: PageOwner | undefined, url: string, typing = fa
 /** The front terminal, when a key binding says it was pressed there (`args: "terminal"`). */
 const pressedIn = (from: unknown) => (from === 'terminal' ? frontTerminal() : undefined);
 
-/** What ⌘; opens for an agent none of whose pages you have opened yet: the newest page it made
- *  (the Project panel reads its Made row). True when something opened. */
-let newestMade: ((sessionId: string, owner: PageOwner) => Promise<boolean>) | undefined;
-export function setNewestMade(open: (sessionId: string, owner: PageOwner) => Promise<boolean>): void {
-  newestMade = open;
+/** One thing an agent made, from its card's Made row, which the Project panel reads: what ⌘;
+ *  opens first, and what ⌥L lists after the pages already opened. `open` is true when it opened. */
+export interface MadeEntry { app: string; label: string; detail: string; url?: string; open: (owner: PageOwner) => Promise<boolean> }
+let madeOf: ((sessionId: string) => MadeEntry[]) | undefined;
+export function setMadeOf(list: (sessionId: string) => MadeEntry[]): void {
+  madeOf = list;
+}
+
+/** The agent a page key names, and its session id when one is known. */
+function sessionOfOwner(owner: PageOwner | undefined): string | undefined {
+  return owner && ('sessionId' in owner ? owner.sessionId : terminals.getSessionId(owner));
 }
 
 /** The agent a page key names: its tab here, or a session with no tab in this window. */
@@ -288,14 +329,83 @@ function ownerOf(key: string): PageOwner | undefined {
   return terminals.getById(key)?.terminal;
 }
 
+/** A link the floating page opened in a new tab: VSCodium closes the overlay, its page with it,
+ *  and puts the new page behind the agent where it cannot be seen (checked in 1.135; owner,
+ *  2026-12-14: "if I click on a link in this panel, then I can't really see that other web
+ *  page"). The new page joins the agent's pages and floats in its place; ⌥↑ goes back. */
+function followFromFloat(tab: vscode.BrowserTab): void {
+  if (tab === ours?.tab || opening > 0) return;
+  const gone = floatGone;
+  floatGone = undefined;
+  if (gone && Date.now() - gone.at < 1500) adoptFromFloat(gone.key, tab);
+  else if (ours?.floating) stray = { tab, at: Date.now() };
+}
+
+/** The page `tab` shows joins `key`'s pages and floats; the tab itself closes. Its address may
+ *  arrive a moment after it opens. */
+function adoptFromFloat(key: string, tab: vscode.BrowserTab): void {
+  const owner = ownerOf(key);
+  if (!owner) return;
+  const go = (url: string) => {
+    closing.add(tab);
+    void Promise.resolve(tab.close()).catch(() => closing.delete(tab));
+    openBeside(owner, url);
+  };
+  if (/^https?:/i.test(tab.url)) { go(tab.url); return; }
+  const sub = vscode.window.onDidChangeBrowserTabState((t) => {
+    if (t !== tab || !/^https?:/i.test(t.url)) return;
+    sub.dispose();
+    clearTimeout(timer);
+    go(t.url);
+  });
+  const timer = setTimeout(() => sub.dispose(), 3000);
+}
+
+/** ⌘' over a page: a box that messages the agent that made it, which stays where it is
+ *  (owner, 2026-12-14: "when it's looking at the artifact, he can also say something to the
+ *  Agents"). Its tab here gets it as the overview's reply box sends, without coming forward,
+ *  since that would close the overlay; a session with no tab here gets one `agents send`. */
+async function messagePageAgent(): Promise<void> {
+  const page = ours;
+  if (!page) return;
+  const owner = ownerOf(page.key);
+  const entry = owner && !('sessionId' in owner) ? terminals.getById(page.key) : undefined;
+  const sessionId = owner && 'sessionId' in owner ? owner.sessionId : undefined;
+  if (!entry && !sessionId) {
+    vscode.window.setStatusBarMessage('The agent that made this page has no tab any more.', 4000);
+    return;
+  }
+  const name = entry?.terminal.name ?? 'the agent that made this page';
+  const text = await vscode.window.showInputBox({
+    title: `Message ${name}`,
+    prompt: titles.get(page.url) ?? page.url,
+    placeHolder: 'What should it change? Enter sends.',
+  });
+  if (!text?.trim()) return;
+  if (entry) {
+    const error = deliverReply(entry, text, false);
+    if (error) { void vscode.window.showWarningMessage(`Could not message ${name}: ${error}`); return; }
+  } else {
+    try {
+      await runAgentsArgs(['send', '--channel', 'session', '--to', sessionId!, '--text', text.trim()], { timeout: 20_000 });
+    } catch (e) {
+      void vscode.window.showWarningMessage(`Could not message ${name}: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+  }
+  vscode.window.setStatusBarMessage(`Sent to ${name}`, 4000);
+}
+
 /** ⌘;: hides the panel, or brings back the front agent's page; with none opened yet, its newest
  *  page opens (owner, 2026-12-12 2:02 AM: "the latest artifact should just open"). */
 async function togglePagePanel(back?: vscode.Terminal): Promise<void> {
   if (ours) return hidePagePanel();
   if (!front || state.count(front) === 0) {
     const owner = front ? ownerOf(front) : back;
-    const sessionId = owner && ('sessionId' in owner ? owner.sessionId : terminals.getSessionId(owner));
-    if (owner && sessionId && newestMade && await newestMade(sessionId, owner)) return;
+    const sessionId = sessionOfOwner(owner);
+    const made = sessionId && madeOf ? madeOf(sessionId) : [];
+    const first = made.find((m) => m.app === 'pages') ?? made.find((m) => m.app === 'github');
+    if (owner && first && await first.open(owner)) return;
     vscode.window.setStatusBarMessage('Nothing to show yet: it has made no pages.', 4000);
     return;
   }
@@ -306,17 +416,74 @@ async function togglePagePanel(back?: vscode.Terminal): Promise<void> {
 /** Esc over the panel, and ⌘; while it shows: closes the tab and remembers the page. */
 function hidePagePanel(): Promise<void> {
   hidden = true;
-  docked = false;
   return display();
 }
 
-/** ⌘\ or the overlay's split button: the floating page moves right of the agent, where the agent
- *  takes typing beside it, and the agent's pages show there until the panel hides; the next
- *  ⌘; floats again (owner, 2026-12-14: "a split on the side"). */
-function dockPagePanel(): Promise<void> {
-  if (!ours?.floating) return Promise.resolve();
-  docked = true;
-  return movePagePanel();
+/** ⌘\ or the overlay's split button: the agent's own tab moves into the overlay, left of its
+ *  page, so both show there side by side (owner, 2026-12-14: "I want the split to be shown inside
+ *  the floating window"). VSCodium sends every editor but a page out of the overlay while
+ *  `workbench.editor.useModal` is `some`, so the setting reads `all` for the two moves and goes
+ *  back to what it was. The overlay closes every editor in it: this panel's own closes move the
+ *  agent back first (`closeTab`), but its ✕ or a click beside it closes the agent's terminal too. */
+function splitPagePanel(): Promise<void> {
+  queue = queue.then(async () => {
+    const page = ours;
+    const agent = page?.floating ? terminals.getById(page.key)?.terminal : undefined;
+    const pageGroup = vscode.window.tabGroups.activeTabGroup;
+    if (!agent || split || !pageGroup || pageGroup.activeTab?.input instanceof vscode.TabInputTerminal) return;
+    const home = agentGroup;
+    let moved = 0;
+    try {
+      await withEveryEditorFloating(async () => {
+        agent.show(false);
+        await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'group', value: pageGroup.viewColumn });
+        moved = 1;
+        await vscode.commands.executeCommand('moveActiveEditor', { to: 'left', by: 'group' });
+        moved = 2;
+      });
+    } finally {
+      try {
+        const group = vscode.window.tabGroups.activeTabGroup;
+        if (moved === 2 && group && group !== pageGroup && group.activeTab?.input instanceof vscode.TabInputTerminal) split = { agent, agentGroup: group, pageGroup };
+        // Half moved, the agent shares the page's group: it goes back to its own group, or the
+        // window's first when moving it out emptied and closed that one, so the overlay's close
+        // never takes it.
+        else if (moved === 1) {
+          await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'group', value: home && alive(home) ? home.viewColumn : 1 });
+        }
+      } finally {
+        sync();
+      }
+    }
+  }).catch((e) => {
+    void vscode.window.showWarningMessage(`Could not show the agent beside its page: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  return queue;
+}
+
+/** Runs `move` with `workbench.editor.useModal` at `all`, then puts back the viewer's value,
+ *  unless they changed it meanwhile. A folder's own value would win over any write, so it refuses. */
+async function withEveryEditorFloating(move: () => Promise<void>): Promise<void> {
+  const editor = vscode.workspace.getConfiguration('workbench.editor');
+  if (editor.get<string>('useModal') === 'all') return move();
+  const set = editor.inspect<string>('useModal');
+  if (set?.workspaceFolderValue !== undefined) throw new Error('workbench.editor.useModal is set in this folder\'s settings');
+  const workspace = set?.workspaceValue !== undefined;
+  const was: ModalWas = { value: workspace ? set?.workspaceValue : set?.globalValue, workspace };
+  await memo?.update(KEY_MODAL_WAS, was);
+  await editor.update('useModal', 'all', workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+  try { await move(); } finally { await restoreModal(was); }
+}
+
+interface ModalWas { value: string | undefined; workspace: boolean }
+
+/** Puts back the `useModal` a split's move replaced, if it still reads `all`. */
+async function restoreModal(was = memo?.get<ModalWas>(KEY_MODAL_WAS)): Promise<void> {
+  if (!was) return;
+  await memo?.update(KEY_MODAL_WAS, undefined);
+  const editor = vscode.workspace.getConfiguration('workbench.editor');
+  if (editor.get<string>('useModal') !== 'all') return;
+  await editor.update('useModal', was.value, was.workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
 }
 
 /** Closes the page showing and shows it again where `agents.links.tabs` now says. */
@@ -355,18 +522,33 @@ function noteTitle(tab: vscode.BrowserTab): void {
 async function pickPage(back?: vscode.Terminal): Promise<void> {
   const key = front;
   const urls = key ? state.pages(key) : [];
-  if (!key || urls.length === 0) {
+  const owner = key ? ownerOf(key) : undefined;
+  const sessionId = sessionOfOwner(owner);
+  // Everything else it made (owner, 2026-12-14: "see the other artifacts that the Agents
+  // generated"), after the pages already opened, without repeating one.
+  const made = (sessionId && madeOf ? madeOf(sessionId) : []).filter((m) => !m.url || !urls.includes(m.url));
+  if (!key || (urls.length === 0 && made.length === 0)) {
     vscode.window.setStatusBarMessage('No pages for this agent yet. Click a link in its tab or its card.', 4000);
     return;
   }
   const at = state.position(key);
-  const items = urls.map((url, i) => {
+  type Item = vscode.QuickPickItem & { url?: string; made?: MadeEntry };
+  const items: Item[] = urls.map((url, i) => {
     const title = titles.get(url);
     const bare = url.replace(/^https?:\/\//i, '');
     return { url, label: title && title !== url ? title : bare, description: [title && title !== url ? bare : '', i === at && ours?.key === key ? 'showing' : ''].filter(Boolean).join(' · ') };
   });
-  const picked = await vscode.window.showQuickPick(items, { placeHolder: `Pages for this agent (${urls.length})`, matchOnDescription: true });
+  if (made.length) {
+    items.push({ label: 'Made by this agent', kind: vscode.QuickPickItemKind.Separator });
+    for (const m of made) items.push({ label: m.label, description: m.detail, made: m });
+  }
+  const picked = await vscode.window.showQuickPick(items, { placeHolder: `Pages for this agent (${urls.length + made.length})`, matchOnDescription: true });
   if (!picked || front !== key) return;
+  if (picked.made) {
+    if (!owner || !await picked.made.open(owner)) vscode.window.setStatusBarMessage(`Could not open ${picked.label}.`, 4000);
+    return;
+  }
+  if (!picked.url) return;
   state.show(key, picked.url);
   hidden = false;
   await display(back);
@@ -378,6 +560,8 @@ async function pickPage(back?: vscode.Terminal): Promise<void> {
  *  current placement for the first agent tab in front; floating, it waits for ⌘;. */
 function adoptLeftover(context: vscode.ExtensionContext): void {
   memo = context.workspaceState;
+  // A window that died during a split's move left the viewer's useModal at `all`.
+  void restoreModal().catch(() => undefined);
   saved = memo?.get<string>(KEY_OPEN);
   if (!saved || !apiAvailable()) return;
   const left = vscode.window.browserTabs.filter((t) => t.url === saved);
@@ -402,7 +586,8 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('agents.pagePanel.previous', (from: unknown) => flipPagePanel(-1, pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.next', (from: unknown) => flipPagePanel(1, pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.list', (from: unknown) => pickPage(pressedIn(from))),
-    vscode.commands.registerCommand('agents.pagePanel.dock', () => dockPagePanel()),
+    vscode.commands.registerCommand('agents.pagePanel.split', () => splitPagePanel()),
+    vscode.commands.registerCommand('agents.pagePanel.message', () => messagePageAgent()),
     onDidChangeFrontTab((t) => {
       const before = front;
       const was = tabFront;
@@ -416,7 +601,6 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration('agents.links.tabs') || placement() === placed) return;
       placed = placement();
-      docked = false;
       void movePagePanel();
     }),
     // A session whose card opened pages now has a tab here: its pages are that tab's.
@@ -431,6 +615,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
       sync();
     }),
     vscode.window.onDidCloseTerminal((t) => {
+      if (split?.agent === t) split = undefined;
       const key = keyOf(t);
       if (key) state.forget(key);
     }),
@@ -444,11 +629,19 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         const was = ours;
         ours = undefined;
         hidden = true;
-        docked = false;
-        if (was.floating) refocusAgent();
+        // The overlay closed with its page: the agent's tab beside it closed too.
+        split = undefined;
+        if (was.floating) {
+          const opened = stray && Date.now() - stray.at < 1500 && vscode.window.browserTabs.includes(stray.tab) ? stray.tab : undefined;
+          stray = undefined;
+          // After the overlay has finished closing, or the new page would close with it.
+          if (opened) setTimeout(() => adoptFromFloat(was.key, opened), 0);
+          else { floatGone = { key: was.key, at: Date.now() }; refocusAgent(); }
+        }
         queue = queue.then(sweepGroups).catch(() => undefined);
         sync();
       }),
+      vscode.window.onDidOpenBrowserTab((tab) => followFromFloat(tab)),
       vscode.window.onDidChangeBrowserTabState((tab) => {
         if (ours?.tab === tab) noteTitle(tab);
         if (ours?.tab !== tab || !/^https?:/i.test(tab.url) || tab.url === ours.url) return;

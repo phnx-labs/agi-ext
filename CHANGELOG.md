@@ -14,10 +14,25 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   its own default model. A slot is now just an agent and where it runs: a saved slot drops its
   model, mode and flags once and keeps its agent and machine, while the old ⌘⇧1 Claude Opus and
   ⌘⇧2 Claude Haiku, and a slot naming an agent AGI cannot launch, take the new default.
+- ⌘' (Ctrl+' elsewhere) over an agent's page, or the speech-bubble button in the floating
+  window's header, opens a box to message the agent that made the page. Enter types it into that
+  agent's tab, which stays where it is, and the page keeps floating, so you can ask for a change
+  while you look at it. An agent with no tab in this window gets it through `agents send`.
+- A link that opens in a new tab from a floating page now floats in its place. Before, the
+  floating window closed, the page you were reading closed with it, and the new page opened
+  behind the agent where you could not see it. The page it came from stays in ⌥L and ⌥↑.
+- ⌥L lists everything the agent made, not only the pages you opened: under "Made by this agent"
+  come its PRs, shared pages, pages and files, each opening as its chip on the card does. It works
+  with one page open, or none.
 - A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
-  the same: the page moves right of the agent so you can read it and type to the agent side by side.
-  It stays there, flips with ⌥↑ ⌥↓ included, until you hide it; the next ⌘; floats it again. The
-  setting under Settings > A page from an agent opens does not change.
+  the same: the agent's tab moves into the floating window, left of its page, so you read the page
+  and type to the agent side by side there. ⌥↑ ⌥↓ flip the page beside it. ⌘; or Esc on the page
+  moves the agent back into the window before the floating window closes. The floating window's ✕,
+  or a click outside it, closes the agent's tab with it and ends the agent running there, with no
+  prompt: VSCodium closes everything inside. For the move the extension sets
+  `workbench.editor.useModal` to `all` and back to your value; if the window dies mid-move, the
+  next start puts your value back. Another agent's page, or a refused move, brings the agent back
+  into the window.
 
 ## [0.9.517] - Unreleased
 

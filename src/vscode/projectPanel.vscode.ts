@@ -12,7 +12,7 @@ import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
 import { madeShelf, requestImageThumbs, sessionCardFields } from '../core/sessionCardFields';
 import { frontTerminal, onDidChangeFrontTab, terminalTabNumbers } from './frontTab.vscode';
-import { cardPageOwner, onDidChangePagePanel, pageBeside, setNewestMade, type PageOwner } from './pagePanel.vscode';
+import { cardPageOwner, onDidChangePagePanel, pageBeside, setMadeOf, type MadeEntry, type PageOwner } from './pagePanel.vscode';
 import { normalizeHost } from '../shared/project';
 import type { RemoteSession } from '../core/remoteSessions';
 import { sessionStreamDemand } from '../monitor/sessionDemand';
@@ -691,7 +691,7 @@ class ProjectPanelController {
     this.view = new ProjectView(this, context);
     this.board = new ProjectView(this, context, 'board');
     this.overview = new ProjectView(this, context, 'overview');
-    setNewestMade((sessionId, owner) => this.openNewestMade(sessionId, owner));
+    setMadeOf((sessionId) => this.madeOf(sessionId));
     this.pages = new HomePages(context, () => { void this.board.redrawSessions(); });
     // Before the first run everything counts as seen, so nothing starts out marked new (C5).
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
@@ -1279,20 +1279,28 @@ class ProjectPanelController {
     void this.redrawSessions();
   }
 
-  /** ⌘; with no page of this agent opened yet: the first chip of its Made row, the newest page or
-   *  Rush share it made, else its newest PR, opens as a click on it does. False when it made neither. */
-  async openNewestMade(sessionId: string, owner: PageOwner): Promise<boolean> {
+  /** Everything a session made, as its card's Made row lists it (shares, PRs, pages, files), each
+   *  opening as its chip does: a link as one clicked in the agent's tab, a file through the row. */
+  madeOf(sessionId: string): MadeEntry[] {
     const { rows, opts } = this.listOptions(null);
     const row = rows.find((r) => r.sessionId === sessionId);
-    const groups = row ? madeGroups(opts.madeFor?.(row)?.items ?? []) : [];
-    const item = (groups.find((g) => g.app === 'pages') ?? groups.find((g) => g.app === 'github'))?.items[0];
-    if (!row || !item) return false;
-    const url = item.share ?? item.url;
-    // As a link clicked in the agent's tab: the page shows and the agent keeps the focus ⌘; was pressed in.
-    if (url) await openLink(url, false, owner, true);
-    else if (item.path) await this.openArtifact(sessionId, row.host, item.path);
-    else return false;
-    return true;
+    if (!row) return [];
+    return madeGroups(opts.madeFor?.(row)?.items ?? []).flatMap((g) => g.items.map((item) => {
+      const url = item.share ?? item.url;
+      return {
+        app: g.app,
+        label: item.name ?? item.label,
+        detail: [item.word, url ? url.replace(/^https?:\/\//i, '') : item.path].filter(Boolean).join(' · '),
+        url,
+        open: async (owner: PageOwner) => {
+          // As a link clicked in the agent's tab: the page shows and the agent keeps the focus.
+          if (url) await openLink(url, false, owner, true);
+          else if (item.path) await this.openArtifact(sessionId, row.host, item.path);
+          else return false;
+          return true;
+        },
+      };
+    }));
   }
 
   async openArtifact(sessionId: string, host: string | undefined, filePath: string): Promise<void> {
