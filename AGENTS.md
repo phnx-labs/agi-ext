@@ -611,7 +611,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   `agents.project.show.*`; `HEADER_TAB_COMMANDS`), since an extension's button cannot toggle; the
   number goes on the bar's own icon (`badge`). The same buttons ride the panel's editor tab when it
   pops out. ⌘K (or 🔍) is the one search: the session palette, which reopens holding its last
-  words, except on Review and Issues, where it opens the filter field above the list until Esc
+  words; ⌘K again, Esc, or focus moving to a terminal or tab in this window closes it (switching
+  apps does not: the page's `blur` asks the host, which checks `vscode.window.state.focused`), except on Review and Issues, where it opens the filter field above the list until Esc
   (each tab keeps its words); ⇅ on Issues picks the milestone it lists (`tabHead`, `issuesMenu`).
   ⌃1–⌃4 switch the tabs. ⛶ and the divider before it are VS Code's own.
 - **A click selects and brings its tab forward; it never resumes.** A card click shows the

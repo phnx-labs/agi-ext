@@ -219,6 +219,8 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'openSession' && typeof msg.sessionId === 'string') void this.controller.goToSession(msg.sessionId, host);
       else if (msg.type === 'search') void this.openPalette();
       else if (msg.type === 'paletteClosed') this.paletteOpen = false;
+      // The window's own focus change reaches the host just after the page's blur.
+      else if (msg.type === 'paletteBlur') setTimeout(() => { if (vscode.window.state.focused) void view.webview.postMessage({ type: 'paletteClose' }); }, 150);
       else if (msg.type === 'paletteGo' && typeof msg.sessionId === 'string') opened(this.controller.paletteGo(msg.sessionId, host, msg.here === true));
       else if (msg.type === 'copy' && typeof msg.text === 'string') void vscode.env.clipboard.writeText(msg.text);
       else if ((msg.type === 'focus' || msg.type === 'resume') && typeof msg.sessionId === 'string') opened(this.controller.goToSession(msg.sessionId, host));
@@ -4213,10 +4215,14 @@ ${MADE_SCRIPT}
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault(); e.stopPropagation();
-      // Open already: back to the box with its words selected; nothing is sent again.
-      find();
+      // Open already: ⌘K closes it, as Esc does.
+      if (!kscrim.hidden) kclose(); else find();
     }
   }, true);
+  // Focus left the panel. The host closes ⌘K when it went to a terminal or a tab in this
+  // window, and leaves it open when the whole app lost focus (switching to another app).
+  window.addEventListener('blur', () => { if (!kscrim.hidden) vscode.postMessage({ type: 'paletteBlur' }); });
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'paletteClose' && !document.hasFocus()) kclose(); });
   kq.addEventListener('input', () => { kpicked = null; kfilter(); klist.scrollTop = 0; });
   kq.addEventListener('keydown', (e) => {
     // ⌘/Ctrl keys go on to the webview host, which runs copy, paste and cut for the page.
