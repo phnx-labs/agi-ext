@@ -1117,12 +1117,12 @@ function cardFacts(s: SessionLike, place: SessionPlace, opts: { project?: string
  *  the handoff, and multi-select closes or hides (owner video, 2026-12-09 7:59 PM). */
 export const TAB_ACTS = [
   { act: 'detach', label: 'Send to background', command: 'agents.detach', mac: '⌘B', other: 'Ctrl+B' },
-  { act: 'fork', label: 'Fork with a recap', command: 'agents.forkCurrentSession', mac: '⌘⇧D', other: 'Ctrl+Shift+D' },
+  { act: 'fork', label: 'Fork with a recap', command: 'agents.forkCurrentSession', mac: '', other: '' },
 ] as const;
 function cardMenu(place: SessionPlace, mac: boolean): string {
   const hasTab = place.kind === 'here' || place.kind === 'leftover';
   const live = place.kind === 'here';
-  const tabActs = live ? TAB_ACTS.map((t) => `<button data-act="${t.act}">${t.label}<span class="k">${mac ? t.mac : t.other}</span></button>`).join('') : '';
+  const tabActs = live ? TAB_ACTS.map((t) => `<button data-act="${t.act}">${t.label}${(mac ? t.mac : t.other) ? `<span class="k">${mac ? t.mac : t.other}</span>` : ''}</button>`).join('') : '';
   const items = [
     tabActs,
     hasTab ? '<button class="danger" data-act="close">Close the tab</button>' : '<button data-act="hide">Snooze until it does something new</button>',
