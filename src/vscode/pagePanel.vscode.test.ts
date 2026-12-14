@@ -343,7 +343,11 @@ describe('the page panel beside the agent (the default)', () => {
     front({ label: 'CC - fresh', input: new TabInputTerminal() }, fresh);
     await settle();
     const asked: { sessionId: string; owner: unknown }[] = [];
-    panel.setNewestMade(async (sessionId, owner) => { asked.push({ sessionId, owner }); panel.openBeside(owner, PLAN); return true; });
+    const madeBy = (sessionId: string) => [
+      { app: 'github', label: 'PR 257', detail: 'Ready', url: PR, open: async (owner: never) => { asked.push({ sessionId, owner }); panel.openBeside(owner, PR); return true; } },
+      { app: 'pages', label: 'The plan', detail: 'share.getrush.ai/muqsit/plan', url: PLAN, open: async (owner: never) => { asked.push({ sessionId, owner }); panel.openBeside(owner, PLAN); return true; } },
+    ];
+    panel.setMadeOf(madeBy);
     status = '';
     await commands.get('agents.pagePanel.toggle')!();
     await settle();
@@ -363,10 +367,20 @@ describe('the page panel beside the agent (the default)', () => {
     terminals.setSessionId(empty, 'sess-empty');
     front({ label: 'CC - empty', input: new TabInputTerminal() }, empty);
     await settle();
-    panel.setNewestMade(async () => false);
+    panel.setMadeOf((id) => (id === 'sess-empty' ? [] : madeBy(id)));
     await commands.get('agents.pagePanel.toggle')!();
     expect(status).toBe('Nothing to show yet: it has made no pages.');
-    panel.setNewestMade(async () => false);
+    // ⌥L lists the pages opened, then the rest it made, without repeating the plan.
+    front({ label: 'CC - fresh', input: new TabInputTerminal() }, fresh);
+    await settle();
+    choose = 'PR 257';
+    await commands.get('agents.pagePanel.list')!();
+    await settle();
+    expect(offered!.items.map((i) => i.label)).toEqual(['share.getrush.ai/muqsit/plan', 'Made by this agent', 'PR 257']);
+    expect(shown()).toEqual([PR]);
+    choose = undefined;
+    await commands.get('agents.pagePanel.hide')!();
+    panel.setMadeOf(() => []);
     terminals.unregister(fresh); terminals.unregister(empty);
   });
 
@@ -779,6 +793,44 @@ describe('the page panel floating over the agent', () => {
     terminals.unregister(agentD);
   });
 
+  test('a link the floating page opens in a new tab floats in its place, never behind the agent, and the page it came from stays listed', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    // VSCodium (1.135): the overlay closes with its page, and the new page opens behind the agent.
+    await closeOverlay();
+    const NET = 'https://example.net/';
+    const stray = addPage(NET, group);
+    emit('openBrowser', stray);
+    await settle();
+    expect(pages).not.toContain(stray);
+    expect(shown()).toEqual([NET]);
+    expect(inOverlay()).toEqual([[NET]]);
+    // The artifact it came from stays in the agent's pages (⌥L, ⌥↑).
+    choose = undefined;
+    await commands.get('agents.pagePanel.list')!();
+    const listed = offered!.items.map((i) => i.label + i.description);
+    expect(listed.some((l) => l.includes('share.getrush.ai/muqsit/plan'))).toBe(true);
+    expect(listed.some((l) => l.includes('example.net'))).toBe(true);
+    await commands.get('agents.pagePanel.hide')!();
+    // The other order, also seen: the new tab opens first, then the overlay closes.
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    const ORG = 'https://example.org/first';
+    const early = addPage(ORG, group);
+    emit('openBrowser', early);
+    await closeOverlay();
+    await settle();
+    expect(pages).not.toContain(early);
+    expect(inOverlay()).toEqual([[ORG]]);
+    // A tab that opens with no floating page just closed is someone else's and is left alone.
+    const other = addPage('https://example.com/other', group);
+    emit('openBrowser', other);
+    await settle();
+    expect(pages).toContain(other);
+    await other.close();
+    await commands.get('agents.pagePanel.hide')!();
+  });
+
   test('Esc or the overlay\'s ✕ closes it and hides the page; ⌘; brings it back floating', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
@@ -966,7 +1018,7 @@ describe('the page panel floating over the agent', () => {
     await settle();
   });
 
-  test('⌘I over the floating page types into the agent that made it, which stays in the window, and the page keeps floating', async () => {
+  test('⌘\' over the floating page types into the agent that made it, which stays in the window, and the page keeps floating', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
     typed.length = 0;
@@ -981,6 +1033,28 @@ describe('the page panel floating over the agent', () => {
     expect(typed.some((t) => t.text.includes('make the header blue'))).toBe(true);
     expect(inOverlay()).toEqual([[PLAN]]);
     expect(group.tabs).toContain(tabA);
+    await commands.get('agents.pagePanel.hide')!();
+  });
+
+  test('⌘\' cancelled types nothing; an agent whose tab closed is said, never silently dropped', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    typed.length = 0;
+    const ask = (win as Record<string, unknown>).showInputBox;
+    (win as Record<string, unknown>).showInputBox = async () => undefined;
+    await commands.get('agents.pagePanel.message')!();
+    await settle();
+    expect(typed).toEqual([]);
+    (win as Record<string, unknown>).showInputBox = ask;
+    await commands.get('agents.pagePanel.hide')!();
+    const gone = term('CC - gone');
+    terminals.register(gone, 'CL-1-77', AGENT);
+    panel.openBeside(gone, PR);
+    await settle();
+    terminals.unregister(gone);
+    status = '';
+    await commands.get('agents.pagePanel.message')!();
+    expect(status).toContain('has no tab');
     await commands.get('agents.pagePanel.hide')!();
   });
 

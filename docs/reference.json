@@ -1106,8 +1106,8 @@
       },
       {
         "command": "agents.pagePanel.message",
-        "key": "ctrl+i",
-        "mac": "cmd+i",
+        "key": "ctrl+'",
+        "mac": "cmd+'",
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {

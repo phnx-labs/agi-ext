@@ -49,6 +49,12 @@ let below: { group: vscode.TabGroup; under: vscode.TabGroup | undefined } | unde
 /** Every group the panel made; one it no longer shows a page in is closed once empty. */
 const made = new Set<vscode.TabGroup>();
 let hidden = false;
+/** The floating page the viewer's click just closed, and when: a page it opened in a new tab
+ *  arrives right after it (`followFromFloat`). */
+let floatGone: { key: string; at: number } | undefined;
+/** A tab the panel did not open that appeared while a page floated: if the overlay closes right
+ *  after, the floating page opened it. */
+let stray: { tab: vscode.BrowserTab; at: number } | undefined;
 /** The agent's tab moved into the overlay beside its page (⌘\), the groups each sits in there, until the overlay closes. */
 let split: { agent: vscode.Terminal; agentGroup: vscode.TabGroup; pageGroup: vscode.TabGroup } | undefined;
 /** Where pages open now; a settings change that leaves it the same moves nothing. */
@@ -298,11 +304,17 @@ export function openBeside(from: PageOwner | undefined, url: string, typing = fa
 /** The front terminal, when a key binding says it was pressed there (`args: "terminal"`). */
 const pressedIn = (from: unknown) => (from === 'terminal' ? frontTerminal() : undefined);
 
-/** What ⌘; opens for an agent none of whose pages you have opened yet: the newest page it made
- *  (the Project panel reads its Made row). True when something opened. */
-let newestMade: ((sessionId: string, owner: PageOwner) => Promise<boolean>) | undefined;
-export function setNewestMade(open: (sessionId: string, owner: PageOwner) => Promise<boolean>): void {
-  newestMade = open;
+/** One thing an agent made, from its card's Made row, which the Project panel reads: what ⌘;
+ *  opens first, and what ⌥L lists after the pages already opened. `open` is true when it opened. */
+export interface MadeEntry { app: string; label: string; detail: string; url?: string; open: (owner: PageOwner) => Promise<boolean> }
+let madeOf: ((sessionId: string) => MadeEntry[]) | undefined;
+export function setMadeOf(list: (sessionId: string) => MadeEntry[]): void {
+  madeOf = list;
+}
+
+/** The agent a page key names, and its session id when one is known. */
+function sessionOfOwner(owner: PageOwner | undefined): string | undefined {
+  return owner && ('sessionId' in owner ? owner.sessionId : terminals.getSessionId(owner));
 }
 
 /** The agent a page key names: its tab here, or a session with no tab in this window. */
@@ -311,7 +323,39 @@ function ownerOf(key: string): PageOwner | undefined {
   return terminals.getById(key)?.terminal;
 }
 
-/** ⌘I over a floating page: a box that messages the agent that made it, which stays where it is
+/** A link the floating page opened in a new tab: VSCodium closes the overlay, its page with it,
+ *  and puts the new page behind the agent where it cannot be seen (checked in 1.135; owner,
+ *  2026-12-14: "if I click on a link in this panel, then I can't really see that other web
+ *  page"). The new page joins the agent's pages and floats in its place; ⌥↑ goes back. */
+function followFromFloat(tab: vscode.BrowserTab): void {
+  if (tab === ours?.tab) return;
+  const gone = floatGone;
+  floatGone = undefined;
+  if (gone && Date.now() - gone.at < 1500) adoptFromFloat(gone.key, tab);
+  else if (ours?.floating) stray = { tab, at: Date.now() };
+}
+
+/** The page `tab` shows joins `key`'s pages and floats; the tab itself closes. Its address may
+ *  arrive a moment after it opens. */
+function adoptFromFloat(key: string, tab: vscode.BrowserTab): void {
+  const owner = ownerOf(key);
+  if (!owner) return;
+  const go = (url: string) => {
+    closing.add(tab);
+    void Promise.resolve(tab.close()).catch(() => closing.delete(tab));
+    openBeside(owner, url);
+  };
+  if (/^https?:/i.test(tab.url)) { go(tab.url); return; }
+  const sub = vscode.window.onDidChangeBrowserTabState((t) => {
+    if (t !== tab || !/^https?:/i.test(t.url)) return;
+    sub.dispose();
+    clearTimeout(timer);
+    go(t.url);
+  });
+  const timer = setTimeout(() => sub.dispose(), 3000);
+}
+
+/** ⌘' over a page: a box that messages the agent that made it, which stays where it is
  *  (owner, 2026-12-14: "when it's looking at the artifact, he can also say something to the
  *  Agents"). Its tab here gets it as the overview's reply box sends, without coming forward,
  *  since that would close the overlay; a session with no tab here gets one `agents send`. */
@@ -321,7 +365,10 @@ async function messagePageAgent(): Promise<void> {
   const owner = ownerOf(page.key);
   const entry = owner && !('sessionId' in owner) ? terminals.getById(page.key) : undefined;
   const sessionId = owner && 'sessionId' in owner ? owner.sessionId : undefined;
-  if (!entry && !sessionId) return;
+  if (!entry && !sessionId) {
+    vscode.window.setStatusBarMessage('The agent that made this page has no tab any more.', 4000);
+    return;
+  }
   const name = entry?.terminal.name ?? 'the agent that made this page';
   const text = await vscode.window.showInputBox({
     title: `Message ${name}`,
@@ -349,8 +396,10 @@ async function togglePagePanel(back?: vscode.Terminal): Promise<void> {
   if (ours) return hidePagePanel();
   if (!front || state.count(front) === 0) {
     const owner = front ? ownerOf(front) : back;
-    const sessionId = owner && ('sessionId' in owner ? owner.sessionId : terminals.getSessionId(owner));
-    if (owner && sessionId && newestMade && await newestMade(sessionId, owner)) return;
+    const sessionId = sessionOfOwner(owner);
+    const made = sessionId && madeOf ? madeOf(sessionId) : [];
+    const first = made.find((m) => m.app === 'pages') ?? made.find((m) => m.app === 'github');
+    if (owner && first && await first.open(owner)) return;
     vscode.window.setStatusBarMessage('Nothing to show yet: it has made no pages.', 4000);
     return;
   }
@@ -467,18 +516,33 @@ function noteTitle(tab: vscode.BrowserTab): void {
 async function pickPage(back?: vscode.Terminal): Promise<void> {
   const key = front;
   const urls = key ? state.pages(key) : [];
-  if (!key || urls.length === 0) {
+  const owner = key ? ownerOf(key) : undefined;
+  const sessionId = sessionOfOwner(owner);
+  // Everything else it made (owner, 2026-12-14: "see the other artifacts that the Agents
+  // generated"), after the pages already opened, without repeating one.
+  const made = (sessionId && madeOf ? madeOf(sessionId) : []).filter((m) => !m.url || !urls.includes(m.url));
+  if (!key || (urls.length === 0 && made.length === 0)) {
     vscode.window.setStatusBarMessage('No pages for this agent yet. Click a link in its tab or its card.', 4000);
     return;
   }
   const at = state.position(key);
-  const items = urls.map((url, i) => {
+  type Item = vscode.QuickPickItem & { url?: string; made?: MadeEntry };
+  const items: Item[] = urls.map((url, i) => {
     const title = titles.get(url);
     const bare = url.replace(/^https?:\/\//i, '');
     return { url, label: title && title !== url ? title : bare, description: [title && title !== url ? bare : '', i === at && ours?.key === key ? 'showing' : ''].filter(Boolean).join(' · ') };
   });
-  const picked = await vscode.window.showQuickPick(items, { placeHolder: `Pages for this agent (${urls.length})`, matchOnDescription: true });
+  if (made.length) {
+    items.push({ label: 'Made by this agent', kind: vscode.QuickPickItemKind.Separator });
+    for (const m of made) items.push({ label: m.label, description: m.detail, made: m });
+  }
+  const picked = await vscode.window.showQuickPick(items, { placeHolder: `Pages for this agent (${urls.length + made.length})`, matchOnDescription: true });
   if (!picked || front !== key) return;
+  if (picked.made) {
+    if (owner) await picked.made.open(owner);
+    return;
+  }
+  if (!picked.url) return;
   state.show(key, picked.url);
   hidden = false;
   await display(back);
@@ -561,10 +625,17 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         hidden = true;
         // The overlay closed with its page: the agent's tab beside it closed too.
         split = undefined;
-        if (was.floating) refocusAgent();
+        if (was.floating) {
+          const opened = stray && Date.now() - stray.at < 1500 && vscode.window.browserTabs.includes(stray.tab) ? stray.tab : undefined;
+          stray = undefined;
+          // After the overlay has finished closing, or the new page would close with it.
+          if (opened) setTimeout(() => adoptFromFloat(was.key, opened), 0);
+          else { floatGone = { key: was.key, at: Date.now() }; refocusAgent(); }
+        }
         queue = queue.then(sweepGroups).catch(() => undefined);
         sync();
       }),
+      vscode.window.onDidOpenBrowserTab((tab) => followFromFloat(tab)),
       vscode.window.onDidChangeBrowserTabState((tab) => {
         if (ours?.tab === tab) noteTitle(tab);
         if (ours?.tab !== tab || !/^https?:/i.test(tab.url) || tab.url === ours.url) return;

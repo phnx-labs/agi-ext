@@ -45,8 +45,8 @@ function sendReplyToTerminal(entry: ReplyTerminal, text: string, keystroke?: str
  * A reply box's Enter: send the words into the session's tab, or say why not.
  * null when they went. Both sidebars' reply boxes come here; a session with no
  * tab in this window has no channel, which is said rather than dropped.
+ * `reveal: false` types without bringing the tab forward, which would close a floating page.
  */
-/** `reveal: false` types without bringing the tab forward, which would close a floating page. */
 export function deliverReply(entry: ReplyTerminal | undefined, text: string, reveal = true): string | null {
   const body = text.trim();
   if (!body) return 'Reply text is empty';
