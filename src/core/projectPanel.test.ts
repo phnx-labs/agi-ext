@@ -299,7 +299,7 @@ test('a session lives where its tab is: this window, another window by its works
 
 // Owner, 2026-12-10: "they're both in the same repo, they're just in background". One sent to the
 // background from this project stays in its group, after the tabs, marked ☁; one from elsewhere keeps Background.
-test('an agent sent to the background keeps its project group with a ☁ before its title', () => {
+test('an agent sent to the background keeps its project group with a ☁ in its star slot', () => {
   const bg = row({ sessionId: 'bg', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/agents/.agents/worktrees/fix', lastActivityMs: NOW })
   const far = row({ sessionId: 'far', host: 'this-mac', presence: 'background', context: 'terminal', cwd: '/Users/me/src/rush', lastActivityMs: NOW })
   // A folder of the same name inside another project is not this window's.
@@ -316,8 +316,9 @@ test('an agent sent to the background keeps its project group with a ☁ before 
   // Its click joins the agent (the page script sends focus for data-rejoin), as a gone tab's does.
   expect(here).toMatch(/data-session="bg"[^>]*data-rejoin="1"/)
   expect(here).not.toMatch(/data-session="tab"[^>]*data-rejoin/)
-  expect(html).toContain('aria-label="In the background"')
-  expect(card(far)).not.toContain('aria-label="In the background"')
+  expect(here).toMatch(/data-session="bg"[\s\S]*?<span class="rt"><span class="bgm" title="In the background"/)
+  // Owner, 2026-12-14: every session in the background carries the ☁, wherever it is listed.
+  expect(card(far)).toContain('aria-label="In the background"')
 })
 
 // Owner, 2026-12-11: "it sent one thing to the background but it disappeared from here". A finished agent
