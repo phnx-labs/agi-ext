@@ -14,7 +14,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   floating window closed, the page you were reading closed with it, and the new page opened
   behind the agent where you could not see it. The page it came from stays in ⌥L and ⌥↑.
 - ⌥L lists everything the agent made, not only the pages you opened: under "Made by this agent"
-  come its PRs, shared pages, pages and files, each opening as its chip on the card does.
+  come its PRs, shared pages, pages and files, each opening as its chip on the card does. It works
+  with one page open, or none.
 - A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
   the same: the agent's tab moves into the floating window, left of its page, so you read the page
   and type to the agent side by side there. ⌥↑ ⌥↓ flip the page beside it. ⌘; or Esc on the page

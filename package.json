@@ -1481,12 +1481,12 @@
         "command": "agents.pagePanel.list",
         "args": "terminal",
         "key": "alt+l",
-        "when": "terminalFocus && agents.activeIsAgent && agents.pagePanel.pages > 1"
+        "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.pagePanel.list",
         "key": "alt+l",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {
         "command": "agents.pagePanel.split",
