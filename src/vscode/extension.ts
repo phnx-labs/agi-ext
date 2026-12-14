@@ -72,7 +72,7 @@ import {
 import * as path from 'path';
 import { DEFAULT_DISPLAY_PREFERENCES } from '../core/settings';
 import * as readiness from './terminalReadiness';
-import { resolveAlias, isAgentInstalled } from '../core/agentModels';
+import { isAgentInstalled } from '../core/agentModels';
 import { buildForkSessionRequest, forkCommand, forkFailed, forkTabLabel } from '../core/forkSession';
 import { handleForkPickHost, registerForkPickHostCommand } from './forkCommands.vscode';
 import { frontTerminal } from './frontTab.vscode';
@@ -1065,36 +1065,10 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('agents.newAgentHSplit', async () => {
-      // Create horizontal split (new editor group below current)
-      await vscode.commands.executeCommand('workbench.action.splitEditorDown');
-
-      // Open default agent in the new (active) group
-      const agentConfig = getBuiltInByTitle(context.extensionPath, defaultAgentTitle);
-      if (agentConfig) {
-        openSingleAgent(context, agentConfig);
-      }
-    })
-  );
-
   const pages = new PagesPanel(context, process.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+');
   context.subscriptions.push(
     vscode.commands.registerCommand('agents.pages.open', () => pages.show()),
     vscode.commands.registerCommand('agents.pages.refresh', () => pages.refresh()),
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('agents.newAgentVSplit', async () => {
-      // Create vertical split (new editor group to the side)
-      await vscode.commands.executeCommand('workbench.action.splitEditor');
-
-      // Open default agent in the new (active) group
-      const agentConfig = getBuiltInByTitle(context.extensionPath, defaultAgentTitle);
-      if (agentConfig) {
-        openSingleAgent(context, agentConfig);
-      }
-    })
   );
 
   // Persist the primary/secondary agent titles the Project panel's Settings tab
@@ -1471,27 +1445,16 @@ export async function activate(context: vscode.ExtensionContext) {
     const agentConfig = getBuiltInByTitle(context.extensionPath, builtInDef.title);
     if (!agentConfig) return;
 
-    let modelId = slot.model;
-    if (!modelId && slot.modelAlias) {
-      modelId = (await resolveAlias(slot.agent, slot.modelAlias)) ?? undefined;
-    }
-
-    const parts: string[] = [];
-    if (modelId) parts.push(`--model ${modelId}`);
-    if (slot.mode) parts.push(`--mode ${slot.mode}`);
-    if (slot.extraFlags && slot.extraFlags.trim()) parts.push(slot.extraFlags.trim());
-    const flags = parts.length ? parts.join(' ') : undefined;
-
     let host: string | undefined;
     if (forceHostPick) {
-      const picked = await pickLaunchHost(`Run ${slot.label || builtInDef.title} on…`);
+      const picked = await pickLaunchHost(`Run ${builtInDef.title} on…`);
       if (picked.cancelled) return;
       host = picked.host;
     } else {
       host = await resolveSlotHost(slot);
     }
 
-    openSingleAgent(context, agentConfig, flags, slot.version || undefined, undefined, host);
+    openSingleAgent(context, agentConfig, undefined, undefined, undefined, host);
   };
 
   for (const digit of QUICK_LAUNCH_SLOT_KEYS) {

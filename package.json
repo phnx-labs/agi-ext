@@ -96,9 +96,6 @@
         "agents.pagePanel.previous",
         "agents.pagePanel.next",
         "agents.pagePanel.list",
-        "agents.overview.show",
-        "workbench.action.closeSidebar",
-        "workbench.action.closeAuxiliaryBar",
         "workbench.action.toggleSidebarVisibility",
         "workbench.action.toggleAuxiliaryBar"
       ]
@@ -327,14 +324,6 @@
       {
         "command": "agents.cyclePrevTerminal",
         "title": "Agents: Cycle Previous Terminal"
-      },
-      {
-        "command": "agents.newAgentHSplit",
-        "title": "Agents: New Split (Below)"
-      },
-      {
-        "command": "agents.newAgentVSplit",
-        "title": "Agents: New Split (Side)"
       },
       {
         "command": "agents.pages.open",
@@ -1421,34 +1410,16 @@
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {
-        "command": "agents.overview.show",
-        "key": "ctrl+alt+d",
-        "mac": "cmd+d",
-        "when": "!editorTextFocus && !agents.overviewTop"
-      },
-      {
-        "command": "workbench.action.closeSidebar",
-        "key": "ctrl+alt+d",
-        "mac": "cmd+d",
-        "when": "!editorTextFocus && !agents.overviewTop && sideBarVisible && activeViewlet == 'workbench.view.extension.agentsPanel'"
-      },
-      {
-        "command": "workbench.action.closeAuxiliaryBar",
-        "key": "ctrl+alt+d",
-        "mac": "cmd+d",
-        "when": "!editorTextFocus && !agents.overviewTop && auxiliaryBarVisible && activeAuxiliary == 'workbench.view.extension.agentsPanel'"
-      },
-      {
         "command": "workbench.action.toggleSidebarVisibility",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "!editorTextFocus && agents.overviewTop && config.workbench.sideBar.location == 'right'"
+        "when": "!editorTextFocus && config.workbench.sideBar.location == 'right'"
       },
       {
         "command": "workbench.action.toggleAuxiliaryBar",
         "key": "ctrl+alt+d",
         "mac": "cmd+d",
-        "when": "!editorTextFocus && agents.overviewTop && config.workbench.sideBar.location != 'right'"
+        "when": "!editorTextFocus && config.workbench.sideBar.location != 'right'"
       },
       {
         "command": "agents.pagePanel.hide",
@@ -1534,11 +1505,6 @@
         "mac": "cmd+shift+i"
       },
       {
-        "command": "agents.newAgentVSplit",
-        "key": "ctrl+shift+v",
-        "mac": "cmd+shift+v"
-      },
-      {
         "command": "agents.prompts",
         "key": "ctrl+shift+'",
         "mac": "cmd+shift+'"
@@ -1607,12 +1573,6 @@
         "command": "agents.reopenLastSession",
         "key": "ctrl+shift+t",
         "mac": "cmd+shift+t"
-      },
-      {
-        "command": "agents.forkCurrentSession",
-        "key": "ctrl+shift+s",
-        "mac": "cmd+shift+s",
-        "when": "terminalFocus && agents.activeIsAgent"
       },
       {
         "command": "agents.resumeSessionPick",

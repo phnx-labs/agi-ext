@@ -248,7 +248,7 @@ export function applyPanelSetting(settings: AgentSettings, key: string, value: u
     const slots = { ...(settings.quickLaunch?.slots ?? {}) };
     if (value === '') delete slots[field];
     else if (PICKABLE_AGENTS.some((a) => a.key === value)) {
-      // A new agent starts the slot fresh: a model or flags chosen for another agent do not carry over.
+      // A new agent starts the slot fresh: a machine chosen for another agent does not carry over.
       if (slots[field]?.agent !== value) slots[field] = { agent: value };
     } else return null;
     return { ...settings, quickLaunch: { ...settings.quickLaunch, slots } };
@@ -275,8 +275,7 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   const mod = m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl+';
   const slot = (k: QuickLaunchSlotKey) => {
     const q = getQuickLaunchSlot(s.quickLaunch, k);
-    const model = q?.modelAlias || q?.model || '';
-    return `<div class="krow">${kbd(k, `agents.quickLaunch${k}`)}<span>Quick launch ${k}${model ? ` <small>${escapeHtml(model)}</small>` : ''}</span>${picker(`quickLaunch.${k}`, byKey, q?.agent ?? '', `Quick launch ${k}`)}</div>`;
+    return `<div class="krow">${kbd(k, `agents.quickLaunch${k}`)}<span>Quick launch ${k}</span>${picker(`quickLaunch.${k}`, byKey, q?.agent ?? '', `Quick launch ${k}`)}</div>`;
   };
   const cards = cardSettings(s.cards);
   const row = (label: string, sub: string, control: string) => `<label class="srow"><span><b>${escapeHtml(label)}</b><small>${escapeHtml(sub)}</small></span>${control}</label>`;
@@ -313,12 +312,12 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   <div class="sh">Agent tabs <span class="shsub">click a key to change it</span></div>
   <div class="krow">${key(`${mod}B`, 'agents.detach')}<span>Send to background <small>click its card to bring it back</small></span></div>
   <div class="krow">${key(`${mod}W`, 'workbench.action.closeActiveEditor')}<span>Close <small>ends the agent too</small></span></div>
-  <div class="krow">${kbd('S', 'agents.forkCurrentSession')}<span>Fork <small>a new agent reads it and catches up</small></span></div>
+  <div class="krow">${key('None', 'agents.forkCurrentSession')}<span>Fork <small>a new agent reads it and catches up</small></span></div>
   <div class="krow">${kbd('T', 'agents.reopenLastSession')}<span>Reopen last closed</span></div>
   <div class="krow">${key(`${mod}K`, 'agents.searchSessions')}<span>Find a session</span></div>
   <div class="sh">New agents</div>
   <div class="krow">${kbd('A', 'agents.newAgent')}<span>New agent <small>CLI picks</small></span><span class="auto">Auto</span></div>
-  <div class="krow"><span></span><span>Default agent <small>tickets, splits</small></span>${picker('defaultAgent', byTitle, m.defaultAgentTitle, 'Default agent')}</div>
+  <div class="krow"><span></span><span>Default agent <small>tickets</small></span>${picker('defaultAgent', byTitle, m.defaultAgentTitle, 'Default agent')}</div>
   <div class="krow"><span></span><span>Second agent <small>Assign a shortcut in Keyboard Shortcuts</small></span>${picker('secondaryAgent', byTitle, m.secondaryAgentTitle, 'Second agent')}</div>
   ${SLOTS.map(slot).join('')}
   <div class="sh">Lead</div>

@@ -187,6 +187,6 @@ test("the pinned card's ⋯ is the agent tab's own actions with their keys, then
     const at = html.indexOf('<div class="cmenu">')
     return at < 0 ? '' : html.slice(at, html.indexOf('</div>', at))
   }
-  expect(menu({ tabHere: true, tabIndex: 1 }, { ...HERE, mac: true })).toBe('<div class="cmenu"><button data-act="detach">Send to background<span class="k">⌘B</span></button><button data-act="fork">Fork with a recap<span class="k">⌘⇧S</span></button><button class="danger" data-act="close">Close the tab</button>')
+  expect(menu({ tabHere: true, tabIndex: 1 }, { ...HERE, mac: true })).toBe('<div class="cmenu"><button data-act="detach">Send to background<span class="k">⌘B</span></button><button data-act="fork">Fork with a recap</button><button class="danger" data-act="close">Close the tab</button>')
   expect(menu({ tabHere: true, tabIndex: 1 })).toContain('<span class="k">Ctrl+B</span>')
 })

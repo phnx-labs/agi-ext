@@ -6,6 +6,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.518] - Unreleased
 
+- ⌘D shows and hides the panel on the window's right, whatever it holds, wherever the Overview is.
+- Fork has no default key: it is Fork with a recap in the overview's ⋯, and Settings › Shortcuts
+  gives it one. ⌘⇧S goes back to Save As, since S reads as save everywhere else.
+- New Split (Side) and New Split (Below) are gone, and ⌘⇧V with them.
+- ⌘⇧1 to ⌘⇧8 open Claude, Codex, OpenCode, Cursor, Antigravity, Grok, Kimi and Droid, each with
+  its own default model. A slot is now just an agent and where it runs: a saved slot drops its
+  model, mode and flags once and keeps its agent and machine, while the old ⌘⇧1 Claude Opus and
+  ⌘⇧2 Claude Haiku, and a slot naming an agent AGI cannot launch, take the new default.
 - ⌘' (Ctrl+' elsewhere) over an agent's page, or the speech-bubble button in the floating
   window's header, opens a box to message the agent that made the page. Enter types it into that
   agent's tab, which stays where it is, and the page keeps floating, so you can ask for a change
