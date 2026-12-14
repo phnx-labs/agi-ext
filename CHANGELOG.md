@@ -17,6 +17,9 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   an ended one.
 - When nothing in this window matches, ⌘K lists the matches from other windows straight away
   instead of hiding them behind "Show". A match by a typo alone still waits behind "Show".
+- The card at the top of the AGI panel can be resized again: drag the grip under it. Its history
+  of updates shrinks or grows to fill the height you set, which stays for every session in that
+  window; double-click the grip to fit the card to what it shows again.
 
 ## [0.9.512] - Unreleased
 
