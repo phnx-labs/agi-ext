@@ -18,6 +18,8 @@ const KEY_SHOWN = 'agents.pagePanel.shown';
 /** Our tab is the editor's active browser tab; with `activeEditor == 'workbench.editor.browser'` it has focus. */
 const KEY_ACTIVE = 'agents.pagePanel.active';
 const KEY_PAGES = 'agents.pagePanel.pages';
+/** The page shows in the floating overlay, whose ⌘\ and header button move it beside the agent. */
+const KEY_FLOATING = 'agents.pagePanel.floating';
 /** The page our tab shows, kept in workspaceState so a restart can find the tab it left. */
 const KEY_OPEN = 'agents.pagePanel.open';
 
@@ -40,6 +42,8 @@ let below: { group: vscode.TabGroup; under: vscode.TabGroup | undefined } | unde
 /** Every group the panel made; one it no longer shows a page in is closed once empty. */
 const made = new Set<vscode.TabGroup>();
 let hidden = false;
+/** The viewer moved a floating page beside the agent (⌘\): pages open there until the panel hides. */
+let docked = false;
 /** Where pages open now; a settings change that leaves it the same moves nothing. */
 let placed: LinkTabs | undefined;
 let memo: vscode.Memento | undefined;
@@ -61,6 +65,12 @@ function placement(): LinkTabs {
   return vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'beside');
 }
 
+/** Where the panel shows a page now: the setting, unless the viewer moved a floating page beside the agent. */
+function shownAt(): LinkTabs {
+  const p = placement();
+  return docked && p === 'floating' ? 'beside' : p;
+}
+
 /** Whether links from agent tabs and the pinned card open in the page panel. */
 export function pagePanelOn(): boolean {
   const p = placement();
@@ -74,7 +84,7 @@ const alive = (g: vscode.TabGroup) => vscode.window.tabGroups.all.includes(g);
  *  new group, so the agent's tab is brought forward first (the split is from the active group)
  *  and gets focus back once the page opens (`refocus`). */
 async function pageColumn(): Promise<{ viewColumn: vscode.ViewColumn; refocus: boolean }> {
-  if (placement() !== 'below') return { viewColumn: column !== undefined ? column + 1 : vscode.ViewColumn.Beside, refocus: false };
+  if (shownAt() !== 'below') return { viewColumn: column !== undefined ? column + 1 : vscode.ViewColumn.Beside, refocus: false };
   if (below && alive(below.group) && below.under === agentGroup) return { viewColumn: below.group.viewColumn, refocus: false };
   frontTerminal()?.show(false);
   await vscode.commands.executeCommand('workbench.action.newGroupBelow');
@@ -187,6 +197,7 @@ function syncActive(): void {
 
 function sync(): void {
   void vscode.commands.executeCommand('setContext', KEY_SHOWN, !!ours);
+  void vscode.commands.executeCommand('setContext', KEY_FLOATING, !!ours?.floating);
   if (apiAvailable()) syncActive();
   void vscode.commands.executeCommand('setContext', KEY_PAGES, front ? state.count(front) : 0);
   const url = pageBeside();
@@ -218,7 +229,7 @@ function display(back?: vscode.Terminal): Promise<void> {
     const old = ours;
     if (old && url && old.url === url && old.key === key) { sync(); return; }
     if (url && key) {
-      const floating = placement() === 'floating';
+      const floating = shownAt() === 'floating';
       const { viewColumn, refocus } = floating ? { viewColumn: undefined, refocus: false } : await pageColumn();
       const tab = viewColumn === undefined
         ? await openFloating(url)
@@ -295,7 +306,17 @@ async function togglePagePanel(back?: vscode.Terminal): Promise<void> {
 /** Esc over the panel, and ⌘; while it shows: closes the tab and remembers the page. */
 function hidePagePanel(): Promise<void> {
   hidden = true;
+  docked = false;
   return display();
+}
+
+/** ⌘\ or the overlay's split button: the floating page moves right of the agent, where the agent
+ *  takes typing beside it, and the agent's pages show there until the panel hides; the next
+ *  ⌘; floats again (owner, 2026-12-14: "a split on the side"). */
+function dockPagePanel(): Promise<void> {
+  if (!ours?.floating) return Promise.resolve();
+  docked = true;
+  return movePagePanel();
 }
 
 /** Closes the page showing and shows it again where `agents.links.tabs` now says. */
@@ -381,6 +402,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('agents.pagePanel.previous', (from: unknown) => flipPagePanel(-1, pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.next', (from: unknown) => flipPagePanel(1, pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.list', (from: unknown) => pickPage(pressedIn(from))),
+    vscode.commands.registerCommand('agents.pagePanel.dock', () => dockPagePanel()),
     onDidChangeFrontTab((t) => {
       const before = front;
       const was = tabFront;
@@ -394,6 +416,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration('agents.links.tabs') || placement() === placed) return;
       placed = placement();
+      docked = false;
       void movePagePanel();
     }),
     // A session whose card opened pages now has a tab here: its pages are that tab's.
@@ -421,6 +444,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
         const was = ours;
         ours = undefined;
         hidden = true;
+        docked = false;
         if (was.floating) refocusAgent();
         queue = queue.then(sweepGroups).catch(() => undefined);
         sync();

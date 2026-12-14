@@ -14,6 +14,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   its own default model. A slot is now just an agent and where it runs: a saved slot drops its
   model, mode and flags once and keeps its agent and machine, while the old ⌘⇧1 Claude Opus and
   ⌘⇧2 Claude Haiku, and a slot naming an agent AGI cannot launch, take the new default.
+- A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
+  the same: the page moves right of the agent so you can read it and type to the agent side by side.
+  It stays there, flips with ⌥↑ ⌥↓ included, until you hide it; the next ⌘; floats it again. The
+  setting under Settings > A page from an agent opens does not change.
 
 ## [0.9.517] - Unreleased
 

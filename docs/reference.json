@@ -3,10 +3,10 @@
   "extension": "swarmify.swarm-ext",
   "generatedBy": "bun scripts/gen-docs.ts",
   "counts": {
-    "commands": 144,
+    "commands": 145,
     "settings": 11,
-    "keybindings": 60,
-    "menuItems": 63,
+    "keybindings": 61,
+    "menuItems": 64,
     "views": 2,
     "viewContainers": 2,
     "customEditors": 2,
@@ -593,6 +593,13 @@
         "category": "Agents"
       },
       {
+        "command": "agents.pagePanel.dock",
+        "title": "Move the Page Beside the Agent",
+        "category": "Agents",
+        "icon": "$(split-horizontal)",
+        "enablement": "agents.pagePanel.floating"
+      },
+      {
         "command": "agents.project.hideForPage",
         "title": "Hide the Panel While Browsing",
         "category": "Agents: Project"
@@ -1056,6 +1063,12 @@
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
       },
       {
+        "command": "agents.pagePanel.dock",
+        "key": "ctrl+\\",
+        "mac": "cmd+\\",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating"
+      },
+      {
         "command": "agents.project.hideForPage",
         "args": "auxiliary",
         "key": "ctrl+s",
@@ -1236,6 +1249,13 @@
       }
     ],
     "menus": {
+      "modalEditor/editorTitle": [
+        {
+          "command": "agents.pagePanel.dock",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "group": "navigation"
+        }
+      ],
       "editor/title": [
         {
           "command": "agents.open",
