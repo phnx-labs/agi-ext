@@ -1,9 +1,9 @@
 // ⌘K as the Project panel draws it (owner video, 2026-10-19 1:42 AM): sessions only,
-// favorites first, then asks by the CLI's urgency and wait, what runs, idle turns, and
+// live favorites first, then asks by the CLI's urgency and wait, what runs, idle turns, and
 // ended sessions last and dimmed; each row aligns its details right and shows what it
 // made and what you attached instead of the model.
 import { expect, test } from 'bun:test'
-import { inThisWindow, paletteMatch, paletteOrder, renderPalette, saidSnippet, sessionMade, type PaletteEntry, type SessionHere, type SessionLike } from './projectPanel'
+import { PALETTE_FUZZY, inThisWindow, paletteMatch, paletteOrder, renderPalette, saidSnippet, sessionMade, type PaletteEntry, type SessionHere, type SessionLike } from './projectPanel'
 
 const HERE: SessionHere = { device: 'zion', localHost: 'this-mac', workspace: 'agi', editor: 'vscodium', editorName: 'VSCodium', icons: {} }
 
@@ -27,9 +27,17 @@ const ENTRIES = [
   entry({ sessionId: 'fav-ended', title: 'Fav ended', phase: 'done', liveStatus: 'closed', lastActivityMs: NOW - 9_000_000 }),
 ]
 
-test('favorites lead, then asks by urgency and longest wait, running, idle newest first, ended last', () => {
+test('live favorites lead, then asks by urgency and longest wait, running, idle newest first, ended last', () => {
+  expect(paletteOrder(ENTRIES, new Set(['idle-old'])).map((e) => e.row.sessionId)).toEqual([
+    'idle-old', 'ask-urgent', 'ask-normal-longer', 'ask-normal', 'run', 'idle-new', 'ended-new', 'fav-ended',
+  ])
+})
+
+// Owner, 2026-12-14: "if I just don't search anything then which session shows up on the top?"
+// A starred session that ended never sits above one asking you something; it leads the ended rows.
+test('a favorite that ended leads the ended rows, never the live ones', () => {
   expect(paletteOrder(ENTRIES, new Set(['fav-ended'])).map((e) => e.row.sessionId)).toEqual([
-    'fav-ended', 'ask-urgent', 'ask-normal-longer', 'ask-normal', 'run', 'idle-new', 'idle-old', 'ended-new',
+    'ask-urgent', 'ask-normal-longer', 'ask-normal', 'run', 'idle-new', 'idle-old', 'fav-ended', 'ended-new',
   ])
 })
 
@@ -53,8 +61,9 @@ test('a row: logo and title, then state, age in one unit and ☆ on the right; w
   // With chips on the row, the recap waits for a match to explain; without, it is the row's second line.
   expect(html).toContain('<span class="knote kalt">Fixed the hips.</span>')
   expect(renderPalette([entry({ sessionId: 'n', recap: { text: 'Fixed the hips.', at: '' } })], NOW, new Set(), HERE, [])).toContain('<span class="knote">Fixed the hips.</span>')
-  // The model is not on the row.
-  expect(html).not.toContain('claude-opus')
+  // The model is not on the row; it only finds it.
+  expect(html.replace(/ data-[a-z]+="[^"]*"/g, '')).not.toContain('claude-opus')
+  expect(html.match(/data-text="([^"]*)"/)![1]).toContain('claude-opus')
   // An ended session is dimmed with no dot, "Ended" on its age's hover; an ask shows its dot and its wait.
   const ended = renderPalette([entry({ sessionId: 'e', phase: 'done', liveStatus: 'closed' })], NOW, new Set(), HERE, [])
   expect(ended).toContain('<div class="krow ended"')
@@ -79,9 +88,11 @@ test('a row carries every PR, page and image, names a page by its title and find
   // The title, not the file name, with the path on hover.
   expect(html).toContain('<span class="kc">Where Rush signups come from, and what PostHog misses</span></a>')
   expect(html).toContain('title="Where Rush signups come from, and what PostHog misses\n/h/.agents/artifacts/2026-11-07/p1/index.html"')
-  const doc = { ids: 'mk', title: 'Alerts - Better sign ups', text: html.match(/data-text="([^"]*)"/)![1] }
+  const doc = { ids: 'mk', title: 'Alerts - Better sign ups', text: html.match(/data-text="([^"]*)"/)![1], pages: html.match(/data-pages="([^"]*)"/)![1] }
+  expect(doc.pages).toBe('Where Rush signups come from, and what PostHog misses · index.html · index.html')
   expect(paletteMatch(doc, 'where rush sign')).toBe(3)
-  expect(paletteMatch(doc, 'artifacts/2026-11-07/p2')).toBe(3)
+  // Its path is one of the row's other words, after every page title.
+  expect(paletteMatch(doc, 'artifacts/2026-11-07/p2')).toBe(5)
 })
 
 test('a page keeps the title the stream row carries from its .artifact.json', () => {
@@ -101,16 +112,53 @@ test('matching: an exact id, then a title that starts with the words, a title ho
   expect(paletteMatch(doc('Anything', 'a26860ac-1b2c a26860ac'), 'a26860')).toBe(0)
   expect(paletteMatch(doc('MCP server plan'), 'mcp ser')).toBe(1)
   expect(paletteMatch(doc('Rush MCP server'), 'server mcp')).toBe(2)
-  expect(paletteMatch(doc('Rush plan', '', 's1 #4325 Fixed the hips.'), '4325 hips')).toBe(3)
+  expect(paletteMatch(doc('Rush plan', '', 's1 #4325 Fixed the hips.'), '4325 hips')).toBe(5)
   expect(paletteMatch(doc('Rush plan'), 'mcp')).toBeNull()
-  expect(paletteMatch(doc('Rush plan'), '   ')).toBe(3)
+  expect(paletteMatch(doc('Rush plan'), '   ')).toBe(0)
+})
+
+// Owner, 2026-12-12: "title match definitely has the highest priority", then what the session
+// made (its pages, then its PRs), then its agent, model and topic, then what was said in it.
+test('a title outranks a page it made, a page a PR, a PR any other word, and that what was said', () => {
+  const doc = { ids: 'x', title: 'Rush growth plan', pages: 'Growth: the master visibility document /h/.agents/artifacts/g/index.html', prs: 'agents #7504 growth: editable skills · PHNX-4744', text: 'codex Codex Codex codex gpt-5 LinkedIn growth', said: 'we talked about pricing' }
+  expect(paletteMatch(doc, 'growth')).toBe(2)
+  expect(paletteMatch(doc, 'visibility')).toBe(3)
+  expect(paletteMatch(doc, 'editable skills')).toBe(4)
+  expect(paletteMatch(doc, 'phnx-4744')).toBe(4)
+  expect(paletteMatch(doc, 'linkedin')).toBe(5)
+  // A combination across fields: the agent and a page.
+  expect(paletteMatch(doc, 'codex visibility')).toBe(5)
+  expect(paletteMatch(doc, 'pricing')).toBe(6)
+  // A typo finds it through a PR title too, after every direct match.
+  expect(paletteMatch(doc, 'editabel')).toBe(PALETTE_FUZZY)
+})
+
+// Owner, 2026-12-12: "if I search the agent's name, it doesn't filter by that … I do have a few
+// OpenCode sessions that are running." The row carries what the stream already holds.
+test('the agent by any name it goes by, its model, topic, project, account and its PRs\' titles find a session', () => {
+  const html = renderPalette([entry({ sessionId: 'oc', title: 'Search audit', agentType: 'opencode', model: 'gemini-4-neon', workstream: 'Session search', confirmedProject: 'agi', account: 'google-ai-plan',
+    prFacts: [{ url: 'https://github.com/o/agents/pull/7504', title: 'Editable skills in the Skills tab' }] }, {
+    made: { prs: [{ label: 'agents #7504', url: 'https://github.com/o/agents/pull/7504' }], ticket: null, folders: [{ name: 'shots', display: '~/shots', files: [], images: [{ name: 'caracalla.png', path: '/h/shots/caracalla.png', uri: 'u' }] }] },
+  })], NOW, new Set(), HERE, [])
+  const attr = (n: string) => html.match(new RegExp(`data-${n}="([^"]*)"`))![1]
+  const doc = { ids: attr('ids'), title: attr('title'), text: attr('text'), pages: attr('pages'), prs: attr('prs'), refs: attr('refs'), agent: attr('agent') }
+  // Each word is its own piece, so a match quotes only that piece; the agent is never quoted.
+  expect(doc.text).toBe('gemini-4-neon · Session search · agi · google-ai-plan · s1 · yosemite-s1 · Background · /h/shots/caracalla.png')
+  expect(doc.agent).toBe('opencode OpenCode Open Code opencode')
+  for (const q of ['opencode', 'open code', 'OpenCode', 'gemini-4-neon', 'session search', 'google-ai-plan']) expect(paletteMatch(doc, q)).toBe(5)
+  const agy = renderPalette([entry({ agentType: 'antigravity' })], NOW, new Set(), HERE, []).match(/data-agent="([^"]*)"/)![1]
+  expect(paletteMatch({ ids: '', title: 'T', text: '', agent: agy }, 'agy')).toBe(5)
+  expect(paletteMatch(doc, 'editable skills')).toBe(4)
+  expect(paletteMatch(doc, '7504')).toBe(1)
+  expect(paletteMatch(doc, 'caracalla')).toBe(3)
+  expect(paletteMatch(doc, 'claude')).toBeNull()
 })
 
 // Owner screenshot, 2026-10-19 11:32 PM: "intuit" found nothing while the front tab's agent
 // was talking about Intuit. What was said in a session matches too, after everything else.
 test('what was said matches last; the row carries your prompts, the question, the recap and the newest steps', () => {
-  expect(paletteMatch({ ids: '', title: 'Clean services', text: 's1', said: 'Trying Intuit\'s older app dashboard.' }, 'intuit')).toBe(4)
-  expect(paletteMatch({ ids: '', title: 'Clean services', text: 's1', said: 'QuickBooks' }, 'clean quickbooks')).toBe(4)
+  expect(paletteMatch({ ids: '', title: 'Clean services', text: 's1', said: 'Trying Intuit\'s older app dashboard.' }, 'intuit')).toBe(6)
+  expect(paletteMatch({ ids: '', title: 'Clean services', text: 's1', said: 'QuickBooks' }, 'clean quickbooks')).toBe(6)
   expect(paletteMatch({ ids: '', title: 'Clean services', text: 's1', said: 'QuickBooks' }, 'intuit')).toBeNull()
   const html = renderPalette([entry({
     sessionId: 'said', title: 'fork of Platform usability', startedAs: 'Add **QuickBooks** to Rush', request: { headline: 'It\'s clicked' },
@@ -132,18 +180,20 @@ test('what was said matches last; the row carries your prompts, the question, th
 // characters into the agent's reply, past a 300-character cut.
 test('your last messages and a long latest reply are searched too', () => {
   const docOf = (o: Partial<SessionLike>) => {
-    const m = renderPalette([entry(o)], NOW, new Set(), HERE, []).match(/data-title="([^"]*)" data-ids="([^"]*)" data-text="([^"]*)" data-refs="[^"]*" data-state="[^"]*" data-said="([^"]*)"/)!
+    const m = renderPalette([entry(o)], NOW, new Set(), HERE, []).match(/data-title="([^"]*)" data-ids="([^"]*)" data-text="([^"]*)" data-agent="[^"]*" data-pages="[^"]*" data-prs="[^"]*" data-refs="[^"]*" data-state="[^"]*" data-said="([^"]*)"/)!
     return { title: m[1], ids: m[2], text: m[3], said: m[4] }
   }
   const turns = ['first', 'Wait for the intuit. I put the client ID in 1Password.', 'go', 'ok', 'yes'].map((text, i) => ({ atMs: i, text }))
-  expect(paletteMatch(docOf({ userTurns: turns }), 'intuit')).toBe(4)
+  expect(paletteMatch(docOf({ userTurns: turns }), 'intuit')).toBe(6)
   expect(paletteMatch(docOf({ userTurns: turns.concat(turns.slice(2)) }), 'intuit')).toBeNull()
-  expect(paletteMatch(docOf({ lastResponse: 'x '.repeat(398) + 'Intuit side is done.' }), 'intuit')).toBe(4)
+  expect(paletteMatch(docOf({ lastResponse: 'x '.repeat(398) + 'Intuit side is done.' }), 'intuit')).toBe(6)
 })
 
 test('a snippet starts at a word boundary near the first match and marks it', () => {
   const said = 'The workspace card says it has one app, but the Apps tab says none. Trying Intuit older app dashboard.'
-  expect(saidSnippet(said, 'intuit')).toEqual({ before: '\u2026but the Apps tab says none. Trying ', hit: 'Intuit', after: ' older app dashboard.' })
+  expect(saidSnippet(said, 'intuit')).toEqual({ before: '\u2026says none. Trying ', hit: 'Intuit', after: ' older app dashboard.' })
+  // A PR's title: the match still fits a narrow panel's one line.
+  expect(saidSnippet('agents #7599 Explainer video on Rush records with n8n\'s HeyGen token', 'heygen token')).toEqual({ before: '\u2026records with n8n\'s ', hit: 'HeyGen token', after: '' })
   expect(saidSnippet('Intuit first', 'intuit')).toEqual({ before: '', hit: 'Intuit', after: ' first' })
   expect(saidSnippet(said, 'zzz')).toBeNull()
   // The whole phrase before its longest word.
@@ -196,10 +246,10 @@ test('a session is this window\'s when its tab is here, or it started in one of 
 test('a PR or ticket number in any form, and a state word, find a session', () => {
   const doc = { ids: 'abc', title: 'Wider panel', text: 'agi-ext #282', refs: '282 PHNX-4714', state: 'idle' }
   for (const q of ['282', '#282', 'pr 282', 'PR #282', 'phnx-4714']) expect(paletteMatch(doc, q)).toBe(1)
-  expect(paletteMatch(doc, 'idle')).toBe(3)
-  expect(paletteMatch(doc, 'wider idle')).toBe(3)
+  expect(paletteMatch(doc, 'idle')).toBe(5)
+  expect(paletteMatch(doc, 'wider idle')).toBe(5)
   expect(paletteMatch(doc, 'asks')).toBeNull()
-  expect(paletteMatch({ ...doc, state: 'working' }, 'running')).toBe(3)
+  expect(paletteMatch({ ...doc, state: 'working' }, 'running')).toBe(5)
   // Object's own keys are words like any other, never a state.
   for (const q of ['constructor', '__proto__', 'tostring']) expect(paletteMatch(doc, q)).toBeNull()
 })
