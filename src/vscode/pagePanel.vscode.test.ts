@@ -243,10 +243,7 @@ const marks: (string | undefined)[] = [];
 /** This workspace's workspaceState, kept across the restart the last test simulates. */
 const stored = new Map<string, unknown>();
 const workspaceState = { get: (k: string) => stored.get(k), update: async (k: string, v: unknown) => { stored.set(k, v); } };
-/** This machine's globalState, where a split's move notes the useModal it replaced. */
-const kept = new Map<string, unknown>();
-const globalState = { get: (k: string) => kept.get(k), update: async (k: string, v: unknown) => { if (v === undefined) kept.delete(k); else kept.set(k, v); } };
-panel.registerPagePanel({ subscriptions: [], workspaceState, globalState } as never);
+panel.registerPagePanel({ subscriptions: [], workspaceState } as never);
 panel.onDidChangePagePanel((url) => marks.push(url));
 const front = (tab: FakeTab, t: unknown, g: Group = group) => { activeGroup = g; g.activeTab = tab; win.activeTerminal = t; emit('active'); };
 const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -926,6 +923,47 @@ describe('the page panel floating over the agent', () => {
     expect(contexts.get('agents.pagePanel.split')).toBe(false);
   });
 
+  test('a first move the editor refuses leaves the agent where it was and nothing split', async () => {
+    const warn = win.showWarningMessage;
+    win.showWarningMessage = () => undefined as never;
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    failMove = 'position';
+    await commands.get('agents.pagePanel.split')!();
+    await settle();
+    win.showWarningMessage = warn;
+    expect(group.tabs).toContain(tabA);
+    expect(inOverlay()).toEqual([[PLAN]]);
+    expect(contexts.get('agents.pagePanel.split')).toBe(false);
+    await commands.get('agents.pagePanel.hide')!();
+  });
+
+  test('an agent alone in its group goes back to the window when its group closed under a half move', async () => {
+    const warn = win.showWarningMessage;
+    win.showWarningMessage = () => undefined as never;
+    group.tabs = group.tabs.filter((t) => t !== tabA);
+    const own: Group = { viewColumn: 0, tabs: [tabA], activeTab: tabA };
+    groups.push(own);
+    homeOf.set('CC - plan', own);
+    renumber();
+    front(tabA, agentA, own);
+    await settle();
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    failMove = 'left';
+    await commands.get('agents.pagePanel.split')!();
+    await settle();
+    win.showWarningMessage = warn;
+    expect(groups).not.toContain(own);
+    expect(group.tabs).toContain(tabA);
+    expect(inOverlay()).toEqual([[PLAN]]);
+    expect(contexts.get('agents.pagePanel.split')).toBe(false);
+    await commands.get('agents.pagePanel.hide')!();
+    homeOf.set('CC - plan', group);
+    front(tabA, agentA);
+    await settle();
+  });
+
   test('another agent\'s page while split: the agent goes back to the window and the new page floats alone', async () => {
     panel.openBeside(agentA, PLAN);
     await settle();
@@ -996,22 +1034,22 @@ describe('a restart of the extension host', () => {
 
 describe('a restart after a split\'s move was cut short', () => {
   test('useModal left at all goes back to the viewer\'s value; one they changed since is left alone', async () => {
-    kept.set('agents.pagePanel.useModalWas', { value: 'some', workspace: false });
+    stored.set('agents.pagePanel.useModalWas', { value: 'some', workspace: false });
     useModal = 'all';
     modalWrites.length = 0;
     for (const k of Object.keys(on)) on[k] = [];
     const fresh = await import('./pagePanel.vscode.ts?modal-crash');
-    fresh.registerPagePanel({ subscriptions: [], workspaceState, globalState } as never);
+    fresh.registerPagePanel({ subscriptions: [], workspaceState } as never);
     await settle();
     expect(useModal).toBe('some');
     expect(modalWrites).toEqual(['some']);
-    expect(kept.has('agents.pagePanel.useModalWas')).toBe(false);
+    expect(stored.get('agents.pagePanel.useModalWas')).toBeUndefined();
     // The viewer set it themselves after the crash: nothing is written.
-    kept.set('agents.pagePanel.useModalWas', { value: 'some', workspace: false });
+    stored.set('agents.pagePanel.useModalWas', { value: 'some', workspace: false });
     useModal = 'off';
     modalWrites.length = 0;
     const again = await import('./pagePanel.vscode.ts?modal-crash-2');
-    again.registerPagePanel({ subscriptions: [], workspaceState, globalState } as never);
+    again.registerPagePanel({ subscriptions: [], workspaceState } as never);
     await settle();
     expect(modalWrites).toEqual([]);
     expect(useModal).toBe('off');
