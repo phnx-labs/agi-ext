@@ -728,6 +728,13 @@
         "enablement": "agents.pagePanel.floating && !agents.pagePanel.split"
       },
       {
+        "command": "agents.pagePanel.message",
+        "title": "Message the Agent That Made This Page",
+        "category": "Agents",
+        "icon": "$(comment)",
+        "enablement": "agents.pagePanel.active"
+      },
+      {
         "command": "agents.project.hideForPage",
         "title": "Hide the Panel While Browsing",
         "category": "Agents: Project"
@@ -1001,6 +1008,11 @@
           "command": "agents.pagePanel.split",
           "when": "agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split",
           "group": "navigation"
+        },
+        {
+          "command": "agents.pagePanel.message",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "group": "navigation@0"
         }
       ],
       "editor/title": [
@@ -1481,6 +1493,12 @@
         "key": "ctrl+\\",
         "mac": "cmd+\\",
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split"
+      },
+      {
+        "command": "agents.pagePanel.message",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
       },
       {
         "command": "agents.project.hideForPage",

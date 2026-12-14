@@ -13,6 +13,8 @@ import { PagePanelState } from '../core/pagePanel';
 import type { LinkTabs } from '../core/webviewSecurity';
 import { onDidChangeFrontTab, frontTerminal } from './frontTab.vscode';
 import * as terminals from './terminals.vscode';
+import { deliverReply } from './sessionReply';
+import { runAgentsArgs } from '../core/agentsBin';
 
 const KEY_SHOWN = 'agents.pagePanel.shown';
 /** Our tab is the editor's active browser tab; with `activeEditor == 'workbench.editor.browser'` it has focus. */
@@ -309,6 +311,38 @@ function ownerOf(key: string): PageOwner | undefined {
   return terminals.getById(key)?.terminal;
 }
 
+/** ⌘I over a floating page: a box that messages the agent that made it, which stays where it is
+ *  (owner, 2026-12-14: "when it's looking at the artifact, he can also say something to the
+ *  Agents"). Its tab here gets it as the overview's reply box sends, without coming forward,
+ *  since that would close the overlay; a session with no tab here gets one `agents send`. */
+async function messagePageAgent(): Promise<void> {
+  const page = ours;
+  if (!page) return;
+  const owner = ownerOf(page.key);
+  const entry = owner && !('sessionId' in owner) ? terminals.getById(page.key) : undefined;
+  const sessionId = owner && 'sessionId' in owner ? owner.sessionId : undefined;
+  if (!entry && !sessionId) return;
+  const name = entry?.terminal.name ?? 'the agent that made this page';
+  const text = await vscode.window.showInputBox({
+    title: `Message ${name}`,
+    prompt: titles.get(page.url) ?? page.url,
+    placeHolder: 'What should it change? Enter sends.',
+  });
+  if (!text?.trim()) return;
+  if (entry) {
+    const error = deliverReply(entry, text, false);
+    if (error) { void vscode.window.showWarningMessage(`Could not message ${name}: ${error}`); return; }
+  } else {
+    try {
+      await runAgentsArgs(['send', '--channel', 'session', '--to', sessionId!, '--text', text.trim()], { timeout: 20_000 });
+    } catch (e) {
+      void vscode.window.showWarningMessage(`Could not message ${name}: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+  }
+  vscode.window.setStatusBarMessage(`Sent to ${name}`, 4000);
+}
+
 /** ⌘;: hides the panel, or brings back the front agent's page; with none opened yet, its newest
  *  page opens (owner, 2026-12-12 2:02 AM: "the latest artifact should just open"). */
 async function togglePagePanel(back?: vscode.Terminal): Promise<void> {
@@ -483,6 +517,7 @@ export function registerPagePanel(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('agents.pagePanel.next', (from: unknown) => flipPagePanel(1, pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.list', (from: unknown) => pickPage(pressedIn(from))),
     vscode.commands.registerCommand('agents.pagePanel.split', () => splitPagePanel()),
+    vscode.commands.registerCommand('agents.pagePanel.message', () => messagePageAgent()),
     onDidChangeFrontTab((t) => {
       const before = front;
       const was = tabFront;

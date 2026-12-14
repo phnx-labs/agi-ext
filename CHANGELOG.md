@@ -6,6 +6,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.518] - Unreleased
 
+- ⌘I (Ctrl+I elsewhere) over an agent's page, or the speech-bubble button in the floating
+  window's header, opens a box to message the agent that made the page. Enter types it into that
+  agent's tab, which stays where it is, and the page keeps floating, so you can ask for a change
+  while you look at it. An agent with no tab in this window gets it through `agents send`.
 - A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
   the same: the agent's tab moves into the floating window, left of its page, so you read the page
   and type to the agent side by side there. ⌥↑ ⌥↓ flip the page beside it. ⌘; or Esc on the page

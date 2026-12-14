@@ -3,10 +3,10 @@
   "extension": "swarmify.swarm-ext",
   "generatedBy": "bun scripts/gen-docs.ts",
   "counts": {
-    "commands": 147,
+    "commands": 148,
     "settings": 11,
-    "keybindings": 66,
-    "menuItems": 64,
+    "keybindings": 67,
+    "menuItems": 65,
     "views": 2,
     "viewContainers": 2,
     "customEditors": 2,
@@ -608,6 +608,13 @@
         "enablement": "agents.pagePanel.floating && !agents.pagePanel.split"
       },
       {
+        "command": "agents.pagePanel.message",
+        "title": "Message the Agent That Made This Page",
+        "category": "Agents",
+        "icon": "$(comment)",
+        "enablement": "agents.pagePanel.active"
+      },
+      {
         "command": "agents.project.hideForPage",
         "title": "Hide the Panel While Browsing",
         "category": "Agents: Project"
@@ -1098,6 +1105,12 @@
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split"
       },
       {
+        "command": "agents.pagePanel.message",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active"
+      },
+      {
         "command": "agents.project.hideForPage",
         "args": "auxiliary",
         "key": "ctrl+s",
@@ -1294,6 +1307,11 @@
           "command": "agents.pagePanel.split",
           "when": "agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split",
           "group": "navigation"
+        },
+        {
+          "command": "agents.pagePanel.message",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "group": "navigation@0"
         }
       ],
       "editor/title": [

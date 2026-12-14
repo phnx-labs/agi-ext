@@ -221,7 +221,9 @@ const TICKET = 'https://linear.app/phnx/issue/PHNX-4714';
 const refocused: string[] = [];
 /** Which group each terminal's tab is in: showing a terminal makes its group the active one, as the editor does. */
 const homeOf = new Map<string, Group>();
-const term = (name: string) => ({ name, show: (preserveFocus?: boolean) => {
+/** What each fake agent tab was typed, by tab name. */
+const typed: { name: string; text: string }[] = [];
+const term = (name: string) => ({ name, sendText: (text: string) => { typed.push({ name, text }); }, show: (preserveFocus?: boolean) => {
   if (preserveFocus === false) refocused.push(name);
   const g = homeOf.get(name);
   // As VSCodium does: bringing a tab of the window forward closes the overlay, except under useModal all.
@@ -962,6 +964,24 @@ describe('the page panel floating over the agent', () => {
     homeOf.set('CC - plan', group);
     front(tabA, agentA);
     await settle();
+  });
+
+  test('⌘I over the floating page types into the agent that made it, which stays in the window, and the page keeps floating', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    typed.length = 0;
+    let asked: { title?: string } | undefined;
+    const ask = (win as Record<string, unknown>).showInputBox;
+    (win as Record<string, unknown>).showInputBox = async (o: { title?: string }) => { asked = o; return 'make the header blue'; };
+    await commands.get('agents.pagePanel.message')!();
+    await settle();
+    (win as Record<string, unknown>).showInputBox = ask;
+    expect(asked?.title).toBe('Message CC - plan');
+    expect(typed.map((t) => t.name)).toContain('CC - plan');
+    expect(typed.some((t) => t.text.includes('make the header blue'))).toBe(true);
+    expect(inOverlay()).toEqual([[PLAN]]);
+    expect(group.tabs).toContain(tabA);
+    await commands.get('agents.pagePanel.hide')!();
   });
 
   test('another agent\'s page while split: the agent goes back to the window and the new page floats alone', async () => {
