@@ -808,9 +808,9 @@ describe('the page panel floating over the agent', () => {
     // The artifact it came from stays in the agent's pages (⌥L, ⌥↑).
     choose = undefined;
     await commands.get('agents.pagePanel.list')!();
-    const listed = offered!.items.map((i) => i.label + i.description);
-    expect(listed.some((l) => l.includes('share.getrush.ai/muqsit/plan'))).toBe(true);
-    expect(listed.some((l) => l.includes('example.net'))).toBe(true);
+    const listed = offered!.items.map((i) => (i as { url?: string }).url);
+    expect(listed).toContain(PLAN);
+    expect(listed).toContain(NET);
     await commands.get('agents.pagePanel.hide')!();
     // The other order, also seen: the new tab opens first, then the overlay closes.
     panel.openBeside(agentA, PLAN);
