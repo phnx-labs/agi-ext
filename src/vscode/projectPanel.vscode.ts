@@ -1303,7 +1303,6 @@ class ProjectPanelController {
     }));
   }
 
-
   async openArtifact(sessionId: string, host: string | undefined, filePath: string): Promise<void> {
     await openListedArtifact(sessionId, host, filePath, this.presented());
   }

@@ -822,6 +822,18 @@ describe('the page panel floating over the agent', () => {
     await settle();
     expect(pages).not.toContain(early);
     expect(inOverlay()).toEqual([[ORG]]);
+    // Esc, then ⌘; at once: the panel's own new page is never taken for one the float opened.
+    await closeOverlay();
+    await settle();
+    await commands.get('agents.pagePanel.toggle')!();
+    await settle();
+    expect(inOverlay()).toEqual([[ORG]]);
+    expect(pages.filter((t) => t.url === ORG)).toHaveLength(1);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(inOverlay()).toEqual([]);
+    await commands.get('agents.pagePanel.toggle')!();
+    expect(inOverlay()).toEqual([[ORG]]);
+    await commands.get('agents.pagePanel.hide')!();
     // A tab that opens with no floating page just closed is someone else's and is left alone.
     const other = addPage('https://example.com/other', group);
     emit('openBrowser', other);

@@ -55,6 +55,8 @@ let floatGone: { key: string; at: number } | undefined;
 /** A tab the panel did not open that appeared while a page floated: if the overlay closes right
  *  after, the floating page opened it. */
 let stray: { tab: vscode.BrowserTab; at: number } | undefined;
+/** The panel is opening a tab of its own: whatever opens now is not the floating page's. */
+let opening = 0;
 /** The agent's tab moved into the overlay beside its page (⌘\), the groups each sits in there, until the overlay closes. */
 let split: { agent: vscode.Terminal; agentGroup: vscode.TabGroup; pageGroup: vscode.TabGroup } | undefined;
 /** Where pages open now; a settings change that leaves it the same moves nothing. */
@@ -260,9 +262,13 @@ function display(back?: vscode.Terminal): Promise<void> {
     if (url && key) {
       const floating = placement() === 'floating';
       const { viewColumn, refocus } = floating ? { viewColumn: undefined, refocus: false } : await pageColumn();
-      const tab = viewColumn === undefined
-        ? await openFloating(url)
-        : await vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true });
+      // A page the panel shows now is the viewer's own choice: a float closed just before opened nothing.
+      floatGone = undefined;
+      stray = undefined;
+      opening++;
+      const tab = await Promise.resolve(viewColumn === undefined
+        ? openFloating(url)
+        : vscode.window.openBrowserTab(url, { viewColumn, preserveFocus: true })).finally(() => { opening--; });
       // The viewer closed the old page while this one opened: they hid the panel.
       if (old && ours !== old) { closing.add(tab); await closeTab(tab, floating); await sweepGroups(); sync(); return; }
       ours = { tab, url, key, floating };
@@ -328,7 +334,7 @@ function ownerOf(key: string): PageOwner | undefined {
  *  2026-12-14: "if I click on a link in this panel, then I can't really see that other web
  *  page"). The new page joins the agent's pages and floats in its place; ⌥↑ goes back. */
 function followFromFloat(tab: vscode.BrowserTab): void {
-  if (tab === ours?.tab) return;
+  if (tab === ours?.tab || opening > 0) return;
   const gone = floatGone;
   floatGone = undefined;
   if (gone && Date.now() - gone.at < 1500) adoptFromFloat(gone.key, tab);
@@ -539,7 +545,7 @@ async function pickPage(back?: vscode.Terminal): Promise<void> {
   const picked = await vscode.window.showQuickPick(items, { placeHolder: `Pages for this agent (${urls.length + made.length})`, matchOnDescription: true });
   if (!picked || front !== key) return;
   if (picked.made) {
-    if (owner) await picked.made.open(owner);
+    if (!owner || !await picked.made.open(owner)) vscode.window.setStatusBarMessage(`Could not open ${picked.label}.`, 4000);
     return;
   }
   if (!picked.url) return;
