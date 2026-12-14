@@ -322,7 +322,7 @@ test('an agent sent to the background keeps its project group with a ☁ in its 
 })
 
 // Owner, 2026-12-11: "it sent one thing to the background but it disappeared from here". A finished agent
-// sent to the background is parked: no process, but its card stays in its project with ☁, and a snooze still says so.
+// sent to the background is parked: no process, but its card stays in its project with ☁.
 test('a parked agent keeps its card in its project after its process is gone', () => {
   const parked = row({ sessionId: 'parked', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/agents', lastActivityMs: NOW - 60_000 })
   const elsewhere = row({ sessionId: 'elsewhere', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/rush', lastActivityMs: NOW - 60_000 })
