@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.518] - Unreleased
+
+- Fork is ⌘⇧D (Ctrl+Shift+D) in an agent tab, read as "duplicate this session". ⌘⇧S goes back
+  to Save As, since S reads as save everywhere else.
+- New Split (Side) and New Split (Below) are gone, and ⌘⇧V with them.
+- ⌘⇧1 to ⌘⇧8 open Claude, Codex, OpenCode, Cursor, Antigravity, Grok, Kimi and Droid, each with
+  its own default model. A slot is now just an agent (and where it runs); slots saved with a model,
+  such as the old ⌘⇧1 Claude Opus and ⌘⇧2 Claude Haiku, switch to these defaults once.
+
 ## [0.9.517] - Unreleased
 
 - A session you send to the background stays in the list after it is parked, with its ☁. Before,

@@ -3,7 +3,6 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import {
   fetchAgentCatalog,
-  resolveAlias,
   clearAgentModelsCache,
 } from './agentModels';
 
@@ -44,15 +43,6 @@ test('live fetchAgentCatalog returns a populated catalog when agents-cli is pres
     expect(typeof m.id).toBe('string');
     expect(m.id.length).toBeGreaterThan(0);
   }
-});
-
-test('resolveAlias returns concrete model id for Claude opus/haiku aliases', async () => {
-  if (!(await agentsCliAvailable())) return;
-  const opus = await resolveAlias('claude', 'opus');
-  const haiku = await resolveAlias('claude', 'haiku');
-  expect(typeof opus).toBe('string');
-  expect(typeof haiku).toBe('string');
-  expect(opus).not.toBe(haiku);
 });
 
 test('second call within TTL serves cached catalog (no exec)', async () => {

@@ -329,14 +329,6 @@
         "title": "Agents: Cycle Previous Terminal"
       },
       {
-        "command": "agents.newAgentHSplit",
-        "title": "Agents: New Split (Below)"
-      },
-      {
-        "command": "agents.newAgentVSplit",
-        "title": "Agents: New Split (Side)"
-      },
-      {
         "command": "agents.pages.open",
         "title": "Agents: Pages"
       },
@@ -1496,11 +1488,6 @@
         "mac": "cmd+shift+i"
       },
       {
-        "command": "agents.newAgentVSplit",
-        "key": "ctrl+shift+v",
-        "mac": "cmd+shift+v"
-      },
-      {
         "command": "agents.prompts",
         "key": "ctrl+shift+'",
         "mac": "cmd+shift+'"
@@ -1572,8 +1559,8 @@
       },
       {
         "command": "agents.forkCurrentSession",
-        "key": "ctrl+shift+s",
-        "mac": "cmd+shift+s",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
         "when": "terminalFocus && agents.activeIsAgent"
       },
       {

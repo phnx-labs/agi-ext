@@ -373,7 +373,7 @@ in the same PR. Never loosen a guarding test to get a change through.
    characters at most). No labels such as "Made", "recap", "IMPORTANT" or "started:". A
    listed card has no ⋯ menu: its actions are icons (⧉ copies a handoff that already carries
    the session id and folder; ☆; ↗ or ▶), and close or hide goes through multi-select. Only
-   the overview's card has ⋯: Send to background (⌘B) and Fork with a recap (⌘⇧S) with their keys, run
+   the overview's card has ⋯: Send to background (⌘B) and Fork with a recap (⌘⇧D) with their keys, run
    on the card's tab (`tabAct`), then Close the tab; Snooze with no tab here. No Rename (the title renames)
    and no favorite (☆) in it (owner, 2026-12-11 11:42 PM). Guards:
    `projectPanel.menuScript.test.ts`, `projectPanel.askScript.test.ts`,

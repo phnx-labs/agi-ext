@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { homedir } from 'os';
-import { AgentSettings, getDefaultSettings, PromptEntry, DEFAULT_DISPLAY_PREFERENCES, DEFAULT_QUICK_LAUNCH, migrateStaleClaudeQuickLaunch, migrateLegacyQuickLaunchSlots } from '../core/settings';
+import { AgentSettings, getDefaultSettings, PromptEntry, DEFAULT_DISPLAY_PREFERENCES, defaultQuickLaunch, migrateModelQuickLaunch, migrateLegacyQuickLaunchSlots } from '../core/settings';
 import { readPromptsFromPath, writePromptsToPath } from '../core/prompts';
 import * as workbench from './workbench.vscode';
 import * as terminals from './terminals.vscode';
@@ -75,11 +75,11 @@ export function getSettings(context: vscode.ExtensionContext): AgentSettings {
     }
     // Migrate: add quick launch if missing
     if (!stored.quickLaunch) {
-      stored.quickLaunch = { ...DEFAULT_QUICK_LAUNCH };
+      stored.quickLaunch = defaultQuickLaunch();
       context.globalState.update('agentSettings', stored);
     } else {
-      const staleChanged = migrateStaleClaudeQuickLaunch(stored.quickLaunch);
       const legacyChanged = migrateLegacyQuickLaunchSlots(stored.quickLaunch);
+      const staleChanged = migrateModelQuickLaunch(stored.quickLaunch);
       if (staleChanged || legacyChanged) {
         context.globalState.update('agentSettings', stored);
       }

@@ -9,10 +9,10 @@ const LIST = { view: 'default', sort: 'tab', group: 'topic', ended: 'off', order
 
 test('each Settings control writes its own key and nothing else', () => {
   const base = getDefaultSettings()
-  base.quickLaunch = { slots: { '1': { agent: 'claude', modelAlias: 'opus' } } }
+  base.quickLaunch = { slots: { '1': { agent: 'claude', runOn: 'balanced' } } }
   expect(applyPanelSetting(base, 'display.showSessionIdInTitles', false)?.display).toEqual({ ...base.display, showSessionIdInTitles: false })
-  // A slot keeps its model while its agent is unchanged, starts fresh for a new agent, and clears to none.
-  expect(applyPanelSetting(base, 'quickLaunch.1', 'claude')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'claude', modelAlias: 'opus' })
+  // A slot keeps its machine while its agent is unchanged, starts fresh for a new agent, and clears to none.
+  expect(applyPanelSetting(base, 'quickLaunch.1', 'claude')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'claude', runOn: 'balanced' })
   expect(applyPanelSetting(base, 'quickLaunch.1', 'codex')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'codex' })
   expect(applyPanelSetting(base, 'quickLaunch.1', '')?.quickLaunch?.slots).toEqual({})
   expect(applyPanelSetting(base, 'display.prompts', true)).toBeNull()
@@ -27,11 +27,12 @@ test('each Settings control writes its own key and nothing else', () => {
   const html = renderPanelSettings({ settings: base, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
   expect(manifest.contributes.commands.some((c) => c.command === 'agents.newSecondaryAgent')).toBe(true)
   expect(manifest.contributes.keybindings.some((k) => k.command === 'agents.newSecondaryAgent')).toBe(false)
-  // ⌘⇧K is Home, which holds your pages; ⌘⇧B opens Pages, your pinned and recent pages (owner, 2026-12-07: "where did that go"); New Split (Side) keeps ⌘⇧V.
+  // ⌘⇧K is Home, which holds your pages; ⌘⇧B opens Pages, your pinned and recent pages (owner, 2026-12-07: "where did that go"); splits are gone and ⌘⇧V with them (owner, 2026-12-14: "we don't really need splitting").
   const on = (key: string) => manifest.contributes.keybindings.filter((k) => k.key === `ctrl+${key}` || k.mac === `cmd+${key}`).map((k) => `${k.command} ${k.key} ${k.mac}`)
   expect(on('shift+b')).toEqual(['agents.pages.open ctrl+shift+b cmd+shift+b'])
   expect(on('shift+k')).toEqual(['agents.sessions.open ctrl+shift+k cmd+shift+k'])
-  expect(on('shift+v')).toEqual(['agents.newAgentVSplit ctrl+shift+v cmd+shift+v'])
+  expect(on('shift+v')).toEqual([])
+  expect(manifest.contributes.commands.some((c) => /Split/.test(c.command))).toBe(false)
   expect(html).toMatch(/data-setting="secondaryAgent"[^>]*>(<option[^>]*>[^<]*<\/option>)*<option value="CX" selected>Codex/)
 })
 
@@ -177,7 +178,7 @@ test('Shortcuts names each command with its real default key, and a click change
   const html = renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
   const keys = [...html.matchAll(/data-keys="([^"]+)"[^>]*>([^<]+)</g)].map((m) => ({ command: m[1], words: m[2] }))
   expect(keys.slice(0, 5).map((k) => `${k.words} ${k.command}`)).toEqual([
-    '⌘B agents.detach', '⌘W workbench.action.closeActiveEditor', '⌘⇧S agents.forkCurrentSession', '⌘⇧T agents.reopenLastSession', '⌘K agents.searchSessions',
+    '⌘B agents.detach', '⌘W workbench.action.closeActiveEditor', '⌘⇧D agents.forkCurrentSession', '⌘⇧T agents.reopenLastSession', '⌘K agents.searchSessions',
   ])
   expect(keys.at(-1)).toEqual({ command: 'agents.lead.talk', words: 'None' })
   const mac = (words: string) => words.replace('⌘', 'cmd+').replace('⇧', 'shift+').toLowerCase()
