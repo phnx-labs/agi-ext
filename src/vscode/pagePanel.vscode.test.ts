@@ -799,6 +799,28 @@ describe('the page panel floating over the agent', () => {
     expect(contexts.get('agents.pagePanel.floating')).toBe(true);
   });
 
+  test('closing the docked page yourself, or a settings change, ends the dock: the next page floats', async () => {
+    const setTabs = async (v: string) => { tabsSetting = v; emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' }); await settle(); };
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    await commands.get('agents.pagePanel.dock')!();
+    await settle();
+    expect(floated).toHaveLength(1);
+    // The viewer closes the docked tab: hidden, and ⌘; brings it back floating.
+    await pages[0]!.close();
+    await settle();
+    await commands.get('agents.pagePanel.toggle')!();
+    await settle();
+    expect(floated).toHaveLength(2);
+    // Docked again, then Settings moves pages below and back to floating: the dock is gone.
+    await commands.get('agents.pagePanel.dock')!();
+    await settle();
+    await setTabs('below');
+    await setTabs('floating');
+    expect(floated).toHaveLength(3);
+    expect(contexts.get('agents.pagePanel.floating')).toBe(true);
+  });
+
   test('switching to floating moves the page showing beside the agent into the overlay', async () => {
     const setTabs = async (v: string) => { tabsSetting = v; emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' }); await settle(); };
     await setTabs('beside');
