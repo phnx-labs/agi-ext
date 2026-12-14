@@ -153,7 +153,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   ⌘D shows and hides the Overview (`agents.overview.show` reveals it without taking focus; each bar's
   close command hides it, by `activeViewlet`/`activeAuxiliary`). Under Settings > Overview > At the
   top it shows and hides the panel on the window's right (the side bar when
-  `workbench.sideBar.location` is right, else the secondary bar), never the AGI panel itself (owner,
+  `workbench.sideBar.location` is right, else the secondary bar), whatever it holds (owner,
   2026-12-14 2:25 AM: "when I do command d it should still hide the side panel on the right"); a
   text editor keeps ⌘D as add-next-match. Guard: `src/core/pageFocus.test.ts`.
 - The panel's pages patch their content in place on every update (`patchChildren`, `PATCH_SCRIPT`

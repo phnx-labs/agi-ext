@@ -8,7 +8,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 - ⌘D always shows and hides the panel on the right of the window. With Settings > Overview set to
   "At the top of the AGI panel" it used to hide the AGI panel instead; now it toggles whichever
-  panel sits on the right, and the AGI panel stays put.
+  panel sits on the right.
 
 ## [0.9.511] - Unreleased
 
