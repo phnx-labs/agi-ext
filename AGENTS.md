@@ -198,7 +198,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   time as the line before which nothing counts as new (`agents.made.since`).
 - Settings > Overview places the overview "In the right sidebar" (default) or "At the top of the
   AGI panel": then the front tab's card is pinned above the session list, hugging its content
-  with its timeline capped, and the context key `agents.overviewTop` hides the sidebar view
+  with its timeline capped until its grip sets a height for this window's panel (`fcH` in the
+  webview's state; the history takes what is left, scrolling; a double-click fits it again; owner,
+  2026-12-14 4:19 AM: "I should be able to resize it"), and the context key `agents.overviewTop` hides the sidebar view
   (`syncOverviewPlace`, set at activation and on every change, before any view draws; owner,
   2026-12-11 8:22 PM: "easy to bring this preview back to the top"). An editor that still shows
   the sidebar view then gets one line saying where the card is, never the card a second time

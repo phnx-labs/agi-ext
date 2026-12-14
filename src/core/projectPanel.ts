@@ -1739,7 +1739,9 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // Settings › Overview › At the top of the AGI panel: the front tab's card above the list, as
   // before the right sidebar had it (owner, 2026-12-11 8:09 PM: "very easy to bring this preview
   // back to the top of the left panel"); it hugs what it shows, its history capped.
-  const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${card(front, true)}</div>` : '';
+  // Its grip sets its height for this window's panel; then the history gives or takes the room
+  // (owner, 2026-12-14 4:19 AM: "I should be able to resize it").
+  const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${card(front, true)}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Card height" title="Drag to set the card's height; double-click to fit it to what it shows"></div></div>` : '';
   if (prefs.group === 'off' && !opts.board) return head + pin + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey }) + tail;
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const quietGroups: Group[] = [{ key: 'review', name: BALL_WORD.review, sub: '', icon: ballIcon('review'), items: byBall('review') },

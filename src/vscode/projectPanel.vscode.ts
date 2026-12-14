@@ -1867,6 +1867,11 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   /* At the top of the AGI panel (Settings › Overview): the card hugs what it shows, its scrolling part capped, the list under it. */
   .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
   .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
+  /* Dragged to a height (data-fch), the card keeps it for every session and its history fills what is left, scrolling. */
+  html[data-fch] .front-pin.top .card.front { height: var(--fc-h); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }
+  .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+  .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
+  .fc-grip:hover::before { background: var(--r-gold-line); }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
   .card.front > .top .hx { margin-top: 1px; }
@@ -2760,6 +2765,30 @@ ${MADE_SCRIPT}
       { transform: 'translateX(' + (dir * 24) + 'px)', opacity: 0.5 }, { transform: 'none', opacity: 1 },
     ], { duration: 150, easing: 'ease-out' });
   }
+  // The card's height at the top of the AGI panel, set by its grip and kept for this window's
+  // panel; none until you drag it, and a double-click goes back to fitting what it shows.
+  const FC_MIN = 220, FC_MAX = 900;
+  function applyFrontHeight() {
+    const h = (vscode.getState() || {}).fcH, root = document.documentElement;
+    if (h) { root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; } else { root.style.removeProperty('--fc-h'); delete root.dataset.fch; }
+  }
+  applyFrontHeight();
+  main.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest && e.target.closest('.fc-grip'); if (!grip) return;
+    const card = grip.parentElement.querySelector('.card.front'); if (!card) return;
+    e.preventDefault();
+    const y0 = e.clientY, h0 = card.getBoundingClientRect().height, root = document.documentElement;
+    let h = h0, moved = false;
+    grip.setPointerCapture(e.pointerId);
+    const move = (ev) => { moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, h0 + ev.clientY - y0))); root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; };
+    // A click without a drag sets nothing; a cancelled drag keeps where it got to.
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) vscode.setState(Object.assign({}, vscode.getState() || {}, { fcH: h })); };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  main.addEventListener('dblclick', (e) => {
+    if (!(e.target.closest && e.target.closest('.fc-grip'))) return;
+    const st = Object.assign({}, vscode.getState() || {}); delete st.fcH; vscode.setState(st); applyFrontHeight();
+  });
   function activityBox() { return main.querySelector('.front-pin .fc-scroll'); }
   // The timeline is newest first: every row keeps two lines and opens whole on a click, a second
   // click folds it (owner, 2026-12-12 1:03 AM: long posts show "only when I click on them"); rows
