@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.517] - Unreleased
+
+- A session you send to the background stays in the list after it is parked, with its ☁. Before,
+  one that had finished its turn and started outside this window's folders dropped into the
+  hidden Ended group, and ⌘K showed it greyed out like an ended session.
+
 ## [0.9.516] - Unreleased
 
 - ⌘K closes when you press ⌘K again, and when you click a terminal or an editor tab in the

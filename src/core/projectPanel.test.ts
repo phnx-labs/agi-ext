@@ -328,7 +328,9 @@ test('a parked agent keeps its card in its project after its process is gone', (
   const elsewhere = row({ sessionId: 'elsewhere', host: 'this-mac', presence: 'parked', phase: 'done', liveStatus: 'closed', cwd: '/Users/me/src/rush', lastActivityMs: NOW - 60_000 })
   const here_ = { ...HERE, folders: ['agents'], roots: ['/Users/me/src/agents'] }
   expect(sessionPlace(parked, here_)).toMatchObject({ kind: 'background', key: 'here' })
-  expect(sessionPlace(elsewhere, here_)).toMatchObject({ kind: 'ended' })
+  // Owner, 2026-12-14: one parked from another folder still shows, under Background, not in the hidden Ended.
+  expect(sessionPlace(elsewhere, here_)).toMatchObject({ kind: 'background', key: 'background' })
+  expect(bothPanels([elsewhere], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toContain('data-session="elsewhere"')
   expect(bothPanels([parked], NOW, { selectedId: null, here: here_, prefs: prefs({}) })).toMatch(/data-session="parked"[^>]*data-rejoin="1"/)
   const snoozed = bothPanels([parked], NOW, { selectedId: null, here: here_, prefs: prefs({ hidden: { parked: NOW - 60_000 } }) })
   expect(snoozed).toContain('1 snoozed')

@@ -129,6 +129,8 @@ test('⌘K shows the same ☁ and the true dot, and never says Running for a run
   expect(rowOf('working')).toContain('class="pill st-working solo"')
   expect(rowOf('asks')).toContain('class="pill st-asks solo"')
   expect(rowOf('ended')).not.toContain('class="pill')
+  // Owner, 2026-12-14: a session you sent away is not greyed out like an ended one.
+  expect(rowOf('ended').startsWith('"')).toBe(true)
   expect(html).not.toContain('Running in')
   // A favorite keeps ★.
   expect(renderPalette([entry(working)], NOW, new Set(['working']), HERE, [])).toContain('<span class="kmeta"><button class="kstar" data-fav="working" aria-pressed="true"')

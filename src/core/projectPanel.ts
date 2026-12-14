@@ -769,9 +769,9 @@ export function sessionPlace(s: SessionLike, here: SessionHere): SessionPlace {
   const tab = s.tabIndex ?? (editorTab ? tabOf(editorTab.viewingIn) : null);
   const where = [shortDevice(device), tab ? `tab ${tab}` : ''].filter(Boolean).join(' · ');
   const place = (kind: PlaceKind, key: string, name: string, sub: string, w = where): SessionPlace => ({ kind, key, name, sub, where: w, device });
-  // One you parked (sent to the background after it finished) keeps its card in its project until you bring it back.
-  const parkedHere = s.presence === 'parked' && !s.tabHere && inThisWindow(s, { kind: 'background' }, here.roots ?? []);
-  if (state === 'ended' && !parkedHere) return s.tabHere ? place('leftover', 'leftover', 'Tabs with no agent', here.workspace) : place('ended', 'ended', 'Ended', '');
+  // One you parked (sent to the background after it finished) keeps its card until you bring it back: in its
+  // project's group, else under Background, never in the hidden Ended (owner, 2026-12-14: "it did not show up").
+  if (state === 'ended' && !sentToBackground(s)) return s.tabHere ? place('leftover', 'leftover', 'Tabs with no agent', here.workspace) : place('ended', 'ended', 'Ended', '');
   // A window's tabs are named by its workspace; the editor's icon beside it says which app (owner, 2026-10-22 1:01 PM).
   if (s.tabHere) return place('here', 'here', here.workspace || here.editorName, '');
   if (editorTab) { const ws = baseName(editorTab.workspaceDir); return place('window', `window:${ws}`, ws, ''); }
@@ -2445,7 +2445,7 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     // Another window's session matches only under the "N matches in other windows" line (`kfilter`).
     const scope = inThisWindow(s, place, folders) ? 'here' : 'other';
     // The same three slots as a card's title row: ☆, the age, the dot at the right edge.
-    return `<div class="krow${state === 'ended' ? ' ended' : ''}" role="option" aria-selected="false" data-scope="${scope}" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-agent="${escapeHtml(paletteAgentWords(s.agentType))}" data-pages="${escapeHtml(artifacts)}" data-prs="${escapeHtml(prs)}" data-refs="${escapeHtml(refs)}" data-state="${state}" data-said="${escapeHtml(paletteSaid(s))}">`
+    return `<div class="krow${state === 'ended' && !sentToBackground(s) ? ' ended' : ''}" role="option" aria-selected="false" data-scope="${scope}" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-agent="${escapeHtml(paletteAgentWords(s.agentType))}" data-pages="${escapeHtml(artifacts)}" data-prs="${escapeHtml(prs)}" data-refs="${escapeHtml(refs)}" data-state="${state}" data-said="${escapeHtml(paletteSaid(s))}">`
       + `${harnessLogo(s.agentType)}<span class="kt">${escapeHtml(title)}</span>`
       + `<span class="kmeta">${star}<span class="kw"${state === 'ended' ? ' title="Ended"' : ''}>${escapeHtml(age)}</span>${dot || '<span class="rd"></span>'}</span>`
       + `${app}${chips.length ? `<span class="ksub">${chips.join('')}</span>` : ''}${note ? `<span class="knote${chips.length ? ' kalt' : ''}">${escapeHtml(note)}</span>` : ''}${inPlace}</div>`;
