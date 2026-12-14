@@ -721,6 +721,13 @@
         "category": "Agents"
       },
       {
+        "command": "agents.pagePanel.dock",
+        "title": "Move the Page Beside the Agent",
+        "category": "Agents",
+        "icon": "$(split-horizontal)",
+        "enablement": "agents.pagePanel.floating"
+      },
+      {
         "command": "agents.project.hideForPage",
         "title": "Hide the Panel While Browsing",
         "category": "Agents: Project"
@@ -989,6 +996,13 @@
       }
     },
     "menus": {
+      "modalEditor/editorTitle": [
+        {
+          "command": "agents.pagePanel.dock",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "group": "navigation"
+        }
+      ],
       "editor/title": [
         {
           "command": "agents.open",
@@ -1461,6 +1475,12 @@
         "command": "agents.pagePanel.list",
         "key": "alt+l",
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
+      },
+      {
+        "command": "agents.pagePanel.dock",
+        "key": "ctrl+\\",
+        "mac": "cmd+\\",
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating"
       },
       {
         "command": "agents.project.hideForPage",

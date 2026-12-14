@@ -140,7 +140,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   Floating is the editor's modal editor, reached only through `_workbench.open` with group -4
   and a `vscode-browser:` resource, since `openBrowserTab` takes no such column; the overlay
   holds focus and blocks clicks around it, Esc, its ✕ or ⌘; closes it (hiding), and the agent
-  gets focus back (`refocusAgent`). The overlay draws no tabs (VSCodium shows them only under
+  gets focus back (`refocusAgent`). ⌘\ or the overlay header's split button (`agents.pagePanel.dock`, in `modalEditor/editorTitle`) moves a floating page right of the agent until the panel hides (`shownAt`); the setting stays floating. The overlay draws no tabs (VSCodium shows them only under
   `workbench.editor.useModal: all`, which floats every file too), so ⌥L lists the front agent's
   pages in a quick pick by the titles the browser reported (`pickPage`). The overlay's last page is closed with the overlay
   (`workbench.action.closeModalEditor`): disposing it through `BrowserTab.close` makes the editor

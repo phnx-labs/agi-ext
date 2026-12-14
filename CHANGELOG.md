@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.514] - Unreleased
+
+- A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
+  the same: the page moves right of the agent so you can read it and type to the agent side by side.
+  It stays there, flips with ⌥↑ ⌥↓ included, until you hide it; the next ⌘; floats it again. The
+  setting under Settings > A page from an agent opens does not change.
+
 ## [0.9.513] - Unreleased
 
 - ⌘K finds a session by its agent ("opencode", "open code", "agy"), its model, its topic, its
