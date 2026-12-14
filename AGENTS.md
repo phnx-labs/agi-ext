@@ -229,7 +229,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   device, and its age in one unit (owner, 2026-11-04 9:49 PM); every PR, page and image it made
   in one strip that scrolls sideways, a page by the title the row carries, and it is found by
   those titles and paths, by a PR or ticket number in any form (`282`, `#282`, `pr 282`,
-  `PHNX-4714`) and by a state word (`asks`, `running`, `idle`; `paletteWords`, `paletteMatch`);
+  `PHNX-4714`), a PR's title, its agent by any name (`opencode`, `open code`, `agy`), model, topic,
+  project and account, and by a state word (`asks`, `running`, `idle`; `paletteWords`, `paletteMatch`),
+  ranked title, then a page it made, then a PR, then any row word, then what was said (owner,
+  2026-12-14); with nothing typed only a live favorite leads (`paletteOrder`), and a typed word
+  with no match here lists the other windows' matches at once;
   the match is marked in place in yellow as a browser's find does, never explained on a line of
   its own, and a match in text the row does not show becomes its second line (owner,
   2026-12-10); the app it runs in is that app's

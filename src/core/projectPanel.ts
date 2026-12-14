@@ -366,6 +366,8 @@ export interface SessionLike {
   fast?: boolean;
   /** The account it runs on, when the stream names one. */
   account?: string;
+  /** Its PRs as the stream reads them (agents-cli `prFacts`); ⌘K finds a session by a PR's title. */
+  prFacts?: Pick<RemotePrStatus, 'url' | 'title'>[];
 }
 
 /** A question as the CLI carries it (agents-cli `BlockQuestion`). */
@@ -2267,8 +2269,10 @@ export interface PaletteEntry {
 /** Ended rows ⌘K keeps, newest first; every live one is kept. */
 const PALETTE_ENDED_MAX = 150;
 
-/** Favorites first, in the order they were dragged into; then asks (the CLI's urgency, then the
- *  longest wait), what runs or waits, idle turns (newest first), and ended sessions last (newest first). */
+/** Live favorites first, in the order they were dragged into; then asks (the CLI's urgency, then
+ *  the longest wait), what runs or waits, idle turns (newest first), and ended sessions last:
+ *  ended favorites first, then newest first. A favorite that ended never sits above a session
+ *  that asks you something (owner, 2026-12-14). */
 export function paletteOrder(entries: PaletteEntry[], favorites: ReadonlySet<string>): PaletteEntry[] {
   const favRank = new Map([...favorites].map((id, i) => [id, i]));
   const fav = (s: SessionLike) => favRank.get(s.sessionId) ?? Infinity;
@@ -2278,7 +2282,9 @@ export function paletteOrder(entries: PaletteEntry[], favorites: ReadonlySet<str
   };
   const urgency = (s: SessionLike) => urgencyRank(urgencyOf(s.attention?.state === 'open' ? s.attention : null));
   const since = (s: SessionLike) => { const t = askedAt(s); return Number.isFinite(t) ? t : Infinity; };
-  const sorted = [...entries].sort((a, b) => (fav(a.row) === fav(b.row) ? 0 : fav(a.row) < fav(b.row) ? -1 : 1)
+  const over = (s: SessionLike) => (bucket(s) === 3 ? 1 : 0);
+  const sorted = [...entries].sort((a, b) => over(a.row) - over(b.row)
+    || (fav(a.row) === fav(b.row) ? 0 : fav(a.row) < fav(b.row) ? -1 : 1)
     || bucket(a.row) - bucket(b.row)
     || (bucket(a.row) === 0 ? urgency(a.row) - urgency(b.row) || since(a.row) - since(b.row) : 0)
     || b.row.lastActivityMs - a.row.lastActivityMs);
@@ -2377,14 +2383,22 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     const age = (state === 'asks' || state === 'stuck') && Number.isFinite(asked) ? agoWords(now - asked) : ageWords(s.lastActivityMs, now);
     const place = sessionPlace(s, here);
     const { where, far, reach } = paletteReach(s, place);
-    const prs = (made?.prs ?? []).map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`);
+    const prChips = (made?.prs ?? []).map((p) => `<a class="chip" href="#" data-url="${escapeHtml(p.url)}" title="Open ${escapeHtml(p.label)} on GitHub">${GITHUB_MARK}<span class="mn">${escapeHtml(p.label)}</span></a>`);
     const files = (made?.folders ?? []).flatMap((f) => f.files);
     const pages = files.map((f) => `<a class="chip" href="#" data-artifact="${escapeHtml(f.path)}" data-page="${escapeHtml((f.title ?? '') + ' ' + f.path)}" title="${escapeHtml(f.title ? `${f.title}\n${f.path}` : f.path)}">${glyph('folder')}<span class="kc">${escapeHtml(f.title || f.name)}</span></a>`);
     const thumbs = images.map((t) => `<a class="kth" href="#" data-ql="${escapeHtml(t.uri)}" data-name="${escapeHtml(t.label)}" title="Attached by you: ${escapeHtml(t.label)} (click for a quick look)">${thumbImg(t.uri, t.path, t.label)}</a>`);
     const note = firstSentence(s);
-    const chips = [...prs, ...pages, ...thumbs];
+    const chips = [...prChips, ...pages, ...thumbs];
     const ids = [s.sessionId.replace(/^session_/, ''), s.sessionId.replace(/^session_/, '').slice(0, 8)].join(' ');
-    const words = [shortDevice(place.device), place.device, where, note, ...(made?.prs ?? []).map((p) => p.label), ...files.map((f) => `${f.title ?? ''} ${f.path}`), s.ticket ?? '', s.branch ?? ''].join(' ');
+    // What it made, each its own field so a page outranks a PR and both outrank any other word
+    // (`paletteMatch`): every page by its title (its file name without one) and every image it made
+    // by name, every PR by number and title. Paths only count as the row's other words: a
+    // folder like ~/src/… holds most typed words.
+    const artifacts = [...files.map((f) => f.title || f.name), ...(made?.folders ?? []).flatMap((f) => f.images.map((i) => i.name))].join(' \u00b7 ');
+    const prTitle = (url: string) => (s.prFacts ?? []).find((f) => f.url.toLowerCase() === url.toLowerCase())?.title ?? '';
+    const prs = [...(made?.prs ?? []).map((p) => `${p.label} ${prTitle(p.url)}`.trim()), made?.ticket ?? '', s.ticket ?? ''].filter(Boolean).join(' \u00b7 ');
+    // One piece each, so a match quotes only its own piece on the row's second line (`saidSnippet`).
+    const words = [s.model, s.workstream, s.topic, s.confirmedProject, s.account, shortDevice(place.device), place.device, where, note, s.branch, ...files.map((f) => f.path), ...(made?.folders ?? []).flatMap((f) => f.images.map((i) => i.path))].filter(Boolean).join(' \u00b7 ');
     // Its PR and ticket numbers, so 282, #282, pr 282 and PHNX-4714 each find it.
     const refs = [...(made?.prs ?? []).map((p) => p.label.match(/#(\d+)/)?.[1] ?? ''), made?.ticket ?? '', s.ticket ?? ''].filter(Boolean).join(' ');
     // The app it runs in is its icon under the agent's logo, its name only on hover (owner,
@@ -2402,7 +2416,7 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
     // Another window's session matches only under the "N matches in other windows" line (`kfilter`).
     const scope = inThisWindow(s, place, folders) ? 'here' : 'other';
     // The same three slots as a card's title row: ☆, the age, the dot at the right edge.
-    return `<div class="krow${state === 'ended' ? ' ended' : ''}" role="option" aria-selected="false" data-scope="${scope}" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-refs="${escapeHtml(refs)}" data-state="${state}" data-said="${escapeHtml(paletteSaid(s))}">`
+    return `<div class="krow${state === 'ended' ? ' ended' : ''}" role="option" aria-selected="false" data-scope="${scope}" data-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" data-here="${s.tabHere && state !== 'ended' ? 1 : 0}" data-reach="${reach}" data-title="${escapeHtml(title)}" data-ids="${escapeHtml(ids)}" data-text="${escapeHtml(words)}" data-agent="${escapeHtml(paletteAgentWords(s.agentType))}" data-pages="${escapeHtml(artifacts)}" data-prs="${escapeHtml(prs)}" data-refs="${escapeHtml(refs)}" data-state="${state}" data-said="${escapeHtml(paletteSaid(s))}">`
       + `${harnessLogo(s.agentType)}<span class="kt">${escapeHtml(title)}</span>`
       + `<span class="kmeta">${star}<span class="kw"${state === 'ended' ? ' title="Ended"' : ''}>${escapeHtml(age)}</span>${dot || '<span class="rd"></span>'}</span>`
       + `${app}${chips.length ? `<span class="ksub">${chips.join('')}</span>` : ''}${note ? `<span class="knote${chips.length ? ' kalt' : ''}">${escapeHtml(note)}</span>` : ''}${inPlace}</div>`;
@@ -2411,7 +2425,16 @@ export function renderPalette(entries: PaletteEntry[], now: number, favorites: R
 
 /** The tier `paletteMatch` gives a row found only by a typo-tolerant match; the page
  *  heads these rows "Close matches" so a direct match never hides among them. */
-export const PALETTE_FUZZY = 5;
+export const PALETTE_FUZZY = 7;
+
+/** The names a harness goes by, so "opencode", "open code" and "agy" each find its sessions:
+ *  its id, its display name and that name split at its capitals, and its command. The row's
+ *  logo already says which, so a match here is never quoted on its second line. */
+function paletteAgentWords(agentType: string | undefined): string {
+  const key = (agentType ?? '').toLowerCase();
+  const meta = CLI_AGENT_META[key as CliAgentId];
+  return meta ? [key, meta.name, meta.name.replace(/([a-z])([A-Z])/g, '$1 $2'), meta.cliCommand].join(' ') : key;
+}
 
 /** The words `paletteMatch` looks for in what was typed: "pr 282" and "#282" are the number
  *  282, so a PR or ticket number matches in any form. Self-contained: the page interpolates it. */
@@ -2420,15 +2443,17 @@ export function paletteWords(query: string): string[] {
 }
 
 /** How well a row matches what was typed; lower is better, null for no match. An exact
- *  session id first, then one of its PR or ticket numbers in any form (`paletteWords`) or a
- *  title that starts with it, a title holding every word, any other words the row carries or
- *  its state (asks, running, idle, ended), what was said in it (`paletteSaid`), and last a
- *  title or row word one or two typos away from each typed word, "prject" for "project"
- *  (owner video, 2026-11-04 5:57 PM). Self-contained: the page's script interpolates it with
- *  `paletteWords`. */
-export function paletteMatch(doc: { ids: string; title: string; text: string; said?: string; refs?: string; state?: string }, query: string): number | null {
+ *  session id (0); one of its PR or ticket numbers in any form (`paletteWords`) or a title
+ *  that starts with it (1); a title holding every word (2); a page or image it made holding
+ *  every word (3); a PR or ticket, by number or title (4); every word anywhere on the row,
+ *  its agent, model, topic, project and state included, so "codex mac" finds a Codex session
+ *  about the Mac (5); what was said in it (`paletteSaid`, 6); and last a word one or two typos
+ *  away, "prject" for "project" (7; owner video, 2026-11-04 5:57 PM). Owner, 2026-12-12:
+ *  "title match definitely has the highest priority", then what it made. Self-contained: the
+ *  page's script interpolates it with `paletteWords`. */
+export function paletteMatch(doc: { ids: string; title: string; text: string; said?: string; refs?: string; state?: string; pages?: string; prs?: string; agent?: string }, query: string): number | null {
   const q = query.trim().toLowerCase();
-  if (!q) return 3;
+  if (!q) return 0;
   if (doc.ids.toLowerCase().split(' ').some((i) => i === q || (q.length >= 6 && /^[0-9a-f-]+$/.test(q) && i.startsWith(q)))) return 0;
   const words = paletteWords(q);
   const refs = (doc.refs ?? '').toLowerCase().split(' ').filter(Boolean);
@@ -2436,16 +2461,20 @@ export function paletteMatch(doc: { ids: string; title: string; text: string; sa
   const title = doc.title.toLowerCase();
   if (title.startsWith(q)) return 1;
   if (words.every((w) => title.includes(w))) return 2;
+  const pages = (doc.pages ?? '').toLowerCase();
+  if (words.every((w) => pages.includes(w))) return 3;
+  const prs = (doc.prs ?? '').toLowerCase();
+  if (words.every((w) => prs.includes(w) || refs.includes(w))) return 4;
   // A Map, so a typed word like "constructor" is no state rather than Object's own property.
   const states = new Map<string, string[]>([['asks', ['asks', 'stuck']], ['ask', ['asks', 'stuck']], ['asking', ['asks', 'stuck']], ['running', ['working', 'waiting']], ['working', ['working', 'waiting']], ['waiting', ['waiting']], ['idle', ['idle', 'review']], ['ended', ['ended']], ['stuck', ['stuck']]]);
   const known = (w: string) => refs.includes(w) || (states.get(w) ?? []).includes(doc.state ?? '');
-  const hay = title + ' ' + doc.text.toLowerCase() + ' ' + doc.ids.toLowerCase();
-  if (words.every((w) => hay.includes(w) || known(w))) return 3;
+  const hay = [title, pages, prs, (doc.agent ?? '').toLowerCase(), doc.text.toLowerCase(), doc.ids.toLowerCase()].join(' ');
+  if (words.every((w) => hay.includes(w) || known(w))) return 5;
   const said = hay + ' ' + (doc.said ?? '').toLowerCase();
-  if (words.every((w) => said.includes(w) || known(w))) return 4;
+  if (words.every((w) => said.includes(w) || known(w))) return 6;
   // A word of four or more letters may be a typo: one edit away (two from eight letters)
   // from a word, or the start of a word, in the title or the row's own words.
-  const tokens = (title + ' ' + doc.text.toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  const tokens = [title, pages, prs, doc.text.toLowerCase()].join(' ').split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
   const near = (a: string, b: string, max: number) => {
     if (Math.abs(a.length - b.length) > max) return false;
     let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -2458,7 +2487,7 @@ export function paletteMatch(doc: { ids: string; title: string; text: string; sa
     return prev[b.length] <= max;
   };
   const close = (w: string) => w.length >= 4 && tokens.some((t) => { const max = w.length >= 8 ? 2 : 1; return near(w, t, max) || (t.length > w.length && near(w, t.slice(0, w.length), max)); });
-  return words.every((w) => hay.includes(w) || known(w) || close(w)) ? 5 : null; // PALETTE_FUZZY, inlined: the page runs this function's own text
+  return words.every((w) => hay.includes(w) || known(w) || close(w)) ? 7 : null; // PALETTE_FUZZY, inlined: the page runs this function's own text
 }
 
 /** The words around what was typed in what was said, so a row matched only there shows
@@ -2474,7 +2503,8 @@ export function saidSnippet(said: string, query: string): { before: string; hit:
     const sep = said.lastIndexOf(' \u00b7 ', at);
     const piece = sep < 0 ? 0 : sep + 3;
     const end = said.indexOf(' \u00b7 ', at + w.length);
-    const from = Math.max(piece, at - 40);
+    // A few words before the match, so the match itself fits a narrow panel's one line.
+    const from = Math.max(piece, at - 20);
     const start = from > piece ? Math.min(said.indexOf(' ', from) + 1 || at, at) : piece;
     return { before: (start > piece ? '\u2026' : '') + said.slice(start, at), hit: said.slice(at, at + w.length), after: said.slice(at + w.length, Math.min(end < 0 ? said.length : end, at + w.length + 160)) };
   }

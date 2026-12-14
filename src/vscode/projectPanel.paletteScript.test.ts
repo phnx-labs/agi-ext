@@ -130,7 +130,7 @@ test('a word only said in the session finds it and shows where; clearing gives t
   type('intuit');
   expect(shown()).toEqual(['Old ended']);
   const note = $('.krow[data-title="Old ended"] .knote');
-  expect(note.textContent).toBe('The Apps tab says none, so trying Intuit\'s older app dashboard.');
+  expect(note.textContent).toBe('\u2026none, so trying Intuit\'s older app dashboard.');
   expect(note.querySelector('mark.khit')!.textContent).toBe('Intuit');
   type('mcp');
   type('');
@@ -204,20 +204,50 @@ test('an ask nothing here can bring forward opens in place on Enter, and a strea
 });
 
 // Owner, 2026-12-09: "this search is showing me sessions from the other workspace window".
-test('only this window\'s sessions list; another window\'s matches wait behind one line, and a PR number in any form is marked where it shows', () => {
+test('only this window\'s sessions list; another window\'s matches wait behind one line, and a live match leads an ended one', () => {
   deliver({ type: 'palette', html: HTML, waiting: false });
   type('');
   expect(shown()).not.toContain('Rush pricing page');
   expect(!!$('.kother')).toBe(false);
+  type('claude');
+  expect(shown()).toEqual(['MCP server plan', 'Body alignment', 'Old ended']);
+  expect($('.kother').textContent).toBe('1 match in other windowsShow \u2193');
+  $('.kother').click();
+  expect(shown()).toEqual(['MCP server plan', 'Body alignment', 'Old ended', 'Rush pricing page']);
+  expect($('.kother').getAttribute('aria-expanded')).toBe('true');
+  $('.kother').click();
+  key('Escape');
+});
+
+// Owner, 2026-12-12: with nothing here, a match in another window is not hidden behind a click.
+test('with no match in this window another window\'s matches list at once, and a PR number in any form is marked where it shows', () => {
+  deliver({ type: 'palette', html: HTML, waiting: false });
   for (const q of ['282', '#282', 'pr 282']) {
     type(q);
-    expect(shown()).toEqual([]);
-    expect($('.kother').textContent).toBe('1 match in other windowsShow \u2193');
+    expect(shown()).toEqual(['Rush pricing page']);
+    expect($('.kother').tagName).toBe('DIV');
+    expect($('.kother').textContent).toBe('1 match in other windows');
   }
-  $('.kother').click();
-  expect(shown()).toEqual(['Rush pricing page']);
   expect($('.krow[data-title="Rush pricing page"] .chip mark.khit').textContent).toBe('#282');
   expect(!!$('.krow[data-title="Rush pricing page"] .knote.why')).toBe(false);
-  expect($('.kother').getAttribute('aria-expanded')).toBe('true');
+  key('Escape');
+});
+
+// Owner, 2026-12-14: "I definitely want things to be highlighted if, like, the PR is a match."
+// A PR's title is not on its chip, so a match there becomes the row's second line, marked.
+test('a PR\'s title finds the session and shows on its second line, marked; the chip strip keeps its PR', () => {
+  const html = renderPalette([
+    { row: row('dddddddd-4', { title: 'Skills tab', prFacts: [{ url: 'https://github.com/o/agents/pull/7504', title: 'Editable skills in the Skills tab' }] }), made: { prs: [{ label: 'agents #7504', url: 'https://github.com/o/agents/pull/7504' }], ticket: null, folders: [] }, images: [] },
+    { row: row('eeeeeeee-5', { title: 'Editable things', phase: 'done', liveStatus: 'closed' }), made: null, images: [] },
+  ], NOW, new Set(), HERE, FOLDERS);
+  deliver({ type: 'palette', html, waiting: false });
+  type('editable skills');
+  expect(shown()).toEqual(['Skills tab']);
+  const why = $('.krow[data-title="Skills tab"] .knote.why');
+  expect(why.textContent).toBe('agents #7504 Editable skills in the Skills tab');
+  expect([...why.querySelectorAll('mark.khit')].map((m) => m.textContent)).toEqual(['Editable', 'skills', 'Skills']);
+  // A title match outranks it.
+  type('editable');
+  expect(shown()).toEqual(['Editable things', 'Skills tab']);
   key('Escape');
 });
