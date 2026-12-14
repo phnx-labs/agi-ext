@@ -721,11 +721,11 @@
         "category": "Agents"
       },
       {
-        "command": "agents.pagePanel.dock",
-        "title": "Move the Page Beside the Agent",
+        "command": "agents.pagePanel.split",
+        "title": "Show the Agent Beside Its Page",
         "category": "Agents",
         "icon": "$(split-horizontal)",
-        "enablement": "agents.pagePanel.floating"
+        "enablement": "agents.pagePanel.floating && !agents.pagePanel.split"
       },
       {
         "command": "agents.project.hideForPage",
@@ -998,8 +998,8 @@
     "menus": {
       "modalEditor/editorTitle": [
         {
-          "command": "agents.pagePanel.dock",
-          "when": "agents.pagePanel.active && agents.pagePanel.floating",
+          "command": "agents.pagePanel.split",
+          "when": "agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split",
           "group": "navigation"
         }
       ],
@@ -1477,10 +1477,10 @@
         "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.pages > 1"
       },
       {
-        "command": "agents.pagePanel.dock",
+        "command": "agents.pagePanel.split",
         "key": "ctrl+\\",
         "mac": "cmd+\\",
-        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating"
+        "when": "activeEditor == 'workbench.editor.browser' && agents.pagePanel.active && agents.pagePanel.floating && !agents.pagePanel.split"
       },
       {
         "command": "agents.project.hideForPage",

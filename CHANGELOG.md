@@ -7,9 +7,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 ## [0.9.514] - Unreleased
 
 - A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
-  the same: the page moves right of the agent so you can read it and type to the agent side by side.
-  It stays there, flips with ⌥↑ ⌥↓ included, until you hide it; the next ⌘; floats it again. The
-  setting under Settings > A page from an agent opens does not change.
+  the same: the agent's tab moves into the floating window, left of its page, so you read the page
+  and type to the agent side by side there. ⌥↑ ⌥↓ flip the page beside it. ⌘; or Esc on the page
+  moves the agent back into the window before the floating window closes. The floating window's ✕,
+  or a click outside it, closes the agent's terminal with it: VSCodium closes everything inside.
+  For the move the extension sets `workbench.editor.useModal` to `all` and back to your value.
 
 ## [0.9.513] - Unreleased
 

@@ -19,8 +19,14 @@ interface Group { viewColumn: number; tabs: FakeTab[]; activeTab: FakeTab | unde
 const group: Group = { viewColumn: 1, tabs: [], activeTab: undefined };
 /** The editor's groups in order; with the default `closeEmptyGroups`, a group a closed page empties goes away. */
 let groups: Group[] = [group];
+/** The overlay's own groups, which VSCodium (1.135) lists after the window's in `tabGroups`. */
+let overlay: Group[] = [];
 let activeGroup = group;
-const renumber = () => groups.forEach((g, i) => { g.viewColumn = i + 1; });
+const renumber = () => [...groups, ...overlay].forEach((g, i) => { g.viewColumn = i + 1; });
+/** Every `workbench.editor.useModal` the panel wrote, in order. */
+const modalWrites: unknown[] = [];
+/** Terminals the editor closed: the overlay closes every editor in it. */
+const killed: string[] = [];
 const opened: { url: string; viewColumn: unknown; preserveFocus: unknown }[] = [];
 /** What `_workbench.open` was asked: the resource, then the group and editor options. */
 const floated: { resource: { scheme: string; path: string }; group: unknown; options: unknown }[] = [];
@@ -39,7 +45,31 @@ let overlayClosing = false;
 async function closeOverlay(): Promise<void> {
   overlayClosing = true;
   for (const p of [...modal]) if (pages.includes(p)) await p.close();
+  for (const g of overlay) for (const t of g.tabs) {
+    if (!(t.input instanceof TabInputTerminal)) continue;
+    killed.push(t.label);
+    homeOf.delete(t.label);
+    emit('closeTerminal', win.terminals.find((x) => x.name === t.label));
+  }
+  overlay = [];
+  renumber();
+  if (!groups.includes(activeGroup)) activeGroup = group;
   overlayClosing = false;
+}
+/** As the editor does: moves the active group's active tab into `to`, which becomes active. */
+function moveTab(to: Group): void {
+  const from = activeGroup;
+  const tab = from.activeTab;
+  if (!tab || to === from) return;
+  from.tabs = from.tabs.filter((t) => t !== tab);
+  from.activeTab = from.tabs.at(-1);
+  to.tabs.push(tab);
+  to.activeTab = tab;
+  if (homeOf.has(tab.label)) homeOf.set(tab.label, to);
+  for (const r of homes) if (r.tab === tab) r.home = to;
+  if (from.tabs.length === 0 && from !== group) { groups = groups.filter((g) => g !== from); overlay = overlay.filter((g) => g !== from); }
+  renumber();
+  activeGroup = to;
 }
 let status = '';
 let offered: { items: { label: string; description: string }[]; placeHolder: string } | undefined;
@@ -53,7 +83,7 @@ const win = {
   onDidChangeActiveTerminal: sub('active'),
   onDidCloseTerminal: sub('closeTerminal'),
   tabGroups: {
-    get all() { return groups; },
+    get all() { return [...groups, ...overlay]; },
     get activeTabGroup() { return activeGroup; },
     close: async (g: Group) => { if (!groups.includes(g)) throw new Error('Invalid tab group'); groups = groups.filter((x) => x !== g); renumber(); return true; },
     onDidChangeTabs: sub('tabs'),
@@ -75,17 +105,24 @@ const win = {
   showQuickPick: async (items: { label: string; description: string }[], o: { placeHolder: string }) => { offered = { items, placeHolder: o.placeHolder }; return items.find((i) => i.label === choose); },
   showWarningMessage: (text: string) => { throw new Error(text); },
 };
-/** A browser tab the editor opened, in `home` (none for the modal editor, which is no group of `tabGroups`). */
+/** Where each page's tab is, which moves with it. */
+const homes: { tab: FakeTab; home: Group | undefined }[] = [];
+/** A browser tab the editor opened, in `home` (one of the overlay's groups when it floats). */
 function addPage(url: string, home: Group | undefined): Page {
   const tab: FakeTab = { label: url, input: {} };
-  home?.tabs.push(tab);
+  const rec = { tab, home };
+  homes.push(rec);
+  if (home) { home.tabs.push(tab); home.activeTab = tab; }
   const page: Page = {
     url, title: url,
     close: async () => {
       pages = pages.filter((p) => p !== page);
-      if (home) {
-        home.tabs = home.tabs.filter((t) => t !== tab);
-        if (home.tabs.length === 0 && home !== group) { groups = groups.filter((g) => g !== home); renumber(); }
+      const at = rec.home;
+      if (at) {
+        at.tabs = at.tabs.filter((t) => t !== tab);
+        at.activeTab = at.tabs.at(-1);
+        if (at.tabs.length === 0 && at !== group) { groups = groups.filter((g) => g !== at); overlay = overlay.filter((g) => g !== at); renumber(); }
+        if (!groups.includes(activeGroup) && !overlay.includes(activeGroup)) activeGroup = overlay[0] ?? group;
       }
       emit('closeBrowser', page);
     },
@@ -98,7 +135,14 @@ function addPage(url: string, home: Group | undefined): Page {
 }
 mock.module('vscode', () => vscodeDouble({
   window: win,
-  workspace: { getConfiguration: (section?: string) => ({ get: (k: string, d: unknown) => (section === 'workbench.editor' ? (k === 'useModal' ? useModal : d) : k === 'links.tabs' ? tabsSetting : d) }), onDidChangeConfiguration: sub('config') },
+  workspace: {
+    getConfiguration: (section?: string) => ({
+      get: (k: string, d: unknown) => (section === 'workbench.editor' ? (k === 'useModal' ? useModal : d) : k === 'links.tabs' ? tabsSetting : d),
+      inspect: (k: string) => (section === 'workbench.editor' && k === 'useModal' ? { globalValue: useModal } : undefined),
+      update: async (k: string, v: unknown) => { if (section === 'workbench.editor' && k === 'useModal') { modalWrites.push(v); useModal = (v as string) ?? 'some'; } },
+    }),
+    onDidChangeConfiguration: sub('config'),
+  },
   commands: {
     registerCommand: (id: string, cb: (...a: unknown[]) => unknown) => { commands.set(id, cb); return { dispose() { commands.delete(id); } }; },
     executeCommand: async (id: string, key?: unknown, value?: unknown) => {
@@ -109,8 +153,12 @@ mock.module('vscode', () => vscodeDouble({
         const [g, options] = value as [unknown, { viewState: { url: string } }];
         floated.push({ resource: key as never, group: g, options });
         if (intruder) addPage(intruder, undefined);
+        // The overlay's active group, or one it makes; a column there names that group.
+        let home = g === -4 ? (overlay.includes(activeGroup) ? activeGroup : overlay[0]) : [...groups, ...overlay][g as number];
+        if (!home) { home = { viewColumn: 0, tabs: [], activeTab: undefined }; overlay.push(home); renumber(); }
         // As the browser does: it reports the URL normalized.
-        const page = addPage(new URL(options.viewState.url).href, undefined);
+        const page = addPage(new URL(options.viewState.url).href, home);
+        activeGroup = home;
         modal.add(page);
         // As VSCodium 1.135 does: the overlay's last page closed through the API comes straight
         // back as a copy no one can close.
@@ -125,6 +173,28 @@ mock.module('vscode', () => vscodeDouble({
       // As the editor does: the overlay closes with every page in it.
       if (id === 'workbench.action.closeModalEditor') {
         await closeOverlay();
+      }
+      if (id === 'moveActiveEditor') {
+        const a = key as { to: string; value?: number };
+        if (a.to === 'position') moveTab([...groups, ...overlay][a.value! - 1]!);
+        if (a.to === 'left') {
+          const g: Group = { viewColumn: 0, tabs: [], activeTab: undefined };
+          const list = overlay.includes(activeGroup) ? overlay : groups;
+          list.splice(list.indexOf(activeGroup), 0, g);
+          moveTab(g);
+        }
+      }
+      // As the editor does: every editor in the overlay joins the window's group, and the overlay closes.
+      if (id === 'workbench.action.moveModalEditorToMain') {
+        for (const g of overlay) for (const t of g.tabs) {
+          group.tabs.push(t);
+          if (homeOf.has(t.label)) homeOf.set(t.label, group);
+          for (const r of homes) if (r.tab === t) r.home = group;
+        }
+        overlay = [];
+        modal.clear();
+        renumber();
+        activeGroup = group;
       }
       // As the editor does: a new empty group right under the active one, made active.
       if (id === 'workbench.action.newGroupBelow') {
@@ -148,7 +218,13 @@ const TICKET = 'https://linear.app/phnx/issue/PHNX-4714';
 const refocused: string[] = [];
 /** Which group each terminal's tab is in: showing a terminal makes its group the active one, as the editor does. */
 const homeOf = new Map<string, Group>();
-const term = (name: string) => ({ name, show: (preserveFocus?: boolean) => { if (preserveFocus === false) refocused.push(name); const g = homeOf.get(name); if (g && groups.includes(g)) activeGroup = g; } }) as never;
+const term = (name: string) => ({ name, show: (preserveFocus?: boolean) => {
+  if (preserveFocus === false) refocused.push(name);
+  const g = homeOf.get(name);
+  // As VSCodium does: bringing a tab of the window forward closes the overlay, except under useModal all.
+  if (g && groups.includes(g) && overlay.length && !preserveFocus && useModal !== 'all') void closeOverlay();
+  if (g && (groups.includes(g) || overlay.includes(g))) activeGroup = g;
+} }) as never;
 const agentA = term('CC - plan'), agentB = term('CX - ui'), shell = term('zsh');
 const tabA: FakeTab = { label: 'CC - plan', input: new TabInputTerminal() };
 const tabB: FakeTab = { label: 'CX - ui', input: new TabInputTerminal() };
@@ -764,61 +840,80 @@ describe('the page panel floating over the agent', () => {
     await setTabs('floating');
   });
 
-  test('⌘\\ moves the floating page right of the agent until the panel hides; the next ⌘; floats again', async () => {
+  /** The overlay's groups by what each shows. */
+  const inOverlay = () => overlay.map((g) => g.tabs.map((t) => t.label));
+  const putBack = () => { if (!group.tabs.includes(tabA)) group.tabs.unshift(tabA); homeOf.set('CC - plan', group); };
+
+  test('⌘\\ brings the agent\'s tab into the overlay left of its page, under useModal all only for the move', async () => {
     panel.openBeside(agentA, PLAN);
     panel.openBeside(agentA, PR);
     await settle();
-    expect(contexts.get('agents.pagePanel.floating')).toBe(true);
-    refocused.length = 0;
-    await commands.get('agents.pagePanel.dock')!();
+    expect(inOverlay()).toEqual([[PR]]);
+    modalWrites.length = 0;
+    await commands.get('agents.pagePanel.split')!();
     await settle();
-    // One page, in a column right of the agent, and the agent takes typing beside it.
-    expect(opened.map((o) => [o.url, o.viewColumn, o.preserveFocus])).toEqual([[PR, 2, true]]);
-    expect(shown()).toEqual([PR]);
-    expect(groups).toHaveLength(2);
-    expect(refocused).toEqual(['CC - plan']);
-    expect(contexts.get('agents.pagePanel.floating')).toBe(false);
-    // The setting is untouched, and the agent's other pages flip beside it too.
-    expect(tabsSetting).toBe('floating');
+    expect(inOverlay()).toEqual([['CC - plan'], [PR]]);
+    expect(group.tabs).not.toContain(tabA);
+    // The setting read `all` for the two moves and is back to what it was.
+    expect(modalWrites).toEqual(['all', 'some']);
+    expect(useModal).toBe('some');
+    expect(contexts.get('agents.pagePanel.split')).toBe(true);
+    expect(killed).toEqual([]);
+    // Typing in the agent, ⌥↑ shows the other page in the page's own group, never over the agent.
+    activeGroup = overlay[0]!;
     await commands.get('agents.pagePanel.previous')!();
     await settle();
-    expect(opened.at(-1)?.url).toBe(PLAN);
-    expect(floated).toHaveLength(1);
-    expect(shown()).toEqual([PLAN]);
-    // Docked already, it does nothing.
-    await commands.get('agents.pagePanel.dock')!();
+    expect(inOverlay()).toEqual([['CC - plan'], [PLAN]]);
+    expect(floated.at(-1)!.group).toBe(overlay[1]!.viewColumn - 1);
+    // Split already, it does nothing.
+    modalWrites.length = 0;
+    await commands.get('agents.pagePanel.split')!();
     await settle();
-    expect(shown()).toEqual([PLAN]);
-    // Hidden, then shown again: back in the overlay.
+    expect(modalWrites).toEqual([]);
+    // ⌘; moves the agent back into the window before the overlay closes: it lives on.
     await commands.get('agents.pagePanel.toggle')!();
     await settle();
-    expect(groups).toEqual([group]);
+    expect(overlay).toEqual([]);
+    expect(group.tabs).toContain(tabA);
+    expect(killed).toEqual([]);
+    expect(shown()).toEqual([]);
+    expect(contexts.get('agents.pagePanel.split')).toBe(false);
+    // Shown again, the page floats alone.
     await commands.get('agents.pagePanel.toggle')!();
     await settle();
-    expect(floated).toHaveLength(2);
-    expect(contexts.get('agents.pagePanel.floating')).toBe(true);
+    expect(inOverlay()).toEqual([[PLAN]]);
   });
 
-  test('closing the docked page yourself, or a settings change, ends the dock: the next page floats', async () => {
+  test('a settings change while split moves the agent back first; with useModal all nothing is written', async () => {
     const setTabs = async (v: string) => { tabsSetting = v; emit('config', { affectsConfiguration: (k: string) => k === 'agents.links.tabs' }); await settle(); };
+    useModal = 'all';
     panel.openBeside(agentA, PLAN);
     await settle();
-    await commands.get('agents.pagePanel.dock')!();
+    modalWrites.length = 0;
+    await commands.get('agents.pagePanel.split')!();
     await settle();
-    expect(floated).toHaveLength(1);
-    // The viewer closes the docked tab: hidden, and ⌘; brings it back floating.
-    await pages[0]!.close();
-    await settle();
-    await commands.get('agents.pagePanel.toggle')!();
-    await settle();
-    expect(floated).toHaveLength(2);
-    // Docked again, then Settings moves pages below and back to floating: the dock is gone.
-    await commands.get('agents.pagePanel.dock')!();
-    await settle();
-    await setTabs('below');
+    expect(inOverlay()).toEqual([['CC - plan'], [PLAN]]);
+    expect(modalWrites).toEqual([]);
+    await setTabs('beside');
+    expect(killed).toEqual([]);
+    expect(overlay).toEqual([]);
+    expect(group.tabs).toContain(tabA);
+    expect(shown()).toEqual([PLAN]);
+    useModal = 'some';
     await setTabs('floating');
-    expect(floated).toHaveLength(3);
-    expect(contexts.get('agents.pagePanel.floating')).toBe(true);
+  });
+
+  test('the overlay\'s ✕ closes the agent\'s terminal with it (VSCodium closes every editor in it); the split ends', async () => {
+    panel.openBeside(agentA, PLAN);
+    await settle();
+    await commands.get('agents.pagePanel.split')!();
+    await settle();
+    await closeOverlay();
+    await settle();
+    expect(killed).toEqual(['CC - plan']);
+    expect(contexts.get('agents.pagePanel.split')).toBe(false);
+    killed.length = 0;
+    putBack();
   });
 
   test('switching to floating moves the page showing beside the agent into the overlay', async () => {
