@@ -4,17 +4,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.512] - Unreleased
+## [0.9.513] - Unreleased
 
-- ⌘D always shows and hides the panel on the right of the window. With Settings > Overview set to
-  "At the top of the AGI panel" it used to hide the AGI panel instead; now it toggles whichever
-  panel sits on the right.
-
-## [0.9.511] - Unreleased
-
-- With Settings > Overview set to "At the top of the AGI panel", the front tab's card no longer
-  also shows in the right sidebar. The right Overview hides as soon as the window starts, and if
-  the editor keeps it open anyway it says where the card is instead of showing it a second time.
 - ⌘K finds a session by its agent ("opencode", "open code", "agy"), its model, its topic, its
   project, its account, the titles of its pull requests and the pictures it made. Before, typing
   "opencode" found none of your running OpenCode sessions.
@@ -26,6 +17,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   an ended one.
 - When nothing in this window matches, ⌘K lists the matches from other windows straight away
   instead of hiding them behind "Show". A match by a typo alone still waits behind "Show".
+
+## [0.9.512] - Unreleased
+
+- ⌘D always shows and hides the panel on the right of the window. With Settings > Overview set to
+  "At the top of the AGI panel" it used to hide the AGI panel instead; now it toggles whichever
+  panel sits on the right.
+
+## [0.9.511] - Unreleased
+
+- With Settings > Overview set to "At the top of the AGI panel", the front tab's card no longer
+  also shows in the right sidebar. The right Overview hides as soon as the window starts, and if
+  the editor keeps it open anyway it says where the card is instead of showing it a second time.
 
 ## [0.9.510] - Unreleased
 
