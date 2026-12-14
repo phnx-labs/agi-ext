@@ -45,7 +45,7 @@ test('the card at the top has a grip under it, and fits what it shows until drag
   expect(grip()).not.toBeNull();
   expect(grip().getAttribute('role')).toBe('separator');
   expect(root.dataset.fch).toBeUndefined();
-  expect(page).toContain('html[data-fch] .front-pin.top .card.front { height: var(--fc-h); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }');
+  expect(page).toContain('html[data-fch] .front-pin.top .card.front { height: var(--fc-h); max-height: max(220px, calc(100vh - 80px)); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }');
 });
 
 test('dragging the grip sets the card\'s height, which the history gives up first, and the window keeps it', () => {

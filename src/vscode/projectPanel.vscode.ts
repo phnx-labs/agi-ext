@@ -1868,7 +1868,7 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
   .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
   /* Dragged to a height (data-fch), the card keeps it for every session and its history fills what is left, scrolling. */
-  html[data-fch] .front-pin.top .card.front { height: var(--fc-h); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }
+  html[data-fch] .front-pin.top .card.front { height: var(--fc-h); max-height: max(220px, calc(100vh - 80px)); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }
   .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
   .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
   .fc-grip:hover::before { background: var(--r-gold-line); }
@@ -2774,6 +2774,7 @@ ${MADE_SCRIPT}
   }
   applyFrontHeight();
   main.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
     const grip = e.target.closest && e.target.closest('.fc-grip'); if (!grip) return;
     const card = grip.parentElement.querySelector('.card.front'); if (!card) return;
     e.preventDefault();
