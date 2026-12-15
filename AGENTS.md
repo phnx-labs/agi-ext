@@ -334,8 +334,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   name (`projectFallback`); a session another live project claims stays there. The Project
   panel and the resume picker apply the same rule. Delete it when the feed resolves old names.
   Attribution only decides sessions with no tab here: a session with a tab in this window is
-  in this window's group ("agi-ext" beside the VSCodium icon) whatever its project (`projectSessions`' `tabHere`, from
-  `terminals.getBySessionId`; owner video, 2026-10-19 12:58 AM); the resume picker passes none.
+  in this window's group ("agi-ext" beside the VSCodium icon) whatever its project (`projectSessions`' `ours`, from
+  `terminals.getBySessionId`; owner video, 2026-10-19 12:58 AM); the resume picker passes none. So is
+  one this window sent to the background until it comes back (`heldHere`: ⌘B records its id in the
+  window's `agents.projectPanel.sentHere`, since the tab that kept it listed is closed; owner, 2026-12-14).
 - One shell quoter (`shellQuote`, `src/core/shellQuote.ts`) and one binary resolver
   and exec path for `agents`, the standalone `sessions`/`secrets` it installs, and `linear`
   (`resolveAgentsBin`, `runCliArgs`, `runAgents`, `src/core/agentsBin.ts`).

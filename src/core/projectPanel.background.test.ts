@@ -4,7 +4,7 @@
 // repeats them in their own group, as Favorites does. Row shapes follow `agents ps --json`.
 import { expect, test } from 'bun:test'
 import { DEFAULT_CARD_SETTINGS, cardSettings } from './settings'
-import { DEFAULT_SESSION_PREFS, renderPalette, renderSessions, sessionPlace, renderSessionCard, sentToBackground, type SessionHere, type SessionLike, type SessionListPrefs } from './projectPanel'
+import { DEFAULT_SESSION_PREFS, heldHere, projectSessions, renderPalette, renderSessions, sessionPlace, renderSessionCard, sentToBackground, type SessionHere, type SessionLike, type SessionListPrefs } from './projectPanel'
 import { applyPanelSetting, renderPanelSettings } from './panelSettings'
 import { getDefaultSettings } from './settings'
 import { dotLookOf, sessionStateOf } from '../shared/sessionState'
@@ -141,4 +141,27 @@ test('⌘K shows the same ☁ and the true dot, and never says Running for a run
   expect(alive).toContain('data-reach="none"')
   expect(alive).toContain('In the background on s0 with no tab here')
   expect(alive).not.toContain('Running in')
+})
+
+// testdata/session-row.sent-to-background.json is zion's stream row (2026-12-14 7:58 AM, `agents ps watch
+// --json`; title, topic and paths neutralized) for a session the owner sent to the background from a tab in
+// the agents window: it runs on another box, in a folder no project owns, filed under no project. With its
+// tab closed, the panel's project scope dropped it before any group was chosen (owner: "it doesn't show up
+// on the side. Why??").
+test('a session sent to the background from this window stays listed whatever its project, until it comes back', () => {
+  const real: SessionLike = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'testdata', 'session-row.sent-to-background.json'), 'utf8'))
+  const rows = [tab, real]
+  const sent = new Set([real.sessionId])
+  const scoped = (held: (r: SessionLike) => boolean) => projectSessions(rows, 'agents', undefined, held).map((r) => r.sessionId)
+  // The tab rule alone loses it once the tab is gone.
+  expect(scoped((r) => heldHere(r, !!r.tabHere, new Set()))).toEqual(['tab'])
+  // Remembered as sent from here, it stays, drawn with ☁.
+  expect(scoped((r) => heldHere(r, !!r.tabHere, sent))).toContain(real.sessionId)
+  const html = renderSessions(projectSessions(rows, 'agents', undefined, (r) => heldHere(r, !!r.tabHere, sent)), NOW, {
+    selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(), cards: DEFAULT_CARD_SETTINGS,
+  })
+  expect(ids(html)).toContain(real.sessionId)
+  expect(cardOf(html, real.sessionId)).toContain(MARK)
+  // Brought back (no longer parked or running headless), the memory alone no longer lists it.
+  expect(heldHere({ ...real, presence: undefined }, false, sent)).toBe(false)
 })

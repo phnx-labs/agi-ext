@@ -184,7 +184,7 @@ function launchStage(placed: boolean): TabStage {
 // Send the active agent terminal to the background: `agents ps detach <id>`
 // stops its interactive process and continues it headless, then we close the tab.
 // When the active terminal isn't an agent, fall back to a picker over the live agent tabs.
-async function detachAgentToBackground(): Promise<void> {
+async function detachAgentToBackground(context: vscode.ExtensionContext): Promise<void> {
   const active = vscode.window.activeTerminal;
   let sessionId: string | undefined;
   let target: vscode.Terminal | undefined;
@@ -224,6 +224,8 @@ async function detachAgentToBackground(): Promise<void> {
     void vscode.window.showWarningMessage(`Could not send it to the background, so its tab stays: ${(e.stderr || e.message || '').trim() || `agents ps detach ${id} failed`}`);
     return;
   }
+  const { rememberSentHere } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
+  await rememberSentHere(context, id);
   target?.dispose();
   // Its card stays where it was, marked ☁; a click on it brings it back (owner, 2026-12-14).
   void vscode.window.showInformationMessage('Sent to background');
@@ -1035,7 +1037,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('agents.detach', () => detachAgentToBackground())
+    vscode.commands.registerCommand('agents.detach', () => detachAgentToBackground(context))
   );
 
   context.subscriptions.push(

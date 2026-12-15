@@ -22,6 +22,7 @@ import {
   parseProjectDetection,
   parseTickets,
   projectSessions,
+  heldHere,
   projectFallback,
   parseLinearProjects,
   projectMenu,
@@ -110,6 +111,8 @@ const SESSION_PREFS_KEY = 'agents.projectPanel.sessionPrefs';
 const REVIEW_PREFS_KEY = 'agents.projectPanel.reviewPrefs';
 /** Starred session ids: a per-user preference, kept across windows and reloads. */
 const FAVORITES_KEY = 'agents.projectPanel.favorites';
+/** Session ids this window sent to the background, newest last: their tab is gone, so this is how the window knows they were its own. */
+const SENT_HERE_KEY = 'agents.projectPanel.sentHere';
 /** When the viewer opened each PR and page from a Made row, and since when that is kept (C5). */
 const MADE_OPENED_KEY = 'agents.made.opened';
 const MADE_SINCE_KEY = 'agents.made.since';
@@ -1130,14 +1133,16 @@ class ProjectPanelController {
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
    *  project's old names) a session whose checkout is one of its repositories, plus
-   *  every session with a tab in this window, whatever its project. */
+   *  every session with a tab in this window, or sent to the background from one and not yet back, whatever its project. */
   private projectRows(p: ProjectRef | null): SessionLike[] {
+    const sentHere = new Set(this.context.workspaceState.get<string[]>(SENT_HERE_KEY, []));
+    const ours = (r: SessionLike) => heldHere(r, !!terminals.getBySessionId(r.sessionId), sentHere);
     // No project for this folder: the overview still shows the front tab, from the rows with a tab here.
-    if (!p) return (preferLive(this.presented()) as unknown as SessionLike[]).filter((r) => !!terminals.getBySessionId(r.sessionId));
+    if (!p) return (preferLive(this.presented()) as unknown as SessionLike[]).filter(ours);
     const registry = registrySnapshot();
     // The registry answers once; the list redraws then. Until it has, only rows the CLI filed under no project fall back.
     if (!registry) void readRegistry().then(() => this.redrawSessions(), () => undefined);
-    return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p.name, projectFallback(p, registry), (r) => !!terminals.getBySessionId(r.sessionId));
+    return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p.name, projectFallback(p, registry), ours);
   }
 
   private presented(): RemoteSession[] {
@@ -1594,6 +1599,14 @@ class ProjectPanelController {
 }
 
 let activeController: ProjectPanelController | undefined;
+
+/** Send to background closes the tab, and a tab was what kept a session of another project (or of none) in
+ *  this window's list (owner, 2026-12-14: "it doesn't show up on the side"). The window remembers it instead.
+ *  @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
+export async function rememberSentHere(context: vscode.ExtensionContext, sessionId: string): Promise<void> {
+  const ids = context.workspaceState.get<string[]>(SENT_HERE_KEY, []).filter((id) => id !== sessionId);
+  await context.workspaceState.update(SENT_HERE_KEY, [...ids, sessionId].slice(-200));
+}
 
 /** Called by extension.ts when a session-stream fact changed the store; the
  *  Sessions tab redraws from memory (no subprocess).
