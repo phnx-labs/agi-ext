@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.520] - Unreleased
+
+- A session you send to the background (⌘B) stays in this window's list, marked ☁, even when it
+  belongs to another project or to none. Before, sending it closed the tab that had kept it in the
+  list, and it vanished from the side until you found it with ⌘K.
+
 ## [0.9.519] - Unreleased
 
 - ⌘' (Ctrl+' elsewhere) over an agent's page, or the speech-bubble button in the floating

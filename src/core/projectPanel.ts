@@ -400,6 +400,12 @@ export function sentToBackground(s: Pick<SessionLike, 'presence' | 'tabHere'>): 
   return (s.presence === 'background' || s.presence === 'parked') && !s.tabHere;
 }
 
+/** This window holds a session it has a tab for, or one it sent to the background that has not come back
+ *  (the tab closed, so the window remembers the id): either lists it whatever its project. */
+export function heldHere(s: Pick<SessionLike, 'sessionId' | 'presence'>, tab: boolean, sentHere: ReadonlySet<string>): boolean {
+  return tab || (sentHere.has(s.sessionId) && sentToBackground(s));
+}
+
 /** Its mark in the star's slot, on a card and a ⌘K row alike; a favorite's ★ takes the slot. */
 const BACKGROUND_MARK = '<span class="bgm" title="In the background" aria-label="In the background">☁\uFE0E</span>';
 
@@ -452,15 +458,15 @@ export function projectFallback(p: Pick<ProjectRef, 'name' | 'root' | 'repos'>, 
  *  one of the project's repositories while the CLI filed it under no project or
  *  under a name no registered project has (a renamed project's old name). A
  *  session another live project claims stays there, even in a shared repository.
- *  A session with a tab in this window (`tabHere`) is listed whatever its project:
- *  the tab is a fact of this window, so attribution only decides the rest. */
-export function projectSessions<T extends Pick<SessionLike, 'confirmedProject' | 'lastActivityMs'> & { cwd?: string }>(rows: T[], project: string, fallback?: ProjectFallback, tabHere?: (r: T) => boolean): T[] {
+ *  A session this window holds (`ours`: a tab here, or sent to the background from one) is listed
+ *  whatever its project: that is a fact of this window, so attribution only decides the rest. */
+export function projectSessions<T extends Pick<SessionLike, 'confirmedProject' | 'lastActivityMs'> & { cwd?: string }>(rows: T[], project: string, fallback?: ProjectFallback, ours?: (r: T) => boolean): T[] {
   const want = project.toLowerCase();
   const repos = new Set((fallback?.repoPaths ?? []).map(homeless));
   const orphan = (r: T) => { const c = (r.confirmedProject || '').toLowerCase(); return !c || (!!fallback?.registered && !fallback.registered.has(c)); };
   const inRepo = (r: T) => repos.size > 0 && !!r.cwd && orphan(r) && repos.has(checkoutOf(r.cwd));
   return rows
-    .filter((r) => (r.confirmedProject || '').toLowerCase() === want || inRepo(r) || !!tabHere?.(r))
+    .filter((r) => (r.confirmedProject || '').toLowerCase() === want || inRepo(r) || !!ours?.(r))
     .sort((a, b) => b.lastActivityMs - a.lastActivityMs);
 }
 
