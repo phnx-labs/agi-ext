@@ -379,7 +379,7 @@ async function messagePageAgent(): Promise<void> {
   const text = await vscode.window.showInputBox({
     title: `Message ${name}`,
     prompt: titles.get(page.url) ?? page.url,
-    placeHolder: 'What should it change? Enter sends.',
+    placeHolder: 'What should it change?',
   });
   if (!text?.trim()) return;
   if (entry) {
