@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.522] - Unreleased
+
+- What an agent made wraps onto more lines again on the Overview card in the right sidebar, so
+  every chip shows without scrolling. A card in the session list, and the card pinned at its top,
+  keep one row that scrolls sideways.
+
 ## [0.9.521] - Unreleased
 
 - The Overview has a row above the agent's card: ‹ goes back to the tab you had before, and Next

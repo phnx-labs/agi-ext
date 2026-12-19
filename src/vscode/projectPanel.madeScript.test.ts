@@ -187,7 +187,9 @@ test('a row short of room keeps one chip per product in one line that scrolls si
   expect(strip.querySelector('.mover')).toBeNull();
   expect(strip.textContent).not.toContain('more');
   expect(page).toContain('.cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto;');
-  expect(page).not.toContain('flex-wrap: wrap; row-gap: 4px');
+  // The one wrap is the right sidebar's Overview card's (owner, 2026-12-19); a list's row never wraps.
+  expect(page.match(/[^\n]*flex-wrap: wrap; row-gap: 4px[^\n]*/g)).toEqual(['  body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }']);
+  expect(document.body.classList.contains('overview')).toBe(false);
   // Each product keeps its own list: the PRs' +1 ▾ lists both PRs and nothing else.
   const prs = strip.querySelector('.chip.mi[data-app="github"]') as unknown as HTMLElement;
   expect(([...prs.querySelectorAll('.mmenu .mrt')] as unknown as HTMLElement[]).map((r) => r.textContent)).toEqual(['#7219', '#243']);

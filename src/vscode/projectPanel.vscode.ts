@@ -2350,6 +2350,8 @@ ${MADE_CSS}
   .cstrip::-webkit-scrollbar { height: 3px; } .cstrip::-webkit-scrollbar-thumb { background: transparent; border-radius: 2px; } .cstrip:hover::-webkit-scrollbar-thumb { background: var(--r-edge); }
   .cstrip > * { flex: none; }
   .cbot .cstrip { flex: 1; min-width: 0; }
+  /* The right sidebar's Overview wraps its Made row onto lines; every list keeps one that scrolls (owner, 2026-12-19). */
+  body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }
   /* The card's tint is its state: red asks or blocked, green working, yellow idle. */
   .card.st-stuck, .card.st-blocked { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
   .card.st-asks { background: color-mix(in srgb, var(--r-warn) 12%, transparent); border-color: color-mix(in srgb, var(--r-warn) 45%, transparent); }

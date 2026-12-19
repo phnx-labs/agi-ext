@@ -493,7 +493,8 @@ in the same PR. Never loosen a guarding test to get a change through.
   never an ask): its latest words and the tool it runs while it works (whatever Settings >
   Command says for listed cards), else its latest words, with "N steps ▾" at its end when steps
   are hidden. What it made as a listed card's
-  Made row with no label (one chip per product on one line that scrolls sideways; owner,
+  Made row with no label (one chip per product, wrapped onto as many lines as it needs in the
+  right sidebar's Overview; owner,
   2026-12-07: "we don't have to waste space by saying
   made"), or the sidebar's tiles under Settings > What it made > Previews; and a reply box at the
   bottom. It follows the front tab and nothing else: no ‹ › and no place among
@@ -508,9 +509,12 @@ in the same PR. Never loosen a guarding test to get a change through.
   when (`FrontHistory`). What a session was started with is a card
   part, First message, off by default and with no "started:" word. No row only for its
   state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is one row of chips or the
-  preview tiles, by Settings > What it made, in both panels; no chip row ever wraps, the
-  Overview's included (owner, 2026-12-12 10:47 PM: "not two rows … the row should be
-  scrollable"). A listed
+  preview tiles, by Settings > What it made, in both panels. Design spec (owner, 2026-12-19,
+  after an agent's `fd989b6` made every row one line): the right sidebar's Overview card wraps
+  its Made row onto lines (`body.overview .card.front .fc-made .cstrip`, only the Overview view's
+  body has `.overview`); every listed card, and the card pinned atop the list in the left panel,
+  keeps one line that scrolls sideways (owner, 2026-12-12 10:47 PM: "not two rows … the row
+  should be scrollable"). Do not unify the two. A listed
   card's row (`madeGroups`, `madeChip`, the approved prototype of 2026-12-07) is one chip per
   app, in order shared pages (share.getrush.ai and Claude artifacts, by `siteMark`), PRs, the
   ticket, pages and docs, on one line that scrolls sideways when it runs past the card, a vertical
