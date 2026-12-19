@@ -350,6 +350,15 @@ describe('SessionPresentationStore', () => {
       reset(store, [{ ...staleLocal, launchId: 'local-launch' }, remote]);
       expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
     });
+
+    test('an ended remote session, or one with no recorded launch, does not take the tab', () => {
+      const store = new SessionPresentationStore();
+      reset(store, [staleLocal, { ...remote, pidAlive: false }]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
+      const unrecorded = { ...remote, launchId: undefined, observerTerminals: [{ device: 'zion', terminalId: TAB, viewingIn: null }] };
+      reset(store, [staleLocal, unrecorded]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
+    });
   });
 });
 
