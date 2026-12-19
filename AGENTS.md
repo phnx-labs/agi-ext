@@ -21,7 +21,11 @@ CLI verb. Product requirements: `docs/PRD.md`. Architecture, module graph, debt:
 - **Presentation store**: each window's projection of the stream (rows, attention, activity,
   per-scope reset state). Selectors derive views; it holds no lifecycle logic.
 - **Terminal identity**: the registry binds a `vscode.Terminal` to its session from stream
-  facts; two live claims on one terminal are ambiguous until the stream removes one.
+  facts; two live claims on one terminal are ambiguous until the stream removes one, unless
+  only one is proven (a recorded `launchId`, or another machine's session naming this desktop's
+  terminal): it beats a local row that only echoes the tab's persisted id or a cwd match
+  (`terminalSessionMap`). OpenCode's local `opencode session list` diff runs only for a
+  launch with no `--device` (`launchesHere`).
 - **One-shot verbs**: launch, resume, fork, stop, answer are each one
   `agents …` command, run once per gesture. The CLI daemon is the only scheduler.
 

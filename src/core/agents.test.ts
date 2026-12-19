@@ -8,6 +8,7 @@ import {
   getBuiltInDefByTitle,
   agentKindFromTerminalId,
   buildAgentLaunchCommand,
+  launchesHere,
   wrapNativeAgentCommand,
 } from './agents';
 import { harnessLaunchRegistrations } from './launchTarget';
@@ -179,6 +180,14 @@ describe('buildAgentLaunchCommand', () => {
     expect(cmd).toContain('claude@2.1.170');
     expect(cmd).toContain("--device 'yosemite-s1'");
     expect(cmd).not.toContain('--strategy');
+  });
+});
+
+describe('launchesHere', () => {
+  test('only a --local launch runs here; a picked host or --device auto runs elsewhere', () => {
+    expect(launchesHere(buildAgentLaunchCommand('opencode', null, undefined, undefined, undefined, undefined, undefined, { local: true, cwd: '/w' }))).toBe(true);
+    expect(launchesHere(buildAgentLaunchCommand('opencode', null, undefined, undefined, undefined, undefined, undefined, { cwd: '/w' }))).toBe(false);
+    expect(launchesHere(buildAgentLaunchCommand('opencode', null, undefined, undefined, undefined, undefined, undefined, { host: 'yosemite-s1', cwd: '/w' }))).toBe(false);
   });
 });
 

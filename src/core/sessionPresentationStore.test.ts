@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { SessionPresentationStore } from './sessionPresentationStore';
 
 describe('SessionPresentationStore', () => {
@@ -325,6 +327,28 @@ describe('SessionPresentationStore', () => {
       ]);
       expect(store.terminalSessionMap('worker-a', 'desktop').get('SAME')).toBe('worker-a-session');
       expect(store.terminalSessionMap('worker-b', 'desktop').get('SAME')).toBe('worker-b-session');
+    });
+
+    // zion, 2026-12-19: `agents run opencode --device auto` ran on yosemite-s1, but the tab's
+    // persisted id (a cwd guess) kept a local row claiming the same terminal.
+    const deviceTab = JSON.parse(readFileSync(resolve(import.meta.dir, 'testdata/session-rows.device-tab-stale-local.json'), 'utf8')) as Array<Record<string, unknown>>;
+    const [staleLocal, remote] = deviceTab;
+    const TAB = 'oc-1797693272566-21';
+
+    test('the remote session naming this tab beats a local row that only guessed it', () => {
+      for (const rows of [deviceTab, [remote, staleLocal]]) {
+        const store = new SessionPresentationStore();
+        reset(store, rows);
+        expect(store.terminalSessionMap(undefined, 'zion').get(TAB)).toBe(remote.sessionId as string);
+      }
+    });
+
+    test('claims of equal proof stay ambiguous: two guesses, or a recorded local launch against the remote', () => {
+      const store = new SessionPresentationStore();
+      reset(store, [staleLocal, { ...staleLocal, rowKey: 'other', sessionId: 'ses_other' }]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
+      reset(store, [{ ...staleLocal, launchId: 'local-launch' }, remote]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
     });
   });
 });

@@ -1,0 +1,38 @@
+[
+  {
+    "rowKey": "Hc2tRk0yq1uXbWfP9aLmQe",
+    "context": "terminal",
+    "kind": "opencode",
+    "sessionId": "ses_d70b9c6c1ffeQm3Lr8TzKwP2vA",
+    "machine": "zion",
+    "sourceDevice": "zion",
+    "host": "codium",
+    "terminalId": "oc-1797693272566-21",
+    "cwd": "/home/muqsit/src/github.com/muqsitnawaz/agents",
+    "workspaceDir": "/home/muqsit/src/github.com/muqsitnawaz/agents",
+    "pidAlive": true,
+    "startedAtMs": 1797693272566,
+    "lastActivityMs": 1797689011020,
+    "observerTerminals": [
+      { "device": "zion", "terminalId": "oc-1797693272566-21", "viewingIn": null, "workspaceDir": "/home/muqsit/src/github.com/muqsitnawaz/agents" }
+    ]
+  },
+  {
+    "rowKey": "pV7sJd2nE4xQ0cYk6uRbTg",
+    "context": "terminal",
+    "kind": "opencode",
+    "sessionId": "ses_2b41e0a7dffeH5nWq9XcVb1sLo",
+    "machine": "yosemite-s1",
+    "sourceDevice": "yosemite-s1",
+    "terminalId": "oc-1797693272566-21",
+    "launchId": "1c9e2f04-7a3b-4d61-9e58-0b2a6f3d8c17",
+    "originTerminal": { "device": "zion", "terminalId": "oc-1797693272566-21" },
+    "cwd": "/home/muqsit/src/github.com/muqsitnawaz/agents",
+    "pidAlive": true,
+    "startedAtMs": 1797693275120,
+    "lastActivityMs": 1797693402881,
+    "observerTerminals": [
+      { "device": "zion", "terminalId": "oc-1797693272566-21", "launchId": "1c9e2f04-7a3b-4d61-9e58-0b2a6f3d8c17", "viewingIn": null }
+    ]
+  }
+]
