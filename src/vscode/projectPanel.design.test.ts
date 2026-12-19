@@ -60,8 +60,12 @@ test('a selected card or settings row is outlined in faint gold all the way roun
   expect(css).toContain('.srow.sel { background: var(--r-glass-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 55%, transparent); }')
 })
 
-test('every Made row is one line that scrolls sideways, the overview too: no second row, no mixed +N more (owner, 2026-12-12 10:47 PM)', () => {
+test('a listed card’s Made row is one line that scrolls sideways; the right sidebar’s Overview wraps its onto lines (owner, 2026-12-19, reversing a revert)', () => {
   expect(css).toContain('.cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;')
-  expect(css).not.toContain('.fc-made .cstrip { flex-wrap: wrap')
+  // Only the Overview view's body carries .overview, so the card pinned atop the list keeps one line.
+  expect(css).toContain('body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }')
+  expect(css.match(/flex-wrap: wrap; row-gap: 4px/g)).toHaveLength(1)
+  expect(shell('csp', '', 'overview')).toContain('<body class="overview">')
+  expect(shell('csp', '', 'panel')).toContain('<body>')
   expect(css).not.toContain('.mover')
 })
