@@ -215,9 +215,9 @@ export class SessionPresentationStore {
    *     owner's top-level id has no provenance for this desktop).
    * A terminal reused for session B can briefly be claimed by both A and B while
    * the CLI projection settles. A claim is proven when the pid registry recorded
-   * the launch (a `launchId`) or when another machine's session names this
-   * desktop's terminal; a local row with neither only echoes the tab's own
-   * persisted id or a cwd match. One proven session beats guesses, so a stale
+   * its launch (a `launchId`, which the CLI also stamps on a `--device` launch's
+   * origin terminal) and its process is not known dead; any other claim only
+   * echoes the tab's own persisted id or a cwd match. One proven session beats guesses, so a stale
    * local id cannot hold a `--device` tab; distinct claims of equal proof are
    * ambiguous regardless of row order or start time and are omitted. Historical
    * `previous: true` rows do not claim a live terminal.
@@ -243,7 +243,7 @@ export class SessionPresentationStore {
       if (!value || typeof value !== 'object') continue;
       const row = value as {
         terminalId?: unknown; sessionId?: unknown; id?: unknown; machine?: unknown; sourceDevice?: unknown;
-        observerTerminals?: unknown; previous?: unknown; launchId?: unknown;
+        observerTerminals?: unknown; previous?: unknown; launchId?: unknown; pidAlive?: unknown;
       };
       const sessionId = typeof row.sessionId === 'string' ? row.sessionId : typeof row.id === 'string' ? row.id : '';
       if (!sessionId) continue;
@@ -258,11 +258,11 @@ export class SessionPresentationStore {
         if (!entry || typeof entry !== 'object') continue;
         const dev = normalizeHost(typeof (entry as { device?: unknown }).device === 'string' ? (entry as { device?: string }).device! : '');
         const tid = typeof (entry as { terminalId?: unknown }).terminalId === 'string' ? (entry as { terminalId?: string }).terminalId! : '';
-        if (observer && dev && dev === observer) bind(tid, sessionId, (!!owner && owner !== observer) || hasLaunchId(entry));
+        if (observer && dev && dev === observer) bind(tid, sessionId, row.pidAlive !== false && hasLaunchId(entry));
       }
       // Top-level terminalId: a safe local binding only when the owner is this observer.
       const terminalId = typeof row.terminalId === 'string' ? row.terminalId : '';
-      if (terminalId && observer && owner === observer) bind(terminalId, sessionId, hasLaunchId(row));
+      if (terminalId && observer && owner === observer) bind(terminalId, sessionId, row.pidAlive !== false && hasLaunchId(row));
     }
     const result = new Map<string, string>();
     for (const [terminalId, sessions] of claims) {
