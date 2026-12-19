@@ -100,7 +100,8 @@ test('the overview is the front tab\'s card alone with its answers; the list pin
   const list = renderSessions(ROWS, NOW, opts)
   expect(list).not.toContain('front-pin')
   expect(list).toContain('<section')
-  expect(renderOverview(ROWS, NOW, { ...opts, frontId: null })).toBe('<div class="empty">Bring an agent tab to the front and its overview shows here.</div>')
+  // With no tab in front, Next still leads, above the line that says how to fill it (owner, 2026-12-19).
+  expect(renderOverview(ROWS, NOW, { ...opts, frontId: null })).toMatch(/^<nav class="ov-nav"[^]*<\/nav><div class="empty">Bring an agent tab to the front and its overview shows here.<\/div>$/)
   // Settings > Activity bar on the overview: off draws an empty slot, on draws the bar there.
   const busy = ROWS.map((r) => (r.sessionId === 'asker' ? { ...r, activityHistogram: { startMs: NOW - 60_000, endMs: NOW, buckets: [{ tools: 3 }, { tools: 1 }] } } : r))
   expect(renderOverview(busy, NOW, opts)).toContain('<div class="fc-bar"></div>')

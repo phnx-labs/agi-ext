@@ -4,6 +4,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.521] - Unreleased
+
+- The Overview has a row above the agent's card: ‹ goes back to the tab you had before, and Next
+  goes to the next agent that needs you, naming it and why (blocked, asks you, finished since you
+  looked). The row also says how many other tabs are blocked or ask
+  you, and reads "Nothing else needs you" when every other agent is working.
+- Next Agent That Needs You (the new Next, the command and the swipe) now goes to a blocked agent
+  before one that asks a question, as the session list already orders them. Before, a question
+  that had waited longer came first.
+- The row of view icons and the group toggle at the top of the session list is gone. Pick the
+  view in ⇅'s menu, and grouping in Settings › Group.
+
 ## [0.9.520] - Unreleased
 
 - A session you send to the background (⌘B) stays in this window's list, marked ☁, even when it

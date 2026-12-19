@@ -207,7 +207,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'leadConfirmAll' && typeof msg.tokens === 'string') void leadPanel()?.confirmAll(msg.tokens.split(' ').filter(Boolean));
       else if (msg.type === 'leadRef') void leadPanel()?.openRef(msg.ref, msg.external === true);
       else if (msg.type === 'pick') void vscode.commands.executeCommand('agents.project.pick');
-      // A sideways swipe over the pinned card: forward is Next Agent That Needs You, back the tab in front before.
+      // The Overview's Next and ‹, and a sideways swipe over its card: forward is Next Agent That Needs You, back the tab in front before.
       else if (msg.type === 'swipe' && (msg.dir === 1 || msg.dir === -1)) void (msg.dir === 1 ? this.controller.nextNeedsYou() : this.controller.previousFront());
       else if (msg.type === 'ticketTab' && typeof msg.id === 'string') opened(this.openTicketTab(msg.id));
       else if (msg.type === 'image' && typeof msg.path === 'string') opened(this.controller.openImage(msg.path));
@@ -1812,16 +1812,6 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   main { padding: 2px 8px 12px; overflow: auto; flex: 1; min-height: 0; }
   /* Sessions: outlined cards, compact until hovered or selected (AGENTS.md Design). */
   .shead { display: flex; align-items: center; gap: 8px; margin: 8px 2px 4px; position: relative; }
-  /* The Sessions list's quick switches, its top row (quickSwitches): View as one segmented control, then Groups. */
-  /* The density icons and Groups: at the end of the first group's row, else alone above a flat list. */
-  .vqrow { display: flex; align-items: center; gap: 4px; margin: 2px 2px 4px; flex: none; }
-  .gh .vqrow { margin: 0 0 0 auto; }
-  .vqrow .vq { display: inline-flex; border: 1px solid var(--r-edge); border-radius: 7px; overflow: hidden; }
-  .vqrow .vq button, .vqrow .gq { display: inline-flex; align-items: center; justify-content: center; color: var(--r-caption); background: none; border: 0; padding: 3px 5px; cursor: pointer; line-height: 0; }
-  .vqrow svg { width: 13px; height: 11px; display: block; }
-  .vqrow .vq button + button { border-left: 1px solid var(--r-edge); }
-  .vqrow .vq button[aria-pressed="true"], .vqrow .gq[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); }
-  .vqrow .gq { border: 1px solid var(--r-edge); border-radius: 7px; }
   .hfind { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; }
   .hfind svg { position: absolute; left: 7px; width: 12px; height: 12px; fill: none; stroke: var(--r-faint); stroke-width: 1.5; pointer-events: none; }
   .hfind input { width: 100%; box-sizing: border-box; height: 24px; padding: 0 9px 0 24px; border-radius: 7px; border: 1px solid var(--r-edge); background: var(--r-glass); color: var(--r-text); font: inherit; font-size: 12px; outline: none; }
@@ -1873,6 +1863,19 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   body.overview .frow, body.overview .sctl { display: none !important; }
   body.overview main { padding: 6px 8px 8px; display: flex; flex-direction: column; }
   .front-pin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* The Overview's row above its card (overviewNav): ‹ back, Next naming where it goes, how many need you. */
+  .ov-nav { display: flex; align-items: center; gap: 4px; flex: none; margin: 4px 0 6px; min-width: 0; }
+  .ov-nav button { font: inherit; color: var(--r-text); background: none; border: 1px solid var(--r-edge); border-radius: 7px; cursor: pointer; height: 24px; }
+  .ov-nav button:hover:not(:disabled) { background: var(--r-glass-hover); }
+  .ov-back { width: 24px; padding: 0; flex: none; font-size: 15px; line-height: 1; color: var(--r-caption); }
+  .ov-next { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; text-align: left; }
+  .ov-next:disabled { color: var(--r-caption); cursor: default; justify-content: center; }
+  .ov-next .ov-k { color: var(--r-caption); flex: none; } .ov-next .hx { width: 14px; height: 14px; flex: none; border-radius: 3px; }
+  .ov-next .ov-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ov-next .ov-why { flex: none; color: var(--r-caption); font-size: 11px; }
+  .ov-next.move .ov-why { color: var(--vscode-errorForeground, #f14c4c); }
+  .ov-next .ov-ar { flex: none; color: var(--r-caption); font-size: 15px; line-height: 1; }
+  .ov-n { flex: none; font-size: 11px; color: var(--r-caption); padding: 0 2px; white-space: nowrap; }
   .card.front { cursor: default; height: 340px; box-sizing: border-box; display: flex; flex-direction: column; }
   .front-pin .card.front { flex: 1; height: auto; min-height: 240px; margin: 0; }
   /* At the top of the AGI panel (Settings › Overview): the card hugs what it shows, its scrolling part capped, the list under it. */
@@ -2656,10 +2659,6 @@ ${MADE_SCRIPT}
       shown += left;
     }
     if (BOARD) shown += boardFind(words, hit);
-    // The view switches ride the first group still shown, so a filter that empties the first group never hides them.
-    const sw = main.querySelector('.gh .vqrow');
-    const host = sw && groups.find((g) => !g.hidden && g.querySelector(':scope > .gh'));
-    if (sw && host && !host.contains(sw)) host.querySelector(':scope > .gh').append(sw);
     const none = main.querySelector('.nofind');
     if (none) none.hidden = !words.length || shown > 0;
   }
@@ -3782,6 +3781,9 @@ ${MADE_SCRIPT}
     // The front card's reply box handles its own keys and mic; a click there selects nothing.
     if (e.target.closest('.fc-reply')) return;
     if (e.target.closest('button[data-undo]')) { const u = undo; undo = null; hideNote(); if (u) u(); return; }
+    // The Overview's ‹ and Next: the same move as a sideways swipe over the card.
+    const step = e.target.closest('button[data-step]');
+    if (step) { vscode.postMessage({ type: 'swipe', dir: Number(step.dataset.step) }); return; }
     const unhide = e.target.closest('button[data-unhide]');
     if (unhide) { vscode.postMessage({ type: 'unhide', targets: JSON.parse(unhide.dataset.unhide) }); return; }
     const bulk = e.target.closest('[data-bulk]');

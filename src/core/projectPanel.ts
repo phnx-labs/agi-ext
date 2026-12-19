@@ -12,7 +12,7 @@ import { ticketFace } from './ticketFaces';
 import { BALL_WORD, SESSION_STATE_WORD, STATE_TONE, ageWords, agoWords, attentionRank, ballOf, pendingCounts, pendingLines, pendingWords, relTime, sessionStateOf, urgencyOf, urgencyRank, stoppedShortOf, goalChipOf, dotLookOf, verdictChipOf, waitFor, type DoneVerdict, type StoppedShort, type TurnGoal, type TurnVerdict, type SessionPending, type SessionStateKey } from '../shared/sessionState';
 import { replyBoxHtml } from '../shared/replyBox';
 import { DEFAULT_CARD_SETTINGS, homePanels, type CardSettings, type HomePanels } from './settings';
-import { nextNeedsYou, type FrontMemory } from './frontNav';
+import { NO_MEMORY, nextNeedsYou, type FrontMemory } from './frontNav';
 import { resolveProject } from '../shared/project';
 import { escapeHtml, serviceMark, siteMark } from '../shared/sessionCards';
 import { BUILT_IN_AGENTS } from './agents';
@@ -1536,39 +1536,17 @@ function sortRows(items: { row: SessionLike; place: SessionPlace }[], sort: Sess
   return [...items].sort((a, b) => (sort === 'name' ? 0 : tier(a.row) - tier(b.row)) || by(a.row, b.row));
 }
 
-/** Filter, then sort (owner video, 2026-10-22 6:42 AM: on the list's own header, no grouping
- *  section). Group by topic is one View toggle the owner asked to turn on or off (2026-11-16). */
+/** View, filter, then sort (owner video, 2026-10-22 6:42 AM: on the list's own header). ⇅ is the
+ *  one place the view changes; grouping is Settings › Group alone (owner, 2026-12-19: "I don't
+ *  change views very often … grouping could probably move to settings"). */
 function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): string {
   const item = (on: boolean, label: string, key: string, value: string) => `<button role="menuitemcheckbox" aria-checked="${on}" data-pref="${key}" data-value="${value}"><span class="ck">${on ? '✓' : ''}</span>${label}</button>`;
   return `<div class="menu" role="menu" hidden>
-    <div class="sec">View</div>${item(p.view === 'extended', 'Extended', 'view', 'extended')}${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}${item(p.group === 'topic', 'Group by topic', 'group', p.group === 'topic' ? 'off' : 'topic')}<hr>
+    <div class="sec">View</div>${item(p.view === 'extended', 'Extended', 'view', 'extended')}${item(p.view === 'default', 'Default', 'view', 'default')}${item(p.view === 'compact', 'Compact', 'view', 'compact')}${item(p.view === 'minimal', 'Minimal', 'view', 'minimal')}<hr>
     <div class="sec">Show</div>${item(p.showOpen, 'Tabs in this window', 'showOpen', String(!p.showOpen))}${item(p.showLeftover, 'Tabs with no agent', 'showLeftover', String(!p.showLeftover))}${item(p.ended !== 'off', 'Ended', 'ended', p.ended === 'off' ? '10' : 'off')}${today ? item(p.todayOnly, `Only today's goal (${escapeHtml(today.id)}, ${today.n})`, 'todayOnly', String(!p.todayOnly)) : ''}<hr>
     <div class="sec">Sort</div>${item(p.sort === 'tab', 'Tab order', 'sort', 'tab')}${item(p.sort === 'last', 'Last active', 'sort', 'last')}${item(p.sort === 'newest', 'Newest', 'sort', 'newest')}${item(p.sort === 'name', 'Name', 'sort', 'name')}<hr>
     <div class="sec">Sections</div>${item(p.sections === 'needs', 'Needs you first', 'sections', 'needs')}${item(p.sections === 'order', 'Your order', 'sections', 'order')}
   </div>`;
-}
-
-/** The density icons (owner, 2026-12-11 6:34 PM: the words were cut off at sidebar width, "could
- *  we have them as icons"): each draws a card of that view, its name on hover. */
-const VIEW_ICONS: Record<SessionView, string> = {
-  minimal: '<rect x="1" y="5" width="14" height="4" rx="1.5"/>',
-  compact: '<rect x="1" y="2" width="14" height="4" rx="1.5"/><rect x="1" y="8" width="6" height="3" rx="1.5" opacity=".55"/>',
-  default: '<rect x="1" y="1" width="14" height="3.4" rx="1.5"/><rect x="1" y="6" width="11" height="2" rx="1" opacity=".55"/><rect x="1" y="10" width="6" height="2.6" rx="1.3" opacity=".55"/>',
-  extended: '<rect x="1" y=".5" width="14" height="3" rx="1.5"/><rect x="1" y="5" width="13" height="1.6" rx=".8" opacity=".55"/><rect x="1" y="8" width="10" height="1.6" rx=".8" opacity=".55"/><rect x="1" y="11" width="6" height="2.4" rx="1.2" opacity=".55"/>',
-};
-const GROUP_ICON = '<rect x="1" y="1" width="6" height="2.4" rx="1"/><rect x="4" y="5" width="11" height="2.4" rx="1" opacity=".6"/><rect x="1" y="9" width="6" height="2.4" rx="1"/><rect x="4" y="12" width="11" height="1.8" rx=".9" opacity=".6"/>';
-const switchIcon = (paths: string) => `<svg viewBox="0 0 16 14" fill="currentColor" aria-hidden="true">${paths}</svg>`;
-
-/** The Sessions list's quick switches, setting the same prefs as ⇅'s View items: Minimal,
- *  Compact, Default or Extended as icons, and grouping by topic on or off. They sit at the end of
- *  the first group's row, or alone above a list with no groups, so they never take a line of
- *  their own beside a header (owner, 2026-12-11 8:47 PM: "why is this taking up so many rows"). */
-function quickSwitches(p: SessionListPrefs): string {
-  const tips: Record<SessionView, string> = { minimal: 'Minimal: each card is its title row', compact: 'Compact: its title row and what it made', default: 'Default: its title row, latest update and what it made', extended: 'Extended: everything Settings turns on' };
-  const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}" aria-label="${tips[v]}">${switchIcon(VIEW_ICONS[v])}</button>`).join('');
-  const grouped = p.group === 'topic';
-  const tip = grouped ? 'Grouped by topic: click for one list, starred first' : 'One list, starred first: click to group sessions by topic';
-  return `<div class="vqrow"><div class="vq" role="group" aria-label="View">${views}</div><button class="gq" data-pref="group" data-value="${grouped ? 'off' : 'topic'}" aria-pressed="${grouped}" title="${tip}" aria-label="${tip}">${switchIcon(GROUP_ICON)}</button></div>`;
 }
 
 /** Every tab's ⇅, in the same place on every tab (owner video, 2026-10-27 1:19 PM: "the view
@@ -1587,6 +1565,7 @@ function listedSessions(rows: SessionLike[], opts: SessionListOptions): { row: S
 }
 
 const isBlocked = (r: SessionLike) => cardUpdateOf(r)?.level === 'blocked';
+const yourMoveNow = (r: SessionLike) => isBlocked(r) || ballOf(sessionStateOf(r)) === 'move';
 
 /** This window's session tabs, in tab order: what the arrows walk. */
 function sessionTabs(all: { row: SessionLike; place: SessionPlace }[]): SessionLike[] {
@@ -1595,8 +1574,21 @@ function sessionTabs(all: { row: SessionLike; place: SessionPlace }[]): SessionL
 
 /** Agents: Next Agent That Needs You: the session tab › would front in
  *  Next-that-needs-you, from whatever is in front (a shell or an editor included). */
-export function nextThatNeedsYou(rows: SessionLike[], opts: SessionListOptions & { memory: FrontMemory }): { row: SessionLike; why: string } | undefined {
-  return nextNeedsYou(sessionTabs(listedSessions(rows, opts)), opts.frontId, opts.memory, isBlocked);
+export function nextThatNeedsYou(rows: SessionLike[], opts: SessionListOptions): { row: SessionLike; why: string } | undefined {
+  return nextNeedsYou(sessionTabs(listedSessions(rows, opts)), opts.frontId, opts.memory ?? NO_MEMORY, isBlocked);
+}
+
+/** The Overview's own row (owner, 2026-12-19: "no easy way to go from an expanded agent card to
+ *  the next one"): ‹ fronts the tab in front before, Next the tab Next Agent That Needs You picks,
+ *  named with why (blocked, asks you, finished), and how many other tabs hold your move. */
+function overviewNav(rows: SessionLike[], opts: SessionListOptions): string {
+  const next = nextThatNeedsYou(rows, opts);
+  const waiting = sessionTabs(listedSessions(rows, opts)).filter((r) => r.sessionId !== opts.frontId && yourMoveNow(r)).length;
+  const count = waiting ? `<span class="ov-n" title="Agent tabs here that are blocked or ask you">${waiting} need${waiting === 1 ? 's' : ''} you</span>` : '';
+  const go = next
+    ? `<button class="ov-next${yourMoveNow(next.row) ? ' move' : ''}" data-step="1" title="${escapeHtml(`Next: ${streamTitle(next.row)} (${next.why})`)}"><span class="ov-k">Next</span>${harnessLogo(next.row.agentType)}<span class="ov-t">${escapeHtml(streamTitle(next.row))}</span><span class="ov-why">${escapeHtml(next.why)}</span><span class="ov-ar" aria-hidden="true">›</span></button>`
+    : '<button class="ov-next" disabled title="Every other agent tab is working">Nothing else needs you</button>';
+  return `<nav class="ov-nav" aria-label="Move between agents"><button class="ov-back" data-step="-1" title="Back: the agent tab in front before this one" aria-label="Back to the agent tab in front before">‹</button>${go}${count}</nav>`;
 }
 
 /** The Sessions tab: a header with its controls, then what needs you, Ready for review and Idle, and the viewer's grouping of the rest.
@@ -1691,7 +1683,9 @@ export function renderCardPreview(rows: SessionLike[], now: number, opts: Sessio
  *  (owner, 2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"). */
 export function renderOverview(rows: SessionLike[], now: number, opts: SessionListOptions): string {
   const { front, card } = cardDrawer(rows, now, opts);
-  return front ? `<div class="front-pin">${card(front, true)}</div>` : '<div class="empty">Bring an agent tab to the front and its overview shows here.</div>';
+  // A card the pointer rests on in the Sessions tab is a preview, not the front tab: no ‹ or Next.
+  const nav = opts.peek ? '' : overviewNav(rows, opts);
+  return front ? `<div class="front-pin">${nav}${card(front, true)}</div>` : `${nav}<div class="empty">Bring an agent tab to the front and its overview shows here.</div>`;
 }
 
 export function renderSessions(rows: SessionLike[], now: number, opts: SessionListOptions): string {
@@ -1730,7 +1724,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const folded = new Set(prefs.folded);
   const need = (g: Group) => (g.copy ? 0 : g.items.filter((x) => ball(x.row) === 'move').length);
   const tabless = (g: Group) => (g.copy ? 0 : g.items.filter((x) => tabConnectionOf(x.row, opts.here)?.state === 'dropped').length);
-  const section = (g: Group, switches = '') => {
+  const section = (g: Group) => {
     // A click on the header folds it, even over the front tab's session: the pinned card shows
     // that one (owner, 2026-11-16 2:44 AM: a one-session group would not fold).
     const closed = folded.has(g.key);
@@ -1740,7 +1734,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
     const kept = empties.length ? g.items.filter((x) => !empties.includes(x)) : g.items;
     const emptyRow = empties.length ? `<div class="emptyrow">${empties.length} empty session${empties.length === 1 ? '' : 's'} hidden (Untitled, no messages) · <button class="lnk" data-show-empty>Show</button></div><div class="empties" hidden>${ordered(empties).map((x) => card(x)).join('')}</div>` : '';
     return `<section class="grp${closed ? ' closed' : ''}" data-group="${escapeHtml(g.key)}"${g.key.startsWith('topic:') ? ` data-topic="${escapeHtml(g.name)}"` : ''}>
-      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 && !closed ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${switches || (prefs.sections === 'needs' && need(g)) ? switches : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
+      <div class="gh" role="button" tabindex="0" aria-expanded="${!closed}"><span class="car">▾</span><span class="gi-box">${g.icon}</span><span class="gname"><b>${escapeHtml(g.name)}</b>${g.sub ? ` <span class="gs">${escapeHtml(g.sub)}</span>` : ''} <span class="n">${g.items.length + (g.more ?? 0)}</span>${need(g) ? `<span class="gneed">${need(g)} need${need(g) === 1 ? 's' : ''} you</span>` : ''}${tabless(g) ? `<span class="glost" title="${tabless(g)} of these agents are still running with no tab here">${glyph('noTab', 'ic cn')}${tabless(g)} without a tab</span>` : ''}</span>${tabless(g) > 1 && !closed ? `<button class="gact lnk" data-act="reopen-all" title="Reopen all ${tabless(g)} tabs; each joins its running agent">Reopen all</button>` : ''}${g.action ? `<button class="gact" data-act="close-all" title="Close every tab here whose agent is not running">Close all</button>` : ''}${prefs.sections === 'needs' && need(g) ? '' : `<span class="gmv"><button class="act" data-move="up" title="Move this section up" aria-label="Move ${escapeHtml(g.name)} up">↑</button><button class="act" data-move="down" title="Move this section down" aria-label="Move ${escapeHtml(g.name)} down">↓</button></span>`}</div>
       <div class="items">${closed ? '' : (g.copy ? kept : ordered(kept)).map((x) => card(x, false, g.copy)).join('')}${emptyRow}${!closed && g.more ? `<div class="emptyrow">${g.more} older ended session${g.more === 1 ? '' : 's'} not shown · ${escapeHtml(opts.searchKey ?? '⌘K')} finds them</div>` : ''}</div>
     </section>`;
   };
@@ -1762,11 +1756,11 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // back to the top of the left panel"); it hugs what it shows, its history capped.
   // Its grip sets its height for this window's panel; then the history gives or takes the room
   // (owner, 2026-12-14 4:19 AM: "I should be able to resize it").
-  const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${card(front, true)}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Card height" title="Drag to set the card's height; double-click to fit it to what it shows"></div></div>` : '';
+  const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${overviewNav(rows, opts)}${card(front, true)}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Card height" title="Drag to set the card's height; double-click to fit it to what it shows"></div></div>` : '';
   if (prefs.group === 'off' && !opts.board) {
     const flatBg = bgItems.filter((x) => !favItems.includes(x));
     const background = flatBg.length ? section(bgGroup(flatBg, false)) : '';
-    return head + pin + quickSwitches(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
+    return head + pin + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
   }
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const bgs: Group[] = bgItems.length ? [bgGroup(bgItems, true)] : [];
@@ -1812,7 +1806,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  if (!opts.board) return head + pin + sections.map((g, i) => section(g, i ? '' : quickSwitches(prefs))).join('') + tail;
+  if (!opts.board) return head + pin + sections.map((g) => section(g)).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
     + sections.map((g) => section(g)).join('') + tail;

@@ -160,3 +160,11 @@ test('a row inside the pinned card that can still scroll that way takes the swip
   shelf.remove();
   await settle(500);
 });
+
+test("the Overview's Next and ‹ send the swipe's own message, one per click (owner, 2026-12-19)", async () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw('a') });
+  sent.length = 0;
+  ($('.ov-nav .ov-next') as unknown as { click(): void }).click();
+  ($('.ov-nav .ov-back') as unknown as { click(): void }).click();
+  expect(swipes()).toEqual([{ type: 'swipe', dir: 1 }, { type: 'swipe', dir: -1 }]);
+});
