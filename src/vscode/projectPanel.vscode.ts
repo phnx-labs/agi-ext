@@ -2343,8 +2343,8 @@ ${MADE_CSS}
   /* A card always shows the same preview; hover only reveals its icons, so nothing moves. */
   .card .ask, .card .line.said { margin-top: 5px; }
   .card .cstrip, .card .thumbs { margin-top: 6px; }
-  /* One row of chips that scrolls sideways, never a second row and never a mixed "+N more" (owner
-     video, 2026-10-17; again 2026-12-12 10:47 PM: "not two rows … the row should be scrollable"). */
+  /* A list's row of chips scrolls sideways, never a second row and never a mixed "+N more" (owner
+     video, 2026-10-17; again 2026-12-12 10:47 PM). The Overview's wraps: the exception below. */
   .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: transparent transparent; }
   .cstrip:hover { scrollbar-color: var(--r-edge) transparent; }
   .cstrip::-webkit-scrollbar { height: 3px; } .cstrip::-webkit-scrollbar-thumb { background: transparent; border-radius: 2px; } .cstrip:hover::-webkit-scrollbar-thumb { background: var(--r-edge); }
