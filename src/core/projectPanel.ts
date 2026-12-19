@@ -1052,7 +1052,7 @@ function askBlock(s: SessionLike, cards: CardSettings, elsewhere = false, inline
   // In the Sessions tab's Needs you the reply line is always there (inline: the card's title); elsewhere Other… opens it.
   const tail = inline && answers
     ? `<div class="aother inline">${replyLine('data-ask-input', inline)}</div><div class="asend" hidden></div>`
-    : `<div class="aother" hidden><input data-ask-input aria-label="Your reply" placeholder="Type a reply · Enter sends"></div><div class="asend" hidden></div>`;
+    : `<div class="aother" hidden><input data-ask-input aria-label="Your reply" placeholder="Type a reply"></div><div class="asend" hidden></div>`;
   if (!answers) return `<div class="ask" data-ask="${escapeHtml(key!)}" data-undo="${cards.answerUndo === 'five' ? 5 : 0}">${line}${tail}</div>`;
   const edit = a?.draft?.text && !a.draft.choiceId ? `<button class="lnk" data-ask-edit="${escapeHtml(a.draft.text)}">Edit the draft</button>` : '';
   const rest = `<div class="amore">${opts ? `<div class="opts">${opts}</div>` : ''}<div class="alt"><button class="lnk" data-ask-other>Other…</button><button class="lnk" data-ask-text="${escapeHtml(TRY_ANOTHER_WAY)}" data-label="Try another way" title="${escapeHtml(TRY_ANOTHER_WAY)}">Try another way</button>${edit}</div></div>`;
@@ -1490,7 +1490,7 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     // Made shelf or the timeline to another position (the patch pairs by position). What you asked
     // and your pictures stay above the timeline, which scrolls on its own (owner, 2026-12-12 12:19 AM).
     const detail = `<div class="fc-lead">${goalRead}${ask}</div><div class="fc-bar">${bar}</div><div class="fc-latest" tabindex="0" aria-label="Your prompt and pictures">${latest}</div><div class="fc-scroll" tabindex="0" aria-label="What happened, newest first">${timeline}<div class="fc-doingnow"><div class="fc-nl">${nowLine}</div><span class="fc-flip">${flip}</span></div><div class="fc-subs">${subs}</div></div>${madeBlock}`;
-    const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Message this agent… (Enter sends)', false)}</div>`;
+    const reply = state === 'ended' ? '' : `<div class="fc-reply" data-keep>${replyBoxHtml('Reply…', false)}</div>`;
     const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, !!opts.here.mac))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
@@ -2393,7 +2393,7 @@ function paletteAsk(s: SessionLike): string {
   const text = plain(a?.question?.text || '');
   if (!a?.key || !text) return '';
   const opts = askChoices(s).map((c, i) => `<button class="opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-ask-text="${escapeHtml(c.label)}"`} data-label="${escapeHtml(c.label)}"${c.description ? ` title="${escapeHtml(c.description)}"` : ''}>${i < 9 ? `<span class="k">${i + 1}</span>` : ''}<span class="ol">${escapeHtml(c.label)}</span></button>`).join('');
-  return `<div class="kask" data-ask="${escapeHtml(a.key)}"><div class="q">${escapeHtml(text)}</div>${opts ? `<div class="opts">${opts}</div>` : ''}<input data-ask-input aria-label="Your reply" placeholder="Or type a reply · Enter sends"><div class="asend" hidden></div></div>`;
+  return `<div class="kask" data-ask="${escapeHtml(a.key)}"><div class="q">${escapeHtml(text)}</div>${opts ? `<div class="opts">${opts}</div>` : ''}<input data-ask-input aria-label="Your reply" placeholder="Or type a reply"><div class="asend" hidden></div></div>`;
 }
 
 /** ⌘K's rows, in `paletteOrder`: the harness logo and title, right-aligned the state and

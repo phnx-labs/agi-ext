@@ -1480,3 +1480,10 @@ test('prs: a PR GitHub holds back with every check passed has its own section, a
   expect(html).not.toContain('data-merge-number="1"')
   expect(html).toContain('data-merge-number="2"')
 })
+
+test("the reply box and an ask's input say Reply… and Type a reply, no Enter sends (owner, 2026-12-19: it doesn't need to be that long)", () => {
+  const live = row({ sessionId: 'live', phase: 'idle', liveStatus: 'idle', tabHere: true, tabIndex: 1 })
+  const html = bothPanels([live], NOW, { selectedId: 'live', frontId: 'live', here: HERE, prefs: prefs() })
+  expect(html).toContain('<textarea id="reply-input" rows="1" placeholder="Reply…">')
+  expect(html).not.toContain('Enter sends')
+})
