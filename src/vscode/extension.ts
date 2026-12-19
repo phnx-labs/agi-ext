@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { registerEditorBrowser } from './editorBrowser.vscode';
 import { PagesPanel } from './pages.vscode';
-import { BUILT_IN_AGENTS, getBuiltInByKey, getBuiltInDefByTitle, getBuiltInByPrefix, isAgentRunner, RunStrategy, buildAgentLaunchCommand, wrapNativeAgentCommand, isDeprecatedAgentKey } from '../core/agents';
+import { BUILT_IN_AGENTS, getBuiltInByKey, getBuiltInDefByTitle, getBuiltInByPrefix, isAgentRunner, RunStrategy, buildAgentLaunchCommand, launchesHere, wrapNativeAgentCommand, isDeprecatedAgentKey } from '../core/agents';
 import { shellQuote } from '../core/shellQuote';
 import { readManagedProjects } from '../core/managedProjects';
 import { decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, SpawnAck, SpawnRequest, writeSpawnAck } from '../core/spawn';
@@ -1662,12 +1662,6 @@ async function openSingleAgent(
 
   let sessionId: string | null = null;
 
-  // Track OpenCode sessions before spawn to detect new one
-  let opencodeSessionsBefore: string[] | null = null;
-  if (agentKey === 'opencode') {
-    opencodeSessionsBefore = await listOpencodeSessions(cwd);
-  }
-
   // Mint Claude's session id up front for LOCAL and REMOTE alike. The id is
   // what every downstream surface keys off: the status bar, the auto-label
   // poller that fills in the tab title, and Session Resume / Trace / Fork.
@@ -1693,6 +1687,9 @@ async function openSingleAgent(
     pinnedVersion,
     strategy,
   }) ?? agentConfig.command;
+  const opencodeSessionsBefore = agentKey === 'opencode' && launchesHere(command)
+    ? await listOpencodeSessions(cwd)
+    : null;
 
   // Track + poll any known harness, not just the prewarm five (#1747).
   const { terminal } = await openTrackedTab(context, {
@@ -2672,8 +2669,6 @@ export async function openSingleAgentWithQueue(
   const agentKey = builtInDef?.key as keyof AgentSettings['builtIn'] | undefined;
   const defaultModel = agentKey ? settingsStore.getDefaultModel(context, agentKey) : undefined;
 
-  const opencodeSessionsBefore = agentKey === 'opencode' ? await listOpencodeSessions(cwd) : null;
-
   // Route every agent runner through `agents run <agent> --interactive` so
   // `--strategy balanced --mode auto` applies uniformly (shell is the only
   // non-runner). Claude gets a pre-generated session id for the resume flow;
@@ -2689,6 +2684,9 @@ export async function openSingleAgentWithQueue(
       remoteCwd: opts?.remoteCwd,
     })
     : agentConfig.command;
+  const opencodeSessionsBefore = agentKey === 'opencode' && launchesHere(command)
+    ? await listOpencodeSessions(cwd)
+    : null;
 
   // Any known harness is tracked, not just the prewarm five (#1747): this feeds
   // the persistence that restore and reopen read. The agent type goes on even
@@ -2766,18 +2764,15 @@ async function openAgentTerminals(context: vscode.ExtensionContext) {
       const defaultModel = agentKey ? settingsStore.getDefaultModel(context, agentKey) : undefined;
 
       let sessionId: string | null = null;
-      let opencodeSessionsBefore: string[] | null = null;
-
-      if (agentKey === 'opencode') {
-        opencodeSessionsBefore = await listOpencodeSessions(cwd);
-      }
-
       if (agentKey === 'claude') {
         // Claude: generate session ID at open time; others are discovered post-spawn.
         sessionId = generateClaudeSessionId();
         console.log(`[SESSION] Auto-open Claude with session ID: ${sessionId}`);
       }
       const command = buildTabLaunchCommand(agentKey, { cwd, sessionId, defaultModel }) ?? agent.command;
+      const opencodeSessionsBefore = agentKey === 'opencode' && launchesHere(command)
+        ? await listOpencodeSessions(cwd)
+        : null;
 
       // Track session ID for any known harness, not just the prewarm five (#1747):
       // the label poller hydrates the live session id, so a grok/kimi/droid/

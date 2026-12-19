@@ -228,6 +228,11 @@ export function buildAgentLaunchCommand(
   return command;
 }
 
+/** Whether a launch command runs its agent on this machine: no `--device <box>` or `--device auto`. */
+export function launchesHere(command: string): boolean {
+  return !/(?:^|\s)--device(?:\s|=)/.test(command);
+}
+
 /**
  * Wrap a native-mode agent launch command so the outcome decides whether the
  * tab closes, and so a lost `--device` connection reads as recoverable rather

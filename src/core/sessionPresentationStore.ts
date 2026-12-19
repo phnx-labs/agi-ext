@@ -214,9 +214,13 @@ export class SessionPresentationStore {
    *   - the top-level `terminalId` ONLY when the owner IS the observer (a remote
    *     owner's top-level id has no provenance for this desktop).
    * A terminal reused for session B can briefly be claimed by both A and B while
-   * the CLI projection settles. Distinct live claims are ambiguous regardless of
-   * row order or start time and are omitted. Historical `previous: true` rows do
-   * not claim a live terminal.
+   * the CLI projection settles. A claim is proven when the pid registry recorded
+   * the launch (a `launchId`) or when another machine's session names this
+   * desktop's terminal; a local row with neither only echoes the tab's own
+   * persisted id or a cwd match. One proven session beats guesses, so a stale
+   * local id cannot hold a `--device` tab; distinct claims of equal proof are
+   * ambiguous regardless of row order or start time and are omitted. Historical
+   * `previous: true` rows do not claim a live terminal.
    *
    * Back-compat: with no `observerDevice`, this keeps the pre-observer behaviour
    * (bind every row's top-level terminalId under the host filter), so callers that
@@ -226,20 +230,20 @@ export class SessionPresentationStore {
   terminalSessionMap(executionHost: string | undefined, observerDevice: string, replacedByTerminal: ReadonlyMap<string, readonly string[]> = new Map()): Map<string, string> {
     const wanted = normalizeHost(executionHost || '');
     const observer = normalizeHost(observerDevice);
-    const result = new Map<string, string>();
-    const ambiguous = new Set<string>();
-    const bind = (terminalId: string, sessionId: string) => {
+    const claims = new Map<string, Map<string, boolean>>();
+    const bind = (terminalId: string, sessionId: string, proven: boolean) => {
       if (!terminalId || !sessionId) return;
       if (replacedByTerminal.get(terminalId)?.includes(canonicalSessionId(sessionId) ?? sessionId)) return;
-      const existing = result.get(terminalId);
-      if (existing && existing !== sessionId) { ambiguous.add(terminalId); return; }
-      result.set(terminalId, sessionId);
+      const sessions = claims.get(terminalId) ?? new Map<string, boolean>();
+      sessions.set(sessionId, proven || sessions.get(sessionId) === true);
+      claims.set(terminalId, sessions);
     };
+    const hasLaunchId = (value: { launchId?: unknown }) => typeof value.launchId === 'string' && value.launchId !== '';
     for (const value of this.sessions()) {
       if (!value || typeof value !== 'object') continue;
       const row = value as {
         terminalId?: unknown; sessionId?: unknown; id?: unknown; machine?: unknown; sourceDevice?: unknown;
-        observerTerminals?: unknown; previous?: unknown;
+        observerTerminals?: unknown; previous?: unknown; launchId?: unknown;
       };
       const sessionId = typeof row.sessionId === 'string' ? row.sessionId : typeof row.id === 'string' ? row.id : '';
       if (!sessionId) continue;
@@ -254,13 +258,18 @@ export class SessionPresentationStore {
         if (!entry || typeof entry !== 'object') continue;
         const dev = normalizeHost(typeof (entry as { device?: unknown }).device === 'string' ? (entry as { device?: string }).device! : '');
         const tid = typeof (entry as { terminalId?: unknown }).terminalId === 'string' ? (entry as { terminalId?: string }).terminalId! : '';
-        if (observer && dev && dev === observer) bind(tid, sessionId);
+        if (observer && dev && dev === observer) bind(tid, sessionId, (!!owner && owner !== observer) || hasLaunchId(entry));
       }
       // Top-level terminalId: a safe local binding only when the owner is this observer.
       const terminalId = typeof row.terminalId === 'string' ? row.terminalId : '';
-      if (terminalId && observer && owner === observer) bind(terminalId, sessionId);
+      if (terminalId && observer && owner === observer) bind(terminalId, sessionId, hasLaunchId(row));
     }
-    for (const terminalId of ambiguous) result.delete(terminalId);
+    const result = new Map<string, string>();
+    for (const [terminalId, sessions] of claims) {
+      const proven = [...sessions].filter(([, isProven]) => isProven).map(([sessionId]) => sessionId);
+      if (sessions.size === 1) result.set(terminalId, [...sessions.keys()][0]);
+      else if (proven.length === 1) result.set(terminalId, proven[0]);
+    }
     return result;
   }
 

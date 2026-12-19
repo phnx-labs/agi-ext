@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { activeMapCacheKey, fetchTerminalIdSessionMap, needsSessionIdHydrate } from './sessionIdHydrate';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { activeMapCacheKey, fetchTerminalIdSessionMap, needsSessionIdHydrate, planSessionStreamRebinds } from './sessionIdHydrate';
 import { sessionPresentationStore } from './sessionPresentationStore';
 
 afterEach(() => sessionPresentationStore.clear());
@@ -27,6 +29,15 @@ describe('session id hydration from the canonical CLI stream', () => {
     });
     expect(await fetchTerminalIdSessionMap('box-a', { localHostname: 'desktop' })).toEqual(new Map([['T-1', 'one']]));
     expect((await fetchTerminalIdSessionMap('box-a', { localHostname: 'other-desktop' })).size).toBe(0);
+  });
+});
+
+describe('stream rebinds', () => {
+  test('a --device tab holding a stale local id rebinds to the remote session that names it', () => {
+    const rows = JSON.parse(readFileSync(resolve(import.meta.dir, 'testdata/session-rows.device-tab-stale-local.json'), 'utf8')) as Array<{ sessionId: string }>;
+    sessionPresentationStore.apply({ v: 1, type: 'reset', streamId: 'zion', sequence: 1, capturedAt: 1, scope: 'zion', agents: rows, attention: [] });
+    const tab = { id: 'oc-1797693272566-21', sessionId: rows[0].sessionId };
+    expect(planSessionStreamRebinds([tab], 'zion')).toEqual([{ id: tab.id, canonicalId: rows[1].sessionId }]);
   });
 });
 

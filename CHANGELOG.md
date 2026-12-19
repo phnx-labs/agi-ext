@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.523] - Unreleased
+
+- An OpenCode tab started with `--device` (a picked machine or auto) no longer sticks to a session
+  on this machine. The tab follows the session running on the other machine, and fixes the id it
+  saved. Before, a local session in the same folder could claim the tab, and the two claims
+  cancelled out, so the tab never found its real session.
+
 ## [0.9.522] - Unreleased
 
 - What an agent made wraps onto more lines again on the Overview card in the right sidebar, so
