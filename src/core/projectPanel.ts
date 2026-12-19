@@ -1586,8 +1586,8 @@ function overviewNav(rows: SessionLike[], opts: SessionListOptions): string {
   const waiting = sessionTabs(listedSessions(rows, opts)).filter((r) => r.sessionId !== opts.frontId && yourMoveNow(r)).length;
   const count = waiting ? `<span class="ov-n" title="Agent tabs here that are blocked or ask you">${waiting} need${waiting === 1 ? 's' : ''} you</span>` : '';
   const go = next
-    ? `<button class="ov-next${yourMoveNow(next.row) ? ' move' : ''}" data-step="1" title="${escapeHtml(`Next: ${streamTitle(next.row)} (${next.why})`)}"><span class="ov-k">Next</span>${harnessLogo(next.row.agentType)}<span class="ov-t">${escapeHtml(streamTitle(next.row))}</span><span class="ov-why">${escapeHtml(next.why)}</span><span class="ov-ar" aria-hidden="true">›</span></button>`
-    : '<button class="ov-next" disabled title="Every other agent tab is working">Nothing else needs you</button>';
+    ? `<button class="ov-next" data-move="${yourMoveNow(next.row) ? 1 : 0}" data-step="1" title="${escapeHtml(`Next: ${streamTitle(next.row)} (${next.why})`)}"><span class="ov-k">Next</span>${harnessLogo(next.row.agentType)}<span class="ov-t">${escapeHtml(streamTitle(next.row))}</span><span class="ov-why">${escapeHtml(next.why)}</span><span class="ov-ar" aria-hidden="true">›</span></button>`
+    : '<button class="ov-next" disabled title="No other agent tab here needs you">Nothing else needs you</button>';
   return `<nav class="ov-nav" aria-label="Move between agents"><button class="ov-back" data-step="-1" title="Back: the agent tab in front before this one" aria-label="Back to the agent tab in front before">‹</button>${go}${count}</nav>`;
 }
 
