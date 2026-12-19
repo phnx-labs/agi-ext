@@ -503,10 +503,10 @@ test('an ask leads its own group; group by app orders this window, other windows
   expect(at('ask')).toBeGreaterThan(html.indexOf('data-group="background'))
   expect([at('mine'), at('win'), at('gh'), at('bg'), at('left')]).toEqual([at('mine'), at('win'), at('gh'), at('bg'), at('left')].sort((x, y) => x - y))
   // This window's tabs are named by the workspace beside the editor's icon, then the count (owner, 2026-10-22 1:01 PM);
-  // ⇅ is the tab row's, ahead of every group (owner video, 2026-10-27 1:19 PM); the first group's
-  // row holds the view switches where its move arrows were (owner, 2026-12-11 8:47 PM).
-  expect(html).toContain('alt="VSCodium"></span><span class="gname"><b>agents</b> <span class="n">1</span></span><div class="vqrow">')
-  expect(html.match(/class="vqrow"/g)).toHaveLength(1)
+  // ⇅ is the tab row's, ahead of every group (owner video, 2026-10-27 1:19 PM), and the list's only
+  // view control: no row of switches beside a group (owner, 2026-12-19).
+  expect(html).toContain('alt="VSCodium"></span><span class="gname"><b>agents</b> <span class="n">1</span></span>')
+  expect(html).not.toContain('vqrow')
   expect(html.indexOf('data-menu')).toBeLessThan(html.indexOf('data-group='))
   expect(html.match(/data-menu/g)).toHaveLength(1)
   expect(html).toContain('<b>agents-cli</b>')
@@ -843,7 +843,7 @@ test('a finished turn is a still green dot when done and gray when not, its verd
   expect(urgent).toContain('class="pill st-stuck solo"')
   expect(urgent).not.toContain('st-met')
   const pinnedMet = bothPanels([{ ...metRow, tabHere: true, tabIndex: 1 }], NOW, { selectedId: null, frontId: 's', here: HERE, prefs: prefs() })
-  expect(pinnedMet.slice(0, pinnedMet.indexOf('class="vqrow"'))).not.toContain('st-met')
+  expect(pinnedMet.slice(0, pinnedMet.indexOf('data-group='))).not.toContain('st-met')
   // Settings > A card shows > Done verdict off: Idle again.
   const off = card(idle, { cards: { ...DEFAULT_CARD_SETTINGS, verdict: false } })
   expect(off).not.toContain('vchip')
@@ -1091,10 +1091,11 @@ test('Group by topic files live sessions under their agents-cli workstream; off,
   const named = bothPanels([...rows, row({ sessionId: 'mac3', workstream: 'rush mac', tabHere: false, lastActivityMs: NOW - 5_000 })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
   expect(named).toContain('<b>rush mac</b> <span class="n">3</span>')
   expect(bothPanels([row({ sessionId: 'e', workstream: '🚀 Launch', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs() })).toContain('>🚀</span>')
-  expect(byTopic).toContain('aria-checked="true" data-pref="group" data-value="off"><span class="ck">✓</span>Group by topic')
+  // Grouping is Settings › Group alone: neither ⇅ nor the list offers it (owner, 2026-12-19).
+  expect(byTopic).not.toContain('data-pref="group"')
   const flat = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs({ group: 'off' }) })
   expect(flat).not.toContain('data-group="topic:')
-  expect(flat).toContain('aria-checked="false" data-pref="group" data-value="topic"><span class="ck"></span>Group by topic')
+  expect(flat).not.toContain('data-pref="group"')
   expect(readSessionPrefs({}).group).toBe('topic')
 })
 
@@ -1276,18 +1277,12 @@ test("Default keeps the agent's update line; Compact and Minimal drop it; Extend
   expect(minimal).toContain('class="card st-idle compact"')
   expect(minimal).not.toContain('line upd')
   expect(minimal).not.toContain('>Want me to backfill')
-  // The switches end the first group's header row: the pressed view as icons, then Groups (owner, 2026-12-11 8:47 PM).
+  // The view is chosen in ⇅'s menu alone, the four views in order there (owner, 2026-12-19: "I don't
+  // change views very often … the view-mode controls could be a dropdown").
   const head = draw({ view: 'minimal', group: 'topic' })
-  expect(head).toContain('<div class="vqrow"><div class="vq" role="group" aria-label="View"><button data-pref="view" data-value="minimal" aria-pressed="true"')
-  expect(head).toContain('data-value="compact" aria-pressed="false"')
-  expect([...head.matchAll(/data-pref="view" data-value="(\w+)" aria-pressed/g)].map((m) => m[1])).toEqual(['minimal', 'compact', 'default', 'extended'])
-  expect(head).toContain('<button class="gq" data-pref="group" data-value="off" aria-pressed="true"')
-  expect(draw({ group: 'off' })).toContain('<button class="gq" data-pref="group" data-value="topic" aria-pressed="false"')
-  expect(head.indexOf('class="vqrow"')).toBeGreaterThan(head.indexOf('<section'))
-  expect(head.indexOf('class="vqrow"')).toBeLessThan(head.indexOf('class="card'))
-  // Icons, not words: the words are on the hover (owner, 2026-12-11 6:34 PM: "Ext" was cut off).
-  expect(head).toMatch(/data-value="extended" aria-pressed="false" title="Extended: [^"]*" aria-label="[^"]*"><svg/)
-  // ⇅ lists Minimal too, and a stored value it does not know reads as Default.
+  expect(head).not.toContain('aria-pressed="true" title="Minimal')
+  expect([...head.matchAll(/role="menuitemcheckbox" aria-checked="\w+" data-pref="view" data-value="(\w+)"/g)].map((m) => m[1])).toEqual(['extended', 'default', 'compact', 'minimal'])
+  // A stored value it does not know reads as Default.
   expect(head).toContain('data-pref="view" data-value="minimal"><span class="ck">✓</span>Minimal</button>')
   expect(readSessionPrefs({ view: 'tiny', v: 5 }).view).toBe('default')
   expect(readSessionPrefs({ view: 'minimal', v: 5 }).view).toBe('minimal')
@@ -1466,7 +1461,8 @@ test('Settings > Overview "At the top of the AGI panel" pins the front card abov
   const s = row({ sessionId: 'f', tabHere: true, tabIndex: 1, phase: 'idle', liveStatus: 'idle', lastResponse: 'Done.' })
   const draw = (overview: CardSettings['overview']) => renderSessions([s], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: prefs(), cards: { ...DEFAULT_CARD_SETTINGS, overview } })
   const top = draw('top')
-  expect(top.indexOf('<div class="front-pin top"><div class="card st-idle front"')).toBeGreaterThan(-1)
+  // Its ‹ and Next row first, then the card (owner, 2026-12-19).
+  expect(top).toMatch(/<div class="front-pin top"><nav class="ov-nav"[^]*?<\/nav><div class="card st-idle front"/)
   expect(top.indexOf('class="front-pin top"')).toBeLessThan(top.indexOf('<section'))
   expect(draw('right')).not.toContain('front-pin')
   expect(DEFAULT_CARD_SETTINGS.overview).toBe('right')
