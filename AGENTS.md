@@ -508,7 +508,7 @@ in the same PR. Never loosen a guarding test to get a change through.
   (owner video, 2026-10-19 1:32 AM). The window remembers only which tabs were in front and
   when (`FrontHistory`). What a session was started with is a card
   part, First message, off by default and with no "started:" word. No row only for its
-  state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is one row of chips or the
+  state: the tint says it (owner video, 2026-10-18 8:59 PM). Made is a row of chips or the
   preview tiles, by Settings > What it made, in both panels. Design spec (owner, 2026-12-19,
   after an agent's `fd989b6` made every row one line): the right sidebar's Overview card wraps
   its Made row onto lines (`body.overview .card.front .fc-made .cstrip`, only the Overview view's
