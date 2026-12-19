@@ -1873,7 +1873,8 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .ov-next .ov-k { color: var(--r-caption); flex: none; } .ov-next .hx { width: 14px; height: 14px; flex: none; border-radius: 3px; }
   .ov-next .ov-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ov-next .ov-why { flex: none; color: var(--r-caption); font-size: 11px; }
-  .ov-next.move .ov-why { color: var(--vscode-errorForeground, #f14c4c); }
+  .ov-nav button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .ov-next[data-move="1"] .ov-why { color: var(--vscode-errorForeground, #f14c4c); }
   .ov-next .ov-ar { flex: none; color: var(--r-caption); font-size: 15px; line-height: 1; }
   .ov-n { flex: none; font-size: 11px; color: var(--r-caption); padding: 0 2px; white-space: nowrap; }
   .card.front { cursor: default; height: 340px; box-sizing: border-box; display: flex; flex-direction: column; }

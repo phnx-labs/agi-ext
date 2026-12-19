@@ -76,7 +76,7 @@ test('the Overview leads with ‹ and Next, which names the tab Next fronts and 
   const nav = html.slice(html.indexOf('<nav class="ov-nav"'), html.indexOf('</nav>'));
   expect(html.indexOf('<nav class="ov-nav"')).toBeLessThan(html.indexOf('class="card'));
   expect(nav).toContain('data-step="-1"');
-  expect(nav).toContain('<button class="ov-next move" data-step="1" title="Next: Task stuck (blocked)">');
+  expect(nav).toContain('<button class="ov-next" data-move="1" data-step="1" title="Next: Task stuck (blocked)">');
   expect(nav).toContain('<span class="ov-why">blocked</span>');
   expect(nav).toContain('<span class="ov-n" title="Agent tabs here that are blocked or ask you">1 needs you</span>');
   // Once you have seen it, the turn that finished since you looked; nothing holds your move, so no count.
@@ -86,7 +86,7 @@ test('the Overview leads with ‹ and Next, which names the tab Next fronts and 
   expect(after).toContain('title="Next: Task done (finished since you looked)"');
   expect(after).not.toContain('class="ov-n"');
   // Only working tabs besides the front one: Next says so and does nothing.
-  expect(renderOverview([tab('b', 2), tab('run', 5, working)], min(8), opts)).toContain('<button class="ov-next" disabled title="Every other agent tab is working">Nothing else needs you</button>');
+  expect(renderOverview([tab('b', 2), tab('run', 5, working)], min(8), opts)).toContain('<button class="ov-next" disabled title="No other agent tab here needs you">Nothing else needs you</button>');
   // With no agent tab in front, Next still leads.
   const none = renderOverview(rows, min(5), { ...opts, frontId: null, selectedId: null });
   expect(none.indexOf('class="ov-nav"')).toBeLessThan(none.indexOf('Bring an agent tab to the front'));

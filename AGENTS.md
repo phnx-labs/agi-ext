@@ -204,8 +204,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   2026-12-11 8:22 PM: "easy to bring this preview back to the top"). An editor that still shows
   the sidebar view then gets one line saying where the card is, never the card a second time
   (owner, 2026-12-14 2:25 AM: "it shows twice").
-  The view switches (Minimal, Compact, Default, Extended as icons, then Groups) end the first
-  group's header row (`quickSwitches`); ⇅ stays in the title bar. A listed card never spends a
+  The view is ⇅'s menu alone and grouping is Settings > Session list > Group alone; the list has
+  no row of switches (owner, 2026-12-19: "I don't change views very often"). The Overview's
+  card leads with one row (`overviewNav`): ‹ is a swipe back, Next a swipe forward (the same
+  `swipe` message, `data-step`), named with the tab Next Agent That Needs You picks and why, then
+  how many other tabs are blocked or ask; a Sessions-tab hover preview has none. A listed card never spends a
   row on its machine alone: the age's hover names it (owner, 2026-12-11 8:49 PM).
 - The overview is the right sidebar's one view (`agentsPanel.terminal`, named Overview; owner,
   2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"): a third
@@ -563,10 +566,9 @@ in the same PR. Never loosen a guarding test to get a change through.
   as in the AGI Menu (View: Minimal, its title row alone; Compact, its title row and what it made; Default, its title row, one line (the agent's
   latest update, else its latest words) and what it made, owner, 2026-10-22 1:02 PM and
   2026-12-09 6:13 AM; or Extended, everything Settings turns on, owner video, 2026-12-10 8:32 PM; Home always draws Extended;
-  the same views and Group by topic are a row of switches at the top of
-  the list, `quickSwitches`, owner 2026-12-09; Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
+  Show: Tabs in this window, tabs with no agent, Ended; a tab that asks shows
   either way; then Sort: Tab order, Last active, Newest, Name). The one grouping choice is
-  View > Group by topic (also Settings > Session list > Group), on by default (owner, 2026-11-16: "an option to turn it on or off"):
+  Settings > Session list > Group (By topic or Off; not in ⇅ since 2026-12-19), By topic by default (owner, 2026-11-16: "an option to turn it on or off"):
   a live session joins a group named by its agents-cli `workstream` (the session-title job's
   name for what it is about, e.g. "Rush Mac", headed by its first letter on a tile), topics
   first; a session with no workstream yet and an Ended one group by where they live, this
