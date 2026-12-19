@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.524] - Unreleased
+
+- The reply box under an agent says "Reply…". It said "Message this agent… (Enter sends)", which
+  wrapped onto two lines in a narrow sidebar and cut off "sends)". The ask box and ⌘K drop their
+  "Enter sends" hints the same way, and a page's change box asks "What should it change?".
+
 ## [0.9.523] - Unreleased
 
 - An OpenCode tab started with `--device` (a picked machine or auto) no longer sticks to a session
