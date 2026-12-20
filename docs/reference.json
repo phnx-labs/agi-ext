@@ -1283,12 +1283,12 @@
         {
           "command": "agents.project.tab.lead",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.lead && agents.project.tab != lead",
-          "group": "navigation@1"
+          "group": "navigation@3"
         },
         {
           "command": "agents.project.tab.lead.on",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.lead && agents.project.tab == lead",
-          "group": "navigation@1"
+          "group": "navigation@3"
         },
         {
           "command": "agents.project.tab.sessions",
@@ -1313,42 +1313,42 @@
         {
           "command": "agents.project.tab.prs",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.prs && agents.project.tab != prs",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "agents.project.tab.prs.on",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.prs && agents.project.tab == prs",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "agents.project.tab.tickets",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.tickets && agents.project.tab != tickets",
-          "group": "navigation@4"
+          "group": "navigation@5"
         },
         {
           "command": "agents.project.tab.tickets.on",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.tickets && agents.project.tab == tickets",
-          "group": "navigation@4"
+          "group": "navigation@5"
         },
         {
           "command": "agents.project.search",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.search",
-          "group": "navigation@5"
+          "group": "navigation@6"
         },
         {
           "command": "agents.project.sortMenu",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.sort",
-          "group": "navigation@6"
+          "group": "navigation@7"
         },
         {
           "command": "agents.project.pick",
           "when": "activeWebviewPanelId == 'agents.project' && agents.project.show.pick",
-          "group": "navigation@7"
+          "group": "navigation@8"
         },
         {
           "command": "agents.project.settings",
           "when": "activeWebviewPanelId == 'agents.project'",
-          "group": "navigation@8"
+          "group": "navigation@9"
         },
         {
           "command": "agents.project.sortMenu",
@@ -1487,12 +1487,12 @@
         {
           "command": "agents.project.tab.lead",
           "when": "view == agentsProject.panel && agents.project.show.lead && agents.project.tab != lead",
-          "group": "navigation@1"
+          "group": "navigation@3"
         },
         {
           "command": "agents.project.tab.lead.on",
           "when": "view == agentsProject.panel && agents.project.show.lead && agents.project.tab == lead",
-          "group": "navigation@1"
+          "group": "navigation@3"
         },
         {
           "command": "agents.project.tab.sessions",
@@ -1517,42 +1517,42 @@
         {
           "command": "agents.project.tab.prs",
           "when": "view == agentsProject.panel && agents.project.show.prs && agents.project.tab != prs",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "agents.project.tab.prs.on",
           "when": "view == agentsProject.panel && agents.project.show.prs && agents.project.tab == prs",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "agents.project.tab.tickets",
           "when": "view == agentsProject.panel && agents.project.show.tickets && agents.project.tab != tickets",
-          "group": "navigation@4"
+          "group": "navigation@5"
         },
         {
           "command": "agents.project.tab.tickets.on",
           "when": "view == agentsProject.panel && agents.project.show.tickets && agents.project.tab == tickets",
-          "group": "navigation@4"
+          "group": "navigation@5"
         },
         {
           "command": "agents.project.search",
           "when": "view == agentsProject.panel && agents.project.show.search",
-          "group": "navigation@5"
+          "group": "navigation@6"
         },
         {
           "command": "agents.project.sortMenu",
           "when": "view == agentsProject.panel && agents.project.show.sort",
-          "group": "navigation@6"
+          "group": "navigation@7"
         },
         {
           "command": "agents.project.pick",
           "when": "view == agentsProject.panel && agents.project.show.pick",
-          "group": "navigation@7"
+          "group": "navigation@8"
         },
         {
           "command": "agents.project.settings",
           "when": "view == agentsProject.panel",
-          "group": "navigation@8"
+          "group": "navigation@9"
         },
         {
           "command": "agents.project.sortMenu",
