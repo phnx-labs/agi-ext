@@ -26,7 +26,7 @@ function prUrl(r: Extract<LeadRef, { kind: 'pr' }>): string {
 }
 
 /** Open a ref: a ticket in Issues (its Linear page with Alt), a PR's GitHub page as a tab,
- *  a session in its tab (or resumed). */
+ *  a session as ⌘K shows it (card selected in the sidebar, its tab forward where one can be). */
 async function openLeadRef(r: LeadRef, external = false): Promise<void> {
   if (r.kind === 'ticket') {
     if (external && r.url && isWebUrl(r.url)) { await openLink(r.url); return; }
@@ -34,8 +34,8 @@ async function openLeadRef(r: LeadRef, external = false): Promise<void> {
     return;
   }
   if (r.kind === 'pr') { await openLink(prUrl(r)); return; }
-  const { resumeAndNotify } = await import('./resumeSession.vscode');
-  await resumeAndNotify({ sessionId: r.id, host: r.host ?? '', title: r.title ?? '' });
+  const { showSession } = await import('./projectPanel.vscode');
+  await showSession(r.id, r.host);
 }
 
 /** What the editor shows right now: the tab in front and every agent tab with its number. */

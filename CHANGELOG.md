@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.527] - Unreleased
+
+- When you ask the Lead to open a session, its tab comes forward if this window has one; any other
+  session (running on another machine or in the background) shows in the Overview as a preview: its
+  card, its question with the answers to pick, and the reply box with its mic. Nothing is started, so
+  a session running elsewhere is never duplicated; the card's ↗ still joins it where it runs. Before,
+  the open tried to resume such a session and failed with "Could not resume".
+
 ## [0.9.526] - Unreleased
 
 - The Lead's button sits right after Sessions in the panel's header and shows by default; Review

@@ -1487,6 +1487,16 @@ class ProjectPanelController {
     return this.goToSession(sessionId, host);
   }
 
+  /** The Lead's open: a tab here comes forward; any other session is previewed in the Overview, its card
+   *  and reply box, and nothing is started (its ↗ there joins it where it runs). */
+  async show(sessionId: string, host: string | undefined): Promise<void> {
+    const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId))[0];
+    const { live } = await terminals.sessionTabs(sessionId);
+    if (live) { live.terminal.show(); return; }
+    this.peek({ sessionId, host: row?.host ?? host ?? '' }, 'lead');
+    await vscode.commands.executeCommand('agentsPanel.terminal.focus');
+  }
+
   /** The focus and resume icons: its tab comes to the front, else the live agent
    *  opens in the window that owns its project (resumeAndNotify, the one path). */
   async goToSession(sessionId: string, host: string | undefined): Promise<void> {
@@ -1621,6 +1631,11 @@ let activeController: ProjectPanelController | undefined;
 export async function rememberSentHere(context: vscode.ExtensionContext, sessionId: string): Promise<void> {
   const ids = context.workspaceState.get<string[]>(SENT_HERE_KEY, []).filter((id) => id !== sessionId);
   await context.workspaceState.update(SENT_HERE_KEY, [...ids, sessionId].slice(-200));
+}
+
+/** Show a session the way ⌘K's Enter does: its card selected in the sidebar, and its tab forward where one can be. */
+export function showSession(sessionId: string, host: string | undefined): Promise<void> | void {
+  return activeController?.show(sessionId, host);
 }
 
 /** Called by extension.ts when a session-stream fact changed the store; the
