@@ -278,12 +278,12 @@ test('a page on a card opens as that session’s and is reported seen', () => {
 
 test('the panel pins the session under the pointer in place of the front tab’s', () => {
   const panel = bothPanels(rows, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, peek: { sessionId: 'c', host: 'this-mac' } });
-  expect(panel).toMatch(/<div class="front-pin"><div class="card [^"]*front[^"]*"[^>]*data-session="c"/);
+  expect(panel).toMatch(/<div class="front-pin"><nav class="ov-nav ov-peek"[^>]*>.*?Previewing.*?<\/nav><div class="card [^"]*front[^"]*"[^>]*data-session="c"/);
   expect(bothPanels(rows, NOW, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, board: true, peek: { sessionId: 'c', host: 'this-mac' } })).not.toContain('front-pin');
   // A peek at a session no longer listed (it left the project, or the project changed) gives the pin back to the front tab.
   const tabs = rows.map((r) => (r.sessionId === 'a' ? { ...r, tabHere: true } : r));
   expect(bothPanels(tabs, NOW, { selectedId: null, frontId: 'a', here: HERE, prefs: DEFAULT_SESSION_PREFS, madeFor, peek: { sessionId: 'gone', host: 'this-mac' } }))
-    .toMatch(/<div class="front-pin"><div class="card [^"]*front[^"]*"[^>]*data-session="a"/);
+    .toMatch(/<div class="front-pin"><nav class="ov-nav"[^>]*>.*?<\/nav><div class="card [^"]*front[^"]*"[^>]*data-session="a"/);
 });
 
 test('a ready PR’s ring arms Review’s merge (Undo first) and goes nowhere', () => {
