@@ -1490,10 +1490,13 @@ class ProjectPanelController {
   /** The Lead's open: a tab here comes forward; any other session is previewed in the Overview, its card
    *  and reply box, and nothing is started (its ↗ there joins it where it runs). */
   async show(sessionId: string, host: string | undefined): Promise<void> {
-    const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId))[0];
+    this.unpeek('lead');
     const { live } = await terminals.sessionTabs(sessionId);
     if (live) { live.terminal.show(); return; }
-    this.peek({ sessionId, host: row?.host ?? host ?? '' }, 'lead');
+    const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId && (!host || r.host === host)))[0];
+    if (!row) { void vscode.window.showWarningMessage(`Session ${sessionId.slice(0, 8)} is not in this project's list, so there is nothing to show.`); return; }
+    if (overviewOnTop(this.context)) { await this.view.open('sessions'); this.select(sessionId, row.host); this.view.reveal(sessionId); return; }
+    this.peek({ sessionId, host: row.host }, 'lead');
     await vscode.commands.executeCommand('agentsPanel.terminal.focus');
   }
 
@@ -1635,7 +1638,8 @@ export async function rememberSentHere(context: vscode.ExtensionContext, session
 
 /** Show a session the way ⌘K's Enter does: its card selected in the sidebar, and its tab forward where one can be. */
 export function showSession(sessionId: string, host: string | undefined): Promise<void> | void {
-  return activeController?.show(sessionId, host);
+  if (!activeController) { void vscode.window.showWarningMessage('Open the AGI panel to see sessions the Lead opens.'); return; }
+  return activeController.show(sessionId, host);
 }
 
 /** Called by extension.ts when a session-stream fact changed the store; the
@@ -1709,6 +1713,7 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
       const id = t ? terminals.getByTerminal(t)?.sessionId : undefined;
       // A tab coming forward ends a sidebar list peek: the Overview shows that tab.
       controller.unpeek('panel');
+      controller.unpeek('lead');
       controller.history.front(id || undefined, Date.now());
       followFrontTerminal();
       void controller.redrawSessions().then(() => { if (id) controller.view.reveal(id, false); });
