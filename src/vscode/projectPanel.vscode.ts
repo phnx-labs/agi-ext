@@ -189,7 +189,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'refresh') this.controller.refresh();
       else if (msg.type === 'tab' && typeof msg.tab === 'string' && (TABS as readonly string[]).includes(msg.tab)) void this.show(msg.tab as TabId);
       // The Sessions tab: the card under the pointer is the panel's pinned card until the pointer leaves.
-      else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined);
+      else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined, this.kind);
       // A link on any card (pinned, listed, ⌘K, Home) is its session's: it opens in the page panel.
       else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true, cardPageOwner(msg.sessionId)));
       // The Sessions tab's rail: an open page comes forward in the built-in browser.
@@ -272,7 +272,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
         void this.load(this.active, false); void this.loadGoals(false);
       }
-      else if (this.board || this.side) this.controller.peek(undefined);
+      else this.controller.unpeek(this.kind);
     });
     this.syncDemand();
     void this.load(this.active, false);
@@ -283,7 +283,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         this.leadSub?.dispose();
         this.leadSub = undefined;
         this.view = undefined;
-        if (this.board || this.side) this.controller.peek(undefined);
+        this.controller.unpeek(this.kind);
         this.paletteOpen = false;
         for (const t of this.tabs.values()) { t.loadedFor = undefined; t.generation++; }
         sessionStreamDemand.setProjectSessionsVisible(false, this.kind);
@@ -495,6 +495,9 @@ class ProjectView implements vscode.WebviewViewProvider {
   }
 
 
+  /** The host ended this page's card peek: the card under the pointer may peek again. */
+  unpeeked(): void { void this.view?.webview.postMessage({ type: 'unpeeked' }); }
+
   /** A ticket tile, here or in the session panel: its row peeks in Issues and its Linear
    *  page opens as a tab. */
   async openTicketTab(id: string): Promise<void> {
@@ -685,6 +688,8 @@ class ProjectPanelController {
   private boardTab: vscode.WebviewPanel | undefined;
   /** The Sessions tab's card under the pointer, which the overview shows in place of the front tab's. */
   peeked: { sessionId: string; host: string } | undefined;
+  /** Which page's pointer set `peeked`: Home and the sidebar list each end only their own. */
+  private peekedFrom: string | undefined;
   /** Which session tabs this window had in front, and when: Next that needs you reads it. */
   readonly history = new FrontHistory();
 
@@ -1498,10 +1503,18 @@ class ProjectPanelController {
 
   /** The pointer rests on a Sessions tab card, or left them: the overview follows it and
    *  nothing else changes, no tab comes forward (owner, 2026-11-27 9:46 AM). */
-  peek(target: { sessionId: string; host: string } | undefined): void {
+  peek(target: { sessionId: string; host: string } | undefined, from?: string): void {
+    this.peekedFrom = target ? from : undefined;
     if (target?.sessionId === this.peeked?.sessionId && target?.host === this.peeked?.host) return;
     this.peeked = target;
     void this.overview.redrawSessions();
+  }
+
+  /** Ends the peek `from` set (its page hid, or a tab came forward over a sidebar peek) and tells that page. */
+  unpeek(from: string): void {
+    if (!this.peeked || this.peekedFrom !== from) return;
+    this.peek(undefined);
+    (from === 'board' ? this.board : this.view).unpeeked();
   }
 
   redrawSessions(): Promise<void> {
@@ -1678,7 +1691,7 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     onDidChangeFrontTab((t) => {
       const id = t ? terminals.getByTerminal(t)?.sessionId : undefined;
       // A tab coming forward ends a sidebar list peek: the Overview shows that tab.
-      controller.peeked = undefined;
+      controller.unpeek('panel');
       controller.history.front(id || undefined, Date.now());
       followFrontTerminal();
       void controller.redrawSessions().then(() => { if (id) controller.view.reveal(id, false); });
@@ -2990,6 +3003,7 @@ ${MADE_SCRIPT}
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'unpeeked') { forget(); sentKey = ''; } });
   }
   // Home's own page state, kept in the webview's state across reloads: Grid or Columns, Needs you folded.
   let boardLayout = 'grid';

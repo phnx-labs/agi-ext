@@ -95,3 +95,21 @@ test('a peeked card says so in the Overview, and Back to the open tab ends the p
   (main.querySelector('button[data-unpeek]') as unknown as HTMLElement).click();
   expect(peeks()).toEqual([{ type: 'peek' }]);
 });
+
+test('when the host ends the peek (a tab came forward), the card under the pointer peeks again', async () => {
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, opts) });
+  leave();
+  over('b');
+  await settle(200);
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('b');
+  await settle(200);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+});
+
+test('resting on the open tab’s own card is not a preview: the Overview keeps ‹ and Next', () => {
+  const html = renderOverview(rows, NOW, { ...opts, peek: { sessionId: 'a', host: 'this-mac' } });
+  expect(html).not.toContain('Previewing');
+  expect(html).toContain('ov-next');
+});
