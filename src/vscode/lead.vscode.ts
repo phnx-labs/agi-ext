@@ -101,7 +101,7 @@ class LeadController implements LeadPanelBridge {
     this.status = vscode.window.createStatusBarItem('agents.lead', vscode.StatusBarAlignment.Left, 99);
     this.status.name = 'Lead';
     this.status.command = 'agents.lead.open';
-    context.subscriptions.push(this.status, this.changed, this.client.onChange((s) => this.render(s)), { dispose: () => this.client.dispose() });
+    context.subscriptions.push(this.status, this.changed, this.client.onChange((s) => this.render(s)), this.client.onOpen((r) => void openLeadRef(r)), { dispose: () => this.client.dispose() });
     // The age in the status bar reads "5m", "1h"; redraw it, nothing else, twice a minute.
     const ageTimer = setInterval(() => this.renderStatus(this.client.snapshot()), 30_000);
     context.subscriptions.push({ dispose: () => clearInterval(ageTimer) });

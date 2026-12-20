@@ -29,12 +29,15 @@ describe('parseLeadLine: the ask --json stream', () => {
       '{"type":"tool","id":"u1","label":"agents ps","state":"ok","secs":1.24}',
       '{"type":"text","delta":"Two "}',
       '{"type":"confirm","token":"c_1","action":"stop","sessionId":"abc","label":"Stop “x”"}',
+      '{"type":"open","ref":{"kind":"session","id":"s9","title":"T","host":"m6"}}',
       '{"type":"done","turn":"t_1","text":"Two wait.","summary":"Two wait.","refs":[{"kind":"ticket","id":"PHNX-1"},{"kind":"pr","repo":"o/r","number":7,"url":"https://github.com/o/r/pull/7"},{"kind":"session","id":"s9","title":"T","host":"m6"}],"timing":{"boot":0,"model":1.45,"tools":1.24}}',
       '{"type":"error","message":"boom"}',
     ];
     const events = lines.map(parseLeadLine);
-    expect(events.map((e) => e?.type)).toEqual(['turn', 'status', 'tool', 'tool', 'text', 'confirm', 'done', 'error']);
-    const done = events[6] as Extract<LeadEvent, { type: 'done' }>;
+    expect(events.map((e) => e?.type)).toEqual(['turn', 'status', 'tool', 'tool', 'text', 'confirm', 'open', 'done', 'error']);
+    expect(events[6]).toEqual({ type: 'open', ref: { kind: 'session', id: 's9', title: 'T', host: 'm6' } });
+    expect(parseLeadLine('{"type":"open","ref":{"kind":"pr","repo":"no slash","number":1}}')).toBeNull();
+    const done = events[7] as Extract<LeadEvent, { type: 'done' }>;
     expect(done.refs).toEqual([
       { kind: 'ticket', id: 'PHNX-1' },
       { kind: 'pr', repo: 'o/r', number: 7, url: 'https://github.com/o/r/pull/7' },

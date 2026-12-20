@@ -36,16 +36,16 @@ test('each Settings control writes its own key and nothing else', () => {
   expect(html).toMatch(/data-setting="secondaryAgent"[^>]*>(<option[^>]*>[^<]*<\/option>)*<option value="CX" selected>Codex/)
 })
 
-test('In the header: Review on, the rest off until checked (owner, 2026-11-05 2:21 AM); the list\'s View and Sort sit below; Made is chips unless Settings asks for previews', () => {
+test('In the header: Lead on right after Sessions, Review and Issues off until checked (owner, 2026-12-19); the list\'s View and Sort sit below; Made is chips unless Settings asks for previews', () => {
   const base = getDefaultSettings()
-  expect(panelHeader(base.header)).toEqual({ lead: false, prs: true, tickets: false, search: false, sort: false, pick: false })
-  expect(applyPanelSetting(base, 'header.tickets', true)?.header).toEqual({ lead: false, prs: true, tickets: true, search: false, sort: false, pick: false })
+  expect(panelHeader(base.header)).toEqual({ lead: true, prs: false, tickets: false, search: false, sort: false, pick: false })
+  expect(applyPanelSetting(base, 'header.tickets', true)?.header).toEqual({ lead: true, prs: false, tickets: true, search: false, sort: false, pick: false })
   expect(applyPanelSetting(base, 'header.sessions', false)).toBeNull()
   expect(applyPanelSetting(base, 'header.prs', 'off')).toBeNull()
   expect(DEFAULT_CARD_SETTINGS.made).toBe('chips')
   expect(applyPanelSetting(base, 'cards.made', 'previews')?.cards?.made).toBe('previews')
   expect(applyPanelSetting(base, 'cards.made', 'tiles')).toBeNull()
-  const html = renderPanelSettings({ settings: { ...base, header: { prs: false, search: true } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: { view: 'compact', sort: 'name', group: 'off', ended: '25', sections: 'order', ordered: true } })
+  const html = renderPanelSettings({ settings: { ...base, header: { lead: false, search: true } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: { view: 'compact', sort: 'name', group: 'off', ended: '25', sections: 'order', ordered: true } })
   expect(html).toContain('<input type="checkbox" data-setting="header.prs">')
   expect(html).toContain('<input type="checkbox" data-setting="header.search" checked>')
   for (const k of ['lead', 'tickets', 'sort', 'pick']) expect(html).toContain(`<input type="checkbox" data-setting="header.${k}">`)
