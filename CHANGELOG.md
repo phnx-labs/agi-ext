@@ -4,13 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.525] - Unreleased
+## [0.9.526] - Unreleased
 
 - The Lead's button sits right after Sessions in the panel's header and shows by default; Review
   (pull requests) and Issues are off by default and come back from Settings > Header. When you ask
   the Lead to open a session, a PR or a ticket ("open the Fastwispr session", "show me #8091"), it
   opens at once: the session in its tab, the PR's page, the ticket in Issues. Needs agents-cli with
   `agents lead tool open`.
+
+## [0.9.525] - Unreleased
 
 - Resting the pointer on a card in the AGI list for a moment shows that agent in the Overview on
   the right, with its latest update, its question and the reply box, and no tab comes forward. The
