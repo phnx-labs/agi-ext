@@ -29,6 +29,7 @@ export type LeadEvent =
   | { type: 'tool'; id: string; label: string; cmd?: string; state: 'run' | 'ok' | 'fail'; secs?: number }
   | { type: 'text'; delta: string }
   | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string }
+  | { type: 'open'; ref: LeadRef }
   | { type: 'done'; turn: string; text: string; summary: string; refs: LeadRef[]; timing?: LeadTiming }
   | { type: 'error'; message: string };
 
@@ -86,6 +87,10 @@ export function parseLeadLine(line: string): LeadEvent | null {
     case 'confirm':
       if (!str(v.token) || !v.token) return null;
       return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}) };
+    case 'open': {
+      const ref = parseLeadRef(v.ref);
+      return ref ? { type: 'open', ref } : null;
+    }
     case 'done': {
       const text = str(v.text) ? v.text : '';
       return { type: 'done', turn: str(v.turn) ? v.turn : '', text, summary: str(v.summary) && v.summary ? v.summary : summaryOf(text), refs: parseRefs(v.refs), ...(parseTiming(v.timing) ? { timing: parseTiming(v.timing) } : {}) };
@@ -614,6 +619,7 @@ export class LeadClient {
   private project: string | undefined;
   private running: LeadRun | undefined;
   private listeners = new Set<(s: LeadSnapshot) => void>();
+  private openers = new Set<(r: LeadRef) => void>();
 
   constructor(private readonly opts: LeadRunOptions & { now?: () => number } = {}) {}
 
@@ -676,6 +682,7 @@ export class LeadClient {
       this.running = await runLeadStream(args, (e) => {
         applyLeadEvent(turn, e, this.now());
         if (e.type === 'turn') { if (e.session) this.session = e.session; this.engine = e.engine; }
+        if (e.type === 'open') for (const fn of this.openers) fn(e.ref);
         if (e.type === 'done' && e.summary) this.last = { summary: e.summary, at: this.now() };
         this.emit();
       }, this.opts);
@@ -687,6 +694,12 @@ export class LeadClient {
       this.running = undefined;
     }
     return turn;
+  }
+
+  /** The Lead asked to open a session, PR or ticket on the owner's screen. */
+  onOpen(fn: (r: LeadRef) => void): { dispose(): void } {
+    this.openers.add(fn);
+    return { dispose: () => { this.openers.delete(fn); } };
   }
 
   history(project: string, limit = 50): Promise<LeadHistoryTurn[]> {

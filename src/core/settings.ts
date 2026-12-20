@@ -153,7 +153,7 @@ export interface PanelHeader {
 export const PANEL_HEADER = ['lead', 'prs', 'tickets', 'search', 'sort', 'pick'] as const;
 
 export function panelHeader(v: Partial<PanelHeader> | undefined): PanelHeader {
-  return { lead: v?.lead === true, prs: v?.prs !== false, tickets: v?.tickets === true, search: v?.search === true, sort: v?.sort === true, pick: v?.pick === true };
+  return { lead: v?.lead !== false, prs: v?.prs === true, tickets: v?.tickets === true, search: v?.search === true, sort: v?.sort === true, pick: v?.pick === true };
 }
 
 export type MergeMethod = 'squash' | 'rebase' | 'merge';
