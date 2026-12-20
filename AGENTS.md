@@ -179,7 +179,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   click; leaving the page or hiding the tab gives the overview back to the front tab. The
   Project panel's list peeks the same way after 150 ms (owner, 2026-12-19), but keeps the peek when
   the pointer leaves so it can reach the overview; a front-tab change, `data-unpeek` or hiding the
-  sidebar ends it, and it never peeks while the overview is pinned at the top of that panel. Its
+  sidebar ends it, and it never peeks while the overview is pinned at the top of that panel. The Lead's
+  open of a session with no tab here peeks the same way (`show`, from `lead`) and a front-tab change ends
+  it; with the overview pinned at the top it selects the card on the Sessions tab instead. Its
   Needs you lane (`needsYouLane`) holds your move and every idle row whose `turnVerdict` stopped
   short (`stoppedShortOf`, `src/shared/sessionState.ts`); a lane card answers with the ask's one
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
