@@ -162,7 +162,9 @@ class ProjectView implements vscode.WebviewViewProvider {
       ? new PanelDock({ viewType: 'agents.activeSession', command: 'agents.activeSession.popOut', title: 'Overview', attach: (host) => this.attach(host) })
       : new PanelDock({ viewType: 'agents.project', command: 'agents.project.popOut', title: 'AGI', attach: (host) => this.attach(host) });
     const saved = kind !== 'panel' ? 'sessions' : context.workspaceState.get<string>(TAB_KEY);
-    this.active = (TABS as readonly string[]).includes(saved ?? '') ? saved as TabId : 'sessions';
+    const header = panelHeader(getSettings(context).header);
+    const hidden = (saved === 'prs' && !header.prs) || (saved === 'tickets' && !header.tickets) || (saved === 'lead' && !header.lead);
+    this.active = (TABS as readonly string[]).includes(saved ?? '') && !hidden ? saved as TabId : 'sessions';
     this.syncTabContext();
   }
 

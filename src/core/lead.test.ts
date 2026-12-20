@@ -298,6 +298,17 @@ describe('LeadClient against the fake `agents lead`', () => {
     });
   });
 
+  test('an open event from the live turn reaches onOpen once, and not after dispose', async () => {
+    const client = new LeadClient({ resolveBin: stubBin });
+    const opened: unknown[] = [];
+    const sub = client.onOpen((r) => opened.push(r));
+    await client.ask('rush', 'open the E2B one');
+    expect(opened).toEqual([{ kind: 'session', id: 'abc12345', title: 'E2B Pro upgrade', host: 'm6' }]);
+    sub.dispose();
+    await client.ask('rush', 'open it again');
+    expect(opened.length).toBe(1);
+  });
+
   test('a Confirm runs `agents lead confirm <token> --json` and marks its row done', async () => {
     const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-log-')), 'argv');
     await withEnv({ LEAD_STUB_LOG: log }, async () => {
