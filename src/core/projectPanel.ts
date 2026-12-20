@@ -1679,12 +1679,17 @@ export function renderCardPreview(rows: SessionLike[], now: number, opts: Sessio
   </div>`;
 }
 
+const PEEK_ROW = '<nav class="ov-nav ov-peek" aria-label="Preview"><span class="ov-k">Previewing</span><button class="ov-unpeek" data-unpeek title="Show the agent tab in front again">Back to the open tab</button></nav>';
+
 /** The overview in the right sidebar: the front tab's card at the sidebar's full height
  *  (owner, 2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"). */
 export function renderOverview(rows: SessionLike[], now: number, opts: SessionListOptions): string {
   const { front, card } = cardDrawer(rows, now, opts);
-  // A card the pointer rests on in the Sessions tab is a preview, not the front tab: no ‹ or Next.
-  const nav = opts.peek ? '' : overviewNav(rows, opts);
+  // A card the pointer rests on (sidebar list or Home) is a preview, not the front tab: no ‹ or Next,
+  // and a way back to the tab in front (owner, 2026-12-19: hover a card, see it here).
+  // A peek at a session no longer listed shows the front tab, with its own ‹ and Next.
+  const peeking = !!opts.peek && front?.row.sessionId === opts.peek.sessionId && front.row.host === opts.peek.host;
+  const nav = peeking ? PEEK_ROW : overviewNav(rows, opts);
   return front ? `<div class="front-pin">${nav}${card(front, true)}</div>` : `${nav}<div class="empty">Bring an agent tab to the front and its overview shows here.</div>`;
 }
 

@@ -4,6 +4,14 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.525] - Unreleased
+
+- Resting the pointer on a card in the AGI list for a moment shows that agent in the Overview on
+  the right, with its latest update, its question and the reply box, and no tab comes forward. The
+  Overview says "Previewing" and keeps the card when the pointer moves across to it; "Back to the
+  open tab", a click on the card, or switching tabs ends the preview. Home already did this; the
+  list now does too. With the Overview at the top of the AGI panel the list does not preview.
+
 ## [0.9.524] - Unreleased
 
 - The reply box under an agent says "Reply…". It said "Message this agent… (Enter sends)", which

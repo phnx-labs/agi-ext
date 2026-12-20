@@ -176,7 +176,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   ↗ does (`goToSession`; owner, 2026-11-27 9:46 AM: "I have to click twice"); the card the
   pointer rests on is the overview's card in place of the front tab's
   (`ProjectPanelController.peek`, `SessionListOptions.peek`), and no tab comes forward until a
-  click; leaving the page or hiding the tab gives the overview back to the front tab. Its
+  click; leaving the page or hiding the tab gives the overview back to the front tab. The
+  Project panel's list peeks the same way after 150 ms (owner, 2026-12-19), but keeps the peek when
+  the pointer leaves so it can reach the overview; a front-tab change, `data-unpeek` or hiding the
+  sidebar ends it, and it never peeks while the overview is pinned at the top of that panel. Its
   Needs you lane (`needsYouLane`) holds your move and every idle row whose `turnVerdict` stopped
   short (`stoppedShortOf`, `src/shared/sessionState.ts`); a lane card answers with the ask's one
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no

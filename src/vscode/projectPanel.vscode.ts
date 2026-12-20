@@ -272,7 +272,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
         void this.load(this.active, false); void this.loadGoals(false);
       }
-      else if (this.board) this.controller.peek(undefined);
+      else if (this.board || this.side) this.controller.peek(undefined);
     });
     this.syncDemand();
     void this.load(this.active, false);
@@ -283,7 +283,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         this.leadSub?.dispose();
         this.leadSub = undefined;
         this.view = undefined;
-        if (this.board) this.controller.peek(undefined);
+        if (this.board || this.side) this.controller.peek(undefined);
         this.paletteOpen = false;
         for (const t of this.tabs.values()) { t.loadedFor = undefined; t.generation++; }
         sessionStreamDemand.setProjectSessionsVisible(false, this.kind);
@@ -1677,6 +1677,8 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     // A tab with no session yet (a new agent, a shell) still moves THIS TAB and the sidebar.
     onDidChangeFrontTab((t) => {
       const id = t ? terminals.getByTerminal(t)?.sessionId : undefined;
+      // A tab coming forward ends a sidebar list peek: the Overview shows that tab.
+      controller.peeked = undefined;
       controller.history.front(id || undefined, Date.now());
       followFrontTerminal();
       void controller.redrawSessions().then(() => { if (id) controller.view.reveal(id, false); });
@@ -1868,6 +1870,8 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .ov-nav button { font: inherit; color: var(--r-text); background: none; border: 1px solid var(--r-edge); border-radius: 7px; cursor: pointer; height: 24px; }
   .ov-nav button:hover:not(:disabled) { background: var(--r-glass-hover); }
   .ov-back { width: 24px; padding: 0; flex: none; font-size: 15px; line-height: 1; color: var(--r-caption); }
+  .ov-peek .ov-k { color: var(--r-caption); padding: 0 4px; }
+  .ov-unpeek { flex: 1; min-width: 0; padding: 0 8px; text-align: left; color: var(--r-caption); }
   .ov-next { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; text-align: left; }
   .ov-next:disabled { color: var(--r-caption); cursor: default; justify-content: center; }
   .ov-next .ov-k { color: var(--r-caption); flex: none; } .ov-next .hx { width: 14px; height: 14px; flex: none; border-radius: 3px; }
@@ -2599,6 +2603,7 @@ ${SERVICE_SPRITE}
   // The Sessions tab (⌘⇧K): a card click goes to its session, the pointer on a card shows it in the
   // panel's pinned card; the filter and its views always show.
   const BOARD = ${board};
+  const SIDE = ${kind === 'panel'};
   const ctl = document.querySelector('.sctl');
   const EMPTY_HEAD = ${JSON.stringify(tabHead(null))};
 ${PATCH_SCRIPT}
@@ -2956,18 +2961,31 @@ ${MADE_SCRIPT}
     const li = e.target.closest && e.target.closest('.tli');
     if (li && !li.contains(e.relatedTarget)) li.classList.remove('mq');
   });
-  // The Sessions tab: the card the pointer rests on shows in the panel's pinned card, and no
-  // tab comes forward; off the page, the pinned card follows the front tab again.
-  if (BOARD) {
-    let peekKey = '', peekTimer = 0;
+  // Home and the sidebar list: the card the pointer rests on shows in the Overview, and no tab comes
+  // forward. Off Home the Overview follows the front tab again; off the sidebar it keeps the card, so
+  // the pointer can cross to the Overview and reply (owner, 2026-12-19). With the Overview at the top
+  // of this panel the list moves under the pointer when the card changes, so the sidebar does not peek.
+  if (BOARD || SIDE) {
+    let peekKey = '', sentKey = '', peekTimer = 0;
+    const send = (card) => { sentKey = card ? card.dataset.key : ''; vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' }); };
     const peekAt = (card) => {
       const key = card ? card.dataset.key : '';
       if (key === peekKey) return;
       peekKey = key; clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' }), card ? 150 : 0);
+      peekTimer = setTimeout(() => send(card), card ? 150 : 0);
     };
-    main.addEventListener('mouseover', (e) => { const c = e.target.closest && e.target.closest('.card[data-session]'); if (c) peekAt(c); });
-    document.documentElement.addEventListener('mouseleave', () => peekAt(null));
+    const listCard = (el) => el && el.closest && !el.closest('.front-pin') ? el.closest('.card[data-session]') : null;
+    main.addEventListener('mouseover', (e) => {
+      if (SIDE && main.querySelector('.front-pin')) return;
+      const c = listCard(e.target); if (c) peekAt(c);
+    });
+    // Passing over a card on the way out of the sidebar does not peek it.
+    if (SIDE) main.addEventListener('mouseout', (e) => {
+      if (listCard(e.target) && !listCard(e.relatedTarget)) { clearTimeout(peekTimer); peekKey = sentKey; }
+    });
+    if (BOARD) document.documentElement.addEventListener('mouseleave', () => peekAt(null));
+    // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
+    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; sentKey = ''; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
@@ -3787,6 +3805,8 @@ ${MADE_SCRIPT}
     // The Overview's ‹ and Next: the same move as a sideways swipe over the card.
     const step = e.target.closest('button[data-step]');
     if (step) { vscode.postMessage({ type: 'swipe', dir: Number(step.dataset.step) }); return; }
+    // The Overview's preview row: show the tab in front again.
+    if (e.target.closest('button[data-unpeek]')) { vscode.postMessage({ type: 'peek' }); return; }
     const unhide = e.target.closest('button[data-unhide]');
     if (unhide) { vscode.postMessage({ type: 'unhide', targets: JSON.parse(unhide.dataset.unhide) }); return; }
     const bulk = e.target.closest('[data-bulk]');
