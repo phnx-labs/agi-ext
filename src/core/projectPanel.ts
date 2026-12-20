@@ -1687,8 +1687,8 @@ export function renderOverview(rows: SessionLike[], now: number, opts: SessionLi
   const { front, card } = cardDrawer(rows, now, opts);
   // A card the pointer rests on (sidebar list or Home) is a preview, not the front tab: no ‹ or Next,
   // and a way back to the tab in front (owner, 2026-12-19: hover a card, see it here).
-  // A peek at a session no longer listed shows the front tab, with its own ‹ and Next.
-  const peeking = !!opts.peek && front?.row.sessionId === opts.peek.sessionId && front.row.host === opts.peek.host;
+  // A peek at a session no longer listed, or at the front tab's own card, shows the front tab with its own ‹ and Next.
+  const peeking = !!opts.peek && opts.peek.sessionId !== opts.frontId && front?.row.sessionId === opts.peek.sessionId && front.row.host === opts.peek.host;
   const nav = peeking ? PEEK_ROW : overviewNav(rows, opts);
   return front ? `<div class="front-pin">${nav}${card(front, true)}</div>` : `${nav}<div class="empty">Bring an agent tab to the front and its overview shows here.</div>`;
 }
