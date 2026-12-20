@@ -310,7 +310,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `src/core/leadView.ts`). Ask and Confirm are each one `agents lead ask|confirm --json`
   child, one turn at a time per window, killed after 120 s of silence or 15 min, or when the
   window closes; nothing stops a turn. Whatever the Lead would change arrives held, as a row
-  with its own ✓ (✓ Confirm all runs them in turn); nothing in the tab acts without one.
+  with its own ✓ (✓ Confirm all runs them in turn); nothing in the tab acts without one, except an `open` event (`agents lead tool open`), which changes nothing and opens the session, PR or ticket at once (owner, 2026-12-19).
   The Lead tab reads `agents lead history|status --json` when it shows and when agents-cli
   writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer
   and with no ⟳; a turn agents-cli took on its own (`trigger: 'asks'`) is the Lead's, never "You". An ask carries `--context` (front tab, agent tabs) and, with `agents.lead.speak`

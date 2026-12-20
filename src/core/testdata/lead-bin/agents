@@ -39,6 +39,7 @@ if (verb === 'ask') {
   const reply = `Two sessions wait on you: E2B Pro upgrade and PHNX-4365 (#3607). You asked: ${text}`;
   out({ type: 'text', delta: reply.slice(0, 20) });
   out({ type: 'text', delta: reply.slice(20) });
+  if (/^open /i.test(text)) out({ type: 'open', ref: { kind: 'session', id: 'abc12345', title: 'E2B Pro upgrade', host: 'm6' } });
   if (/stop/i.test(text)) out({ type: 'confirm', token: 'c_9', action: 'stop', sessionId: 'abc12345', label: 'Stop “E2B Pro upgrade”' });
   if (/three things/i.test(text)) {
     out({ type: 'confirm', token: 'c_a', action: 'send', sessionId: 'abc12345', label: 'Message “Automations”', detail: 'From now on, skip draft PRs.' });
