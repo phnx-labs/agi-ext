@@ -38,6 +38,33 @@ const click = (sel: string) => el(sel).dispatchEvent(new window.MouseEvent('clic
 deliver({ type: 'tab', tab: 'sessions' });
 deliver({ type: 'html', tab: 'sessions', html: draw() });
 
+test('the list bar\'s sort menu and ⇅ are open one at a time; a redraw re-opens the one that was open, and Escape closes it (owner, 2026-12-21)', () => {
+  const key = (k: string) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }) as unknown as Event);
+  click('.lbar .lsb');
+  expect(el('.lbar .menu').hidden).toBe(false);
+  expect(el('.sctl .menu').hidden).toBe(true);
+  sent.length = 0;
+  click('.lbar .menu [data-pref="sort"][data-value="name"]');
+  expect(sent).toContainEqual({ type: 'prefs', key: 'sort', value: 'name' });
+  deliver({ type: 'html', tab: 'sessions', html: draw({ sort: 'name' }) });
+  expect(el('.lbar .menu').hidden).toBe(false);
+  expect(el('.sctl .menu').hidden).toBe(true);
+  expect(el('.sctl [data-menu]').getAttribute('aria-expanded')).toBe('false');
+  // Opening ⇅ closes the sort menu.
+  deliver({ type: 'menu' });
+  expect(el('.sctl .menu').hidden).toBe(false);
+  expect(el('.lbar .menu').hidden).toBe(true);
+  expect(el('.lbar .lsb').getAttribute('aria-expanded')).toBe('false');
+  key('Escape');
+  expect(document.querySelectorAll('.menu:not([hidden])')).toHaveLength(0);
+  // A view button is one click and opens no menu.
+  sent.length = 0;
+  click('.lbar [data-pref="view"][data-value="compact"]');
+  expect(sent).toContainEqual({ type: 'prefs', key: 'view', value: 'compact' });
+  expect(document.querySelectorAll('.menu:not([hidden])')).toHaveLength(0);
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+});
+
 test('⇅ in VS Code\'s row or ⋯ opens the list\'s menu from the panel\'s corner; a click in it never folds a group, and the menu survives a redraw', () => {
   expect(el('.grp .gh [data-menu]')).toBeNull();
   expect(el('.sctl [data-menu]')).not.toBeNull();
