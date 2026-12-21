@@ -459,8 +459,11 @@ export function projectFallback(p: Pick<ProjectRef, 'name' | 'root' | 'repos'>, 
  *  under a name no registered project has (a renamed project's old name). A
  *  session another live project claims stays there, even in a shared repository.
  *  A session this window holds (`ours`: a tab here, or sent to the background from one) is listed
- *  whatever its project: that is a fact of this window, so attribution only decides the rest. */
-export function projectSessions<T extends Pick<SessionLike, 'confirmedProject' | 'lastActivityMs'> & { cwd?: string }>(rows: T[], project: string, fallback?: ProjectFallback, ours?: (r: T) => boolean): T[] {
+ *  whatever its project: that is a fact of this window, so attribution only decides the rest.
+ *  `window` keeps only those: the sidebar lists the agents this window runs, and one the project
+ *  has in Ghostty, another window or app is on the Sessions tab and in ⌘K (owner, 2026-12-21). */
+export function projectSessions<T extends Pick<SessionLike, 'confirmedProject' | 'lastActivityMs'> & { cwd?: string }>(rows: T[], project: string, fallback?: ProjectFallback, ours?: (r: T) => boolean, scope: 'project' | 'window' = 'project'): T[] {
+  if (scope === 'window') return rows.filter((r) => !!ours?.(r)).sort((a, b) => b.lastActivityMs - a.lastActivityMs);
   const want = project.toLowerCase();
   const repos = new Set((fallback?.repoPaths ?? []).map(homeless));
   const orphan = (r: T) => { const c = (r.confirmedProject || '').toLowerCase(); return !c || (!!fallback?.registered && !fallback.registered.has(c)); };

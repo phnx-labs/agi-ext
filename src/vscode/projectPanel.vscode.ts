@@ -1140,11 +1140,12 @@ class ProjectPanelController {
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
    *  project's old names) a session whose checkout is one of its repositories, plus
-   *  every session with a tab in this window, or sent to the background from one and not yet back, whatever its project. */
-  private projectRows(p: ProjectRef | null): SessionLike[] {
+   *  every session with a tab in this window, or sent to the background from one and not yet back, whatever its project.
+   *  `window` (the sidebar's list, its count, Settings' preview, Next That Needs You) keeps only the last. */
+  private projectRows(p: ProjectRef | null, scope: 'project' | 'window' = 'project'): SessionLike[] {
     const ours = this.heldByThisWindow();
     // No project for this folder: the overview still shows the front tab, from the rows with a tab here.
-    if (!p) return (preferLive(this.presented()) as unknown as SessionLike[]).filter(ours);
+    if (!p || scope === 'window') return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p?.name ?? '', undefined, ours, 'window');
     const registry = registrySnapshot();
     // The registry answers once; the list redraws then. Until it has, only rows the CLI filed under no project fall back.
     if (!registry) void readRegistry().then(() => this.redrawSessions(), () => undefined);
@@ -1299,7 +1300,7 @@ class ProjectPanelController {
   /** Everything a session made, as its card's Made row lists it (shares, PRs, pages, files), each
    *  opening as its chip does: a link as one clicked in the agent's tab, a file through the row. */
   madeOf(sessionId: string): MadeEntry[] {
-    const { rows, opts } = this.listOptions(null);
+    const { rows, opts } = this.listOptions(null, 'window');
     const row = rows.find((r) => r.sessionId === sessionId);
     if (!row) return [];
     return madeGroups(opts.madeFor?.(row)?.items ?? []).flatMap((g) => g.items.map((item) => {
@@ -1342,9 +1343,9 @@ class ProjectPanelController {
   }
 
   /** The project's rows with this window's tabs on them, and what the list reads beside them. */
-  private sessionFacts(p: ProjectRef | null) {
+  private sessionFacts(p: ProjectRef | null, scope: 'project' | 'window') {
     const tabNumbers = terminalTabNumbers();
-    const rows = this.projectRows(p)
+    const rows = this.projectRows(p, scope)
       .map((r) => {
         const tab = terminals.getBySessionId(r.sessionId);
         const who = sessionPresentationStore.liveSession(r.sessionId);
@@ -1363,16 +1364,13 @@ class ProjectPanelController {
     // With the card at the top of the AGI panel, an editor that still shows this view never shows the card twice.
     if (overviewOnTop(this.context)) return '<div class="empty">The Overview is at the top of the AGI panel (Settings › Overview).</div>';
     if (!sessionPresentationStore.hasSeenReset()) return '<div class="empty">Waiting for the session stream…</div>';
-    const { rows, opts } = this.listOptions(p, webview);
+    const { rows, opts } = this.listOptions(p, 'project', webview);
     return renderOverview(rows, Date.now(), { ...opts, peek: this.peeked });
   }
 
   sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board'> = {}): { html: string; count: { shown: number; asks: number } } {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
-    const { rows: all, opts } = this.listOptions(p, webview);
-    // The sidebar lists the agents this window runs; one the project has in Ghostty, another
-    // window or another app is on the Sessions tab and in ⌘K (owner, 2026-12-21).
-    const rows = extra.board ? all : all.filter(this.heldByThisWindow());
+    const { rows, opts } = this.listOptions(p, extra.board ? 'project' : 'window', webview);
     Object.assign(opts, extra, extra.board ? {
       openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(), homePanels: getSettings(this.context).home,
       review: this.prsSettled.size ? prFacts([...this.prsSettled.values()]) : null,
@@ -1386,13 +1384,13 @@ class ProjectPanelController {
   /** Settings' card preview: the project's own sessions drawn as the list draws them. */
   cardPreview(p: ProjectRef | null, webview: vscode.Webview | undefined): string | undefined {
     if (!p || !webview || !sessionPresentationStore.hasSeenReset()) return undefined;
-    const { rows, opts } = this.listOptions(p, webview);
+    const { rows, opts } = this.listOptions(p, 'window', webview);
     return renderCardPreview(rows, Date.now(), opts);
   }
 
   /** What the Sessions list and Settings' preview draw from: the rows, and how to draw each one. */
-  private listOptions(p: ProjectRef | null, webview?: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
-    const { rows, byId, frontId, prefs } = this.sessionFacts(p);
+  private listOptions(p: ProjectRef | null, scope: 'project' | 'window', webview?: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
+    const { rows, byId, frontId, prefs } = this.sessionFacts(p, scope);
     const previewUri = (f: string) => (webview ? webview.asWebviewUri(vscode.Uri.file(f)) : vscode.Uri.file(f)).toString();
     const thumbsFor = (s: SessionLike) => {
       const live = byId.get(s.sessionId);
@@ -1442,7 +1440,7 @@ class ProjectPanelController {
   async nextNeedsYou(): Promise<void> {
     const p = await this.project().catch(() => null);
     const next = p && sessionPresentationStore.hasSeenReset() ? (() => {
-      const { rows, frontId, prefs } = this.sessionFacts(p);
+      const { rows, frontId, prefs } = this.sessionFacts(p, 'window');
       return nextThatNeedsYou(rows, { selectedId: null, frontId, here: this.here(), prefs, todayId: this.todayId, memory: this.history });
     })() : undefined;
     if (!next) { vscode.window.setStatusBarMessage(p ? 'Nothing needs you: every other agent is working' : 'No project in this window', 4000); return; }
@@ -1484,13 +1482,13 @@ class ProjectPanelController {
   }
 
   /** Enter in ⌘K (the approved prototype's kpick): a tab here comes forward as a card click
-   *  does; a live session elsewhere shows in the sidebar and comes forward where it runs, as
-   *  its ↗ does; an ended one resumes, as its ▶ does, unless the CLI says it cannot. */
+   *  does; a live session elsewhere becomes the Overview's subject and comes forward where it
+   *  runs, as its ↗ does (the sidebar lists only this window's); an ended one resumes, as its ▶
+   *  does, unless the CLI says it cannot. */
   paletteGo(sessionId: string, host: string | undefined, here: boolean): Promise<void> | void {
     if (here) { this.select(sessionId, host, 'always'); this.view.reveal(sessionId); return; }
     const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId))[0];
     this.select(sessionId, host, 'no');
-    this.view.reveal(sessionId);
     if (row && sessionStateOf(row as unknown as SessionLike) === 'ended' && row.resumable === false) return;
     return this.goToSession(sessionId, host);
   }
@@ -1503,7 +1501,8 @@ class ProjectPanelController {
     if (live) { live.terminal.show(); return; }
     const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId && (!host || r.host === host)))[0];
     if (!row) { void vscode.window.showWarningMessage(`Session ${sessionId.slice(0, 8)} is not in this project's list, so there is nothing to show.`); return; }
-    if (overviewOnTop(this.context)) { await this.view.open('sessions'); this.select(sessionId, row.host); this.view.reveal(sessionId); return; }
+    // The sidebar lists only this window's agents, so with the overview on top the card is found on Home.
+    if (overviewOnTop(this.context)) { this.openBoard(); this.select(sessionId, row.host); this.board.reveal(sessionId); return; }
     this.peek({ sessionId, host: row.host }, 'lead');
     await vscode.commands.executeCommand('agentsPanel.terminal.focus');
   }

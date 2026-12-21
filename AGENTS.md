@@ -181,7 +181,7 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   the pointer leaves so it can reach the overview; a front-tab change, `data-unpeek` or hiding the
   sidebar ends it, and it never peeks while the overview is pinned at the top of that panel. The Lead's
   open of a session with no tab here peeks the same way (`show`, from `lead`) and a front-tab change ends
-  it; with the overview pinned at the top it selects the card on the Sessions tab instead. Its
+  it; with the overview pinned at the top it opens Home (⌘⇧K) and selects the card there, since the sidebar lists only this window's agents. Its
   Needs you lane (`needsYouLane`) holds your move and every idle row whose `turnVerdict` stopped
   short (`stoppedShortOf`, `src/shared/sessionState.ts`); a lane card answers with the ask's one
   `agents feed answer`, or for a stop types into its tab here through `deliverReply`; it has no
@@ -350,9 +350,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `terminals.getBySessionId`; owner video, 2026-10-19 12:58 AM); the resume picker passes none. So is
   one this window sent to the background until it comes back (`heldHere`: ⌘B records its id in the
   window's `agents.projectPanel.sentHere`, since the tab that kept it listed is closed; owner, 2026-12-14).
-  The sidebar's Sessions list draws only those: a session this window holds (`heldByThisWindow` in
-  `ProjectPanelController.sessions`); one the project has in Ghostty, another window or another app is
-  on the Sessions tab and in ⌘K, not in the list (owner, 2026-12-21).
+  The sidebar's Sessions list draws only those (`projectSessions(…, 'window')`, through
+  `projectRows`): its count, Favorites, Ended, Settings' card preview and Next That Needs You read the
+  same rows; one the project has in Ghostty, another window or another app is on Home (⌘⇧K) and in
+  ⌘K, and the Overview still previews it (owner, 2026-12-21).
 - One shell quoter (`shellQuote`, `src/core/shellQuote.ts`) and one binary resolver
   and exec path for `agents`, the standalone `sessions`/`secrets` it installs, and `linear`
   (`resolveAgentsBin`, `runCliArgs`, `runAgents`, `src/core/agentsBin.ts`).
