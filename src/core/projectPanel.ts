@@ -1549,6 +1549,27 @@ function menuHtml(p: SessionListPrefs, today?: { id: string; n: number }): strin
   </div>`;
 }
 
+const VIEW_ICONS: Record<SessionView, string> = {
+  minimal: '<rect x="1" y="5" width="14" height="4" rx="1.5"/>',
+  compact: '<rect x="1" y="2" width="14" height="4" rx="1.5"/><rect x="1" y="8" width="6" height="3" rx="1.5" opacity=".55"/>',
+  default: '<rect x="1" y="1" width="14" height="3.4" rx="1.5"/><rect x="1" y="6" width="11" height="2" rx="1" opacity=".55"/><rect x="1" y="10" width="6" height="2.6" rx="1.3" opacity=".55"/>',
+  extended: '<rect x="1" y=".5" width="14" height="3" rx="1.5"/><rect x="1" y="5" width="13" height="1.6" rx=".8" opacity=".55"/><rect x="1" y="8" width="10" height="1.6" rx=".8" opacity=".55"/><rect x="1" y="11" width="6" height="2.4" rx="1.2" opacity=".55"/>',
+};
+const switchIcon = (paths: string) => `<svg viewBox="0 0 16 14" fill="currentColor" aria-hidden="true">${paths}</svg>`;
+const VIEW_WORDS: Record<SessionView, string> = { minimal: 'Minimal', compact: 'Compact', default: 'Default', extended: 'Extended' };
+const SORT_WORDS: Record<SessionSort, string> = { tab: 'Tab order', last: 'Last active', newest: 'Newest', name: 'Name' };
+
+/** The card list's first row, in both Overview places (owner, 2026-12-21: "I need them shown here at
+ *  the top so I can quickly switch views, including Compact"): the view in one click, the sort in
+ *  two. Show and Sections stay in ⇅; grouping stays in Settings (owner, 2026-12-19). */
+function listBar(p: SessionListPrefs): string {
+  const tips: Record<SessionView, string> = { minimal: 'Minimal: each card is its title row', compact: 'Compact: its title row and what it made', default: 'Default: its title row, latest update and what it made', extended: 'Extended: everything Settings turns on' };
+  const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}" aria-label="${tips[v]}">${switchIcon(VIEW_ICONS[v])}</button>`).join('');
+  const sorts = (Object.keys(SORT_WORDS) as SessionSort[]).map((k) => `<button role="menuitemcheckbox" aria-checked="${p.sort === k}" data-pref="sort" data-value="${k}"><span class="ck">${p.sort === k ? '✓' : ''}</span>${SORT_WORDS[k]}</button>`).join('');
+  return `<div class="lbar"><div class="vq" role="group" aria-label="View">${views}</div><span class="vw">${VIEW_WORDS[p.view]}</span>`
+    + `<span class="lsort"><button class="lsb" data-menu aria-haspopup="menu" aria-expanded="false" title="Sort the list">${SORT_WORDS[p.sort]}<span class="car">▾</span></button><div class="menu" role="menu" hidden>${sorts}</div></span></div>`;
+}
+
 /** Every tab's ⇅, in the same place on every tab (owner video, 2026-10-27 1:19 PM: "the view
  *  changes … the search is even gone … the placement of the icon also changes"); dimmed on a tab
  *  with nothing to sort. The filter field beside it is the page's own. */
@@ -1765,7 +1786,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   if (prefs.group === 'off' && !opts.board) {
     const flatBg = bgItems.filter((x) => !favItems.includes(x));
     const background = flatBg.length ? section(bgGroup(flatBg, false)) : '';
-    return head + pin + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
+    return head + pin + listBar(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
   }
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const bgs: Group[] = bgItems.length ? [bgGroup(bgItems, true)] : [];
@@ -1811,7 +1832,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  if (!opts.board) return head + pin + sections.map((g) => section(g)).join('') + tail;
+  if (!opts.board) return head + pin + listBar(prefs) + sections.map((g) => section(g)).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
     + sections.map((g) => section(g)).join('') + tail;

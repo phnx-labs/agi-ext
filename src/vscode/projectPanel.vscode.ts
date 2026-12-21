@@ -1859,6 +1859,17 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .icon[disabled] { opacity: .3; cursor: default; pointer-events: none; }
   .icon:hover, .icon[aria-expanded="true"] { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .icon .ic { width: 14px; height: 14px; }
+  .lbar { display: flex; align-items: center; gap: 6px; margin: 4px 2px 6px; font-size: 11.5px; color: var(--r-caption); }
+  .lbar .vq { display: inline-flex; border: 1px solid var(--r-edge); border-radius: 7px; overflow: hidden; flex: none; }
+  .lbar .vq button { display: inline-flex; align-items: center; justify-content: center; color: var(--r-caption); background: none; border: 0; padding: 4px 6px; cursor: pointer; line-height: 0; }
+  .lbar .vq button + button { border-left: 1px solid var(--r-edge); }
+  .lbar svg { width: 14px; height: 12px; display: block; }
+  .lbar .vq button[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); }
+  .lbar .vq button:hover, .lbar .lsb:hover { color: var(--r-text); }
+  .lbar .vw { color: var(--r-text-2); white-space: nowrap; }
+  .lbar .lsort { position: relative; margin-left: auto; }
+  .lbar .lsb { display: inline-flex; align-items: center; gap: 3px; font: inherit; color: var(--r-caption); background: none; border: 0; padding: 3px 4px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+  .lbar .lsb .car { font-size: 9px; } .lbar .menu { min-width: 130px; }
   .menu { position: absolute; right: 0; top: 26px; z-index: 5; min-width: 176px; padding: 5px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: 0 10px 28px rgba(0,0,0,.28); }
   .menu .sec { font-size: 11px; color: var(--r-faint); padding: 6px 8px 2px; }
   .menu button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; color: var(--r-text); font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 5px; cursor: pointer; text-align: left; }
