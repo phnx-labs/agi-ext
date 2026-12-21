@@ -4,6 +4,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.528] - Unreleased
+
+- The header change in 0.9.526 now reaches a header you had already set up: once, the Lead icon comes
+  back after Sessions and the Pull requests and Issues icons leave. Before, a header saved earlier kept
+  its old icons and never showed the Lead. Settings › In the header still turns any of them back on.
+
 ## [0.9.527] - Unreleased
 
 - When you ask the Lead to open a session, its tab comes forward if this window has one; any other
