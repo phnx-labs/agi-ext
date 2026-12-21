@@ -58,6 +58,11 @@ export function getSettings(context: vscode.ExtensionContext): AgentSettings {
       stored.editor.markdownViewerEnabled = true;
       context.globalState.update('agentSettings', stored);
     }
+    // Once: a header saved before the Lead tab shows the Lead after Sessions, without Pull requests and Issues (owner, 2026-12-19).
+    if (!context.globalState.get<boolean>('agents.header.leadFirst')) {
+      if (stored.header) { stored.header = { ...stored.header, lead: true, prs: false, tickets: false }; context.globalState.update('agentSettings', stored); }
+      void context.globalState.update('agents.header.leadFirst', true);
+    }
     // Migrate: load prompts from file (persists across uninstall)
     if (!stored.prompts || stored.prompts.length === 0) {
       stored.prompts = readPrompts();
