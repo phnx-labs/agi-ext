@@ -4,6 +4,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.529] - Unreleased
+
+- The session list's first row switches the view again: Minimal, Compact, Default and Extended are one
+  click each, with the current view named beside them, and Sort (Tab order, Last active, Newest, Name)
+  is a short menu next to them. The row sits above the cards whether the Overview is in the right
+  sidebar or pinned above the list. ⇅ keeps every item it had; grouping stays in Settings.
+
 ## [0.9.528] - Unreleased
 
 - The header change in 0.9.526 now reaches a header you had already set up: once, the Lead icon comes
@@ -12,10 +19,6 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.527] - Unreleased
 
-- The session list's first row switches the view again: Minimal, Compact, Default and Extended are one
-  click each, with the current view named beside them, and Sort (Tab order, Last active, Newest, Name)
-  is a short menu next to them. The row sits above the cards whether the Overview is in the right
-  sidebar or pinned above the list. ⇅ keeps every item it had; grouping stays in Settings.
 - When you ask the Lead to open a session, its tab comes forward if this window has one; any other
   session (running on another machine or in the background) shows in the Overview as a preview: its
   card, its question with the answers to pick, and the reply box with its mic. Nothing is started, so
