@@ -1,8 +1,11 @@
-// The sidebar lists the agents this window runs. testdata/session-rows.this-window.json is cut
-// down from zion's `agents ps --json --local` on 2026-12-21 (ids, hosts, windows, tab numbers
-// and attribution kept; titles and paths neutralized): an agent running in Ghostty in the
-// project's repository, filed under the project, was drawn in the VSCodium window's list as if
-// it were one of its tabs (owner, 2026-12-21: "only show agents running in this workspace").
+// The sidebar lists the agents this window runs, by what binds a session to it (its tab's terminal,
+// or ⌘B's record of a session sent to the background from it), never by its folder.
+// testdata/session-rows.this-window.json is cut down from zion's `agents ps --json --local` on
+// 2026-12-21 (ids, hosts, windows, tab numbers, terminal ids and attribution kept; titles and paths
+// neutralized): two Ghostty agents filed under the project in its repository were drawn in the
+// VSCodium window's list (owner, 2026-12-21: "only show agents running in this workspace, not agents
+// from other software"). Added to it: 4f3fdb7d as ⌘B leaves a tab here (background, no tab), the
+// other-window tab from session-rows.window-tabs.json, and a headless run of the project.
 import { test, expect } from 'bun:test'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -15,23 +18,30 @@ const tab = (r: Row) => r.windowId === THIS_WINDOW && r.tabIndex != null
 const NOW = Date.parse('2026-12-21T14:00:00Z')
 const HERE: SessionHere = { device: 'zion', localHost: 'codium', workspace: 'agents', editor: 'vscodium', editorName: 'VSCodium', icons: {} }
 const prefs = { ...DEFAULT_SESSION_PREFS, group: 'off' as const }
-const GHOSTTY = 'f7420d03-d0d6-4c39-8bc5-a1d01ca8ad72'
-const TAB = '03c87c4a-3fad-4a76-a586-e25a12b6776b'
+const id = (p: string) => ROWS.find((r) => r.sessionId.startsWith(p))!.sessionId
+const [TAB, SENT, GHOSTTY, GHOSTTY2, OTHER_WINDOW, HEADLESS] = ['03c87c4a', '4f3fdb7d', 'f7420d03', '6d564d7d', 'c106a56b', '9a1e0b77'].map(id)
+const ids = (rows: Row[]) => rows.map((r) => r.sessionId).sort()
+const drawn = (rows: Row[]) => rows.map((r) => ({ ...r, tabHere: tab(r), tabIndex: r.tabIndex ?? undefined }))
 
-test('the project scope holds the Ghostty agent; the window scope holds only what this window runs', () => {
-  const project = projectSessions(ROWS, 'rush', undefined, tab)
-  expect(project.map((r) => r.sessionId).sort()).toEqual([TAB, GHOSTTY])
-  // What the sidebar reads: the window scope keeps what this window holds (a tab here; none sent to the background).
-  const held = (r: Row) => heldHere(r, tab(r), new Set())
+test('every row is in the project and its repository, so the folder cannot tell them apart', () => {
+  expect(ROWS.every((r) => r.confirmedProject === 'rush' && r.cwd === '/Users/example/src/agents')).toBe(true)
+  expect(ids(projectSessions(ROWS, 'rush', undefined, tab))).toEqual([TAB, SENT, GHOSTTY, GHOSTTY2, OTHER_WINDOW, HEADLESS].sort())
+})
+
+test('the window scope keeps its tab and what it sent to the background, and nothing running elsewhere', () => {
+  const held = (r: Row) => heldHere(r, tab(r), new Set([SENT]))
   const window = projectSessions(ROWS, 'rush', undefined, held, 'window')
-  expect(window.map((r) => r.sessionId)).toEqual([TAB])
-  const listed = window.map((r) => ({ ...r, tabHere: tab(r), tabIndex: r.tabIndex ?? undefined }))
-  const html = renderSessions(listed, NOW, { selectedId: null, here: HERE, prefs })
-  expect(html).toContain(`data-session="${TAB}"`)
-  expect(html).not.toContain(GHOSTTY)
-  // The Sessions tab still draws the whole project, Ghostty included.
-  const board = renderSessions(project.map((r) => ({ ...r, tabHere: tab(r), tabIndex: r.tabIndex ?? undefined })), NOW, { selectedId: null, here: HERE, prefs, board: true })
-  expect(board).toContain(`data-session="${GHOSTTY}"`)
+  expect(ids(window)).toEqual([TAB, SENT].sort())
+  // A background run this window did not send (headless, or ⌘B in another window) stays out.
+  expect(ids(projectSessions(ROWS, 'rush', undefined, (r: Row) => heldHere(r, tab(r), new Set()), 'window'))).toEqual([TAB])
+  const html = renderSessions(drawn(window), NOW, { selectedId: null, here: HERE, prefs })
+  for (const s of [TAB, SENT]) expect(html).toContain(`data-session="${s}"`)
+  for (const s of [GHOSTTY, GHOSTTY2, OTHER_WINDOW, HEADLESS]) expect(html).not.toContain(s)
+})
+
+test('Home draws the whole project, Ghostty and the other window included', () => {
+  const board = renderSessions(drawn(projectSessions(ROWS, 'rush', undefined, tab)), NOW, { selectedId: null, here: HERE, prefs, board: true })
+  for (const s of [GHOSTTY, GHOSTTY2, OTHER_WINDOW]) expect(board).toContain(`data-session="${s}"`)
 })
 
 test('a window running no agent says so, and where the rest of the project is', () => {
