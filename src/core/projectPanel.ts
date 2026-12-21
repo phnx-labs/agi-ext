@@ -1745,7 +1745,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const snoozed = rows.filter((s) => s.sessionId in prefs.hidden && s.lastActivityMs <= prefs.hidden[s.sessionId] && (sessionStateOf(s) !== 'ended' || sentToBackground(s)));
   const snz = snoozed.length ? `<div class="snz">${snoozed.length} snoozed until ${snoozed.length === 1 ? 'it does' : 'they do'} something new · <button data-unhide="${escapeHtml(JSON.stringify(snoozed.map((s) => ({ sessionId: s.sessionId, host: s.host }))))}">Show</button></div>` : '';
   const tail = `${snz}<div class="bulk" hidden></div>`;
-  if (all.length === 0) return `${head}<div class="empty">No sessions on this project right now.</div>${tail}`;
+  if (all.length === 0) return `${head}<div class="empty">${opts.board ? 'No sessions on this project right now.' : 'No agent in this window right now. The Sessions tab lists the rest of the project.'}</div>${tail}`;
   type Group = { key: string; name: string; sub: string; icon: string; items: typeof rest; action?: string; copy?: boolean; more?: number };
   const folded = new Set(prefs.folded);
   const need = (g: Group) => (g.copy ? 0 : g.items.filter((x) => ball(x.row) === 'move').length);

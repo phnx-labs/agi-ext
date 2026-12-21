@@ -350,6 +350,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   `terminals.getBySessionId`; owner video, 2026-10-19 12:58 AM); the resume picker passes none. So is
   one this window sent to the background until it comes back (`heldHere`: ⌘B records its id in the
   window's `agents.projectPanel.sentHere`, since the tab that kept it listed is closed; owner, 2026-12-14).
+  The sidebar's Sessions list draws only those: a session this window holds (`heldByThisWindow` in
+  `ProjectPanelController.sessions`); one the project has in Ghostty, another window or another app is
+  on the Sessions tab and in ⌘K, not in the list (owner, 2026-12-21).
 - One shell quoter (`shellQuote`, `src/core/shellQuote.ts`) and one binary resolver
   and exec path for `agents`, the standalone `sessions`/`secrets` it installs, and `linear`
   (`resolveAgentsBin`, `runCliArgs`, `runAgents`, `src/core/agentsBin.ts`).
