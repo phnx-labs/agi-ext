@@ -18,10 +18,14 @@ const prefs = { ...DEFAULT_SESSION_PREFS, group: 'off' as const }
 const GHOSTTY = 'f7420d03-d0d6-4c39-8bc5-a1d01ca8ad72'
 const TAB = '03c87c4a-3fad-4a76-a586-e25a12b6776b'
 
-test('the project holds the Ghostty agent; the window list holds only what this window runs', () => {
+test('the project scope holds the Ghostty agent; the window scope holds only what this window runs', () => {
   const project = projectSessions(ROWS, 'rush', undefined, tab)
   expect(project.map((r) => r.sessionId).sort()).toEqual([TAB, GHOSTTY])
-  const listed = project.filter((r) => heldHere(r, tab(r), new Set())).map((r) => ({ ...r, tabHere: tab(r), tabIndex: r.tabIndex ?? undefined }))
+  // What the sidebar reads: the window scope keeps what this window holds (a tab here; none sent to the background).
+  const held = (r: Row) => heldHere(r, tab(r), new Set())
+  const window = projectSessions(ROWS, 'rush', undefined, held, 'window')
+  expect(window.map((r) => r.sessionId)).toEqual([TAB])
+  const listed = window.map((r) => ({ ...r, tabHere: tab(r), tabIndex: r.tabIndex ?? undefined }))
   const html = renderSessions(listed, NOW, { selectedId: null, here: HERE, prefs })
   expect(html).toContain(`data-session="${TAB}"`)
   expect(html).not.toContain(GHOSTTY)

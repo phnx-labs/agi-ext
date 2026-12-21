@@ -12,6 +12,10 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   one of this window's; the Sessions tab and ⌘K still find it. Before, every session agents-cli
   filed under the project was listed, so a Ghostty session started in the repository sat among
   this window's tabs.
+- Favorites, Ended, the list's count, Settings' card preview and Next Agent That Needs You follow the
+  same rule. Enter in ⌘K on an agent running elsewhere brings it forward where it runs without
+  pointing the sidebar at a card it does not list, and the Lead's open with the Overview pinned at
+  the top selects the session on Home.
 
 ## [0.9.529] - Unreleased
 
