@@ -4,6 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.530] - Unreleased
+
+- The session list in the AGI panel shows only the agents this window runs: its tabs, wherever
+  the agent runs, and the ones you sent to the background from it. An agent of the same project
+  running in Ghostty, another editor window or another app no longer appears there as if it were
+  one of this window's; the Sessions tab and ⌘K still find it. Before, every session agents-cli
+  filed under the project was listed, so a Ghostty session started in the repository sat among
+  this window's tabs.
+
 ## [0.9.529] - Unreleased
 
 - The session list's first row switches the view again: Minimal, Compact, Default and Extended are one

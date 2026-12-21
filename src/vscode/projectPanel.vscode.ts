@@ -1142,14 +1142,19 @@ class ProjectPanelController {
    *  project's old names) a session whose checkout is one of its repositories, plus
    *  every session with a tab in this window, or sent to the background from one and not yet back, whatever its project. */
   private projectRows(p: ProjectRef | null): SessionLike[] {
-    const sentHere = new Set(this.context.workspaceState.get<string[]>(SENT_HERE_KEY, []));
-    const ours = (r: SessionLike) => heldHere(r, !!terminals.getBySessionId(r.sessionId), sentHere);
+    const ours = this.heldByThisWindow();
     // No project for this folder: the overview still shows the front tab, from the rows with a tab here.
     if (!p) return (preferLive(this.presented()) as unknown as SessionLike[]).filter(ours);
     const registry = registrySnapshot();
     // The registry answers once; the list redraws then. Until it has, only rows the CLI filed under no project fall back.
     if (!registry) void readRegistry().then(() => this.redrawSessions(), () => undefined);
     return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p.name, projectFallback(p, registry), ours);
+  }
+
+  /** Whether this window holds a session: a tab here, or sent to the background from one and not yet back. */
+  private heldByThisWindow(): (r: SessionLike) => boolean {
+    const sentHere = new Set(this.context.workspaceState.get<string[]>(SENT_HERE_KEY, []));
+    return (r) => heldHere(r, !!terminals.getBySessionId(r.sessionId), sentHere);
   }
 
   private presented(): RemoteSession[] {
@@ -1364,7 +1369,10 @@ class ProjectPanelController {
 
   sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board'> = {}): { html: string; count: { shown: number; asks: number } } {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
-    const { rows, opts } = this.listOptions(p, webview);
+    const { rows: all, opts } = this.listOptions(p, webview);
+    // The sidebar lists the agents this window runs; one the project has in Ghostty, another
+    // window or another app is on the Sessions tab and in ⌘K (owner, 2026-12-21).
+    const rows = extra.board ? all : all.filter(this.heldByThisWindow());
     Object.assign(opts, extra, extra.board ? {
       openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(), homePanels: getSettings(this.context).home,
       review: this.prsSettled.size ? prFacts([...this.prsSettled.values()]) : null,
