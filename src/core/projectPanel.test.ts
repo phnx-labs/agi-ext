@@ -503,12 +503,12 @@ test('an ask leads its own group; group by app orders this window, other windows
   expect(at('ask')).toBeGreaterThan(html.indexOf('data-group="background'))
   expect([at('mine'), at('win'), at('gh'), at('bg'), at('left')]).toEqual([at('mine'), at('win'), at('gh'), at('bg'), at('left')].sort((x, y) => x - y))
   // This window's tabs are named by the workspace beside the editor's icon, then the count (owner, 2026-10-22 1:01 PM);
-  // ⇅ is the tab row's, ahead of every group (owner video, 2026-10-27 1:19 PM), and the list's only
-  // view control: no row of switches beside a group (owner, 2026-12-19).
+  // ⇅ is the tab row's, ahead of every group (owner video, 2026-10-27 1:19 PM); the list's own first
+  // row is the view and the sort, above the first group (owner, 2026-12-21).
   expect(html).toContain('alt="VSCodium"></span><span class="gname"><b>agents</b> <span class="n">1</span></span>')
-  expect(html).not.toContain('vqrow')
-  expect(html.indexOf('data-menu')).toBeLessThan(html.indexOf('data-group='))
-  expect(html.match(/data-menu/g)).toHaveLength(1)
+  expect(html.indexOf('data-menu')).toBeLessThan(html.indexOf('class="lbar"'))
+  expect(html.indexOf('class="lbar"')).toBeLessThan(html.indexOf('data-group='))
+  expect(html.match(/data-menu/g)).toHaveLength(2)
   expect(html).toContain('<b>agents-cli</b>')
   expect(html).toContain('src="vscode-resource:/assets/apps/ghostty.png"')
   expect(html).toContain('data-act="close-all"')
@@ -557,10 +557,10 @@ test('the ⇅ menu filters, then sorts; Tab order keeps the tab bar, any other s
   // Name is the names alone; what asks still leads.
   const named = bothPanels([row({ sessionId: 'z', title: 'Zed', tabHere: false }), row({ sessionId: 'y', title: 'Alpha', phase: 'idle', liveStatus: 'idle', tabHere: false })], NOW, { selectedId: null, here: HERE, prefs: prefs({ sort: 'name' }) })
   expect(named.indexOf('data-session="y"')).toBeLessThan(named.indexOf('data-session="z"'))
-  // With Favorites shown, ⇅ is still the tab row's alone.
+  // With Favorites shown, the menus are still ⇅ and the list bar's sort, both above Favorites.
   const fav = bothPanels(rows, NOW, { selectedId: null, here: HERE, prefs: prefs(), favorites: new Set(['w']) })
-  expect(fav.indexOf('data-menu')).toBeLessThan(fav.indexOf('data-group="favorites"'))
-  expect(fav.match(/data-menu/g)).toHaveLength(1)
+  expect(fav.indexOf('class="lbar"')).toBeLessThan(fav.indexOf('data-group="favorites"'))
+  expect(fav.match(/data-menu/g)).toHaveLength(2)
 })
 
 test('what the agent made groups by folder; only images this machine can show get a thumbnail', () => {
@@ -1277,10 +1277,12 @@ test("Default keeps the agent's update line; Compact and Minimal drop it; Extend
   expect(minimal).toContain('class="card st-idle compact"')
   expect(minimal).not.toContain('line upd')
   expect(minimal).not.toContain('>Want me to backfill')
-  // The view is chosen in ⇅'s menu alone, the four views in order there (owner, 2026-12-19: "I don't
-  // change views very often … the view-mode controls could be a dropdown").
+  // The list's first row switches the view in one click and names it; ⇅ keeps the same four, in order
+  // (owner, 2026-12-21: "I need them shown here at the top so I can quickly switch views").
   const head = draw({ view: 'minimal', group: 'topic' })
-  expect(head).not.toContain('aria-pressed="true" title="Minimal')
+  expect([...head.matchAll(/<button data-pref="view" data-value="(\w+)" aria-pressed="(\w+)"/g)].map((m) => m.slice(1).join(':'))).toEqual(['minimal:true', 'compact:false', 'default:false', 'extended:false'])
+  expect(head).toContain('<span class="vw">Minimal</span>')
+  expect(head).toContain('data-pref="sort" data-value="name"><span class="ck"></span>Name</button></div></span></div>')
   expect([...head.matchAll(/role="menuitemcheckbox" aria-checked="\w+" data-pref="view" data-value="(\w+)"/g)].map((m) => m[1])).toEqual(['extended', 'default', 'compact', 'minimal'])
   // A stored value it does not know reads as Default.
   expect(head).toContain('data-pref="view" data-value="minimal"><span class="ck">✓</span>Minimal</button>')
