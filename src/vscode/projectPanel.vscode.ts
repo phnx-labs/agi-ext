@@ -2759,8 +2759,10 @@ ${MADE_SCRIPT}
     if (e.key === 'Enter' && address) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
   });
   // The ⇅ menu sits in the tab row (Review) or on the list's first group header (Sessions).
-  function anyMenu() { return ctl.querySelector('.menu') || main.querySelector('.menu'); }
   function openMenu() { return document.querySelector('.menu:not([hidden])'); }
+  // A page can hold more than one menu (⇅ and the list bar's sort): one is open at a time, and a redraw re-opens that one by its trigger's place.
+  function closeMenus(keep) { for (const m of document.querySelectorAll('.menu:not([hidden])')) if (m !== keep) { m.hidden = true; m.parentElement.querySelector(':scope > [data-menu]')?.setAttribute('aria-expanded', 'false'); } }
+  const menuTriggers = () => [...document.querySelectorAll('[data-menu]')];
   function cardsOf(attr, value) { return [...main.querySelectorAll('.card[data-' + attr + '="' + CSS.escape(value) + '"]')]; }
   // A session can show three times: pinned, in Favorites and in its own group.
   function placeOf(c) { return c.closest('.front-pin') ? 'pin' : c.closest('.grp[data-group="favorites"]') ? 'fav' : 'list'; }
@@ -3530,7 +3532,7 @@ ${MADE_SCRIPT}
       const leadEnd = m.tab === 'lead' && same && main.scrollHeight - main.scrollTop - main.clientHeight < 80;
       // A stream tick must not take away a pending "close anyway?" or the open menu.
       const keepConfirm = same ? [...main.querySelectorAll('.confirm')].map((c) => { const card = c.closest('.card'); return [card.dataset.key, placeOf(card), c]; }) : [];
-      const menuOpen = same && openMenu();
+      const openAt = same && openMenu() ? menuTriggers().indexOf(openMenu().parentElement.querySelector(':scope > [data-menu]')) : -1;
       // The tab's heading row (☀, search, ⇅ and its menu) goes into the tab row; the rest into main.
       const page = document.createElement('template'); page.innerHTML = m.html;
       const head = [...page.content.children].find((c) => c.classList.contains('shead')); if (head) head.remove();
@@ -3539,7 +3541,7 @@ ${MADE_SCRIPT}
       if (BOARD) unpackColumns();
       if (same) patchChildren(main, page.innerHTML); else main.innerHTML = page.innerHTML;
       for (const [key, place, box] of keepConfirm) cardsOf('key', key).find((c) => placeOf(c) === place)?.appendChild(box);
-      if (menuOpen) { const mm = anyMenu(); if (mm) { mm.hidden = false; mm.parentElement.querySelector('[data-menu]')?.setAttribute('aria-expanded', 'true'); } }
+      if (openAt >= 0) { const b = menuTriggers()[openAt]; const mm = b?.parentElement.querySelector(':scope > .menu'); if (mm) { mm.hidden = false; b.setAttribute('aria-expanded', 'true'); } }
       main.dataset.tab = m.tab;
       if (same) folds().forEach((d, i) => { const k = d.querySelector('summary')?.textContent || i; if (open.has(k)) d.open = true; });
       // A patch rewrites an open list's style, so it goes back under its chip.
@@ -3822,7 +3824,7 @@ ${MADE_SCRIPT}
     if (goal) { e.preventDefault(); const gm = goal.closest('.menu'); if (gm) gm.hidden = true; vscode.postMessage({ type: 'open', url: goal.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
     const menuBtn = e.target.closest('[data-menu]');
     const menu = menuBtn ? menuBtn.parentElement.querySelector(':scope > .menu') : openMenu();
-    if (menuBtn && menu) { const open = menu.hidden; menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); return; }
+    if (menuBtn && menu) { const open = menu.hidden; closeMenus(menu); menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); return; }
     const pref = e.target.closest('[data-pref]');
     if (pref) { vscode.postMessage({ type: 'prefs', key: pref.dataset.pref, value: pref.dataset.value }); return; }
     const closeMenu = (m) => { m.hidden = true; m.parentElement.querySelector('[data-menu]')?.setAttribute('aria-expanded', 'false'); };
@@ -4129,7 +4131,7 @@ ${MADE_SCRIPT}
       const next = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
       next.focus(); choose(next.dataset.tab); return;
     }
-    if (e.key === 'Escape') { const m = openMenu(); if (m) m.hidden = true; multi.clear(); syncBulk(); return; }
+    if (e.key === 'Escape') { closeMenus(); multi.clear(); syncBulk(); return; }
     if (e.target.closest && e.target.closest('a, button, summary')) return;
     const gh = e.target.closest && e.target.closest('.gh');
     if (gh && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); gh.click(); return; }
