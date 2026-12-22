@@ -6,6 +6,13 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.530] - Unreleased
 
+- When you ask the Lead what your agents are doing, its answer is a sentence and then one row per
+  working or waiting session: the session's state dot and how long since it last moved, its title,
+  and what it is doing. Click a row to open that session, as with links. Idle sessions are a count
+  in the sentence. This needs agents-cli with the Lead's per-session lines.
+- A reply the Lead holds for an agent is a card: the session it goes to, the question it answers,
+  the whole reply rather than three lines of it, and Send. Before, the held reply's row vanished a
+  few seconds after the Lead held it, once its turn was saved, and only "Send it?" was left.
 - The session list in the AGI panel shows only the agents this window runs: its tabs, wherever
   the agent runs, and the ones you sent to the background from it. An agent of the same project
   running in Ghostty, another editor window or another app no longer appears there as if it were
