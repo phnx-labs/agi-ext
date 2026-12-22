@@ -146,11 +146,17 @@ const REPLIES = new Set(['answer', 'send']);
 
 /** A reply the Lead held for an agent (an answer to its ask, or a message to its tab) as a
  *  card: the session it goes to, what that session asked, and the whole reply, with Send. */
+export function cardRef(c: TabTurn['confirms'][number]): LeadRef | undefined {
+  if (!c.sessionId || !REPLIES.has(c.action) || !c.detail) return undefined;
+  return { kind: 'session', id: c.sessionId, title: /“(.+)”/.exec(c.label)?.[1] ?? c.label };
+}
+
 function replyCard(c: TabTurn['confirms'][number], m: LeadTabModel, busy: boolean): string {
-  const title = /“(.+)”/.exec(c.label)?.[1] ?? c.label;
+  const ref = cardRef(c);
+  const title = ref?.kind === 'session' ? ref.title ?? c.label : c.label;
   const facts = c.sessionId ? m.sessions?.[c.sessionId] : undefined;
-  const head = c.sessionId
-    ? `<button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify({ kind: 'session', id: c.sessionId, title }))}">${escapeHtml(title)}</button>`
+  const head = ref
+    ? `<button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(ref))}">${escapeHtml(title)}</button>`
     : `<b>${escapeHtml(title)}</b>`;
   const age = facts?.lastActivityMs ? `<span class="m">${escapeHtml(ageText(m.now - facts.lastActivityMs))}</span>` : '';
   const asked = facts?.question && c.action === 'answer' ? `<div class="ask"><span class="cap">It asked</span>${escapeHtml(facts.question)}</div>` : '';

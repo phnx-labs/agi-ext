@@ -14,7 +14,7 @@ import {
   type LeadContext, type LeadHistoryTurn, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
 } from '../core/lead';
 import { MIC_IDLE, PressGate, nextMic, type MicEvent, type MicMachine, type MicUpdate } from '../core/leadInput';
-import { mergeTurns, type LeadTabModel } from '../core/leadView';
+import { cardRef, mergeTurns, type LeadTabModel } from '../core/leadView';
 import { dictation } from './dictation.vscode';
 import { frontTerminal, terminalTabNumbers } from './frontTab.vscode';
 import * as terminals from './terminals.vscode';
@@ -251,7 +251,7 @@ class LeadController implements LeadPanelBridge {
     const sameProject = !!project && this.historyFor === project;
     const live = (snap.project === undefined || snap.project === project) ? [...snap.turns, ...(snap.current ? [snap.current] : [])] : [];
     const turns = mergeTurns(sameProject ? this.history : [], live);
-    this.shownRefs = new Map(turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : [])]).map((r) => [refKey(r), r]));
+    this.shownRefs = new Map(turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : []), ...t.confirms.flatMap((c) => cardRef(c) ?? [])]).map((r) => [refKey(r), r]));
     const st = sameProject ? this.leadStatus : null;
     return {
       project: project ?? '',

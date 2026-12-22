@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
+import { cardRef, mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
 import { linkify, newTurn, parseLeadHistory, type LeadHistoryTurn } from './lead';
 import { escapeHtml } from '../shared/sessionCards';
 
@@ -108,6 +108,12 @@ describe('mergeTurns', () => {
     const confirmed = { ...newTurn('', 2), text: 'Stopped it.', finished: true };
     const again = { ...newTurn('old', 3), turn: 't_0' };
     expect(mergeTurns(history, [again, asked, confirmed]).map((t) => t.ask)).toEqual(['old', 'new']);
+  });
+
+  test('a reply card names its session as a ref the host may open', () => {
+    const c = { token: 'c_8', action: 'answer', sessionId: 's-9', label: 'Answer “Fix login”', detail: 'yes', state: 'open' as const };
+    expect(cardRef(c)).toEqual({ kind: 'session', id: 's-9', title: 'Fix login' });
+    expect(cardRef({ ...c, action: 'dispatch' })).toBeUndefined();
   });
 
   test('a turn history already holds keeps the actions this window saw it hold', () => {
