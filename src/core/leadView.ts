@@ -102,7 +102,7 @@ function splitLines(segments: LeadSegment[]): Line[] {
   return lines;
 }
 
-const ROW_MARK = /^\s*[-•]\s+$/;
+const ROW_MARK = /^\s*[-•]\s+["“]?$/;
 
 /** `- <session title>: <what it is doing>`, the line the Lead writes per session when it
  *  reports on several (agents-cli LEAD_RULES), as a row: the panel's dot and age for that
@@ -111,9 +111,9 @@ function sessionRow(line: Line, m: LeadTabModel): string | null {
   const [mark, ref, ...rest] = line;
   if (!mark || mark.kind !== 'text' || !ROW_MARK.test(mark.text) || !ref || ref.kind !== 'ref' || ref.ref.kind !== 'session') return null;
   const tail = rest.map((x) => x.text).join('');
-  if (tail.trim() && !/^\s*[:–—-]/.test(tail)) return null;
+  if (tail.trim() && !/^["”]?\s*[:–—-]/.test(tail)) return null;
   const facts = m.sessions?.[ref.ref.id];
-  const said = tail.replace(/^\s*[:–—-]\s*/, '').trim();
+  const said = tail.replace(/^["”]?\s*[:–—-]\s*/, '').trim();
   const age = facts?.lastActivityMs ? ageText(m.now - facts.lastActivityMs) : '';
   return `<button class="lt-row s-${facts?.state ?? 'unknown'}" data-lead-ref="${escapeHtml(JSON.stringify(ref.ref))}">` +
     `<span class="d"></span><span class="t">${escapeHtml(ref.text)}</span>${age ? `<span class="m">${escapeHtml(age)}</span>` : ''}` +
