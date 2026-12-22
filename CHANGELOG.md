@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.530] - Unreleased
+## [0.9.531] - Unreleased
 
 - When you ask the Lead what your agents are doing, its answer is a sentence and then one row per
   working or waiting session: the session's state dot and how long since it last moved, its title,
@@ -18,6 +18,9 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   without sending anything and the card says so. Edit appears only where your words can replace the
   Lead's: a message to a session or a written answer, not an answer that picks a choice. Send all
   leaves out a reply you are editing. Needs agents-cli with `agents lead confirm --text/--skip`.
+
+## [0.9.530] - Unreleased
+
 - The session list in the AGI panel shows only the agents this window runs: its tabs, wherever
   the agent runs, and the ones you sent to the background from it. An agent of the same project
   running in Ghostty, another editor window or another app no longer appears there as if it were
