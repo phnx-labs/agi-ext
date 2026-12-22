@@ -325,6 +325,20 @@ describe('LeadClient against the fake `agents lead`', () => {
     });
   });
 
+  test('an edited Send passes --text and shows the owner\'s words; a Skip passes --skip and marks the row skipped', async () => {
+    const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-log-')), 'argv');
+    await withEnv({ LEAD_STUB_LOG: log }, async () => {
+      const client = new LeadClient({ resolveBin: stubBin });
+      const asked = await client.ask('rush', 'three things please');
+      await client.confirm('c_a', { text: 'merge main first' });
+      expect(asked.confirms[0]).toMatchObject({ state: 'done', detail: '[Lead] merge main first' });
+      await client.confirm('c_b', { skip: true });
+      expect(asked.confirms[1].state).toBe('skipped');
+      const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      expect(calls.slice(1)).toEqual([['lead', 'confirm', 'c_a', '--text', 'merge main first', '--json'], ['lead', 'confirm', 'c_b', '--skip', '--json']]);
+    });
+  });
+
   test('Confirm all runs each held action in turn, with its detail on the row', async () => {
     const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-log-')), 'argv');
     await withEnv({ LEAD_STUB_LOG: log }, async () => {

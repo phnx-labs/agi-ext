@@ -13,6 +13,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - A reply the Lead holds for an agent is a card: the session it goes to, the question it answers,
   the whole reply rather than three lines of it, and Send. Before, the held reply's row vanished a
   few seconds after the Lead held it, once its turn was saved, and only "Send it?" was left.
+- A held reply card has Edit and Skip beside Send. Edit opens the reply in a box (Enter sends your
+  words, Esc goes back), and what you type stays while the Lead tab redraws. Skip drops the reply
+  without sending anything and the card says so. Edit appears only where your words can replace the
+  Lead's: a message to a session or a written answer, not an answer that picks a choice. Send all
+  leaves out a reply you are editing. Needs agents-cli with `agents lead confirm --text/--skip`.
 - The session list in the AGI panel shows only the agents this window runs: its tabs, wherever
   the agent runs, and the ones you sent to the background from it. An agent of the same project
   running in Ghostty, another editor window or another app no longer appears there as if it were
