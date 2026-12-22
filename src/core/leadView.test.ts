@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
-import { newTurn, parseLeadHistory, type LeadHistoryTurn } from './lead';
+import { linkify, newTurn, parseLeadHistory, type LeadHistoryTurn } from './lead';
+import { escapeHtml } from '../shared/sessionCards';
 
 const base: LeadTabModel = { project: 'agents', turns: [], busy: false, mic: 'idle', loading: false, now: 0 };
 const turn = (over: Partial<TabTurn>): TabTurn => ({ key: 'k', ask: 'hi', segments: [], confirms: [], refs: [], live: false, ...over });
@@ -13,7 +14,7 @@ describe('renderLeadTab', () => {
   });
 
   test('one held action has a single ✓ Confirm; several have their own ✓ and ✓ Confirm all', () => {
-    const one = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_1', action: 'answer', label: 'Answer PHNX-4409', detail: 'Release the API first.', state: 'open' }] })] });
+    const one = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_1', action: 'dispatch', label: 'Dispatch PHNX-4409', detail: 'Release the API first.', state: 'open' }] })] });
     expect(one).toContain('data-lead-confirm="c_1">✓ Confirm</button>');
     expect(one).not.toContain('class="one"');
     expect(one).toContain('Release the API first.');
@@ -21,6 +22,50 @@ describe('renderLeadTab', () => {
     expect(three).toContain('data-lead-confirm-all="c_b c_c">✓ Confirm all 2</button>');
     expect(three).toContain('Done: a');
     expect((three.match(/class="one"/g) ?? []).length).toBe(2);
+  });
+
+  test('a line per session draws as a row with the panel\'s dot and age, and the whole row opens it', () => {
+    const ref = { kind: 'session' as const, id: 's-1', title: 'Fix login', host: 'box' };
+    const other = { kind: 'session' as const, id: 's-2', title: 'Daily report' };
+    const text = 'Two are moving.\n- Fix login: running the login tests\n- Daily report — waiting on your OK\nAsk if you want either.';
+    const html = renderLeadTab({ ...base, now: 600_000, sessions: { 's-1': { state: 'working', lastActivityMs: 300_000 } },
+      turns: [turn({ segments: linkify(text, [ref, other]), refs: [ref, other] })] });
+    expect(html).toContain(`<button class="lt-row s-working" data-lead-ref="${escapeHtml(JSON.stringify(ref))}"><span class="d"></span><span class="t">Fix login</span><span class="m">5m</span><span class="l">running the login tests</span></button>`);
+    expect(html).toContain('<button class="lt-row s-unknown"');
+    expect(html).toContain('<span class="l">waiting on your OK</span>');
+    expect(html).toContain('<p class="lt-say">Two are moving.</p>');
+    expect(html).toContain('<p class="lt-say">Ask if you want either.</p>');
+    expect(html).not.toContain('class="lt-ref');
+  });
+
+  test('a sentence naming a session keeps the inline link; only a "- <title>: …" line becomes a row', () => {
+    const ref = { kind: 'session' as const, id: 's-1', title: 'Fix login' };
+    const html = renderLeadTab({ ...base, turns: [turn({ segments: linkify('Fix login is done.\n- Fix login and Daily report want reviews.', [ref]), refs: [ref] })] });
+    expect(html).toContain('<p class="lt-say"><button class="lt-link"');
+    expect(html).toContain('- <button class="lt-link"');
+    expect(html).not.toContain('lt-row');
+  });
+
+  test('a held reply is a card: the session it goes to, what it asked, the whole reply and Send', () => {
+    const reply = 'Trace the Enrich button to its file and confirm it starts research for a tracked company, then give me the exact click path. '.repeat(3);
+    const html = renderLeadTab({ ...base, now: 120_000, sessions: { 's-9': { state: 'asks', lastActivityMs: 60_000, question: 'Use Enrich for a tracked company?' } },
+      turns: [turn({ confirms: [{ token: 'c_9', action: 'answer', sessionId: 's-9', label: 'Answer “SV Atlas startup-finding agent”', detail: reply, state: 'open' }] })] });
+    expect(html).toContain('<div class="lt-card s-open">');
+    expect(html).toContain(`data-lead-ref="${escapeHtml(JSON.stringify({ kind: 'session', id: 's-9', title: 'SV Atlas startup-finding agent' }))}">SV Atlas startup-finding agent</button>`);
+    expect(html).toContain('<span class="cap">It asked</span>Use Enrich for a tracked company?');
+    expect(html).toContain(`<div class="reply">${escapeHtml(reply)}</div>`);
+    expect(html).toContain('<button class="go" data-lead-confirm="c_9">Send</button>');
+    expect(html).not.toContain('✓ Confirm');
+    const sent = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_9', action: 'send', sessionId: 's-9', label: 'Send to “X”', detail: 'go', state: 'done' }] })] });
+    expect(sent).toContain('✓ Sent');
+    expect(sent).not.toContain('It asked');
+  });
+
+  test('two held replies offer Send all beside each card\'s own Send', () => {
+    const c = (x: string) => ({ token: `c_${x}`, action: 'answer', sessionId: `s-${x}`, label: `Answer “${x}”`, detail: `reply ${x}`, state: 'open' });
+    const html = renderLeadTab({ ...base, turns: [turn({ confirms: [c('a'), c('b')] })] });
+    expect((html.match(/>Send<\/button>/g) ?? []).length).toBe(2);
+    expect(html).toContain('data-lead-confirm-all="c_a c_b">Send all 2</button>');
   });
 
   test('a busy Lead disables the confirm buttons', () => {
@@ -63,6 +108,15 @@ describe('mergeTurns', () => {
     const confirmed = { ...newTurn('', 2), text: 'Stopped it.', finished: true };
     const again = { ...newTurn('old', 3), turn: 't_0' };
     expect(mergeTurns(history, [again, asked, confirmed]).map((t) => t.ask)).toEqual(['old', 'new']);
+  });
+
+  test('a turn history already holds keeps the actions this window saw it hold', () => {
+    const history: LeadHistoryTurn[] = [{ turn: 't_1', ask: 'queue it', text: 'Queued. Send it?', summary: 'Queued.', refs: [], tools: [] }];
+    const live = { ...newTurn('queue it', 1), turn: 't_1', finished: true };
+    live.confirms.push({ token: 'c_7', action: 'send', sessionId: 's-1', label: 'Send to “x”', detail: 'hello', state: 'open' });
+    const [t] = mergeTurns(history, [live]);
+    expect(t.confirms).toEqual([{ token: 'c_7', action: 'send', sessionId: 's-1', label: 'Send to “x”', detail: 'hello', state: 'open' }]);
+    expect(renderLeadTab({ ...base, turns: [t] })).toContain('data-lead-confirm="c_7">Send</button>');
   });
 
   test('a Confirm turn that failed, or that holds another action, still draws', () => {

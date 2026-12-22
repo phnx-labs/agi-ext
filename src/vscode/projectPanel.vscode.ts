@@ -78,7 +78,7 @@ import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
-import { LEAD_TAB_CSS, renderLeadTab } from '../core/leadView';
+import { LEAD_TAB_CSS, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
 import { leadPanel } from './lead.vscode';
 import { getNonce } from './htmlReader';
 import { parseTicketView, renderTicketPeek, ticketPrompt } from '../core/ticketPeek';
@@ -297,11 +297,21 @@ class ProjectView implements vscode.WebviewViewProvider {
   private drawLead(): void {
     const lead = leadPanel();
     if (!lead || this.active !== 'lead' || !this.view?.visible) return;
-    this.post('lead', renderLeadTab(lead.model(this.leadProject)));
+    this.post('lead', renderLeadTab({ ...lead.model(this.leadProject), sessions: this.leadSessionFacts() }));
+  }
+
+  /** Each live session's state, last move and open question, for the Lead tab's rows and reply cards. */
+  private leadSessionFacts(): Record<string, LeadSessionFacts> {
+    const out: Record<string, LeadSessionFacts> = {};
+    for (const r of preferLive(sessionPresentationStore.presentedSessions(LOCAL_MACHINE_ID, LOCAL_LABEL)) as unknown as SessionLike[]) {
+      const q = (r.attention?.state === 'open' ? r.attention.question?.text : undefined) ?? r.question?.text;
+      out[r.sessionId] = { state: sessionStateOf(r), ...(r.lastActivityMs ? { lastActivityMs: r.lastActivityMs } : {}), ...(q ? { question: q } : {}) };
+    }
+    return out;
   }
 
   private syncDemand(): void {
-    sessionStreamDemand.setProjectSessionsVisible(!!this.view?.visible && this.active === 'sessions', this.kind);
+    sessionStreamDemand.setProjectSessionsVisible(!!this.view?.visible && (this.active === 'sessions' || this.active === 'lead'), this.kind);
   }
 
   /** A message posted before the webview's script listens is dropped, so the first
@@ -445,7 +455,11 @@ class ProjectView implements vscode.WebviewViewProvider {
 
   /** A burst of redraws (stream facts, a click, the tab it fronts) is one draw plus one catch-up. */
   redrawSessions(): Promise<void> {
-    return coalesceTrailing(this.redraws, 'sessions', () => this.load('sessions', false));
+    return coalesceTrailing(this.redraws, 'sessions', () => {
+      // The Lead tab's rows and reply cards read each session's state and age.
+      this.drawLead();
+      return this.load('sessions', false);
+    });
   }
 
   /** Settings draws the list prefs too (Ended, Section order), so a change redraws it while shown. */
