@@ -73,6 +73,12 @@ describe('renderLeadTab', () => {
     expect(choice).not.toContain('lt-edit-input');
   });
 
+  test('an edit the CLI refused reopens in the box with the owner\'s words and the reason', () => {
+    const html = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_9', action: 'send', label: 'Send to “X”', detail: '[Lead] go', editable: true, state: 'open', refusedEdit: '#12 <done>', message: 'starts with #' }] })] });
+    expect(html).toContain('<div class="sw editing">');
+    expect(html).toContain('aria-label="Your reply">#12 &lt;done&gt;</textarea><div class="err">Not sent: starts with #</div>');
+  });
+
   test('a skipped reply says nothing was sent, and a busy Lead marks the kept box busy', () => {
     const skipped = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_7', action: 'send', label: 'Send to “X”', detail: 'go', state: 'skipped' }] })] });
     expect(skipped).toContain('<span class="st">Skipped, nothing sent</span>');

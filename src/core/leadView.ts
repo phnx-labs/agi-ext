@@ -164,9 +164,10 @@ function replyCard(c: TabTurn['confirms'][number], m: LeadTabModel, busy: boolea
   const tok = escapeHtml(c.token);
   const reply = `<div class="reply">${escapeHtml(c.detail ?? '')}</div>`;
   const body = c.state === 'open'
-    ? `<div class="ed" data-keep data-busy="${busy}"><div class="sw"><div class="v">${reply}<div class="row">` +
+    ? `<div class="ed" data-keep data-busy="${busy}"><div class="sw${c.refusedEdit !== undefined ? ' editing' : ''}"><div class="v">${reply}<div class="row">` +
       `<button class="go" data-lead-confirm="${tok}">Send</button>${c.editable ? `<button class="alt" data-lead-edit="${tok}">Edit</button>` : ''}<button class="alt" data-lead-skip="${tok}">Skip</button></div></div>` +
-      (c.editable ? `<div class="e"><textarea class="lt-edit-input" rows="3" aria-label="Your reply">${escapeHtml(c.action === 'send' && c.detail?.startsWith(SEND_LABEL) ? c.detail.slice(SEND_LABEL.length) : c.detail ?? '')}</textarea>` +
+      (c.editable ? `<div class="e"><textarea class="lt-edit-input" rows="3" aria-label="Your reply">${escapeHtml(c.refusedEdit ?? (c.action === 'send' && c.detail?.startsWith(SEND_LABEL) ? c.detail.slice(SEND_LABEL.length) : c.detail ?? ''))}</textarea>` +
+        (c.refusedEdit !== undefined && c.message ? `<div class="err">Not sent: ${escapeHtml(c.message)}</div>` : '') +
         `<div class="row"><button class="go" data-lead-send-edit="${tok}">Send</button><button class="alt" data-lead-edit-cancel="${tok}">Cancel</button><span class="hint">Enter sends · Esc cancels</span></div></div>` : '') +
       `</div></div>`
     : `${reply}<div class="row"><span class="st">${c.state === 'done' ? '✓ Sent' : c.state === 'skipped' ? 'Skipped, nothing sent' : c.state === 'failed' ? `✕ Not sent${c.message ? `: ${escapeHtml(c.message)}` : ''}` : '… Sending'}</span></div>`;
@@ -293,7 +294,8 @@ export const LEAD_TAB_CSS = `
   .lt-card.s-skipped .st { color: var(--r-faint); }
   .lt-card .st { font-size: 11px; color: var(--r-caption); }
   .lt-card.s-done .st { color: var(--r-ok); }
-  .lt-card.s-failed .st { color: var(--r-bad); }
+  .lt-card.s-failed .st, .lt-card .err { color: var(--r-bad); }
+  .lt-card .err { font-size: 11px; margin-top: 4px; }
   .lt-acts { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--r-gold-line); border-radius: 8px; padding: 7px; }
   .lt-act { display: flex; align-items: flex-start; gap: 8px; }
   .lt-act .k { width: 16px; flex: none; text-align: center; color: var(--r-gold-line); font-size: 12px; line-height: 1.4; }

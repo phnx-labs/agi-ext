@@ -57,6 +57,7 @@ if (verb === 'ask') {
   });
 } else if (verb === 'confirm') {
   const token = argv[2];
+  if (argv[3] === '--text' && /^[/!#]/.test(argv[4])) { out({ type: 'error', message: 'Refusing a reply that starts with /, ! or #.' }); process.exit(1); }
   if (['c_a', 'c_b', 'c_c'].includes(token)) { out({ type: 'done', turn: `t_${token}`, text: `Did ${token}.`, summary: `Did ${token}.`, refs: [] }); return; }
   if (token !== 'c_9') { out({ type: 'error', message: `confirm token ${token} expired` }); process.exit(1); }
   out({ type: 'tool', id: 'u2', label: 'agents ps stop', cmd: 'agents ps stop abc12345', state: 'run' });
