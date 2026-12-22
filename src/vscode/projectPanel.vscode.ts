@@ -132,7 +132,7 @@ const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attach
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown; target?: unknown; after?: unknown; act?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown; target?: unknown; after?: unknown; act?: unknown; skip?: unknown;
 }
 
 interface TabState {
@@ -205,7 +205,7 @@ class ProjectView implements vscode.WebviewViewProvider {
       // The Lead tab: each gesture is one bridge call, which is one `agents lead …` verb.
       else if (msg.type === 'leadAsk' && typeof msg.text === 'string' && msg.text.trim()) void leadPanel()?.ask(msg.text.trim());
       else if (msg.type === 'leadTalk') void leadPanel()?.talk();
-      else if (msg.type === 'leadConfirm' && typeof msg.key === 'string') void leadPanel()?.confirm(msg.key);
+      else if (msg.type === 'leadConfirm' && typeof msg.key === 'string') void leadPanel()?.confirm(msg.key, { ...(typeof msg.text === 'string' ? { text: msg.text } : {}), ...(msg.skip === true ? { skip: true } : {}) });
       else if (msg.type === 'leadConfirmAll' && typeof msg.tokens === 'string') void leadPanel()?.confirmAll(msg.tokens.split(' ').filter(Boolean));
       else if (msg.type === 'leadRef') void leadPanel()?.openRef(msg.ref, msg.external === true);
       else if (msg.type === 'pick') void vscode.commands.executeCommand('agents.project.pick');
@@ -3503,6 +3503,19 @@ ${MADE_SCRIPT}
     const b = box.querySelector('#lead-mic'); if (b) b.setAttribute('aria-pressed', String(mic === 'listening'));
     const input = box.querySelector('#lead-input'); if (input) input.placeholder = ask.dataset.busy === 'true' ? 'The Lead is working…' : 'Ask the Lead… (Enter asks)';
   }
+  function leadEditing(from, on) {
+    const sw = from.closest('.sw'); if (!sw) return;
+    sw.classList.toggle('editing', on);
+    const ta = sw.querySelector('.lt-edit-input');
+    if (!ta) return;
+    if (on) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } else ta.value = ta.defaultValue;
+  }
+  function leadSendEdit(from) {
+    const card = from.closest('.lt-card'); const ta = card && card.querySelector('.lt-edit-input');
+    const text = ta ? ta.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim() : '';
+    if (!text) { ta && ta.focus(); return; }
+    vscode.postMessage({ type: 'leadConfirm', key: card.dataset.token, text });
+  }
   const scroll = {};
   const TAB_NAMES = { lead: 'Lead', sessions: 'Sessions', prs: 'Review', tickets: 'Issues', settings: 'Settings' };
   let current = 'sessions';
@@ -3724,10 +3737,26 @@ ${MADE_SCRIPT}
     if (current === 'lead' && e.target.closest) {
       const ref = e.target.closest('[data-lead-ref]');
       if (ref) { e.preventDefault(); vscode.postMessage({ type: 'leadRef', ref: JSON.parse(ref.dataset.leadRef), external: e.metaKey || e.ctrlKey || e.altKey }); return; }
+      // A held reply's Send, Edit, Skip and the edit box's own Send and Cancel live in a data-keep
+      // block (an edit survives a redraw), so they are never disabled: the host ignores a stale click.
+      const edit = e.target.closest('[data-lead-edit]');
+      if (edit) { leadEditing(edit, true); return; }
+      const cancel = e.target.closest('[data-lead-edit-cancel]');
+      if (cancel) { leadEditing(cancel, false); return; }
+      const sendEdit = e.target.closest('[data-lead-send-edit]');
+      if (sendEdit) { leadSendEdit(sendEdit); return; }
+      const skip = e.target.closest('[data-lead-skip]');
+      if (skip) { vscode.postMessage({ type: 'leadConfirm', key: skip.dataset.leadSkip, skip: true }); return; }
       const one = e.target.closest('[data-lead-confirm]');
-      if (one && !one.disabled) { one.disabled = true; vscode.postMessage({ type: 'leadConfirm', key: one.dataset.leadConfirm }); return; }
+      if (one && !one.disabled) { if (!one.closest('.ed')) one.disabled = true; vscode.postMessage({ type: 'leadConfirm', key: one.dataset.leadConfirm }); return; }
       const all = e.target.closest('[data-lead-confirm-all]');
-      if (all && !all.disabled) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: all.dataset.leadConfirmAll }); return; }
+      if (all && !all.disabled) {
+        // A reply being edited is not sent as the Lead wrote it.
+        const editing = new Set([...main.querySelectorAll('.lt-card .sw.editing')].map((s) => s.closest('.lt-card').dataset.token));
+        const tokens = all.dataset.leadConfirmAll.split(' ').filter((t) => t && !editing.has(t));
+        if (tokens.length) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: tokens.join(' ') }); }
+        return;
+      }
       if (e.target.closest('#lead-mic')) { vscode.postMessage({ type: 'leadTalk' }); return; }
     }
     // A card's ⋯ menu: its summary toggles it; a click anywhere else closes it.
@@ -4106,6 +4135,11 @@ ${MADE_SCRIPT}
     // Esc closes a Made chip's open list before anything else.
     const madeOpen = e.key === 'Escape' ? main.querySelector('.mmore[open]') : null;
     if (madeOpen) { madeOpen.open = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.target && e.target.classList && e.target.classList.contains('lt-edit-input')) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); leadSendEdit(e.target); }
+      else if (e.key === 'Escape') { e.preventDefault(); leadEditing(e.target, false); }
+      return;
+    }
     if (e.target && e.target.id === 'lead-input') {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();

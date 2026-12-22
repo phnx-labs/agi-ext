@@ -5,7 +5,7 @@
 // (stop, answer, send, start, dispatch, a PR) is a row with its own ✓, and a turn
 // holding more than one offers ✓ Confirm all. Every string from the Lead goes in escaped.
 
-import { ageText, linkify, uniqueRefs, type LeadHistoryTurn, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
+import { SEND_LABEL, ageText, linkify, uniqueRefs, type LeadConfirmRow, type LeadHistoryTurn, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
 import type { SessionStateKey } from '../shared/sessionState';
 import { escapeHtml } from '../shared/sessionCards';
 
@@ -18,7 +18,7 @@ export interface TabTurn {
   voiceSecs?: number;
   at?: number;
   segments: LeadSegment[];
-  confirms: { token: string; action: string; sessionId?: string; label: string; detail?: string; state: string; message?: string }[];
+  confirms: LeadConfirmRow[];
   refs: LeadRef[];
   error?: string;
   live: boolean;
@@ -33,7 +33,7 @@ const fromHistory = (h: LeadHistoryTurn, i: number): TabTurn => ({
 const fromLive = (t: LeadTurn, i: number): TabTurn => ({
   key: t.turn || `l${i}-${t.startedAt}`, ask: t.ask, ...(t.voiceSecs !== undefined ? { voiceSecs: t.voiceSecs } : {}), at: t.endedAt ?? t.startedAt,
   segments: linkify(t.text, t.refs),
-  confirms: t.confirms.map((c) => ({ token: c.token, action: c.action, label: c.label, state: c.state, ...(c.sessionId ? { sessionId: c.sessionId } : {}), ...(c.detail ? { detail: c.detail } : {}), ...(c.message ? { message: c.message } : {}) })),
+  confirms: t.confirms.map((c) => ({ ...c })),
   refs: uniqueRefs(t.refs), ...(t.error ? { error: t.error } : {}), live: !t.finished, ...(t.phase ? { phase: t.phase } : {}),
 });
 
@@ -161,11 +161,17 @@ function replyCard(c: TabTurn['confirms'][number], m: LeadTabModel, busy: boolea
   const age = facts?.lastActivityMs ? `<span class="m">${escapeHtml(ageText(m.now - facts.lastActivityMs))}</span>` : '';
   const asked = facts?.question && c.action === 'answer' ? `<div class="ask"><span class="cap">It asked</span>${escapeHtml(facts.question)}</div>` : '';
   const cap = c.action === 'answer' ? 'Lead’s answer' : 'Lead’s message';
-  const foot = c.state === 'open'
-    ? `<button class="go" data-lead-confirm="${escapeHtml(c.token)}"${busy ? ' disabled' : ''}>Send</button>`
-    : `<span class="st">${c.state === 'done' ? '✓ Sent' : c.state === 'failed' ? `✕ Not sent${c.message ? `: ${escapeHtml(c.message)}` : ''}` : '… Sending'}</span>`;
-  return `<div class="lt-card s-${escapeHtml(c.state)}"><div class="h"><span class="d s-${facts?.state ?? 'unknown'}"></span>${head}${age}</div>${asked}` +
-    `<div class="cap">${cap}</div><div class="reply">${escapeHtml(c.detail ?? '')}</div><div class="row">${foot}</div></div>`;
+  const tok = escapeHtml(c.token);
+  const reply = `<div class="reply">${escapeHtml(c.detail ?? '')}</div>`;
+  const body = c.state === 'open'
+    ? `<div class="ed" data-keep data-busy="${busy}"><div class="sw"><div class="v">${reply}<div class="row">` +
+      `<button class="go" data-lead-confirm="${tok}">Send</button>${c.editable ? `<button class="alt" data-lead-edit="${tok}">Edit</button>` : ''}<button class="alt" data-lead-skip="${tok}">Skip</button></div></div>` +
+      (c.editable ? `<div class="e"><textarea class="lt-edit-input" rows="3" aria-label="Your reply">${escapeHtml(c.action === 'send' && c.detail?.startsWith(SEND_LABEL) ? c.detail.slice(SEND_LABEL.length) : c.detail ?? '')}</textarea>` +
+        `<div class="row"><button class="go" data-lead-send-edit="${tok}">Send</button><button class="alt" data-lead-edit-cancel="${tok}">Cancel</button><span class="hint">Enter sends · Esc cancels</span></div></div>` : '') +
+      `</div></div>`
+    : `${reply}<div class="row"><span class="st">${c.state === 'done' ? '✓ Sent' : c.state === 'skipped' ? 'Skipped, nothing sent' : c.state === 'failed' ? `✕ Not sent${c.message ? `: ${escapeHtml(c.message)}` : ''}` : '… Sending'}</span></div>`;
+  return `<div class="lt-card s-${escapeHtml(c.state)}" data-token="${tok}"><div class="h"><span class="d s-${facts?.state ?? 'unknown'}"></span>${head}${age}</div>${asked}` +
+    `<div class="cap">${cap}</div>${body}</div>`;
 }
 
 function actionsHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
@@ -278,6 +284,13 @@ export const LEAD_TAB_CSS = `
   .lt-card .row { display: flex; gap: 6px; margin-top: 2px; }
   .lt-card .go { font: 600 11px var(--r-sans); background: var(--r-gold); color: var(--r-on-gold); border: 0; border-radius: 5px; padding: 4px 12px; cursor: pointer; }
   .lt-card .go[disabled] { opacity: .5; cursor: default; }
+  .lt-card .alt { font: 500 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+  .lt-card .ed[data-busy="true"] button { opacity: .5; pointer-events: none; }
+  .lt-card .ed .e, .lt-card .ed .sw.editing .v { display: none; }
+  .lt-card .ed .sw.editing .e { display: block; }
+  .lt-card .lt-edit-input { display: block; width: 100%; box-sizing: border-box; resize: vertical; font: 12px/1.5 var(--r-sans); color: var(--r-text); background: var(--r-well); border: 1px solid var(--r-gold-line); border-radius: 6px; padding: 6px 8px; }
+  .lt-card .hint { margin-left: auto; align-self: center; font-size: 10.5px; color: var(--r-faint); }
+  .lt-card.s-skipped .st { color: var(--r-faint); }
   .lt-card .st { font-size: 11px; color: var(--r-caption); }
   .lt-card.s-done .st { color: var(--r-ok); }
   .lt-card.s-failed .st { color: var(--r-bad); }

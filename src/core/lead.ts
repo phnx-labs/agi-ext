@@ -28,7 +28,7 @@ export type LeadEvent =
   | { type: 'status'; state: LeadPhase }
   | { type: 'tool'; id: string; label: string; cmd?: string; state: 'run' | 'ok' | 'fail'; secs?: number }
   | { type: 'text'; delta: string }
-  | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string }
+  | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean }
   | { type: 'open'; ref: LeadRef }
   | { type: 'done'; turn: string; text: string; summary: string; refs: LeadRef[]; timing?: LeadTiming }
   | { type: 'error'; message: string };
@@ -86,7 +86,7 @@ export function parseLeadLine(line: string): LeadEvent | null {
       return str(v.delta) ? { type: 'text', delta: v.delta } : null;
     case 'confirm':
       if (!str(v.token) || !v.token) return null;
-      return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}) };
+      return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}), ...(v.editable === true ? { editable: true } : {}) };
     case 'open': {
       const ref = parseLeadRef(v.ref);
       return ref ? { type: 'open', ref } : null;
@@ -135,7 +135,13 @@ export function leadAskArgs(project: string, text: string, opts: LeadAskOptions 
 // ── One turn, as the events build it ──
 
 interface LeadToolRow { id: string; label: string; cmd?: string; state: 'run' | 'ok' | 'fail'; secs?: number }
-interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; state: 'open' | 'running' | 'done' | 'failed'; message?: string }
+/** What `agents send` puts before a message the Lead holds for a session. */
+export const SEND_LABEL = '[Lead] ';
+
+export interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; state: 'open' | 'running' | 'done' | 'skipped' | 'failed'; message?: string }
+
+/** How the owner settles a held action: as held, in their own words, or not at all. */
+export type ConfirmChoice = { text?: string; skip?: boolean };
 
 export interface LeadTurn {
   /** The words you sent; empty for a turn a Confirm started. */
@@ -175,7 +181,7 @@ export function applyLeadEvent(t: LeadTurn, e: LeadEvent, now: number): LeadTurn
     }
     case 'text': t.text += e.delta; break;
     case 'confirm':
-      if (!t.confirms.some((c) => c.token === e.token)) t.confirms.push({ token: e.token, action: e.action, label: e.label, state: 'open', ...(e.sessionId ? { sessionId: e.sessionId } : {}), ...(e.detail ? { detail: e.detail } : {}) });
+      if (!t.confirms.some((c) => c.token === e.token)) t.confirms.push({ token: e.token, action: e.action, label: e.label, state: 'open', ...(e.sessionId ? { sessionId: e.sessionId } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(e.editable ? { editable: true } : {}) });
       break;
     case 'done':
       if (e.turn) t.turn = e.turn;
@@ -660,15 +666,20 @@ export class LeadClient {
     }
   }
 
-  /** `agents lead confirm <token> --json`: runs the gated action as its own turn. */
-  async confirm(token: string): Promise<LeadTurn> {
+  /** `agents lead confirm <token> [--text …|--skip] --json`: runs (or drops) the gated action as its own turn. */
+  async confirm(token: string, choice: ConfirmChoice = {}): Promise<LeadTurn> {
     if (this.busy) throw new Error('The Lead is still working on the last turn.');
     const row = [this.current, ...this.finished].flatMap((t) => t?.confirms ?? []).find((c) => c.token === token);
     if (row) row.state = 'running';
     const turn = newTurn('', this.now());
     turn.project = this.project;
-    const done = await this.run(this.project, turn, ['confirm', token, '--json']);
-    if (row) { row.state = done.error ? 'failed' : 'done'; if (done.error) row.message = done.error; }
+    const args = ['confirm', token, ...(choice.text !== undefined ? ['--text', choice.text] : []), ...(choice.skip ? ['--skip'] : []), '--json'];
+    const done = await this.run(this.project, turn, args);
+    if (row) {
+      row.state = done.error ? 'failed' : choice.skip ? 'skipped' : 'done';
+      if (done.error) row.message = done.error;
+      else if (choice.text !== undefined) row.detail = row.action === 'send' ? `${SEND_LABEL}${choice.text}` : choice.text;
+    }
     this.emit();
     return done;
   }

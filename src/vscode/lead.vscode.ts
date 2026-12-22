@@ -11,7 +11,7 @@
 import * as vscode from 'vscode';
 import {
   LeadClient, ageText, isWebUrl, parseLeadRef, readSurface, refKey, watchLeadHistory, watchSurface, writeSurface,
-  type LeadContext, type LeadHistoryTurn, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
+  type ConfirmChoice, type LeadContext, type LeadHistoryTurn, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
 } from '../core/lead';
 import { MIC_IDLE, PressGate, nextMic, type MicEvent, type MicMachine, type MicUpdate } from '../core/leadInput';
 import { cardRef, mergeTurns, type LeadTabModel } from '../core/leadView';
@@ -61,7 +61,7 @@ export interface LeadPanelBridge {
   onChange(fn: () => void): vscode.Disposable;
   ask(text: string): Promise<void>;
   talk(): Promise<void>;
-  confirm(token: string): Promise<void>;
+  confirm(token: string, choice?: ConfirmChoice): Promise<void>;
   confirmAll(tokens: string[]): Promise<void>;
   /** Only a ref the tab was given opens; page text never becomes a target. */
   openRef(ref: unknown, external: boolean): Promise<void>;
@@ -201,10 +201,10 @@ class LeadController implements LeadPanelBridge {
     await this.client.ask(project, text, { ...(voiceSecs !== undefined ? { voiceSecs } : {}), context: editorContext(), speak });
   }
 
-  async confirm(token: string): Promise<void> {
+  async confirm(token: string, choice: ConfirmChoice = {}): Promise<void> {
     if (!this.client.hasOpenConfirm(token)) return;
     if (this.client.busy) { void vscode.window.showInformationMessage('The Lead is still working; confirm once it finishes.'); return; }
-    await this.client.confirm(token);
+    await this.client.confirm(token, choice);
   }
 
   async confirmAll(tokens: string[]): Promise<void> {

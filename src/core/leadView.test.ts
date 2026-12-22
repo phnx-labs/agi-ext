@@ -50,7 +50,7 @@ describe('renderLeadTab', () => {
     const reply = 'Trace the Enrich button to its file and confirm it starts research for a tracked company, then give me the exact click path. '.repeat(3);
     const html = renderLeadTab({ ...base, now: 120_000, sessions: { 's-9': { state: 'asks', lastActivityMs: 60_000, question: 'Use Enrich for a tracked company?' } },
       turns: [turn({ confirms: [{ token: 'c_9', action: 'answer', sessionId: 's-9', label: 'Answer “SV Atlas startup-finding agent”', detail: reply, state: 'open' }] })] });
-    expect(html).toContain('<div class="lt-card s-open">');
+    expect(html).toContain('<div class="lt-card s-open" data-token="c_9">');
     expect(html).toContain(`data-lead-ref="${escapeHtml(JSON.stringify({ kind: 'session', id: 's-9', title: 'SV Atlas startup-finding agent' }))}">SV Atlas startup-finding agent</button>`);
     expect(html).toContain('<span class="cap">It asked</span>Use Enrich for a tracked company?');
     expect(html).toContain(`<div class="reply">${escapeHtml(reply)}</div>`);
@@ -59,6 +59,26 @@ describe('renderLeadTab', () => {
     const sent = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_9', action: 'send', sessionId: 's-9', label: 'Send to “X”', detail: 'go', state: 'done' }] })] });
     expect(sent).toContain('✓ Sent');
     expect(sent).not.toContain('It asked');
+  });
+
+  test('an editable held message offers Edit with its words in a kept box; a choice answer offers Send and Skip only', () => {
+    const msg = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_5', action: 'send', sessionId: 's-1', label: 'Send to “X”', detail: '[Lead] rebase on <main>', editable: true, state: 'open' }] })] });
+    expect(msg).toContain('<div class="ed" data-keep data-busy="false">');
+    expect(msg).toContain('<button class="alt" data-lead-edit="c_5">Edit</button><button class="alt" data-lead-skip="c_5">Skip</button>');
+    expect(msg).toContain('<textarea class="lt-edit-input" rows="3" aria-label="Your reply">rebase on &lt;main&gt;</textarea>');
+    expect(msg).toContain('data-lead-send-edit="c_5">Send</button>');
+    const choice = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_6', action: 'answer', sessionId: 's-1', label: 'Answer “X”', detail: 'Production', state: 'open' }] })] });
+    expect(choice).toContain('data-lead-skip="c_6">Skip</button>');
+    expect(choice).not.toContain('data-lead-edit=');
+    expect(choice).not.toContain('lt-edit-input');
+  });
+
+  test('a skipped reply says nothing was sent, and a busy Lead marks the kept box busy', () => {
+    const skipped = renderLeadTab({ ...base, turns: [turn({ confirms: [{ token: 'c_7', action: 'send', label: 'Send to “X”', detail: 'go', state: 'skipped' }] })] });
+    expect(skipped).toContain('<span class="st">Skipped, nothing sent</span>');
+    expect(skipped).not.toContain('data-lead-confirm=');
+    const busy = renderLeadTab({ ...base, busy: true, turns: [turn({ confirms: [{ token: 'c_8', action: 'send', label: 'Send to “X”', detail: 'go', state: 'open' }] })] });
+    expect(busy).toContain('data-busy="true"');
   });
 
   test('two held replies offer Send all beside each card\'s own Send', () => {
