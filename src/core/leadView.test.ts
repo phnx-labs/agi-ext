@@ -110,6 +110,13 @@ describe('mergeTurns', () => {
     expect(mergeTurns(history, [again, asked, confirmed]).map((t) => t.ask)).toEqual(['old', 'new']);
   });
 
+  test('a quoted title still makes a row', () => {
+    const ref = { kind: 'session' as const, id: 's-2', title: '-- fix the thing' };
+    const html = renderLeadTab({ ...base, turns: [turn({ segments: linkify('One waits:\n- "-- fix the thing": wants your OK', [ref]), refs: [ref] })] });
+    expect(html).toContain('<span class="t">-- fix the thing</span>');
+    expect(html).toContain('<span class="l">wants your OK</span>');
+  });
+
   test('a reply card names its session as a ref the host may open', () => {
     const c = { token: 'c_8', action: 'answer', sessionId: 's-9', label: 'Answer “Fix login”', detail: 'yes', state: 'open' as const };
     expect(cardRef(c)).toEqual({ kind: 'session', id: 's-9', title: 'Fix login' });
