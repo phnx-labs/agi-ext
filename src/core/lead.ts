@@ -138,7 +138,7 @@ interface LeadToolRow { id: string; label: string; cmd?: string; state: 'run' | 
 /** What `agents send` puts before a message the Lead holds for a session. */
 export const SEND_LABEL = '[Lead] ';
 
-export interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; state: 'open' | 'running' | 'done' | 'skipped' | 'failed'; message?: string }
+export interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; state: 'open' | 'running' | 'done' | 'skipped' | 'failed'; message?: string; refusedEdit?: string }
 
 /** How the owner settles a held action: as held, in their own words, or not at all. */
 export type ConfirmChoice = { text?: string; skip?: boolean };
@@ -676,7 +676,9 @@ export class LeadClient {
     const args = ['confirm', token, ...(choice.text !== undefined ? ['--text', choice.text] : []), ...(choice.skip ? ['--skip'] : []), '--json'];
     const done = await this.run(this.project, turn, args);
     if (row) {
-      row.state = done.error ? 'failed' : choice.skip ? 'skipped' : 'done';
+      const refused = !!done.error && choice.text !== undefined && done.tools.length === 0;
+      row.state = refused ? 'open' : done.error ? 'failed' : choice.skip ? 'skipped' : 'done';
+      row.refusedEdit = refused ? choice.text : undefined;
       if (done.error) row.message = done.error;
       else if (choice.text !== undefined) row.detail = row.action === 'send' ? `${SEND_LABEL}${choice.text}` : choice.text;
     }

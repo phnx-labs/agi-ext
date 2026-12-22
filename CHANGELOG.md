@@ -17,7 +17,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   words, Esc goes back), and what you type stays while the Lead tab redraws. Skip drops the reply
   without sending anything and the card says so. Edit appears only where your words can replace the
   Lead's: a message to a session or a written answer, not an answer that picks a choice. Send all
-  leaves out a reply you are editing. Needs agents-cli with `agents lead confirm --text/--skip`.
+  leaves out a reply you are editing. An edit agents-cli refuses (one that starts with /, ! or #)
+  keeps the box open with your words and the reason. Needs agents-cli with `agents lead confirm --text/--skip`.
 
 ## [0.9.530] - Unreleased
 

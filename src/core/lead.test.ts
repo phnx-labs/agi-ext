@@ -339,6 +339,16 @@ describe('LeadClient against the fake `agents lead`', () => {
     });
   });
 
+  test('an edit the CLI refuses leaves the card open on the owner\'s words with the reason', async () => {
+    const client = new LeadClient({ resolveBin: stubBin });
+    const asked = await client.ask('rush', 'three things please');
+    await client.confirm('c_a', { text: '#123 is merged, rebase' });
+    expect(asked.confirms[0]).toMatchObject({ state: 'open', refusedEdit: '#123 is merged, rebase', detail: 'From now on, skip draft PRs.' });
+    await client.confirm('c_a', { text: 'it is merged, rebase' });
+    expect(asked.confirms[0]).toMatchObject({ state: 'done', detail: '[Lead] it is merged, rebase' });
+    expect(asked.confirms[0].refusedEdit).toBeUndefined();
+  });
+
   test('Confirm all runs each held action in turn, with its detail on the row', async () => {
     const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-log-')), 'argv');
     await withEnv({ LEAD_STUB_LOG: log }, async () => {
