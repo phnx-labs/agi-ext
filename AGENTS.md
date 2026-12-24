@@ -51,7 +51,8 @@ CHANGELOG section for `<ver>` and that its `package.json` says it, pushes origin
 `release/<ver>` and watches the run; `.github/workflows/release.yml` checks the branch matches
 `package.json`, tests, builds, publishes to the Marketplace and Open VSX with `VSCE_PAT`/`OVSX_PAT`
 from the `marketplace-publish` environment (admits only `release/*`), and creates the GitHub
-release `v<ver>`; `release/<x.y.z>-pre.<n>` publishes `x.y.z` with `--pre-release` to both). Installing
+release `v<ver>`; `release/<x.y.z>-pre.<n>` publishes `x.y.z` packaged as a pre-release to both; a
+version either registry already serves is refused). Installing
 into this machine's editors is the separate `scripts/install.sh <ver>`. No laptop or fleet box
 publishes (owner, 2026-12-04). Never hand-roll `vsce`/`ovsx publish`.
 

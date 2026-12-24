@@ -4,12 +4,16 @@ set -e
 
 # Check if version argument is provided
 if [ -z "$1" ]; then
-    echo "Usage: $0 <version>"
+    echo "Usage: $0 <version> [--pre-release]"
     echo "Example: $0 1.0.0"
     exit 1
 fi
 
 VERSION=$1
+# --pre-release marks the vsix itself: vsce refuses `publish --pre-release` for a stable
+# package, and ovsx reads the flag only from the package.
+PACKAGE_FLAGS=()
+[ "${2:-}" = "--pre-release" ] && PACKAGE_FLAGS=(--pre-release)
 
 # Validate version format (basic check)
 if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -66,7 +70,7 @@ mkdir -p "$DIST_DIR"
 
 echo "Packaging extension..."
 VSIX_OUT="$DIST_DIR/swarm-ext-${VERSION}.vsix"
-bunx @vscode/vsce package --out "$VSIX_OUT"
+bunx @vscode/vsce@4.1.1 package --out "$VSIX_OUT" ${PACKAGE_FLAGS[@]+"${PACKAGE_FLAGS[@]}"}
 
 # Integrity guard: the extension `require()`s yaml at activation time
 # (sessions.persist, swarmifyConfig). If vsce ever prunes it from the VSIX the

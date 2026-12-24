@@ -75,7 +75,17 @@ printf '%s\n' "$*" >> "$BUN_CALLS_PATH"
 STUB
 printf '#!/bin/bash\nexit 0\n' > "$STUB_DIR/vsce"
 printf '#!/bin/bash\necho {}\n' > "$STUB_DIR/ovsx"
-printf '#!/bin/bash\necho {}\n' > "$STUB_DIR/curl"
+# curl answers as both registries; FAKE_PUBLISHED names a version they already serve.
+cat > "$STUB_DIR/curl" <<'STUB'
+#!/bin/bash
+case "$*" in
+    *marketplace.visualstudio.com*) [ -n "${FAKE_PUBLISHED:-}" ] \
+        && echo "{\"results\":[{\"extensions\":[{\"versions\":[{\"version\":\"9.9.9\"},{\"version\":\"$FAKE_PUBLISHED\"}]}]}]}" \
+        || echo '{"results":[{"extensions":[]}]}' ;;
+    *"open-vsx.org/api/swarmify/swarm-ext/${FAKE_PUBLISHED:-none}"*) echo "{\"version\":\"$FAKE_PUBLISHED\"}" ;;
+    *) echo '{}' ;;
+esac
+STUB
 cat > "$STUB_DIR/gh" <<'STUB'
 #!/bin/bash
 case "$1 $2" in
@@ -88,7 +98,7 @@ STUB
 chmod +x "$STUB_DIR"/*
 
 # --- CI half: publishes only from its own branch, at package.json's version ---
-ci_run() { # <ref> <vsce_pat> <version>
+ci_run() { # <ref> <vsce_pat> <version>   (env: FAKE_PUBLISHED, GITHUB_RUN_ATTEMPT)
     (cd "$FIX/work" && PATH="$STUB_DIR:$PATH" GITHUB_ACTIONS=true GITHUB_REF_NAME="$1" \
         VSCE_PAT="$2" OVSX_PAT=tok BUN_CALLS_PATH="$BUN_CALLS" bash scripts/release.sh "$3") 2>&1
 }
@@ -137,11 +147,33 @@ if printf '%s' "$OUT" | grep -qx "Would publish dist/swarm-ext-1.2.3.vsix as a p
 else
     fail "pre-release plan was: $OUT"
 fi
-if grep -q 'vsce publish .*"\${PRE_FLAG\[@\]}"' "$RELEASE_SH" && grep -q 'ovsx publish .*"\${PRE_FLAG\[@\]}"' "$RELEASE_SH" \
-    && grep -q 'PRE_FLAG=(--pre-release)' "$RELEASE_SH"; then
-    pass "both publishes pass --pre-release for a pre-release"
+if grep -q 'vsce publish .*"\${PRE_FLAG\[@\]}"' "$RELEASE_SH" && grep -q 'PRE_FLAG=(--pre-release)' "$RELEASE_SH"; then
+    pass "vsce publish passes --pre-release for a pre-release"
 else
-    fail "a publish call does not take the pre-release flag"
+    fail "vsce publish does not take the pre-release flag"
+fi
+
+if OUT="$(FAKE_PUBLISHED=1.2.3 GITHUB_RUN_ATTEMPT=1 ci_run release/1.2.3 tok 1.2.3)"; then
+    fail "CI reported a release of a version both registries already serve"
+elif printf '%s' "$OUT" | grep -q "both registries already serve 1.2.3"; then
+    pass "CI's first attempt refuses a version both registries already serve"
+else
+    fail "CI published-version guard gave: $OUT"
+fi
+OUT="$(FAKE_PUBLISHED=1.2.3 GITHUB_RUN_ATTEMPT=2 ci_run release/1.2.3 tok 1.2.3 || true)"
+if printf '%s' "$OUT" | grep -q "1.2.3 already on the VS Code Marketplace; skipping it" \
+    && printf '%s' "$OUT" | grep -q "1.2.3 already on Open VSX; skipping it" \
+    && printf '%s' "$OUT" | grep -qx "Would publish dist/swarm-ext-1.2.3.vsix to:"; then
+    pass "a re-run skips registries that already serve the version (from the Marketplace's full version list)"
+else
+    fail "re-run resume gave: $OUT"
+fi
+if grep -qE '^bash scripts/build.sh|^[[:space:]]+bash scripts/build.sh "\$BASE_VERSION" "\$\{PRE_FLAG\[@\]\}"' "$RELEASE_SH" \
+    && grep -qE 'vsce@[0-9]+\.[0-9]+\.[0-9]+ package .*PACKAGE_FLAGS' "$SCRIPT_DIR/build.sh" \
+    && grep -q 'PACKAGE_FLAGS=(--pre-release)' "$SCRIPT_DIR/build.sh"; then
+    pass "a pre-release vsix is packaged as a pre-release by a pinned vsce"
+else
+    fail "build.sh does not package a pre-release with a pinned vsce --pre-release"
 fi
 
 # --- Here: push release/<version> from origin/main, watch, install nothing ---
@@ -163,6 +195,14 @@ elif printf '%s' "$OUT" | grep -q "package.json says 1.2.3" && [ -z "$(remote_br
     pass "--confirm refuses a version package.json on origin/main does not say"
 else
     fail "local version guard gave: $OUT"
+fi
+
+if OUT="$(FAKE_PUBLISHED=1.2.3 local_run 1.2.3 --confirm)"; then
+    fail "pushed a release of a version the registries already serve"
+elif printf '%s' "$OUT" | grep -q "1.2.3 is already published" && [ -z "$(remote_branch release/1.2.3)" ]; then
+    pass "--confirm refuses a version a registry already serves and pushes nothing"
+else
+    fail "local published-version guard gave: $OUT"
 fi
 
 OUT="$(local_run 1.2.3 --confirm || true)"
@@ -203,6 +243,11 @@ if grep -qE '^[[:space:]]+environment: marketplace-publish$' "$WORKFLOW_YML"; th
     pass "the publish job reads its tokens from the marketplace-publish environment"
 else
     fail "the publish job does not declare environment: marketplace-publish"
+fi
+if grep -qF 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' "$WORKFLOW_YML" && grep -qE '^[[:space:]]+fetch-depth: 0$' "$WORKFLOW_YML"; then
+    pass "the workflow refuses a commit that is not on main"
+else
+    fail "the workflow lost its on-main check"
 fi
 UNPINNED="$(grep -E '^[[:space:]]*-?[[:space:]]*uses:' "$WORKFLOW_YML" | grep -vE 'uses: [^ ]+@[0-9a-f]{40}( |$)' || true)"
 if [ -z "$UNPINNED" ]; then

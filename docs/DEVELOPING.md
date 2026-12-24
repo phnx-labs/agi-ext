@@ -71,8 +71,9 @@ pushes origin/main to `release/<version>` and watches `.github/workflows/release
 checks the branch matches `package.json`, tests, builds, publishes to the VS Code Marketplace and
 Open VSX with `VSCE_PAT` and `OVSX_PAT` from the `marketplace-publish` GitHub environment (its
 deployment-branch rule admits only `release/*`), and creates the GitHub release `v<version>`. A
-pre-release publishes `package.json`'s `x.y.z` with `--pre-release`, since the Marketplace takes no
-pre-release suffix, so the next pre-release or stable needs a new `x.y.z`. Never hand-roll
+pre-release publishes `package.json`'s `x.y.z` packaged with `--pre-release`, since the Marketplace
+takes no pre-release suffix, so the next pre-release or stable needs a new `x.y.z`: a version either
+registry already serves is refused. Never hand-roll
 `vsce publish` or `ovsx publish`.
 
 ## License

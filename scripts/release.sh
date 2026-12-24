@@ -14,8 +14,9 @@
 #          registries serve it, and creates the GitHub release v<version>.
 #
 # <version> is x.y.z, or x.y.z-pre.n for a pre-release: package.json still says
-# x.y.z (the Marketplace takes no pre-release suffix) and both registries get it
-# with --pre-release, so the next pre-release or stable needs a new x.y.z.
+# x.y.z (the Marketplace takes no pre-release suffix) and the vsix is packaged as a
+# pre-release, so the next pre-release or stable needs a new x.y.z. A version either
+# registry already serves is refused.
 #
 # Usage:
 #   scripts/release.sh <x.y.z[-pre.n]> [--confirm]
@@ -97,7 +98,7 @@ marketplace_has_version() {
     curl -s -X POST "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery" \
         -H "Content-Type: application/json" \
         -H "Accept: application/json;api-version=3.0-preview.1" \
-        -d "{\"filters\":[{\"criteria\":[{\"filterType\":7,\"value\":\"$EXT_FQN\"}]}],\"flags\":914}" 2>/dev/null \
+        -d "{\"filters\":[{\"criteria\":[{\"filterType\":7,\"value\":\"$EXT_FQN\"}]}],\"flags\":402}" 2>/dev/null \
         | python3 -c "import json,sys; d=json.load(sys.stdin); e=d.get('results',[{}])[0].get('extensions',[]); print('\n'.join(v['version'] for v in (e[0]['versions'] if e else [])))" 2>/dev/null \
         | grep -qx "$BASE_VERSION"
 }
@@ -117,6 +118,11 @@ if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
     check_sources "$(git show "$SHA:CHANGELOG.md")" "$(git show "$SHA:package.json")"
     if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null 2>&1; then
         echo "Error: $BRANCH already exists on origin; its workflow run is the release." >&2
+        exit 1
+    fi
+
+    if marketplace_has_version || ovsx_has_version; then
+        echo "Error: $BASE_VERSION is already published; a release needs a new version in package.json and CHANGELOG.md." >&2
         exit 1
     fi
 
@@ -170,6 +176,11 @@ if ovsx_has_version; then
     echo "$BASE_VERSION already on Open VSX; skipping it."
     OPEN_VSX_HAS_VERSION=1
 fi
+# Skipping both is a re-run resuming a publish, never a first attempt at a published version.
+if [ $MARKETPLACE_HAS_VERSION -eq 1 ] && [ $OPEN_VSX_HAS_VERSION -eq 1 ] && [ "${GITHUB_RUN_ATTEMPT:-1}" = "1" ]; then
+    echo "Error: both registries already serve $BASE_VERSION; release a new version." >&2
+    exit 1
+fi
 PUBLISH_PLAN="$(registry_publish_plan "$MARKETPLACE_HAS_VERSION" "$OPEN_VSX_HAS_VERSION")"
 PUBLISH_VSCE=0
 PUBLISH_OVSX=0
@@ -190,21 +201,21 @@ if [ $PUBLISH_VSCE -eq 1 ] && ! vsce verify-pat "$PUBLISHER_ID" >/dev/null 2>&1;
 fi
 
 echo "${DRY}Installing dependencies..."
-bun install --silent
-(cd ui && bun install --silent)
+bun install --frozen-lockfile --silent
+(cd ui && bun install --frozen-lockfile --silent)
 
 echo "${DRY}Running tests..."
 if [ $CONFIRM -eq 1 ]; then
     bun run test
 fi
 
-echo "${DRY}Building $VSIX..."
-if [ $CONFIRM -eq 1 ]; then
-    bash scripts/build.sh "$BASE_VERSION"
-fi
-
 PRE_FLAG=()
 [ $PRE_RELEASE -eq 1 ] && PRE_FLAG=(--pre-release)
+
+echo "${DRY}Building $VSIX$([ $PRE_RELEASE -eq 1 ] && echo ' (packaged as a pre-release)')..."
+if [ $CONFIRM -eq 1 ]; then
+    bash scripts/build.sh "$BASE_VERSION" "${PRE_FLAG[@]}"
+fi
 
 if [ $CONFIRM -eq 0 ]; then
     echo "Would publish $VSIX$([ $PRE_RELEASE -eq 1 ] && echo ' as a pre-release') to:$([ $PUBLISH_VSCE -eq 1 ] && echo ' VS Code Marketplace')$([ $PUBLISH_OVSX -eq 1 ] && echo ' Open VSX')"
@@ -220,7 +231,8 @@ fi
 if [ $PUBLISH_OVSX -eq 1 ]; then
     echo "Publishing to Open VSX..."
     # ovsx gives up on a request after 30 s by default; OVSX_TIMEOUT (ms) is read by ovsx itself.
-    OVSX_TIMEOUT="${OVSX_TIMEOUT:-600000}" ovsx publish "$VSIX" "${PRE_FLAG[@]}"
+    # It ignores --pre-release for a vsix and reads it from the package build.sh marked.
+    OVSX_TIMEOUT="${OVSX_TIMEOUT:-600000}" ovsx publish "$VSIX"
 fi
 
 # An accepted upload is not a served version: poll both public APIs.
