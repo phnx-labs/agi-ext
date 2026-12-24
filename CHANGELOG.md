@@ -6,6 +6,12 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.531] - Unreleased
 
+- Releases run on GitHub Actions from a branch: `scripts/release.sh <version> --confirm` needs no
+  secrets, only `gh`; it pushes origin/main to `release/<version>` and watches the run, which
+  publishes with the `marketplace-publish` environment's tokens. The version must be the one
+  `package.json` says (now kept in step with this file, starting at 0.9.531), and
+  `release/<x.y.z>-pre.<n>` publishes `x.y.z` as a pre-release on both registries. Installing into
+  your editors is `scripts/install.sh <version>`, no longer part of a release.
 - When you ask the Lead what your agents are doing, its answer is a sentence and then one row per
   working or waiting session: the session's state dot and how long since it last moved, its title,
   and what it is doing. Click a row to open that session, as with links. Idle sessions are a count
