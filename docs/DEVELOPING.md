@@ -58,14 +58,23 @@ sanctioned double is `src/testing/vscodeDouble.ts`. Agent-integration tests
 ## Release
 
 ```bash
-scripts/build.sh <x.y.z>               # packaged .vsix in dist/, version stamp restored on exit
-scripts/release.sh <x.y.z>             # dry run
-scripts/release.sh <x.y.z> --confirm   # publish to Marketplace + Open VSX
+scripts/build.sh <x.y.z>                     # packaged .vsix in dist/, version stamp restored on exit
+scripts/release.sh <x.y.z>                   # dry run
+scripts/release.sh <x.y.z> --confirm         # push release/<x.y.z> from origin/main; Actions publishes
+scripts/release.sh <x.y.z>-pre.<n> --confirm # same, as a pre-release on both registries
+scripts/install.sh <x.y.z>                   # separately: build and install into this machine's editors
 ```
 
-`release.sh` routes itself to the machine holding the `vs-marketplace` secrets bundle
-(`--device <name>` pins it, `--here` refuses to route) and refuses to publish a version
-without a `CHANGELOG.md` section. Never hand-roll `vsce publish` or `ovsx publish`.
+A release needs no secrets on your machine, only `gh` with push access. `release.sh` refuses a
+version unless origin/main has a `CHANGELOG.md` section for it and its `package.json` says it, then
+pushes origin/main to `release/<version>` and watches `.github/workflows/release.yml`. That workflow
+checks the branch matches `package.json`, tests, builds, publishes to the VS Code Marketplace and
+Open VSX with `VSCE_PAT` and `OVSX_PAT` from the `marketplace-publish` GitHub environment (its
+deployment-branch rule admits only `release/*`), and creates the GitHub release `v<version>`. A
+pre-release publishes `package.json`'s `x.y.z` packaged with `--pre-release`, since the Marketplace
+takes no pre-release suffix, so the next pre-release or stable needs a new `x.y.z`: a version either
+registry already serves is refused. Never hand-roll
+`vsce publish` or `ovsx publish`.
 
 ## License
 

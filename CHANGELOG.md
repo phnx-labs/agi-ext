@@ -4,6 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.532] - Unreleased
+
+- Releases run on GitHub Actions from a branch: `scripts/release.sh <version> --confirm` needs no
+  secrets, only `gh`; it pushes origin/main to `release/<version>` and watches the run, which
+  publishes with the `marketplace-publish` environment's tokens. The version must be the one
+  `package.json` says (now kept in step with this file, starting at 0.9.532), and
+  `release/<x.y.z>-pre.<n>` publishes `x.y.z`, packaged as a pre-release, on both registries; a version either registry
+  already serves is refused. Installing into
+  your editors is `scripts/install.sh <version>`, no longer part of a release.
+
 ## [0.9.531] - Unreleased
 
 - When you ask the Lead what your agents are doing, its answer is a sentence and then one row per

@@ -3,7 +3,7 @@
   "displayName": "Agents",
   "publisher": "swarmify",
   "description": "Run Claude, Codex, Antigravity, Cursor, and other coding agents from one IDE workspace.",
-  "version": "0.9.319",
+  "version": "0.9.532",
   "license": "MIT",
   "author": "Muqsit Nawaz <dev@muqsitnawaz.com>",
   "icon": "assets/logo.png",

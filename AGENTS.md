@@ -46,8 +46,15 @@ scripts/     build.sh / install.sh / release.sh: the only entry points
 `scripts/build.sh`) · `bun scripts/gen-docs.ts` (regenerates `docs/reference.{html,json}`
 from `package.json` and `ui/`; `--check`, run by `scripts/build.sh` and the suite, fails while
 they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (local) ·
-`scripts/release.sh <ver> --confirm` (Marketplace + Open VSX; routes to the box holding the
-`vs-marketplace` secrets; needs a CHANGELOG section). Never hand-roll `vsce`/`ovsx publish`.
+`scripts/release.sh <ver> --confirm` (needs no secrets, only `gh`: checks origin/main has a
+CHANGELOG section for `<ver>` and that its `package.json` says it, pushes origin/main to
+`release/<ver>` and watches the run; `.github/workflows/release.yml` checks the branch matches
+`package.json`, tests, builds, publishes to the Marketplace and Open VSX with `VSCE_PAT`/`OVSX_PAT`
+from the `marketplace-publish` environment (admits only `release/*`), and creates the GitHub
+release `v<ver>`; `release/<x.y.z>-pre.<n>` publishes `x.y.z` packaged as a pre-release to both; a
+version either registry already serves is refused). Installing
+into this machine's editors is the separate `scripts/install.sh <ver>`. No laptop or fleet box
+publishes (owner, 2026-12-04). Never hand-roll `vsce`/`ovsx publish`.
 
 ## Invariants (source of truth in the file named)
 
