@@ -98,6 +98,31 @@ describe('madeShelf', () => {
     expect(shelf.touchedPrs).toEqual([{ url: 'https://github.com/acme/atlas/pull/3', number: 3, action: 'merged' }]);
     expect(shelf.touchedTickets).toBeUndefined();
   });
+
+  test('shared pages newest first; a page it made and shared is one link tile named by the page', () => {
+    const live = normalizeActiveSession(raw({ sharedLinks: [
+      { url: 'https://share.getrush.ai/me/older-notes', atMs: 1_000 },
+      { url: 'https://share.getrush.ai/me/home-one-page', atMs: 9_000 },
+    ] } as Partial<RawActiveSession>), 'this-mac', 0);
+    const card = sessionCardFields(live, { sessionId: 's-1', home: HOME, previewUri: preview });
+    const page = { path: `${HOME}/.agents/artifacts/2026-12-04/home-one-page/index.html`, basename: 'index.html', bucket: 'artifacts' as const, title: 'Home, one page', display: '~/x', editedAtMs: 500 };
+    const shelf = madeShelf(live, { ...card, artifacts: [...card.artifacts, page] });
+    expect(shelf.shared).toEqual([
+      { url: 'https://share.getrush.ai/me/home-one-page', atMs: 9_000, label: 'Home, one page' },
+      { url: 'https://share.getrush.ai/me/older-notes', atMs: 1_000, label: 'Older notes' },
+    ]);
+    expect(shelf.artifacts).toEqual(card.artifacts);
+    // Two pages in the shared folder: the HTML page is the share's, the plan stays a page (as madeItems has it).
+    const plan = { ...page, path: `${HOME}/.agents/artifacts/2026-12-04/home-one-page/plan.md`, basename: 'plan.md', title: 'Plan', editedAtMs: 900 };
+    const both = madeShelf(live, { ...card, artifacts: [...card.artifacts, plan, page] });
+    expect(both.shared![0]!.label).toBe('Home, one page');
+    expect(both.artifacts).toEqual([...card.artifacts, plan]);
+    // An image there, however new, is a preview and never the share's page.
+    const shot = { ...page, path: `${HOME}/.agents/artifacts/2026-12-04/home-one-page/shot.png`, basename: 'shot.png', title: undefined, editedAtMs: 9_999 };
+    const imaged = madeShelf(live, { ...card, artifacts: [...card.artifacts, shot, plan] });
+    expect(imaged.shared![0]!.label).toBe('Plan');
+    expect(imaged.artifacts).toEqual([...card.artifacts, shot]);
+  });
 });
 
 test('a source renders beside itself or in its .artifacts/ folder; a page is its own', () => {

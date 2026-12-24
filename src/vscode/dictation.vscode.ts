@@ -114,8 +114,7 @@ class Dictation {
 
 export const dictation = new Dictation();
 
-/** The reply boxes' pages (the Active Session sidebar and the Project panel can both
- *  show one): each hears where the mic stands; only the page that started a recording
+/** The reply boxes' pages (the overview and Settings' preview can both show one): each hears where the mic stands; only the page that started a recording
  *  gets its words and its error. A page that went away is dropped. */
 const replyPages = new Set<vscode.Webview>();
 let recordingPage: vscode.Webview | undefined;

@@ -1,20 +1,20 @@
 // The Lead in the editor: the Project panel's ✳ Lead tab is the conversation
-// (src/core/leadView.ts draws it; src/vscode/projectPanel.vscode.ts hosts it), ⌥Space
-// opens that tab and talks, and the last summary sits in the status bar. Every gesture
+// (src/core/leadView.ts draws it; src/vscode/projectPanel.vscode.ts hosts it), its 🎤
+// (or a key you give `agents.lead.talk`) talks, and the last summary sits in the status bar. Every gesture
 // is one `agents lead …` verb through src/core/lead.ts; agents-cli owns the Lead's
 // process, so nothing here ever stops a turn.
 //
-// When ~/.agents/lead/surface.json says "bubble", FastWispr owns ⌥Space: the
-// keybinding's `agents.lead.bubble` clause lets the key through, and only the
-// status-bar item and the tab stay here.
+// `agents.lead.talk` ships with no key: ⌥Space started the mic whenever a dictation
+// app's Option key met a space (owner, 2026-12-10). When ~/.agents/lead/surface.json
+// says "bubble", only the status-bar item and the tab stay here.
 
 import * as vscode from 'vscode';
 import {
   LeadClient, ageText, isWebUrl, parseLeadRef, readSurface, refKey, watchLeadHistory, watchSurface, writeSurface,
-  type LeadContext, type LeadHistoryTurn, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
+  type ConfirmChoice, type LeadContext, type LeadHistoryTurn, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
 } from '../core/lead';
 import { MIC_IDLE, PressGate, nextMic, type MicEvent, type MicMachine, type MicUpdate } from '../core/leadInput';
-import { mergeTurns, type LeadTabModel } from '../core/leadView';
+import { cardRef, mergeTurns, type LeadTabModel } from '../core/leadView';
 import { dictation } from './dictation.vscode';
 import { frontTerminal, terminalTabNumbers } from './frontTab.vscode';
 import * as terminals from './terminals.vscode';
@@ -26,7 +26,7 @@ function prUrl(r: Extract<LeadRef, { kind: 'pr' }>): string {
 }
 
 /** Open a ref: a ticket in Issues (its Linear page with Alt), a PR's GitHub page as a tab,
- *  a session in its tab (or resumed). */
+ *  a session as ⌘K shows it (card selected in the sidebar, its tab forward where one can be). */
 async function openLeadRef(r: LeadRef, external = false): Promise<void> {
   if (r.kind === 'ticket') {
     if (external && r.url && isWebUrl(r.url)) { await openLink(r.url); return; }
@@ -34,8 +34,8 @@ async function openLeadRef(r: LeadRef, external = false): Promise<void> {
     return;
   }
   if (r.kind === 'pr') { await openLink(prUrl(r)); return; }
-  const { resumeAndNotify } = await import('./resumeSession.vscode');
-  await resumeAndNotify({ sessionId: r.id, host: r.host ?? '', title: r.title ?? '' });
+  const { showSession } = await import('./projectPanel.vscode');
+  await showSession(r.id, r.host);
 }
 
 /** What the editor shows right now: the tab in front and every agent tab with its number. */
@@ -61,7 +61,7 @@ export interface LeadPanelBridge {
   onChange(fn: () => void): vscode.Disposable;
   ask(text: string): Promise<void>;
   talk(): Promise<void>;
-  confirm(token: string): Promise<void>;
+  confirm(token: string, choice?: ConfirmChoice): Promise<void>;
   confirmAll(tokens: string[]): Promise<void>;
   /** Only a ref the tab was given opens; page text never becomes a target. */
   openRef(ref: unknown, external: boolean): Promise<void>;
@@ -82,7 +82,7 @@ class LeadController implements LeadPanelBridge {
   readonly client = new LeadClient();
   private readonly status: vscode.StatusBarItem;
   private surface: LeadSurface = readSurface();
-  /** ⌥Space arrives as a stream of repeats while held; one press is one gesture. */
+  /** A held key arrives as a stream of repeats while held; one press is one gesture. */
   private readonly keys = new PressGate();
   /** The Lead's mic as a pure machine (`nextMic`); `dispatch` performs its effects on the shared dictation. */
   private mic: MicMachine = MIC_IDLE;
@@ -97,11 +97,11 @@ class LeadController implements LeadPanelBridge {
   private shownRefs = new Map<string, LeadRef>();
   private readonly changed = new vscode.EventEmitter<void>();
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(context: vscode.ExtensionContext) {
     this.status = vscode.window.createStatusBarItem('agents.lead', vscode.StatusBarAlignment.Left, 99);
     this.status.name = 'Lead';
     this.status.command = 'agents.lead.open';
-    context.subscriptions.push(this.status, this.changed, this.client.onChange((s) => this.render(s)), { dispose: () => this.client.dispose() });
+    context.subscriptions.push(this.status, this.changed, this.client.onChange((s) => this.render(s)), this.client.onOpen((r) => void openLeadRef(r)), { dispose: () => this.client.dispose() });
     // The age in the status bar reads "5m", "1h"; redraw it, nothing else, twice a minute.
     const ageTimer = setInterval(() => this.renderStatus(this.client.snapshot()), 30_000);
     context.subscriptions.push({ dispose: () => clearInterval(ageTimer) });
@@ -139,7 +139,7 @@ class LeadController implements LeadPanelBridge {
     if (typeof text === 'string' && text.trim()) await this.ask(text.trim());
   }
 
-  /** `agents.lead.talk` (⌥Space): open the Lead tab and start or stop talking. A held key is one press. */
+  /** `agents.lead.talk`: open the Lead tab and start or stop talking. A held key you bind to it is one press. */
   async talkCommand(): Promise<void> {
     if (!this.keys.press(Date.now())) return;
     await this.openTab();
@@ -187,8 +187,8 @@ class LeadController implements LeadPanelBridge {
     void vscode.commands.executeCommand('setContext', 'agents.lead.bubble', s === 'bubble');
     this.render(this.client.snapshot());
     void vscode.window.showInformationMessage(s === 'bubble'
-      ? 'The Lead floats as a bubble: ⌥Space now belongs to FastWispr. The status bar and the Lead tab stay here.'
-      : 'The Lead is docked: ⌥Space opens the Lead tab in the Project panel and talks.');
+      ? 'The Lead floats as a bubble. The status bar and the Lead tab stay here.'
+      : 'The Lead is docked in the Project panel.');
   }
 
   // ── The Lead tab's bridge ──
@@ -201,10 +201,10 @@ class LeadController implements LeadPanelBridge {
     await this.client.ask(project, text, { ...(voiceSecs !== undefined ? { voiceSecs } : {}), context: editorContext(), speak });
   }
 
-  async confirm(token: string): Promise<void> {
+  async confirm(token: string, choice: ConfirmChoice = {}): Promise<void> {
     if (!this.client.hasOpenConfirm(token)) return;
     if (this.client.busy) { void vscode.window.showInformationMessage('The Lead is still working; confirm once it finishes.'); return; }
-    await this.client.confirm(token);
+    await this.client.confirm(token, choice);
   }
 
   async confirmAll(tokens: string[]): Promise<void> {
@@ -251,7 +251,7 @@ class LeadController implements LeadPanelBridge {
     const sameProject = !!project && this.historyFor === project;
     const live = (snap.project === undefined || snap.project === project) ? [...snap.turns, ...(snap.current ? [snap.current] : [])] : [];
     const turns = mergeTurns(sameProject ? this.history : [], live);
-    this.shownRefs = new Map(turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : [])]).map((r) => [refKey(r), r]));
+    this.shownRefs = new Map(turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : []), ...t.confirms.flatMap((c) => cardRef(c) ?? [])]).map((r) => [refKey(r), r]));
     const st = sameProject ? this.leadStatus : null;
     return {
       project: project ?? '',
@@ -280,13 +280,13 @@ class LeadController implements LeadPanelBridge {
     this.status.text = listening ? '$(mic-filled) Lead · listening…'
       : s.busy ? '$(sync~spin) Lead · working…'
         : s.last ? `✳ Lead · ${s.last.summary} · ${ageText(Date.now() - s.last.at)}`
-          : bubble ? '✳ Lead · floating' : '✳ Lead · ⌥Space';
+          : bubble ? '✳ Lead · floating' : '✳ Lead';
     const md = new vscode.MarkdownString(undefined, true);
     md.isTrusted = { enabledCommands: ['agents.lead.open', 'agents.lead.talk', 'agents.lead.float', 'agents.lead.dock'] };
     md.appendMarkdown(s.last ? 'Last update from the Lead. Click for the conversation.\n\n' : 'The Lead: one long-lived agent for this project.\n\n');
     md.appendMarkdown(bubble
       ? '[Open the conversation](command:agents.lead.open) · [Dock into VSCodium](command:agents.lead.dock)'
-      : '[Talk](command:agents.lead.talk) (⌥Space) · [Open the conversation](command:agents.lead.open) · [Float as a bubble](command:agents.lead.float)');
+      : '[Talk](command:agents.lead.talk) · [Open the conversation](command:agents.lead.open) · [Float as a bubble](command:agents.lead.float)');
     this.status.tooltip = md;
   }
 }

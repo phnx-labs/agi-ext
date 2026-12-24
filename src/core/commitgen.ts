@@ -22,14 +22,13 @@ export async function generateCommitMessageWithClaude(
 
   return new Promise<string | null>((resolve) => {
     let stdout = '';
-    let stderr = '';
     let resolved = false;
 
     const child = spawn(
       bin,
       ['run', 'claude', prompt, '--mode', 'plan', '--model', 'haiku', '--quiet'],
       {
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['ignore', 'pipe', 'ignore'],
         // Own its POSIX process group so a runaway grandchild (the 1.22.85
         // fork-bomb incident) is reclaimed by killProcessTree below instead
         // of orphaned when we kill only this direct pid.
@@ -51,19 +50,9 @@ export async function generateCommitMessageWithClaude(
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8');
     });
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString('utf8');
-    });
     child.on('error', () => finish(null));
     child.on('exit', (code) => {
-      if (code !== 0) {
-        if (stderr.trim()) {
-          // surface stderr via a sentinel so caller can detect agent failure
-          return finish(null);
-        }
-        return finish(null);
-      }
-      finish(sanitizeCommitMessage(stdout));
+      finish(code === 0 ? sanitizeCommitMessage(stdout) : null);
     });
   });
 }
@@ -81,7 +70,7 @@ export function sanitizeCommitMessage(raw: string): string | null {
   if (!stripped) return null;
 
   // Reject if it looks like an error/refusal rather than a commit message
-  if (!/^[a-z]+:/i.test(stripped)) return null;
+  if (!/^[a-z]+:/i.test(stripped) || /^error:/i.test(stripped)) return null;
 
   return stripped.length > MAX_MESSAGE_CHARS ? stripped.slice(0, MAX_MESSAGE_CHARS).trim() : stripped;
 }

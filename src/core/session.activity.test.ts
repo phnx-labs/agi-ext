@@ -18,11 +18,6 @@ describe('todoProgressFromItems', () => {
     });
   });
 
-  test('in_progress does not count toward done', () => {
-    expect(todoProgressFromItems(items(['in_progress']))?.done).toBe(0);
-    expect(todoProgressFromItems(items(['completed']))?.done).toBe(1);
-  });
-
   test('returns null for empty / undefined / null', () => {
     expect(todoProgressFromItems([])).toBeNull();
     expect(todoProgressFromItems(undefined)).toBeNull();

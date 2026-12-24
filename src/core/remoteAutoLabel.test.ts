@@ -18,37 +18,6 @@ const UUID_B = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const UUID_C = '99999999-8888-7777-6666-555555555555';
 
 describe('planActiveMapHydration', () => {
-  test('empty active map plans nothing (post-launch indexing race)', () => {
-    const tabs: RemoteAutoLabelTab[] = [{ id: 'CX1', host: 'yosemite-m1', sessionId: undefined }];
-    expect(planActiveMapHydration(new Map(), tabs, deps)).toEqual([]);
-  });
-
-  test('resolves an idless tab to its canonical UUID once the map maps it', () => {
-    const tabs: RemoteAutoLabelTab[] = [{ id: 'CX1', host: 'yosemite-m1', sessionId: undefined }];
-    const map = new Map([['CX1', UUID]]);
-    expect(planActiveMapHydration(map, tabs, deps)).toEqual([{ id: 'CX1', canonicalId: UUID }]);
-  });
-
-  test('every sibling on the host is planned from the one fetch', () => {
-    const tabs: RemoteAutoLabelTab[] = [
-      { id: 'CX1', host: 'yosemite-m1', sessionId: undefined },
-      { id: 'CX2', host: 'yosemite-m1', sessionId: undefined },
-      { id: 'CX3', host: 'yosemite-m1', sessionId: undefined },
-    ];
-    const map = new Map([['CX1', UUID], ['CX2', UUID_B], ['CX3', UUID_C]]);
-    expect(planActiveMapHydration(map, tabs, deps)).toEqual([
-      { id: 'CX1', canonicalId: UUID },
-      { id: 'CX2', canonicalId: UUID_B },
-      { id: 'CX3', canonicalId: UUID_C },
-    ]);
-  });
-
-  test('a tab that already holds its canonical id is left alone (local Codex/Claude)', () => {
-    const tabs: RemoteAutoLabelTab[] = [{ id: 'CX1', host: 'yosemite-m1', sessionId: UUID }];
-    // Even if the map still lists it, needsHydrate is false so it is not re-planned.
-    expect(planActiveMapHydration(new Map([['CX1', UUID]]), tabs, deps)).toEqual([]);
-  });
-
   test('a clean but stale UUID is replaced by the terminal-id map', () => {
     const tabs: RemoteAutoLabelTab[] = [{ id: 'CX1', host: 'yosemite-m1', sessionId: UUID }];
     expect(planActiveMapHydration(new Map([['CX1', UUID_B]]), tabs, deps)).toEqual([

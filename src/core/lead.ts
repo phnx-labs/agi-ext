@@ -1,7 +1,7 @@
 // The Lead client: one long-lived headless Claude per project that agents-cli owns
 // (`agents lead … --json`). The extension is a thin client: every gesture is one
 // `agents lead` verb, and what it shows is the NDJSON that verb prints. These are
-// the pure parts plus the process boundary; the status bar, ⌥Space and the mic live in
+// the pure parts plus the process boundary; the status bar and the mic live in
 // src/vscode/lead.vscode.ts, and the Project panel's Lead tab draws src/core/leadView.ts.
 
 import { spawn, type ChildProcess } from 'child_process';
@@ -28,7 +28,8 @@ export type LeadEvent =
   | { type: 'status'; state: LeadPhase }
   | { type: 'tool'; id: string; label: string; cmd?: string; state: 'run' | 'ok' | 'fail'; secs?: number }
   | { type: 'text'; delta: string }
-  | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string }
+  | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean }
+  | { type: 'open'; ref: LeadRef }
   | { type: 'done'; turn: string; text: string; summary: string; refs: LeadRef[]; timing?: LeadTiming }
   | { type: 'error'; message: string };
 
@@ -85,7 +86,11 @@ export function parseLeadLine(line: string): LeadEvent | null {
       return str(v.delta) ? { type: 'text', delta: v.delta } : null;
     case 'confirm':
       if (!str(v.token) || !v.token) return null;
-      return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}) };
+      return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}), ...(v.editable === true ? { editable: true } : {}) };
+    case 'open': {
+      const ref = parseLeadRef(v.ref);
+      return ref ? { type: 'open', ref } : null;
+    }
     case 'done': {
       const text = str(v.text) ? v.text : '';
       return { type: 'done', turn: str(v.turn) ? v.turn : '', text, summary: str(v.summary) && v.summary ? v.summary : summaryOf(text), refs: parseRefs(v.refs), ...(parseTiming(v.timing) ? { timing: parseTiming(v.timing) } : {}) };
@@ -130,7 +135,13 @@ export function leadAskArgs(project: string, text: string, opts: LeadAskOptions 
 // ── One turn, as the events build it ──
 
 interface LeadToolRow { id: string; label: string; cmd?: string; state: 'run' | 'ok' | 'fail'; secs?: number }
-interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; state: 'open' | 'running' | 'done' | 'failed'; message?: string }
+/** What `agents send` puts before a message the Lead holds for a session. */
+export const SEND_LABEL = '[Lead] ';
+
+export interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; state: 'open' | 'running' | 'done' | 'skipped' | 'failed'; message?: string; refusedEdit?: string }
+
+/** How the owner settles a held action: as held, in their own words, or not at all. */
+export type ConfirmChoice = { text?: string; skip?: boolean };
 
 export interface LeadTurn {
   /** The words you sent; empty for a turn a Confirm started. */
@@ -170,7 +181,7 @@ export function applyLeadEvent(t: LeadTurn, e: LeadEvent, now: number): LeadTurn
     }
     case 'text': t.text += e.delta; break;
     case 'confirm':
-      if (!t.confirms.some((c) => c.token === e.token)) t.confirms.push({ token: e.token, action: e.action, label: e.label, state: 'open', ...(e.sessionId ? { sessionId: e.sessionId } : {}), ...(e.detail ? { detail: e.detail } : {}) });
+      if (!t.confirms.some((c) => c.token === e.token)) t.confirms.push({ token: e.token, action: e.action, label: e.label, state: 'open', ...(e.sessionId ? { sessionId: e.sessionId } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(e.editable ? { editable: true } : {}) });
       break;
     case 'done':
       if (e.turn) t.turn = e.turn;
@@ -256,11 +267,6 @@ export function ageText(ms: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
-}
-
-/** The answer as the overlay's rows: one per sentence, since a quick-pick row is one line. */
-export function answerLines(text: string): string[] {
-  return text.split(/\n+|(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
 }
 
 // ── history and status (`agents lead history|status --json`) ──
@@ -387,7 +393,7 @@ export function readSurfaceFile(home: string = os.homedir()): LeadSurface | 'abs
  * Lead mode is on; no file means the extension is the Lead's surface; a file
  * caught half-written or malformed keeps the last known value.
  */
-export function nextSurface(read: LeadSurface | 'absent' | 'invalid', last: LeadSurface): LeadSurface {
+function nextSurface(read: LeadSurface | 'absent' | 'invalid', last: LeadSurface): LeadSurface {
   return read === 'absent' ? 'docked' : read === 'invalid' ? last : read;
 }
 
@@ -619,6 +625,7 @@ export class LeadClient {
   private project: string | undefined;
   private running: LeadRun | undefined;
   private listeners = new Set<(s: LeadSnapshot) => void>();
+  private openers = new Set<(r: LeadRef) => void>();
 
   constructor(private readonly opts: LeadRunOptions & { now?: () => number } = {}) {}
 
@@ -659,15 +666,22 @@ export class LeadClient {
     }
   }
 
-  /** `agents lead confirm <token> --json`: runs the gated action as its own turn. */
-  async confirm(token: string): Promise<LeadTurn> {
+  /** `agents lead confirm <token> [--text …|--skip] --json`: runs (or drops) the gated action as its own turn. */
+  async confirm(token: string, choice: ConfirmChoice = {}): Promise<LeadTurn> {
     if (this.busy) throw new Error('The Lead is still working on the last turn.');
     const row = [this.current, ...this.finished].flatMap((t) => t?.confirms ?? []).find((c) => c.token === token);
     if (row) row.state = 'running';
     const turn = newTurn('', this.now());
     turn.project = this.project;
-    const done = await this.run(this.project, turn, ['confirm', token, '--json']);
-    if (row) { row.state = done.error ? 'failed' : 'done'; if (done.error) row.message = done.error; }
+    const args = ['confirm', token, ...(choice.text !== undefined ? ['--text', choice.text] : []), ...(choice.skip ? ['--skip'] : []), '--json'];
+    const done = await this.run(this.project, turn, args);
+    if (row) {
+      const refused = !!done.error && choice.text !== undefined && done.tools.length === 0;
+      row.state = refused ? 'open' : done.error ? 'failed' : choice.skip ? 'skipped' : 'done';
+      row.refusedEdit = refused ? choice.text : undefined;
+      if (done.error) row.message = done.error;
+      else if (choice.text !== undefined) row.detail = row.action === 'send' ? `${SEND_LABEL}${choice.text}` : choice.text;
+    }
     this.emit();
     return done;
   }
@@ -681,6 +695,7 @@ export class LeadClient {
       this.running = await runLeadStream(args, (e) => {
         applyLeadEvent(turn, e, this.now());
         if (e.type === 'turn') { if (e.session) this.session = e.session; this.engine = e.engine; }
+        if (e.type === 'open') for (const fn of this.openers) fn(e.ref);
         if (e.type === 'done' && e.summary) this.last = { summary: e.summary, at: this.now() };
         this.emit();
       }, this.opts);
@@ -692,6 +707,12 @@ export class LeadClient {
       this.running = undefined;
     }
     return turn;
+  }
+
+  /** The Lead asked to open a session, PR or ticket on the owner's screen. */
+  onOpen(fn: (r: LeadRef) => void): { dispose(): void } {
+    this.openers.add(fn);
+    return { dispose: () => { this.openers.delete(fn); } };
   }
 
   history(project: string, limit = 50): Promise<LeadHistoryTurn[]> {

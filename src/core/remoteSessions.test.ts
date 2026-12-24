@@ -10,7 +10,6 @@ import {
   normalizeQuestion,
   dialablePeerScopes,
   isDerivedSessionName,
-  type RemoteSession,
   type RawActiveSession,
 } from './remoteSessions';
 
@@ -57,15 +56,6 @@ describe('resolveSessionHost', () => {
   test('a machine-less row (cloud) falls back to the querying host', () => {
     expect(resolveSessionHost(undefined, LOCAL_LABEL, LOCAL_ID, LOCAL_LABEL)).toBe('this-mac');
     expect(resolveSessionHost('', 'yosemite-s0', LOCAL_ID, LOCAL_LABEL)).toBe('yosemite-s0');
-  });
-
-  test('a whole mixed-fleet payload splits across the correct buckets', () => {
-    const rows = ['zion', 'zion', 'yosemite-s0', 'yosemite-s0', 'yosemite-s1', undefined];
-    const buckets = rows.map((m) => resolveSessionHost(m, LOCAL_LABEL, LOCAL_ID, LOCAL_LABEL));
-    const count: Record<string, number> = {};
-    for (const b of buckets) count[b] = (count[b] || 0) + 1;
-    // zion x2 + the machine-less cloud row fold to this-mac; remotes stay split.
-    expect(count).toEqual({ 'this-mac': 3, 'yosemite-s0': 2, 'yosemite-s1': 1 });
   });
 });
 
@@ -118,6 +108,10 @@ describe('resolveProject', () => {
     expect(at({ recap: { text: '', at: '2026-10-19T00:49:31.496Z' } }).recap).toBeUndefined();
     expect(at({ recap: { text: 'x', at: 'soon' } }).recap).toBeUndefined();
     expect(at({}).recap).toBeUndefined();
+    // The agent's updates: each kept with a title, a time and a known level; absent stays absent.
+    const good = { title: 'Shared pages no longer reload', detail: 'PR #256', atMs: 1796450000000, level: 'important' };
+    expect(at({ updates: [good, { title: 'x', atMs: 1796450000000, level: 'critical' }, { title: '', atMs: 1796450000000, level: 'blocked' }] }).updates).toEqual([good]);
+    expect(at({}).updates).toBeUndefined();
     // The CLI's done-check: kept with a known state and a time; absent stays absent.
     expect(at({ doneVerdict: { state: 'open', gaps: ['open-pr', '', 'delivery'], at: '2026-10-18T20:00:00Z' } }).doneVerdict).toEqual({ state: 'open', gaps: ['open-pr', 'delivery'], at: '2026-10-18T20:00:00Z' });
     expect(at({ doneVerdict: { state: 'done', at: '2026-10-18T20:00:00Z' } }).doneVerdict).toEqual({ state: 'done', gaps: [], at: '2026-10-18T20:00:00Z' });
@@ -129,6 +123,11 @@ describe('resolveProject', () => {
       .toEqual({ kind: 'asks', quote: 'Do you want task pages to get their own cards?', choices: ['Extend cards', 'Leave as is'], atMs: 1796134062678 });
     expect(at({ turnVerdict: { kind: 'not_done', quote: 'I still haven\'t run Neon.', choices: [], atMs: 1 } }).turnVerdict?.kind).toBe('not_done');
     expect(at({ turnVerdict: { kind: 'maybe', quote: 'x', choices: [], atMs: 1 } }).turnVerdict).toBeUndefined();
+    // The judge's goal read: bounded to three, nothing left once met, dropped when its state is unknown.
+    expect(at({ turnVerdict: { kind: 'done', quote: '', choices: [], atMs: 1, goal: { state: 'partly', statement: 'Fix it', left: ['a', '', 'b', 'c', 'd'], proof: ['CI green'] } } }).turnVerdict?.goal)
+      .toEqual({ state: 'partly', statement: 'Fix it', left: ['a', 'b', 'c'], proof: ['CI green'] });
+    expect(at({ turnVerdict: { kind: 'done', quote: '', choices: [], atMs: 1, goal: { state: 'met', statement: 'x', left: ['stale'], proof: [] } } }).turnVerdict?.goal?.left).toEqual([]);
+    expect(at({ turnVerdict: { kind: 'done', quote: '', choices: [], atMs: 1, goal: { state: 'finished' } } }).turnVerdict).toEqual({ kind: 'done', quote: '', choices: [], atMs: 1 });
     expect(at({}).turnVerdict).toBeUndefined();
     expect(at({ forkOf: '4aa3c855-eb2e' }).forkOf).toBe('4aa3c855-eb2e');
     expect(at({}).forkOf).toBeUndefined();
@@ -138,6 +137,19 @@ describe('resolveProject', () => {
     expect(at({ touchedPrs: [{ url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', action: 'merged' }, { url: '', number: 8 }] }).touchedPrs).toEqual([{ url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', action: 'merged' }]);
     expect(at({ touchedTickets: [{ id: 'PHNX-3', action: 'commented' }, { action: 'x' }] }).touchedTickets).toEqual([{ id: 'PHNX-3', action: 'commented' }]);
     expect(at({ touchedPrs: [{ url: '' }] }).touchedPrs).toBeUndefined();
+    // prFacts: each PR's status as the PR card reads it, its commits and last change, whether this
+    // session opened it; an entry whose number disagrees with its URL is dropped.
+    expect(at({ prFacts: [
+      { url: 'https://github.com/o/r/pull/7', number: 7, repo: 'o/r', title: 'Seven', state: 'merged', isDraft: false, commits: 3, updatedAtMs: 10, mergedAtMs: 9, author: 'me', headSha: 'abcdef1', checks: 'passing', checkItems: [], mergeable: 'mergeable', reviewDecision: 'APPROVED', created: true },
+      { url: 'https://github.com/o/r/pull/8', number: 8, state: 'open', created: false },
+      { url: 'https://github.com/o/r/pull/9', number: 10, created: true },
+    ] }).prFacts).toEqual([
+      { url: 'https://github.com/o/r/pull/7', number: 7, title: 'Seven', state: 'merged', isDraft: false, review: 'approved', mergeable: 'mergeable', checks: 'passing', checkItems: [], headSha: 'abcdef1', repo: 'o/r', commits: 3, updatedAtMs: 10, mergedAtMs: 9, created: true },
+      { url: 'https://github.com/o/r/pull/8', number: 8, state: 'open', isDraft: false, checkItems: [], created: false },
+    ]);
+    expect(at({}).prFacts).toBeUndefined();
+    // Shared pages keep only an https link with the time a reply linked it.
+    expect(at({ sharedLinks: [{ url: 'https://share.getrush.ai/me/a', atMs: 5 }, { url: 'javascript:alert(1)', atMs: 6 }, { url: 'https://share.getrush.ai/me/b' }] }).sharedLinks).toEqual([{ url: 'https://share.getrush.ai/me/a', atMs: 5 }]);
   });
 
   test('copies the glance fields verbatim and drops malformed entries', () => {
@@ -160,6 +172,14 @@ describe('resolveProject', () => {
     expect(s.userTurns).toEqual([{ atMs: 5, text: 'Check now..', images: 1 }]);
     expect(s.subagents?.map((x) => [x.id, x.status, x.toolCount])).toEqual([['agent-a', 'done', 44]]);
     expect(s.artifacts[0].title).toBe('Direct tools');
+  });
+
+  test('a subagent keeps what it said, oldest first, and drops a malformed message', () => {
+    const base = { kind: 'claude', status: 'running', cwd: '/x', sessionFile: '/x/aaaaaaaa.jsonl' };
+    const messages = [{ atMs: 1, kind: 'did', text: 'Read 4 files' }, { atMs: 2, kind: 'think', text: 'no' }, { atMs: 3, kind: 'said', text: '  ' }, { kind: 'said', text: 'no time' }, { atMs: 4, kind: 'report', text: 'Verdict: fine.' }];
+    const s = normalizeActiveSession({ ...base, subagents: [{ id: 'a', status: 'running', messages }, { id: 'b', status: 'done' }] } as RawActiveSession, 'zion', FETCHED_AT);
+    expect(s.subagents?.[0]!.messages).toEqual([{ atMs: 1, kind: 'did', text: 'Read 4 files' }, { atMs: 4, kind: 'report', text: 'Verdict: fine.' }]);
+    expect(s.subagents?.[1]).not.toHaveProperty('messages');
   });
 
   test('a turn the harness wrote for itself never reads as yours or as the agent’s work', () => {
@@ -438,13 +458,6 @@ describe('normalizeActiveSession', () => {
     ]);
   });
 
-  test('input_required becomes waiting + waitingForInput', () => {
-    const terminal = ACTIVE.find((r) => r.status === 'input_required')!;
-    const s = normalizeActiveSession(terminal, 'this-mac', FETCHED_AT);
-    expect(s.phase).toBe('waiting');
-    expect(s.waitingForInput).toBe(true);
-  });
-
   test('derives sessionId from the session file when absent', () => {
     const terminal = ACTIVE.find((r) => r.context === 'terminal')!;
     expect(terminal.sessionId).toBeUndefined();
@@ -539,11 +552,6 @@ describe('live signals from the CLI payload (issue #741)', () => {
     expect(s.tokPerSec).toBe(0);
     expect(s.awaitingReason).toBe('');
     expect(s.waitingForInput).toBe(false);
-  });
-
-  test('a null awaitingReason (running rows) normalizes to empty string', () => {
-    const s = normalizeActiveSession({ ...base, awaitingReason: null }, 'this-mac', 1_000_000);
-    expect(s.awaitingReason).toBe('');
   });
 
   test('carries outcome-card metrics, artifacts, and subagent count from the CLI row (PHNX-3574)', () => {

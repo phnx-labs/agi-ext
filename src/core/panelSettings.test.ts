@@ -9,10 +9,10 @@ const LIST = { view: 'default', sort: 'tab', group: 'topic', ended: 'off', order
 
 test('each Settings control writes its own key and nothing else', () => {
   const base = getDefaultSettings()
-  base.quickLaunch = { slots: { '1': { agent: 'claude', modelAlias: 'opus' } } }
+  base.quickLaunch = { slots: { '1': { agent: 'claude', runOn: 'balanced' } } }
   expect(applyPanelSetting(base, 'display.showSessionIdInTitles', false)?.display).toEqual({ ...base.display, showSessionIdInTitles: false })
-  // A slot keeps its model while its agent is unchanged, starts fresh for a new agent, and clears to none.
-  expect(applyPanelSetting(base, 'quickLaunch.1', 'claude')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'claude', modelAlias: 'opus' })
+  // A slot keeps its machine while its agent is unchanged, starts fresh for a new agent, and clears to none.
+  expect(applyPanelSetting(base, 'quickLaunch.1', 'claude')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'claude', runOn: 'balanced' })
   expect(applyPanelSetting(base, 'quickLaunch.1', 'codex')?.quickLaunch?.slots?.['1']).toEqual({ agent: 'codex' })
   expect(applyPanelSetting(base, 'quickLaunch.1', '')?.quickLaunch?.slots).toEqual({})
   expect(applyPanelSetting(base, 'display.prompts', true)).toBeNull()
@@ -27,24 +27,25 @@ test('each Settings control writes its own key and nothing else', () => {
   const html = renderPanelSettings({ settings: base, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
   expect(manifest.contributes.commands.some((c) => c.command === 'agents.newSecondaryAgent')).toBe(true)
   expect(manifest.contributes.keybindings.some((k) => k.command === 'agents.newSecondaryAgent')).toBe(false)
-  // ⌘⇧K is Home, which holds your pages too, so ⌘⇧B is the editor's own again; New Split (Side) keeps ⌘⇧V.
+  // ⌘⇧K is Home, which holds your pages; ⌘⇧B opens Pages, your pinned and recent pages (owner, 2026-12-07: "where did that go"); splits are gone and ⌘⇧V with them (owner, 2026-12-14: "we don't really need splitting").
   const on = (key: string) => manifest.contributes.keybindings.filter((k) => k.key === `ctrl+${key}` || k.mac === `cmd+${key}`).map((k) => `${k.command} ${k.key} ${k.mac}`)
-  expect(on('shift+b')).toEqual([])
+  expect(on('shift+b')).toEqual(['agents.pages.open ctrl+shift+b cmd+shift+b'])
   expect(on('shift+k')).toEqual(['agents.sessions.open ctrl+shift+k cmd+shift+k'])
-  expect(on('shift+v')).toEqual(['agents.newAgentVSplit ctrl+shift+v cmd+shift+v'])
+  expect(on('shift+v')).toEqual([])
+  expect(manifest.contributes.commands.some((c) => /Split/.test(c.command))).toBe(false)
   expect(html).toMatch(/data-setting="secondaryAgent"[^>]*>(<option[^>]*>[^<]*<\/option>)*<option value="CX" selected>Codex/)
 })
 
-test('In the header: Review on, the rest off until checked (owner, 2026-11-05 2:21 AM); the list\'s View and Sort sit below; Made is chips unless Settings asks for previews', () => {
+test('In the header: Lead on right after Sessions, Review and Issues off until checked (owner, 2026-12-19); the list\'s View and Sort sit below; Made is chips unless Settings asks for previews', () => {
   const base = getDefaultSettings()
-  expect(panelHeader(base.header)).toEqual({ lead: false, prs: true, tickets: false, search: false, sort: false, pick: false })
-  expect(applyPanelSetting(base, 'header.tickets', true)?.header).toEqual({ lead: false, prs: true, tickets: true, search: false, sort: false, pick: false })
+  expect(panelHeader(base.header)).toEqual({ lead: true, prs: false, tickets: false, search: false, sort: false, pick: false })
+  expect(applyPanelSetting(base, 'header.tickets', true)?.header).toEqual({ lead: true, prs: false, tickets: true, search: false, sort: false, pick: false })
   expect(applyPanelSetting(base, 'header.sessions', false)).toBeNull()
   expect(applyPanelSetting(base, 'header.prs', 'off')).toBeNull()
   expect(DEFAULT_CARD_SETTINGS.made).toBe('chips')
   expect(applyPanelSetting(base, 'cards.made', 'previews')?.cards?.made).toBe('previews')
   expect(applyPanelSetting(base, 'cards.made', 'tiles')).toBeNull()
-  const html = renderPanelSettings({ settings: { ...base, header: { prs: false, search: true } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: { view: 'compact', sort: 'name', group: 'place', ended: '25', sections: 'order', ordered: true } })
+  const html = renderPanelSettings({ settings: { ...base, header: { lead: false, search: true } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: { view: 'compact', sort: 'name', group: 'off', ended: '25', sections: 'order', ordered: true } })
   expect(html).toContain('<input type="checkbox" data-setting="header.prs">')
   expect(html).toContain('<input type="checkbox" data-setting="header.search" checked>')
   for (const k of ['lead', 'tickets', 'sort', 'pick']) expect(html).toContain(`<input type="checkbox" data-setting="header.${k}">`)
@@ -52,7 +53,7 @@ test('In the header: Review on, the rest off until checked (owner, 2026-11-05 2:
   expect(html).toContain('<option value="name" selected>Name</option>')
   expect(html).toContain('data-setting="list.view"')
   expect(html).toContain('data-setting="list.group"')
-  expect(html).toContain('<option value="place" selected>By where it runs</option>')
+  expect(html).toContain('<option value="off" selected>Off</option>')
   // Ended is a Settings choice (owner, 2026-11-16 2:44 AM), and a moved order can be reset.
   expect(html).toMatch(/data-setting="list\.ended"[^>]*>.*<option value="25" selected>Last 25<\/option>/)
   expect(html).toContain('<button class="rbtn" data-reset-order>Reset</button>')
@@ -143,10 +144,47 @@ test('Settings > Pages: a click opens the same tab until it is set to a new one;
   expect(applyPanelSetting(base, 'pages.click', 'new')?.pages).toEqual({ click: 'new' })
   expect(applyPanelSetting(base, 'pages.click', 'sideways')).toBeNull()
   const html = renderPanelSettings({ settings: base, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', list: LIST })
-  expect(html).toContain('A pinned or recent page on Home (<kbd>⌘⇧K</kbd>)')
+  expect(html).toContain('A pinned or recent page in Pages (<kbd>⌘⇧B</kbd>) or on Home (<kbd>⌘⇧K</kbd>)')
   expect(html).toContain('<option value="same" selected>This tab</option>')
   expect(html).toContain('⌘-click does the other')
   const set = renderPanelSettings({ settings: { ...base, pages: { click: 'new' } }, devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: 'Ctrl+Shift+', list: LIST })
   expect(set).toContain('<option value="new" selected>A new tab</option>')
   expect(set).toContain('Ctrl-click does the other')
+})
+
+test('A page from an agent opens: the page panel right of, below or floating over the agent, or a browser tab, as agents.links.tabs', () => {
+  const render = (linkTabs?: 'below' | 'beside' | 'floating' | 'reuse' | 'single' | 'new') => renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, linkTabs, list: LIST })
+  const chosen = (html: string) => html.match(/data-setting="links\.tabs"[\s\S]*?<option value="(\w+)" selected/)?.[1]
+  const html = render()
+  // It sits with the other page rows, under Pull requests, pages and more.
+  expect(html.indexOf('A page from an agent opens')).toBeGreaterThan(html.indexOf('A page opens in'))
+  expect(html.indexOf('A page from an agent opens')).toBeLessThan(html.indexOf('id="set-devices"'))
+  // Right of the agent is the default (owner, 2026-12-08: a page below "is very hard to read").
+  expect(chosen(html)).toBe('beside')
+  expect(chosen(render('below'))).toBe('below')
+  expect(chosen(render('floating'))).toBe('floating')
+  // single and new are browser tabs too; the row never invents another choice for them.
+  expect(chosen(render('single'))).toBe('reuse')
+  expect(chosen(render('new'))).toBe('reuse')
+  // Every choice is a value the setting accepts.
+  const accepted = manifest.contributes.configuration.properties['agents.links.tabs'].enum
+  for (const v of ['below', 'beside', 'floating', 'reuse']) expect(html).toContain(`<option value="${v}"`)
+  for (const v of ['below', 'beside', 'floating', 'reuse']) expect(accepted).toContain(v)
+})
+
+// Owner, 2026-12-10: Settings shows the core keys, and a click on one changes it in Keyboard Shortcuts.
+// Every key the page names is the command's real default in package.json, so the page cannot drift from it.
+test('Shortcuts names each command with its real default key, and a click changes it in Keyboard Shortcuts', () => {
+  const html = renderPanelSettings({ settings: getDefaultSettings(), devices: null, defaultAgentTitle: 'CC', secondaryAgentTitle: 'CX', modifier: '⌘⇧', leadSpeak: false, list: LIST })
+  const keys = [...html.matchAll(/data-keys="([^"]+)"[^>]*>([^<]+)</g)].map((m) => ({ command: m[1], words: m[2] }))
+  expect(keys.slice(0, 5).map((k) => `${k.words} ${k.command}`)).toEqual([
+    '⌘B agents.detach', '⌘W workbench.action.closeActiveEditor', 'None agents.forkCurrentSession', '⌘⇧T agents.reopenLastSession', '⌘K agents.searchSessions',
+  ])
+  expect(keys.at(-1)).toEqual({ command: 'agents.lead.talk', words: 'None' })
+  const mac = (words: string) => words.replace('⌘', 'cmd+').replace('⇧', 'shift+').toLowerCase()
+  const bindings = manifest.contributes.keybindings as { command: string; mac?: string }[]
+  for (const k of keys.filter((k) => k.command.startsWith('agents.') && k.words !== 'None')) {
+    expect(bindings.some((b) => b.command === k.command && b.mac === mac(k.words))).toBe(true)
+  }
+  expect(bindings.filter((b) => b.command === 'agents.lead.talk')).toEqual([])
 })

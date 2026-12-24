@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { homedir } from 'os';
-import { AgentSettings, getDefaultSettings, PromptEntry, DEFAULT_DISPLAY_PREFERENCES, DEFAULT_QUICK_LAUNCH, migrateStaleClaudeQuickLaunch, migrateLegacyQuickLaunchSlots } from '../core/settings';
+import { AgentSettings, getDefaultSettings, PromptEntry, DEFAULT_DISPLAY_PREFERENCES, defaultQuickLaunch, migrateModelQuickLaunch, migrateLegacyQuickLaunchSlots } from '../core/settings';
 import { readPromptsFromPath, writePromptsToPath } from '../core/prompts';
 import * as workbench from './workbench.vscode';
 import * as terminals from './terminals.vscode';
@@ -32,6 +32,9 @@ export function writePrompts(prompts: PromptEntry[]): void {
 // Load settings from global state, with migration from old format
 export function getSettings(context: vscode.ExtensionContext): AgentSettings {
   const stored = context.globalState.get<AgentSettings>('agentSettings');
+  // Once per install, before any settings exist too, so a header saved after this is never rewritten.
+  const leadFirst = !context.globalState.get<boolean>('agents.header.leadFirst');
+  if (leadFirst) void context.globalState.update('agents.header.leadFirst', true);
   if (stored) {
     if (!stored.builtIn.opencode) {
       stored.builtIn.opencode = { login: false, instances: 2 };
@@ -58,6 +61,8 @@ export function getSettings(context: vscode.ExtensionContext): AgentSettings {
       stored.editor.markdownViewerEnabled = true;
       context.globalState.update('agentSettings', stored);
     }
+    // A header saved before the Lead tab shows the Lead after Sessions, without Pull requests and Issues (owner, 2026-12-19).
+    if (leadFirst && stored.header) { stored.header = { ...stored.header, lead: true, prs: false, tickets: false }; context.globalState.update('agentSettings', stored); }
     // Migrate: load prompts from file (persists across uninstall)
     if (!stored.prompts || stored.prompts.length === 0) {
       stored.prompts = readPrompts();
@@ -75,11 +80,11 @@ export function getSettings(context: vscode.ExtensionContext): AgentSettings {
     }
     // Migrate: add quick launch if missing
     if (!stored.quickLaunch) {
-      stored.quickLaunch = { ...DEFAULT_QUICK_LAUNCH };
+      stored.quickLaunch = defaultQuickLaunch();
       context.globalState.update('agentSettings', stored);
     } else {
-      const staleChanged = migrateStaleClaudeQuickLaunch(stored.quickLaunch);
       const legacyChanged = migrateLegacyQuickLaunchSlots(stored.quickLaunch);
+      const staleChanged = migrateModelQuickLaunch(stored.quickLaunch);
       if (staleChanged || legacyChanged) {
         context.globalState.update('agentSettings', stored);
       }

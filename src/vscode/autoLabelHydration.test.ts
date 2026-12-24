@@ -28,7 +28,7 @@ describe('stream-driven tab identity wiring', () => {
     const handler = extensionSource.slice(extensionSource.indexOf('const factSub = follower.onMonitorEvent'));
     const apply = handler.indexOf('sessionPresentationStore.apply(event.payload)');
     const rebind = handler.indexOf('syncTerminalSessionBindingsFromStream()');
-    const sidebar = handler.indexOf('notifyAgentPanelSessionUpdate()');
+    const sidebar = handler.indexOf('notifyProjectPanelSessionUpdate()');
     expect(apply).toBeGreaterThan(-1);
     expect(rebind).toBeGreaterThan(apply);
     expect(sidebar).toBeGreaterThan(rebind);

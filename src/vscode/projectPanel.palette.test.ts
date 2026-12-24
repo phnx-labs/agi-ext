@@ -10,12 +10,14 @@ const noop = { dispose() { /* noop */ } };
 const commands = new Map<string, (...a: unknown[]) => unknown>();
 const ran: string[] = [];
 const openTerminals: unknown[] = [];
+const windowState = { focused: true };
 mock.module('vscode', () => vscodeDouble({
   window: {
-    registerWebviewViewProvider: (_id: string, p: typeof provider) => { provider = p; return noop; },
+    registerWebviewViewProvider: (id: string, p: typeof provider) => { if (id === 'agentsProject.panel') provider = p; return noop; },
     registerWebviewPanelSerializer: () => noop,
     onDidChangeActiveTerminal: () => noop,
     terminals: openTerminals,
+    state: windowState,
     showErrorMessage: () => Promise.resolve(undefined),
     tabGroups: { all: [], onDidChangeTabs: () => noop, onDidChangeTabGroups: () => noop },
   },
@@ -104,4 +106,20 @@ test('Enter on a session with a tab here fronts that tab; closing stops the upda
   send({ type: 'ready' });
   await settle(10);
   expect(posted.some((m) => m.type === 'palette')).toBe(false);
+});
+
+// Owner, 2026-12-14 6:24 AM: a click in a terminal or tab closes ⌘K; switching apps does not.
+test('a blur closes the palette only while the window still has focus', async () => {
+  posted.length = 0;
+  windowState.focused = true;
+  send({ type: 'paletteBlur' });
+  expect(posted.some((m) => m.type === 'paletteClose')).toBe(false);
+  await settle(200);
+  expect(posted.filter((m) => m.type === 'paletteClose')).toHaveLength(1);
+  posted.length = 0;
+  windowState.focused = false;
+  send({ type: 'paletteBlur' });
+  await settle(200);
+  expect(posted.some((m) => m.type === 'paletteClose')).toBe(false);
+  windowState.focused = true;
 });

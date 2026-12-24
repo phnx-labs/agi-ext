@@ -5,7 +5,8 @@
 // (stop, answer, send, start, dispatch, a PR) is a row with its own ✓, and a turn
 // holding more than one offers ✓ Confirm all. Every string from the Lead goes in escaped.
 
-import { linkify, uniqueRefs, type LeadHistoryTurn, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
+import { SEND_LABEL, ageText, linkify, uniqueRefs, type LeadConfirmRow, type LeadHistoryTurn, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
+import type { SessionStateKey } from '../shared/sessionState';
 import { escapeHtml } from '../shared/sessionCards';
 
 /** One turn as the tab draws it; text is pre-split into text and links. */
@@ -17,7 +18,7 @@ export interface TabTurn {
   voiceSecs?: number;
   at?: number;
   segments: LeadSegment[];
-  confirms: { token: string; action: string; label: string; detail?: string; state: string; message?: string }[];
+  confirms: LeadConfirmRow[];
   refs: LeadRef[];
   error?: string;
   live: boolean;
@@ -32,7 +33,7 @@ const fromHistory = (h: LeadHistoryTurn, i: number): TabTurn => ({
 const fromLive = (t: LeadTurn, i: number): TabTurn => ({
   key: t.turn || `l${i}-${t.startedAt}`, ask: t.ask, ...(t.voiceSecs !== undefined ? { voiceSecs: t.voiceSecs } : {}), at: t.endedAt ?? t.startedAt,
   segments: linkify(t.text, t.refs),
-  confirms: t.confirms.map((c) => ({ token: c.token, action: c.action, label: c.label, state: c.state, ...(c.detail ? { detail: c.detail } : {}), ...(c.message ? { message: c.message } : {}) })),
+  confirms: t.confirms.map((c) => ({ ...c })),
   refs: uniqueRefs(t.refs), ...(t.error ? { error: t.error } : {}), live: !t.finished, ...(t.phase ? { phase: t.phase } : {}),
 });
 
@@ -40,7 +41,13 @@ const fromLive = (t: LeadTurn, i: number): TabTurn => ({
  *  Confirm started (no words of yours) folds into the row it confirmed, which turns done or
  *  failed; it draws only when it failed or holds another action that needs its own ✓. */
 export function mergeTurns(history: LeadHistoryTurn[], live: LeadTurn[]): TabTurn[] {
-  const out = history.map(fromHistory);
+  // History has no held actions; a turn this window saw keeps the ones it held.
+  const held = new Map(live.flatMap((t, i) => (t.turn && t.confirms.length ? [[t.turn, fromLive(t, i).confirms] as const] : [])));
+  const out = history.map((h, i) => {
+    const t = fromHistory(h, i);
+    const confirms = h.turn ? held.get(h.turn) : undefined;
+    return confirms ? { ...t, confirms } : t;
+  });
   const seen = new Set(history.map((h) => h.turn).filter(Boolean));
   live.forEach((t, i) => {
     if (!t.ask && !t.error && !t.confirms.length) return;
@@ -61,7 +68,13 @@ export interface LeadTabModel {
   loading: boolean;
   error?: string;
   now: number;
+  /** What the panel knows of each live session, by id: its state, when it last moved and
+   *  the question it has open. A session row and a reply card read their dot, age and
+   *  question from here; a session the panel does not hold draws without them. */
+  sessions?: Record<string, LeadSessionFacts>;
 }
+
+export interface LeadSessionFacts { state: SessionStateKey; lastActivityMs?: number; question?: string }
 
 const ACTION_MARK: Record<string, string> = { stop: '■', answer: '↩', send: '✉', start: '＋', dispatch: '＋', pr: '⑂' };
 
@@ -75,15 +88,104 @@ function segmentsHtml(segments: LeadSegment[]): string {
     : escapeHtml(s.text)).join('');
 }
 
+type Line = LeadSegment[];
+
+function splitLines(segments: LeadSegment[]): Line[] {
+  const lines: Line[] = [[]];
+  for (const s of segments) {
+    if (s.kind === 'ref') { lines[lines.length - 1].push(s); continue; }
+    s.text.split('\n').forEach((part, i) => {
+      if (i > 0) lines.push([]);
+      if (part) lines[lines.length - 1].push({ kind: 'text', text: part });
+    });
+  }
+  return lines;
+}
+
+const ROW_MARK = /^\s*[-•]\s+["“]?$/;
+
+/** `- <session title>: <what it is doing>`, the line the Lead writes per session when it
+ *  reports on several (agents-cli LEAD_RULES), as a row: the panel's dot and age for that
+ *  session, the title, then the rest of the line. The whole row opens the session. */
+function sessionRow(line: Line, m: LeadTabModel): string | null {
+  const [mark, ref, ...rest] = line;
+  if (!mark || mark.kind !== 'text' || !ROW_MARK.test(mark.text) || !ref || ref.kind !== 'ref' || ref.ref.kind !== 'session') return null;
+  const tail = rest.map((x) => x.text).join('');
+  if (tail.trim() && !/^["”]?\s*[:–—-]/.test(tail)) return null;
+  const facts = m.sessions?.[ref.ref.id];
+  const said = tail.replace(/^["”]?\s*[:–—-]\s*/, '').trim();
+  const age = facts?.lastActivityMs ? ageText(m.now - facts.lastActivityMs) : '';
+  return `<button class="lt-row s-${facts?.state ?? 'unknown'}" data-lead-ref="${escapeHtml(JSON.stringify(ref.ref))}">` +
+    `<span class="d"></span><span class="t">${escapeHtml(ref.text)}</span>${age ? `<span class="m">${escapeHtml(age)}</span>` : ''}` +
+    `${said ? `<span class="l">${escapeHtml(said)}</span>` : ''}</button>`;
+}
+
+/** The reply as the tab draws it: sentences as text with inline links, and each session line as a row. */
+function sayHtml(segments: LeadSegment[], m: LeadTabModel): string {
+  const out: string[] = [];
+  let para: Line[] = [];
+  const flush = () => {
+    while (para.length && !para[para.length - 1].length) para.pop();
+    if (para.length) out.push(`<p class="lt-say">${para.map(segmentsHtml).join('\n')}</p>`);
+    para = [];
+  };
+  for (const line of splitLines(segments)) {
+    const row = sessionRow(line, m);
+    if (row) { flush(); out.push(row); } else if (line.length || para.length) para.push(line);
+  }
+  flush();
+  return out.join('');
+}
+
 function refRow(r: LeadRef): string {
   const text = r.kind === 'ticket' ? r.id : r.kind === 'pr' ? `${r.repo}#${r.number}` : (r.title || r.id.slice(0, 8));
   return `<button class="lt-ref k-${r.kind}" data-lead-ref="${escapeHtml(JSON.stringify(r))}"><span class="d"></span><span class="t">${escapeHtml(text)}</span></button>`;
 }
 
-function actionsHtml(t: TabTurn, busy: boolean): string {
+const REPLIES = new Set(['answer', 'send']);
+
+/** A reply the Lead held for an agent (an answer to its ask, or a message to its tab) as a
+ *  card: the session it goes to, what that session asked, and the whole reply, with Send. */
+export function cardRef(c: TabTurn['confirms'][number]): LeadRef | undefined {
+  if (!c.sessionId || !REPLIES.has(c.action) || !c.detail) return undefined;
+  return { kind: 'session', id: c.sessionId, title: /“(.+)”/.exec(c.label)?.[1] ?? c.label };
+}
+
+function replyCard(c: TabTurn['confirms'][number], m: LeadTabModel, busy: boolean): string {
+  const ref = cardRef(c);
+  const title = ref?.kind === 'session' ? ref.title ?? c.label : c.label;
+  const facts = c.sessionId ? m.sessions?.[c.sessionId] : undefined;
+  const head = ref
+    ? `<button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(ref))}">${escapeHtml(title)}</button>`
+    : `<b>${escapeHtml(title)}</b>`;
+  const age = facts?.lastActivityMs ? `<span class="m">${escapeHtml(ageText(m.now - facts.lastActivityMs))}</span>` : '';
+  const asked = facts?.question && c.action === 'answer' ? `<div class="ask"><span class="cap">It asked</span>${escapeHtml(facts.question)}</div>` : '';
+  const cap = c.action === 'answer' ? 'Lead’s answer' : 'Lead’s message';
+  const tok = escapeHtml(c.token);
+  const reply = `<div class="reply">${escapeHtml(c.detail ?? '')}</div>`;
+  const body = c.state === 'open'
+    ? `<div class="ed" data-keep data-busy="${busy}"><div class="sw${c.refusedEdit !== undefined ? ' editing' : ''}"><div class="v">${reply}<div class="row">` +
+      `<button class="go" data-lead-confirm="${tok}">Send</button>${c.editable ? `<button class="alt" data-lead-edit="${tok}">Edit</button>` : ''}<button class="alt" data-lead-skip="${tok}">Skip</button></div></div>` +
+      (c.editable ? `<div class="e"><textarea class="lt-edit-input" rows="3" aria-label="Your reply">${escapeHtml(c.refusedEdit ?? (c.action === 'send' && c.detail?.startsWith(SEND_LABEL) ? c.detail.slice(SEND_LABEL.length) : c.detail ?? ''))}</textarea>` +
+        (c.refusedEdit !== undefined && c.message ? `<div class="err">Not sent: ${escapeHtml(c.message)}</div>` : '') +
+        `<div class="row"><button class="go" data-lead-send-edit="${tok}">Send</button><button class="alt" data-lead-edit-cancel="${tok}">Cancel</button><span class="hint">Enter sends · Esc cancels</span></div></div>` : '') +
+      `</div></div>`
+    : `${reply}<div class="row"><span class="st">${c.state === 'done' ? '✓ Sent' : c.state === 'skipped' ? 'Skipped, nothing sent' : c.state === 'failed' ? `✕ Not sent${c.message ? `: ${escapeHtml(c.message)}` : ''}` : '… Sending'}</span></div>`;
+  return `<div class="lt-card s-${escapeHtml(c.state)}" data-token="${tok}"><div class="h"><span class="d s-${facts?.state ?? 'unknown'}"></span>${head}${age}</div>${asked}` +
+    `<div class="cap">${cap}</div>${body}</div>`;
+}
+
+function actionsHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
   if (!t.confirms.length) return '';
-  const open = t.confirms.filter((c) => c.state === 'open');
-  const one = t.confirms.length === 1;
+  const cards = t.confirms.filter((c) => REPLIES.has(c.action) && c.detail).map((c) => replyCard(c, m, busy)).join('');
+  const others = t.confirms.filter((c) => !(REPLIES.has(c.action) && c.detail));
+  return cards + otherActionsHtml({ ...t, confirms: others }, t.confirms.filter((c) => c.state === 'open'), busy);
+}
+
+function otherActionsHtml(t: TabTurn, allOpen: TabTurn['confirms'], busy: boolean): string {
+  if (!t.confirms.length) return allOpen.length > 1 ? `<div class="lt-acts"><div class="row"><button class="go" data-lead-confirm-all="${escapeHtml(allOpen.map((c) => c.token).join(' '))}"${busy ? ' disabled' : ''}>Send all ${allOpen.length}</button></div></div>` : '';
+  const open = allOpen;
+  const one = t.confirms.length === 1 && allOpen.length <= 1;
   const rows = t.confirms.map((c) => {
     const done = c.state === 'done';
     const failed = c.state === 'failed';
@@ -95,24 +197,24 @@ function actionsHtml(t: TabTurn, busy: boolean): string {
   }).join('');
   const all = open.length > 1
     ? `<button class="go" data-lead-confirm-all="${escapeHtml(open.map((c) => c.token).join(' '))}"${busy ? ' disabled' : ''}>✓ Confirm all ${open.length}</button>`
-    : open.length === 1 && one ? `<button class="go" data-lead-confirm="${escapeHtml(open[0].token)}"${busy ? ' disabled' : ''}>✓ Confirm</button>` : '';
+    : one && t.confirms[0].state === 'open' ? `<button class="go" data-lead-confirm="${escapeHtml(t.confirms[0].token)}"${busy ? ' disabled' : ''}>✓ Confirm</button>` : '';
   return `<div class="lt-acts">${rows}${all ? `<div class="row">${all}</div>` : ''}</div>`;
 }
 
-function turnHtml(t: TabTurn, busy: boolean): string {
+function turnHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
   const you = t.ask
     ? `<div class="lt lt-you"><div class="lt-cap">${t.voiceSecs !== undefined ? `<span title="Spoken, transcribed on this machine">🎙 ${Math.round(t.voiceSecs)} s</span>` : 'You'}${t.at ? `<span class="tm">${escapeHtml(clock(t.at))}</span>` : ''}</div><div class="q">${escapeHtml(t.ask)}</div></div>`
     : '';
   const working = t.live && !t.segments.length
     ? `<div class="lt-work"><span class="spin"></span>${t.phase === 'booting' ? 'Starting the Lead…' : 'Working…'}</div>` : '';
-  const text = t.segments.length ? `<p class="lt-say">${segmentsHtml(t.segments)}</p>` : '';
+  const text = t.segments.length ? sayHtml(t.segments, m) : '';
   const linked = new Set(t.segments.flatMap((s) => s.kind === 'ref' ? [JSON.stringify(s.ref)] : []));
   const refs = t.live ? '' : t.refs.filter((r) => !linked.has(JSON.stringify(r))).map(refRow).join('');
   const err = t.error ? `<div class="lt-err">${escapeHtml(t.error)}</div>` : '';
   const cap = t.trigger === 'asks'
     ? `✳ Lead<span class="why" title="Nobody asked: agents stopped to ask, so the Lead drafted replies for their cards">· for new asks</span>${t.at ? `<span class="tm">${escapeHtml(clock(t.at))}</span>` : ''}`
     : '✳ Lead';
-  return `${you}<div class="lt lt-lead${t.trigger ? ' own' : ''}" data-key="${escapeHtml(t.key)}"><div class="lt-cap">${cap}</div>${working}${text}${refs}${actionsHtml(t, busy)}${err}</div>`;
+  return `${you}<div class="lt lt-lead${t.trigger ? ' own' : ''}" data-key="${escapeHtml(t.key)}"><div class="lt-cap">${cap}</div>${working}${text}${refs}${actionsHtml(t, m, busy)}${err}</div>`;
 }
 
 /** The Lead's own reply box: the reply box's look (REPLY_BOX_CSS) with its own ids, so the
@@ -124,8 +226,8 @@ function askBox(m: LeadTabModel): string {
   return `<div class="lead-ask" data-keep data-mic="${m.mic}" data-busy="${m.busy}"><div class="reply-box">` +
     '<textarea id="lead-input" rows="1" placeholder="Ask the Lead… (Enter asks)"></textarea>' +
     '<div class="dictation" hidden><span class="dict-dot"></span><span class="dict-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="dict-t"></span></div>' +
-    `<button type="button" class="reply-mic" id="lead-mic" title="Talk to the Lead (⌥Space): click to start, again to send" aria-label="Talk to the Lead" aria-pressed="false">${mic}</button>` +
-    '</div><div class="hint"><span><kbd>Enter</kbd> asks</span><span><kbd>⌥Space</kbd> talks</span></div></div>';
+    `<button type="button" class="reply-mic" id="lead-mic" title="Talk to the Lead: click to start, again to send" aria-label="Talk to the Lead" aria-pressed="false">${mic}</button>` +
+    '</div><div class="hint"><span><kbd>Enter</kbd> asks</span></div></div>';
 }
 
 /** The whole tab: the conversation and the box. It has no controls of its own on the tab
@@ -134,7 +236,7 @@ function askBox(m: LeadTabModel): string {
 export function renderLeadTab(m: LeadTabModel): string {
   const id = `<div class="lead-id" title="One Claude session for this project, kept across every question"><span class="live${m.state === 'warm' || m.busy ? ' on' : ''}"></span><span class="who">Lead · ${escapeHtml(m.project || 'no project')}</span><span class="st">${escapeHtml([m.model, m.busy ? 'working' : m.state].filter(Boolean).join(' · '))}</span>${m.host ? `<span class="sid">${escapeHtml(m.host)}</span>` : ''}</div>`;
   const body = m.turns.length
-    ? m.turns.map((t) => turnHtml(t, m.busy)).join('')
+    ? m.turns.map((t) => turnHtml(t, m, m.busy)).join('')
     : `<div class="empty">${m.loading ? 'Reading the Lead’s history…' : m.error ? '' : 'Ask about this project, or tell the Lead what to do: answer an agent, message a tab, start an agent, act on a PR. Anything that changes something waits for your ✓.'}</div>`;
   const err = m.error ? `<div class="lt-err">${escapeHtml(m.error)}</div>` : '';
   return `<div class="lead">${id}${err}${body}${askBox(m)}</div>`;
@@ -156,7 +258,7 @@ export const LEAD_TAB_CSS = `
   .lt-lead.own { background: transparent; }
   .lt-lead { border: 1px solid var(--r-edge); border-radius: 8px; padding: 8px 9px; gap: 6px; background: var(--r-glass); }
   .lt-say { font-size: 12px; line-height: 1.5; color: var(--r-text); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .lt-link { font: inherit; color: var(--r-link); text-decoration: underline; text-decoration-color: var(--r-edge-hi); background: none; border: 0; padding: 0; cursor: pointer; }
+  .lt-link { font: inherit; color: var(--r-link); text-decoration: underline; text-decoration-color: var(--r-edge-hi); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
   .lt-work { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--r-caption); }
   .lt-work .spin { width: 9px; height: 9px; border: 1.5px solid var(--r-edge-hi); border-top-color: var(--r-gold-line); border-radius: 50%; animation: lt-rot .8s linear infinite; }
   @keyframes lt-rot { to { transform: rotate(360deg); } }
@@ -164,6 +266,36 @@ export const LEAD_TAB_CSS = `
   .lt-ref:hover { background: var(--r-glass-hover); }
   .lt-ref .d { width: 7px; height: 7px; border-radius: 50%; background: var(--r-caption); flex: none; }
   .lt-ref .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .lt-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 7px; row-gap: 1px; align-items: center; font: inherit; text-align: left; padding: 5px 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: transparent; color: var(--r-text); cursor: pointer; }
+  .lt-row:hover { background: var(--r-glass-hover); }
+  .lt-row .t { font-size: 12px; font-weight: 600; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .lt-row .m, .lt-card .m { font: 10px var(--r-mono); color: var(--r-faint); white-space: nowrap; }
+  .lt-row .l { grid-column: 2 / 4; font-size: 11.5px; line-height: 1.45; color: var(--r-caption); overflow-wrap: anywhere; }
+  .lt-row .d, .lt-card .d { width: 7px; height: 7px; border-radius: 50%; background: var(--r-faint); }
+  .lt-row.s-working .d, .lt-card .d.s-working { background: var(--r-ok); box-shadow: 0 0 0 3px var(--r-ok-tint); }
+  .lt-row.s-asks .d, .lt-row.s-stuck .d, .lt-card .d.s-asks, .lt-card .d.s-stuck { background: var(--r-need); }
+  .lt-row.s-ended .d, .lt-card .d.s-ended { background: transparent; border: 1px solid var(--r-faint); }
+  .lt-card { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--r-gold-line); border-radius: 8px; padding: 7px 8px; }
+  .lt-card .h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+  .lt-card .h .lt-link { color: var(--r-text); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .lt-card .h .m { margin-left: auto; }
+  .lt-card .cap { font: 500 10px var(--r-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--r-faint); }
+  .lt-card .ask { font-size: 11.5px; line-height: 1.45; color: var(--r-caption); overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 1px; }
+  .lt-card .reply { font-size: 12px; line-height: 1.5; color: var(--r-text); white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 8px; border-radius: 6px; background: var(--r-well); }
+  .lt-card .row { display: flex; gap: 6px; margin-top: 2px; }
+  .lt-card .go { font: 600 11px var(--r-sans); background: var(--r-gold); color: var(--r-on-gold); border: 0; border-radius: 5px; padding: 4px 12px; cursor: pointer; }
+  .lt-card .go[disabled] { opacity: .5; cursor: default; }
+  .lt-card .alt { font: 500 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+  .lt-card .ed[data-busy="true"] button { opacity: .5; pointer-events: none; }
+  .lt-card .ed .e, .lt-card .ed .sw.editing .v { display: none; }
+  .lt-card .ed .sw.editing .e { display: block; }
+  .lt-card .lt-edit-input { display: block; width: 100%; box-sizing: border-box; resize: vertical; font: 12px/1.5 var(--r-sans); color: var(--r-text); background: var(--r-well); border: 1px solid var(--r-gold-line); border-radius: 6px; padding: 6px 8px; }
+  .lt-card .hint { margin-left: auto; align-self: center; font-size: 10.5px; color: var(--r-faint); }
+  .lt-card.s-skipped .st { color: var(--r-faint); }
+  .lt-card .st { font-size: 11px; color: var(--r-caption); }
+  .lt-card.s-done .st { color: var(--r-ok); }
+  .lt-card.s-failed .st, .lt-card .err { color: var(--r-bad); }
+  .lt-card .err { font-size: 11px; margin-top: 4px; }
   .lt-acts { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--r-gold-line); border-radius: 8px; padding: 7px; }
   .lt-act { display: flex; align-items: flex-start; gap: 8px; }
   .lt-act .k { width: 16px; flex: none; text-align: center; color: var(--r-gold-line); font-size: 12px; line-height: 1.4; }

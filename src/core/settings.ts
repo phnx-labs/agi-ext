@@ -25,15 +25,10 @@ interface CommandAlias {
   flags: string;          // Additional CLI flags (e.g., "--model claude-haiku-4-5-20251001")
 }
 
-// Quick launch slot for keyboard shortcuts (Cmd+Shift+0..9)
+// Quick launch slot for keyboard shortcuts (Cmd+Shift+0..9). A slot is an agent and
+// where it runs; the agent picks its own model (owner, 2026-12-14).
 export interface QuickLaunchSlot {
   agent: string;          // Built-in agent key: "claude" | "codex" | etc.
-  version?: string;       // Pinned agents-cli version (e.g., "1.2.6"); empty = default
-  mode?: 'plan' | 'edit'; // CLI --mode; omit to use agent default
-  model?: string;         // Concrete model id (e.g., "claude-opus-4-7-20260115")
-  modelAlias?: string;    // Agents-cli alias (e.g., "opus", "haiku") — resolved to a concrete id on first launch
-  extraFlags?: string;    // Free-form CLI flags appended last (e.g., "--reasoning high")
-  label?: string;         // Display label for dashboard
   // Where ⌘⇧<n> spawns this agent. Omitted or 'local' = this machine (today's
   // behavior). A registered device name = offload onto that host over SSH via
   // `agents run --device`. 'balanced' = pick the least-busy online device at
@@ -111,7 +106,7 @@ export interface AgentSettings {
   };
   custom: CustomAgentConfig[];
   aliases: CommandAlias[];
-  quickLaunch?: QuickLaunchConfig;  // Quick launch slots for Cmd+Shift+1/2/3
+  quickLaunch?: QuickLaunchConfig;  // Quick launch slots for Cmd+Shift+0..9
   prompts: PromptEntry[];
   editor: EditorPreferences;
   display: DisplayPreferences;
@@ -158,7 +153,7 @@ export interface PanelHeader {
 export const PANEL_HEADER = ['lead', 'prs', 'tickets', 'search', 'sort', 'pick'] as const;
 
 export function panelHeader(v: Partial<PanelHeader> | undefined): PanelHeader {
-  return { lead: v?.lead === true, prs: v?.prs !== false, tickets: v?.tickets === true, search: v?.search === true, sort: v?.sort === true, pick: v?.pick === true };
+  return { lead: v?.lead !== false, prs: v?.prs === true, tickets: v?.tickets === true, search: v?.search === true, sort: v?.sort === true, pick: v?.pick === true };
 }
 
 export type MergeMethod = 'squash' | 'rebase' | 'merge';
@@ -191,40 +186,51 @@ export interface CardSettings {
   answerUndo: 'off' | 'five';
   /** What the pinned card's Made row draws: one row of chips, or preview tiles. */
   made: 'chips' | 'previews';
+  /** What the overview's history lists: the agent's posts for you (every step when it has none), or every step. */
+  history: 'posts' | 'all';
+  /** Where the overview draws: its own view in the right sidebar, or on top of the session list. */
+  overview: 'right' | 'top';
   description: boolean;
   chips: boolean;
   /** Images you attached and images the agent made, three at most. */
   previews: boolean;
+  /** Pointing at a small picture floats a larger copy; off by default (owner, 2026-12-12 1:58 AM). */
+  hoverPreview: boolean;
   machine: boolean;
   age: boolean;
   /** ⌘K's state pill on the title row: Asks and Blocked ring, Running breathes (owner, 2026-10-22 12:30 PM). */
   state: boolean;
   verdict: boolean;
+  /** The agent's newest update for you (`agents feed post`), one line above its latest words. */
+  update: boolean;
   /** What the session was started with, under the title; off by default (owner video, 2026-10-19 1:32 AM). */
   firstMessage: boolean;
   /** The shell command a working agent runs, under its words; off by default (owner video, 2026-10-22 6:42 AM). */
   command: boolean;
-  /** The pinned card's Activity box. */
+  /** The overview's Activity box. */
   activity: boolean;
-  /** Starred sessions repeated in a Favorites group under the pinned card (owner video, 2026-10-19 1:42 AM). */
+  /** The overview's activity bar: tool calls over time, your messages numbered under it; off by default (owner, 2026-12-11 4:30 AM). */
+  activityBar: boolean;
+  /** Starred sessions repeated in a Favorites group on top of the list (owner video, 2026-10-19 1:42 AM). */
   favorites: boolean;
-  /** The session list under the pinned card; off leaves the front tab's card alone and ⌘K finds the rest. */
-  list: boolean;
+  /** Sessions you sent to the background repeated in a Background group under Favorites; off by
+   *  default, their cards stay in place marked ☁ (owner, 2026-12-14). */
+  background: boolean;
   /** Ready for review and Idle sessions with no tab here in groups of their own; off lists
    *  them in their place, after what asks and before what works (owner video, 2026-10-22 6:42 AM). */
   finishedGroups: boolean;
 }
 
 /** The parts a card can leave out, as Settings lists them. */
-export const CARD_PARTS = ['description', 'command', 'chips', 'previews', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity'] as const;
+export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'previews', 'hoverPreview', 'machine', 'age', 'state', 'verdict', 'firstMessage', 'activity', 'activityBar'] as const;
 
-/** What Sessions lists under the pinned card, as Settings > Session list toggles it. */
-export const LIST_PARTS = ['list', 'favorites', 'finishedGroups'] as const;
+/** What Sessions lists, as Settings > Session list toggles it. */
+export const LIST_PARTS = ['favorites', 'background', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
-  asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips',
-  description: true, chips: true, previews: true, machine: true, age: true, state: true, verdict: true, firstMessage: false,
-  command: false, activity: true, favorites: true, list: true, finishedGroups: false,
+  asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips', history: 'posts', overview: 'right',
+  description: true, chips: true, previews: true, hoverPreview: false, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
+  command: false, activity: true, activityBar: false, favorites: true, background: false, finishedGroups: false,
 };
 
 /** The stored card settings with any value this version does not know read as its default. */
@@ -238,9 +244,11 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     click: v?.click === 'show' ? 'show' : d.click,
     answerUndo: v?.answerUndo === 'five' ? 'five' : d.answerUndo,
     made: v?.made === 'previews' ? 'previews' : d.made,
-    description: part('description'), chips: part('chips'), previews: part('previews'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), firstMessage: part('firstMessage'),
-    command: part('command'), activity: part('activity'),
-    favorites: part('favorites'), list: part('list'), finishedGroups: part('finishedGroups'),
+    history: v?.history === 'all' ? 'all' : d.history,
+    overview: v?.overview === 'top' ? 'top' : d.overview,
+    description: part('description'), chips: part('chips'), previews: part('previews'), hoverPreview: part('hoverPreview'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
+    command: part('command'), activity: part('activity'), activityBar: part('activityBar'),
+    favorites: part('favorites'), background: part('background'), finishedGroups: part('finishedGroups'),
   };
 }
 
@@ -249,39 +257,36 @@ export const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
   showSessionIdInTitles: false,
 };
 
-export const DEFAULT_QUICK_LAUNCH: QuickLaunchConfig = {
-  slots: {
-    '1': { agent: 'claude', modelAlias: 'opus', label: 'Claude Opus' },
-    '2': { agent: 'claude', modelAlias: 'haiku', label: 'Claude Haiku' },
-  },
-};
+// ⌘⇧1..8 open each agent in the order the pickers list them, with its own default model.
+export const DEFAULT_QUICK_LAUNCH_AGENTS = ['claude', 'codex', 'opencode', 'cursor', 'antigravity', 'grok', 'kimi', 'droid'] as const;
 
-// Model ids shipped as hardcoded defaults in earlier extension versions.
-// Map them to aliases so agents-cli can resolve the current concrete model on launch.
-const STALE_CLAUDE_MODEL_TO_ALIAS: Record<string, string> = {
-  'claude-opus-4-5': 'opus',
-  'claude-sonnet-4-5': 'sonnet',
-  'claude-haiku-4-5': 'haiku',
-};
-
-function migrateStaleSlot(slot: QuickLaunchSlot | undefined): boolean {
-  if (!slot || slot.agent !== 'claude' || !slot.model) return false;
-  const alias = STALE_CLAUDE_MODEL_TO_ALIAS[slot.model];
-  if (!alias) return false;
-  slot.model = undefined;
-  slot.modelAlias = alias;
-  return true;
+export function defaultQuickLaunch(): QuickLaunchConfig {
+  return { slots: Object.fromEntries(DEFAULT_QUICK_LAUNCH_AGENTS.map((agent, i) => [String(i + 1), { agent }])) };
 }
 
-export function migrateStaleClaudeQuickLaunch(quickLaunch: QuickLaunchConfig): boolean {
+// Slots saved before 0.9.518 carried a model, mode, label or flags. Each slot drops them once and
+// keeps its agent and machine; a slot that was a shipped default (⌘⇧1 Claude Opus, ⌘⇧2 Claude
+// Haiku) or names an agent AGI cannot launch takes its digit's new default.
+const LEGACY_SLOT_FIELDS = ['model', 'modelAlias', 'mode', 'version', 'extraFlags', 'label'];
+const OLD_DEFAULT_ALIAS: Record<string, string> = { '1': 'opus', '2': 'haiku' };
+
+export function migrateModelQuickLaunch(config: QuickLaunchConfig): boolean {
+  const slots = config.slots ?? {};
+  const defaults = defaultQuickLaunch().slots ?? {};
   let changed = false;
-  if (migrateStaleSlot(quickLaunch.slot1)) changed = true;
-  if (migrateStaleSlot(quickLaunch.slot2)) changed = true;
-  if (migrateStaleSlot(quickLaunch.slot3)) changed = true;
-  if (quickLaunch.slots) {
-    for (const k of Object.keys(quickLaunch.slots)) {
-      if (migrateStaleSlot(quickLaunch.slots[k])) changed = true;
-    }
+  for (const [digit, raw] of Object.entries(slots)) {
+    const s = raw as unknown as Record<string, unknown> | null;
+    if (!s || typeof s !== 'object') { delete slots[digit]; changed = true; continue; }
+    if (!LEGACY_SLOT_FIELDS.some((f) => f in s)) continue;
+    changed = true;
+    const wasDefault = s.agent === 'claude' && s.modelAlias === OLD_DEFAULT_ALIAS[digit] && !s.runOn;
+    const known = (DEFAULT_QUICK_LAUNCH_AGENTS as readonly unknown[]).includes(s.agent);
+    if ((wasDefault || !known) && defaults[digit]) { slots[digit] = { ...defaults[digit]! }; continue; }
+    if (!known) { delete slots[digit]; continue; }
+    const kept: QuickLaunchSlot = { agent: s.agent as string };
+    if (typeof s.runOn === 'string') kept.runOn = s.runOn;
+    if (Array.isArray(s.balancePool)) kept.balancePool = s.balancePool as string[];
+    slots[digit] = kept;
   }
   return changed;
 }
@@ -302,7 +307,7 @@ export function getDefaultSettings(): AgentSettings {
     },
     custom: [],
     aliases: [],
-    quickLaunch: { ...DEFAULT_QUICK_LAUNCH },
+    quickLaunch: defaultQuickLaunch(),
     prompts: [],
     editor: { markdownViewerEnabled: true },
     display: { ...DEFAULT_DISPLAY_PREFERENCES }

@@ -3,30 +3,7 @@ import { spawnSync } from 'child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { cliResumeOutcome, decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, spawnAckPath, type SpawnAck } from './spawn';
-
-// The `…/spawn` URI verb reopens a session as an editor tab. AGI EXT no longer
-// spawns tmux-backed terminals at the extension level, so every request lands on
-// a plain VS Code terminal surface.
-describe('resolveSpawnSurface', () => {
-  test('a plain spawn opens a new native tab', () => {
-    expect(
-      resolveSpawnSurface({ wantsSplit: false, hasParent: false })
-    ).toBe('native-tab');
-  });
-
-  test('a split beside a live parent uses a native split', () => {
-    expect(
-      resolveSpawnSurface({ wantsSplit: true, hasParent: true })
-    ).toBe('native-split');
-  });
-
-  test('a split request with no live parent falls back to a tab', () => {
-    expect(
-      resolveSpawnSurface({ wantsSplit: true, hasParent: false })
-    ).toBe('native-tab');
-  });
-});
+import { cliResumeOutcome, decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, spawnAckPath, type SpawnAck } from './spawn';
 
 describe('parseSpawnRequest', () => {
   function encode(obj: Record<string, unknown>): string {
@@ -80,7 +57,7 @@ test('attach titles hide only complete host placeholders, preserving task text',
 });
 
 describe('agents.resumeSession', () => {
-  const droppedHere = () => false;
+  const rejoinable = () => false;
   const rejoin = async (): Promise<never> => { throw new Error('rejoin must not run'); };
   const runCli = (script: string) => async () => {
     const res = spawnSync('sh', ['-c', script], { encoding: 'utf8' });
@@ -93,7 +70,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('s1', {
       liveTab: async (id) => (id === 's1' ? { terminalId: 'cl-1', focus: () => { focused++; } } : undefined),
       runningUnshown: () => 'yosemite-s0',
-      droppedHere, rejoin,
+      rejoinable, rejoin,
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
     expect({ result, focused, ran }).toEqual({ result: { status: 'focused-existing', terminalId: 'cl-1', reason: null }, focused: 1, ran: 0 });
@@ -102,10 +79,10 @@ describe('agents.resumeSession', () => {
   test('otherwise the CLI decides the window, and its exit code is the answer', async () => {
     const liveTab = async () => undefined;
     const runningUnshown = () => null;
-    expect(await resumeSessionTab('s2', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('echo "Already open → focused tab \\"CC - x\\" in window \\"projB\\""') }))
+    expect(await resumeSessionTab('s2', { liveTab, runningUnshown, rejoinable, rejoin, runResume: runCli('echo "Already open → focused tab \\"CC - x\\" in window \\"projB\\""') }))
       .toEqual({ status: 'focused-existing', terminalId: null, reason: 'Already open → focused tab "CC - x" in window "projB"' });
-    expect((await resumeSessionTab('s2', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('echo "no ack" >&2; exit 1') })).status).toBe('failed');
-    expect((await resumeSessionTab('', { liveTab, runningUnshown, droppedHere, rejoin, runResume: runCli('exit 0') })).reason).toBe('no session id');
+    expect((await resumeSessionTab('s2', { liveTab, runningUnshown, rejoinable, rejoin, runResume: runCli('echo "no ack" >&2; exit 1') })).status).toBe('failed');
+    expect((await resumeSessionTab('', { liveTab, runningUnshown, rejoinable, rejoin, runResume: runCli('exit 0') })).reason).toBe('no session id');
   });
 
   // Owner video, 2026-10-19: ⌘K on a running session whose reconnect lost its tab ran
@@ -115,7 +92,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('880c8e40', {
       liveTab: async () => undefined,
       runningUnshown: () => 'yosemite-s0',
-      droppedHere, rejoin,
+      rejoinable, rejoin,
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
     expect({ result, ran }).toEqual({
@@ -130,7 +107,7 @@ describe('agents.resumeSession', () => {
     const result = await resumeSessionTab('c8c8391f', {
       liveTab: async () => undefined,
       runningUnshown: () => 'yosemite-s1',
-      droppedHere: (id) => id === 'c8c8391f',
+      rejoinable: (id) => id === 'c8c8391f',
       rejoin: async (id) => ({ status: 'opened', terminalId: `cl-${id}`, reason: null }),
       runResume: async () => { ran++; return { ok: true, output: '' }; },
     });
@@ -142,7 +119,6 @@ describe('agents.resumeSession', () => {
       .toEqual({ command: "'/opt/bin/agents' 'ps' 'focus' 'c8c8391f'", cwd: '/Users/me/src/github.com/muqsitnawaz', project: '/Users/me/src/github.com/muqsitnawaz', sessionId: 'c8c8391f', agent: 'claude', title: 'Secrets CLI as macOS app' });
     expect(rejoinSpawnRequest({ id: 'x', agent: '', cwd: '/nowhere' }, 'agents', [])).toEqual({ error: 'this window has no folder to open the tab in' });
   });
-
 });
 
 describe('projectWindowResume', () => {

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { canonicalSessionId, isRolloutSessionStem } from './canonicalSessionId';
+import { canonicalSessionId } from './canonicalSessionId';
 
 describe('canonicalSessionId', () => {
   test('extracts UUID from a Codex rollout stem', () => {
@@ -30,11 +30,5 @@ describe('canonicalSessionId', () => {
     expect(canonicalSessionId('   ')).toBeUndefined();
     expect(canonicalSessionId(null)).toBeUndefined();
     expect(canonicalSessionId(undefined)).toBeUndefined();
-  });
-
-  test('isRolloutSessionStem detects only rollout stems', () => {
-    expect(isRolloutSessionStem('rollout-2026-08-05T00-00-00-aaaa-bbbb')).toBe(true);
-    expect(isRolloutSessionStem('019fd199-da69-7c21-9477-5577a6dd725d')).toBe(false);
-    expect(isRolloutSessionStem(undefined)).toBe(false);
   });
 });

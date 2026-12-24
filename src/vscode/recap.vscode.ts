@@ -16,7 +16,6 @@ export interface RunRecapArgs {
   agentType: RecapAgentType;
   version?: string;
   workspacePath: string;
-  extensionPath: string;
 }
 
 export function recapSidecarPath(transcriptPath: string): string {
@@ -26,32 +25,17 @@ export function recapSidecarPath(transcriptPath: string): string {
     : transcriptPath + '.recap.md';
 }
 
-export function buildRecapPrompt(transcriptPath: string, template: string): string {
-  const body = template.trim();
+export function buildRecapPrompt(transcriptPath: string): string {
   return [
     `Read the session transcript at this path: ${transcriptPath}`,
     '',
-    'Produce a recap following these guidelines:',
-    '',
-    body,
+    'Write a short recap for someone who did not follow the session:',
+    '- what was asked',
+    '- what was done, with the files, PRs and commands that show it',
+    '- what is unfinished or unverified, and the next step',
     '',
     'Output only the recap markdown. No preamble. No commentary about the task itself.',
   ].join('\n');
-}
-
-export function stripFrontmatter(md: string): string {
-  return md.replace(/^---\n[\s\S]*?\n---\n/, '');
-}
-
-async function readRecapTemplate(
-  extensionPath: string,
-  agentType: RecapAgentType,
-): Promise<string> {
-  const agentDir = agentType === 'codex' ? 'prompts' : 'commands';
-  const ext = 'md';
-  const filePath = path.join(extensionPath, '..', 'prompts', agentType, agentDir, `recap.${ext}`);
-  const raw = await fs.readFile(filePath, 'utf-8');
-  return stripFrontmatter(raw);
 }
 
 export function buildRecapArgv(
@@ -89,14 +73,7 @@ export async function runRecapHeadless(args: RunRecapArgs): Promise<string | nul
   }
 
   const sidecar = recapSidecarPath(transcriptPath);
-  let template = '';
-  try {
-    template = await readRecapTemplate(args.extensionPath, args.agentType);
-  } catch (err) {
-    console.warn(`[recap] failed reading template for ${args.agentType}:`, err);
-  }
-
-  const prompt = buildRecapPrompt(transcriptPath, template);
+  const prompt = buildRecapPrompt(transcriptPath);
   const bin = await resolveAgentsBin();
   const augmented = bootstrapPath(bin);
   const argv = buildRecapArgv(args.agentType, args.version, args.workspacePath, prompt);

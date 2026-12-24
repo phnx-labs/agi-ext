@@ -36,6 +36,7 @@ export async function resumeAndNotify(target: ResumeTarget): Promise<void> {
     answer = { status: 'failed', terminalId: null, reason: e instanceof Error ? e.message : String(e) };
   }
   const notice = resumeNotice(answer, { title: target.title || target.sessionId.slice(0, 8), machine }, vscode.workspace.name);
+  if (!notice) return;
   if (notice.level === 'info') void vscode.window.showInformationMessage(notice.text);
   else void vscode.window.showErrorMessage(notice.text);
 }

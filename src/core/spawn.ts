@@ -239,8 +239,9 @@ export function cliResumeOutcome(exitOk: boolean, output: string): { status: Spa
 
 /**
  * `agents.resumeSession`: show this session. A tab already showing it in this
- * window is focused; a tab agents-cli reports gone (it died while the agent kept
- * running) is reopened with `agents ps focus`, which joins that agent; otherwise
+ * window is focused; a session you sent to the background, or whose tab agents-cli
+ * reports gone while the agent kept running, opens a tab running `agents ps focus`,
+ * which joins that agent; otherwise
  * `projectWindowResume` opens it in the window that owns its project, which runs
  * decideSpawn there. Any other session whose agent is still running and that no
  * tab on this machine shows is left alone: `agents run --resume` would start a
@@ -252,8 +253,8 @@ export async function resumeSessionTab(
     liveTab(sessionId: string): Promise<{ terminalId: string; focus(): void } | undefined>;
     /** The machine its agent is running on, when no tab on this machine shows it. */
     runningUnshown(sessionId: string): string | null;
-    /** agents-cli reports this machine's tab onto it gone while its agent still runs. */
-    droppedHere(sessionId: string): boolean;
+    /** You sent it to the background, or its tab here died while its agent still runs. */
+    rejoinable(sessionId: string): boolean;
     /** Opens a tab here running `agents ps focus <id>`, which joins the running agent. */
     rejoin(sessionId: string): Promise<{ status: SpawnAckStatus; terminalId: string | null; reason: string | null }>;
     runResume(sessionId: string): Promise<{ ok: boolean; output: string }>;
@@ -265,7 +266,7 @@ export async function resumeSessionTab(
     live.focus();
     return { status: 'focused-existing', terminalId: live.terminalId, reason: null };
   }
-  if (deps.droppedHere(sessionId)) return deps.rejoin(sessionId);
+  if (deps.rejoinable(sessionId)) return deps.rejoin(sessionId);
   const machine = deps.runningUnshown(sessionId);
   if (machine) return { status: 'failed', terminalId: null, reason: `it is still running on ${machine} and no tab here shows it, so nothing was started` };
   const { ok, output } = await deps.runResume(sessionId);

@@ -1,12 +1,5 @@
 import { test, expect } from 'bun:test';
-import { parseLstart, resolveStartedAtMs } from './processStartTime';
-
-test('parseLstart parses ps lstart output to epoch ms', () => {
-  // `ps -o lstart=` format on macOS/Linux.
-  const ms = parseLstart('Sat Jun 28 11:02:13 2026');
-  expect(ms).toBe(Date.parse('Sat Jun 28 11:02:13 2026'));
-  expect(parseLstart('not a date')).toBeUndefined();
-});
+import { resolveStartedAtMs } from './processStartTime';
 
 // This is the regression test for the startedAtMs bug: snapshotOwnTerminals used
 // to stamp `Date.now()` on every republish, so a terminal's startedAtMs was

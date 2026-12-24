@@ -5,7 +5,7 @@ import { shellQuote } from './shellQuote';
 export type PrewarmAgentType = 'claude' | 'codex' | 'cursor' | 'opencode';
 
 /** The keys that cleanly exit each pre-warmable agent. */
-export const PREWARM_CONFIGS: Record<PrewarmAgentType, { exitSequence: string[] }> = {
+const PREWARM_CONFIGS: Record<PrewarmAgentType, { exitSequence: string[] }> = {
   claude: { exitSequence: ['\x1b', '\x03', '\x03'] },  // Esc, Ctrl+C, Ctrl+C (need Esc first for Claude)
   codex: { exitSequence: ['\x03', '\x03'] },
   cursor: { exitSequence: ['\x03', '\x03'] },

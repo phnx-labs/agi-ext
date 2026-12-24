@@ -37,12 +37,12 @@ interface EditorProps {
   onSendToActiveAgent: (selection: string) => void;
   hasActiveAgent: boolean;
   onEditorReady: (editor: TiptapEditor) => void;
-  onFrontmatterParsed?: (data: Record<string, unknown>, hasFrontmatter: boolean) => void;
+  onFrontmatterParsed?: (data: Record<string, unknown>) => void;
 }
 
 function Editor({ initialContent, onChange, onSaveAsset, onSendToAgent, onSendToActiveAgent, hasActiveAgent, onEditorReady, onFrontmatterParsed }: EditorProps) {
   const isUpdatingRef = useRef(false);
-  const frontmatterRef = useRef<{ data: Record<string, unknown>; hasFrontmatter: boolean }>({ data: {}, hasFrontmatter: false });
+  const frontmatterRef = useRef<{ data: Record<string, unknown>; header: string }>({ data: {}, header: '' });
 
     const editor = useEditor({
       extensions: [
@@ -171,8 +171,7 @@ function Editor({ initialContent, onChange, onSaveAsset, onSendToAgent, onSendTo
       onUpdate: ({ editor }) => {
         if (!isUpdatingRef.current) {
           const body = editor.storage.markdown.getMarkdown();
-          const fm = frontmatterRef.current;
-          const merged = reattachFrontmatter(fm.data, body, fm.hasFrontmatter);
+          const merged = reattachFrontmatter(frontmatterRef.current.header, body);
           onChange(merged);
         }
       },
@@ -183,15 +182,15 @@ function Editor({ initialContent, onChange, onSaveAsset, onSendToAgent, onSendTo
       if (editor && initialContent !== undefined) {
         const parsed = parseFrontmatter(initialContent);
         const prev = frontmatterRef.current;
-        const fmChanged =
-          prev.hasFrontmatter !== parsed.hasFrontmatter ||
-          JSON.stringify(prev.data) !== JSON.stringify(parsed.data);
-        frontmatterRef.current = { data: parsed.data, hasFrontmatter: parsed.hasFrontmatter };
+        const fmChanged = JSON.stringify(prev.data) !== JSON.stringify(parsed.data);
+        frontmatterRef.current = { data: parsed.data, header: parsed.header };
         if (fmChanged) {
-          onFrontmatterParsed?.(parsed.data, parsed.hasFrontmatter);
+          onFrontmatterParsed?.(parsed.data);
         }
         const currentMarkdown = editor.storage.markdown.getMarkdown();
-        if (currentMarkdown !== parsed.body) {
+        // The editor's markdown has no final newline and the file does; resetting the content
+        // for that alone would move the cursor on every keystroke.
+        if (currentMarkdown.trimEnd() !== parsed.body.trimEnd()) {
           isUpdatingRef.current = true;
           editor.commands.setContent(parsed.body);
           isUpdatingRef.current = false;

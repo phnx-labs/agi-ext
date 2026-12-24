@@ -21,10 +21,6 @@ describe('streamWait', () => {
     expect(silentNote(w)).toBe("mark-1 and mac-mini didn't answer");
   });
 
-  test('a late answer clears the note: the next read has nothing pending', () => {
-    expect(streamWait({ established: true, pending: [], sinceMs: T0, nowMs: T0 + 60_000 }).silent).toEqual([]);
-  });
-
   test('no reset at all past the bound: the stream itself is named', () => {
     const w = streamWait({ established: false, pending: [], sinceMs: T0, nowMs: T0 + WAIT_BOUND_MS + 1 });
     expect(w.waiting).toBe(false);

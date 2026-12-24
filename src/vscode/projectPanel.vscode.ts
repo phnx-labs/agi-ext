@@ -6,13 +6,13 @@ import { runAgentsArgs, runCliArgs } from '../core/agentsBin';
 import { AvatarCache, gravatarUrl } from '../core/avatarCache';
 import { issuesMenu, nextMilestone, openMilestones, parseGoals, type Goals } from '../core/goals';
 import { resolveLaunchTarget, type LaunchTarget } from '../core/launchTarget';
-import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands } from '../core/pageFocus';
+import { HIDDEN_FOR_KEY, hideCommand, isPanelBar, showCommands, overviewContainer } from '../core/pageFocus';
 import { mergeNow } from './prMerge.vscode';
-import { blockedSessions } from '../core/sessionUpdates';
 import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import { coalesceTrailing, createTrailingCoalesce } from '../core/cachedInFlight';
 import { madeShelf, requestImageThumbs, sessionCardFields } from '../core/sessionCardFields';
 import { frontTerminal, onDidChangeFrontTab, terminalTabNumbers } from './frontTab.vscode';
+import { cardPageOwner, onDidChangePagePanel, pageBeside, setMadeOf, type MadeEntry, type PageOwner } from './pagePanel.vscode';
 import { normalizeHost } from '../shared/project';
 import type { RemoteSession } from '../core/remoteSessions';
 import { sessionStreamDemand } from '../monitor/sessionDemand';
@@ -22,6 +22,7 @@ import {
   parseProjectDetection,
   parseTickets,
   projectSessions,
+  heldHere,
   projectFallback,
   parseLinearProjects,
   projectMenu,
@@ -30,9 +31,12 @@ import {
   prFixPrompt,
   renderPrsProgress,
   paletteMatch,
+  paletteWords,
+  moveFavorite,
   PALETTE_FUZZY,
   saidSnippet,
   renderPalette,
+  renderOverview,
   renderSessions,
   renderCardPreview,
   nextThatNeedsYou,
@@ -59,33 +63,34 @@ import {
   type TicketGroup,
   tabHead,
   prFacts,
+  TAB_ACTS,
 } from '../core/projectPanel';
 import type { PrFact } from '../core/madeRow';
 import { SESSION_STATE_WORD, agoWords, relTime, sessionStateOf } from '../shared/sessionState';
 import { readRegistry, registrySnapshot } from './projectRegistry.vscode';
-import { currentAgentPanelSubject, followFrontTerminal, revealAgentPanel, setAgentPanelSubjectFromProject } from './agentPanel.vscode';
+import { currentSubject, followFrontTerminal, setSubjectFromProject } from './sessionSubject.vscode';
 import { deliverReply, renameSession } from './sessionReply';
-import { dictationMessage } from './dictation.vscode';
+import { dictation, dictationMessage } from './dictation.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
 import * as terminals from './terminals.vscode';
 import { openListedArtifact } from './sessionCardActions';
 import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
-import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
+import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
-import { LEAD_TAB_CSS, renderLeadTab } from '../core/leadView';
+import { LEAD_TAB_CSS, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
 import { leadPanel } from './lead.vscode';
 import { getNonce } from './htmlReader';
 import { parseTicketView, renderTicketPeek, ticketPrompt } from '../core/ticketPeek';
-import { applyPanelSetting, deviceSettingArgv, parseSettingsDevices, PICKABLE_AGENTS, renderPanelSettings, type DevicesState } from '../core/panelSettings';
+import { applyPanelSetting, deviceSettingArgv, PAGE_PLACES, parseSettingsDevices, PICKABLE_AGENTS, renderPanelSettings, type DevicesState } from '../core/panelSettings';
+import type { LinkTabs } from '../core/webviewSecurity';
 import { cardSettings, PANEL_HEADER, panelHeader, validMergeMethod } from '../core/settings';
 import { FrontHistory } from '../core/frontNav';
 import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSettings.vscode';
 import { harnessLogoCss } from './theme.vscode';
 import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
-import { notifyAgentPanelSessionUpdate } from './agentPanel.vscode';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
-import { madeItems } from '../core/madeRow';
+import { madeGroups, madeItems } from '../core/madeRow';
 
 
 // The Project sidebar panel (PHNX-4289): one view with tabs (Sessions, Issues,
@@ -106,12 +111,13 @@ const SESSION_PREFS_KEY = 'agents.projectPanel.sessionPrefs';
 const REVIEW_PREFS_KEY = 'agents.projectPanel.reviewPrefs';
 /** Starred session ids: a per-user preference, kept across windows and reloads. */
 const FAVORITES_KEY = 'agents.projectPanel.favorites';
+/** Session ids this window sent to the background, newest last: their tab is gone, so this is how the window knows they were its own. */
+const SENT_HERE_KEY = 'agents.projectPanel.sentHere';
 /** When the viewer opened each PR and page from a Made row, and since when that is kept (C5). */
 const MADE_OPENED_KEY = 'agents.made.opened';
 const MADE_SINCE_KEY = 'agents.made.since';
 const MADE_OPENED_MAX = 3000;
 const BOARD_VIEW = 'agents.sessions';
-const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const FRESH_MS = 60_000;
 
 type TabId = 'sessions' | 'tickets' | 'prs' | 'lead' | 'settings';
@@ -119,13 +125,14 @@ const TABS: readonly TabId[] = ['sessions', 'tickets', 'prs', 'lead', 'settings'
 const DEFAULT_AGENT_KEY = 'agents.defaultAgentTitle';
 const SECONDARY_AGENT_KEY = 'agents.secondaryAgentTitle';
 const VIEW_ID = 'agentsProject.panel';
+const OVERVIEW_VIEW_ID = 'agentsPanel.terminal';
 /** Where pasted images live on this machine: the only files the panel shows or opens. */
 const IMAGE_DIRS = () => [path.join(os.homedir(), '.agents', '.history', 'attachments'), path.join(os.homedir(), '.agents', '.cache', 'attachments')];
 
 interface SessionTarget { sessionId: string; host: string }
 interface PanelMessage {
   type?: string; tab?: unknown; url?: unknown; sessionId?: unknown; host?: unknown; path?: unknown;
-  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown;
+  targets?: SessionTarget[]; tokens?: unknown; ref?: unknown; key?: unknown; value?: unknown; group?: unknown; id?: unknown; text?: unknown; repo?: unknown; number?: unknown; name?: unknown; agent?: unknown; where?: unknown; focus?: unknown; here?: unknown; answer?: unknown; sha?: unknown; choice?: unknown; field?: unknown; external?: unknown; dir?: unknown; shown?: unknown; topic?: unknown; from?: unknown; title?: unknown; target?: unknown; after?: unknown; act?: unknown; skip?: unknown;
 }
 
 interface TabState {
@@ -141,19 +148,28 @@ const HEADER_TAB_COMMANDS: [string, TabId][] = (['lead', 'sessions', 'prs', 'tic
 
 class ProjectView implements vscode.WebviewViewProvider {
   view: PanelHost | undefined;
-  readonly dock = new PanelDock({ viewType: 'agents.project', command: 'agents.project.popOut', title: 'AGI', attach: (host) => this.attach(host) });
+  readonly dock: PanelDock;
   private active: TabId;
   private paletteOpen = false;
   private leadProject: string | undefined;
   private leadSub: vscode.Disposable | undefined;
   private readonly tabs = new Map<TabId, TabState>(TABS.map((t) => [t, { html: undefined, loadedFor: undefined, loadedAt: 0, generation: 0 }]));
 
-  /** `board`: the Sessions editor tab (⌘⇧K), which draws only Sessions, as a grid. */
-  constructor(private readonly controller: ProjectPanelController, private readonly context: vscode.ExtensionContext, readonly board = false) {
-    const saved = board ? 'sessions' : context.workspaceState.get<string>(TAB_KEY);
-    this.active = (TABS as readonly string[]).includes(saved ?? '') ? saved as TabId : 'sessions';
+  /** `panel`: the AGI sidebar with its tabs. `board`: the Sessions editor tab (⌘⇧K), which draws
+   *  only Sessions, as a grid. `overview`: the right sidebar, the front tab's card alone. */
+  constructor(private readonly controller: ProjectPanelController, private readonly context: vscode.ExtensionContext, readonly kind: 'panel' | 'board' | 'overview' = 'panel') {
+    this.dock = kind === 'overview'
+      ? new PanelDock({ viewType: 'agents.activeSession', command: 'agents.activeSession.popOut', title: 'Overview', attach: (host) => this.attach(host) })
+      : new PanelDock({ viewType: 'agents.project', command: 'agents.project.popOut', title: 'AGI', attach: (host) => this.attach(host) });
+    const saved = kind !== 'panel' ? 'sessions' : context.workspaceState.get<string>(TAB_KEY);
+    const header = panelHeader(getSettings(context).header);
+    const hidden = (saved === 'prs' && !header.prs) || (saved === 'tickets' && !header.tickets) || (saved === 'lead' && !header.lead);
+    this.active = (TABS as readonly string[]).includes(saved ?? '') && !hidden ? saved as TabId : 'sessions';
     this.syncTabContext();
   }
+
+  private get board(): boolean { return this.kind === 'board'; }
+  private get side(): boolean { return this.kind === 'panel'; }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.dock.resolveSidebar(view);
@@ -165,7 +181,7 @@ class ProjectView implements vscode.WebviewViewProvider {
     // The editor's app icons ship in assets/; artifact images the agent made live
     // under home, as in the session sidebar.
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'assets'), vscode.Uri.file(os.homedir()), ...IMAGE_DIRS().map((d) => vscode.Uri.file(d))] };
-    view.webview.html = shell(view.webview.cspSource, harnessLogoCss(view.webview, this.context.extensionUri), this.board);
+    view.webview.html = shell(view.webview.cspSource, harnessLogoCss(view.webview, this.context.extensionUri), this.kind);
     // A click that opens something says "Opening …" in the page until the host has acted.
     const opened = (p: unknown) => { void Promise.resolve(p).finally(() => view.webview.postMessage({ type: 'opened' })); };
     const onMessage = view.webview.onDidReceiveMessage((msg: PanelMessage) => {
@@ -175,8 +191,9 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'refresh') this.controller.refresh();
       else if (msg.type === 'tab' && typeof msg.tab === 'string' && (TABS as readonly string[]).includes(msg.tab)) void this.show(msg.tab as TabId);
       // The Sessions tab: the card under the pointer is the panel's pinned card until the pointer leaves.
-      else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined);
-      else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true));
+      else if (msg.type === 'peek') this.controller.peek(typeof msg.sessionId === 'string' && host ? { sessionId: msg.sessionId, host } : undefined, this.kind);
+      // A link on any card (pinned, listed, ⌘K, Home) is its session's: it opens in the page panel.
+      else if (msg.type === 'open') opened(openWebviewUrl(msg.url, msg.external === true, cardPageOwner(msg.sessionId)));
       // The Sessions tab's rail: an open page comes forward in the built-in browser.
       else if (msg.type === 'page' && typeof msg.url === 'string') opened(frontOpenPage(msg.url));
       // Home's pinned and recent pages open in the built-in browser; ☆ pins one, ✕ unpins it.
@@ -188,16 +205,17 @@ class ProjectView implements vscode.WebviewViewProvider {
       // The Lead tab: each gesture is one bridge call, which is one `agents lead …` verb.
       else if (msg.type === 'leadAsk' && typeof msg.text === 'string' && msg.text.trim()) void leadPanel()?.ask(msg.text.trim());
       else if (msg.type === 'leadTalk') void leadPanel()?.talk();
-      else if (msg.type === 'leadConfirm' && typeof msg.key === 'string') void leadPanel()?.confirm(msg.key);
+      else if (msg.type === 'leadConfirm' && typeof msg.key === 'string') void leadPanel()?.confirm(msg.key, { ...(typeof msg.text === 'string' ? { text: msg.text } : {}), ...(msg.skip === true ? { skip: true } : {}) });
       else if (msg.type === 'leadConfirmAll' && typeof msg.tokens === 'string') void leadPanel()?.confirmAll(msg.tokens.split(' ').filter(Boolean));
       else if (msg.type === 'leadRef') void leadPanel()?.openRef(msg.ref, msg.external === true);
       else if (msg.type === 'pick') void vscode.commands.executeCommand('agents.project.pick');
-      // A sideways swipe over the pinned card: forward is Next Agent That Needs You, back the tab in front before.
+      // The Overview's Next and ‹, and a sideways swipe over its card: forward is Next Agent That Needs You, back the tab in front before.
       else if (msg.type === 'swipe' && (msg.dir === 1 || msg.dir === -1)) void (msg.dir === 1 ? this.controller.nextNeedsYou() : this.controller.previousFront());
       else if (msg.type === 'ticketTab' && typeof msg.id === 'string') opened(this.openTicketTab(msg.id));
       else if (msg.type === 'image' && typeof msg.path === 'string') opened(this.controller.openImage(msg.path));
       else if (msg.type === 'select' && typeof msg.sessionId === 'string') opened(this.controller.select(msg.sessionId, host, msg.focus === true ? (msg.answer === true ? 'always' : 'card') : 'no'));
       else if (msg.type === 'favorite' && typeof msg.sessionId === 'string' && typeof msg.value === 'boolean') void this.controller.setFavorite(msg.sessionId, msg.value);
+      else if (msg.type === 'moveFavorite' && typeof msg.sessionId === 'string' && typeof msg.target === 'string') void this.controller.moveFavorite(msg.sessionId, msg.target, msg.after === true);
       else if (msg.type === 'rename' && typeof msg.sessionId === 'string' && typeof msg.name === 'string') this.controller.rename(msg.sessionId, msg.name);
       else if (msg.type === 'setTopic' && typeof msg.sessionId === 'string' && typeof msg.topic === 'string') {
         const from = typeof msg.from === 'string' ? msg.from : '';
@@ -206,16 +224,20 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'openSession' && typeof msg.sessionId === 'string') void this.controller.goToSession(msg.sessionId, host);
       else if (msg.type === 'search') void this.openPalette();
       else if (msg.type === 'paletteClosed') this.paletteOpen = false;
+      // The window's own focus change reaches the host just after the page's blur.
+      else if (msg.type === 'paletteBlur') setTimeout(() => { if (this.view === view && vscode.window.state.focused) void view.webview.postMessage({ type: 'paletteClose' }); }, 150);
       else if (msg.type === 'paletteGo' && typeof msg.sessionId === 'string') opened(this.controller.paletteGo(msg.sessionId, host, msg.here === true));
       else if (msg.type === 'copy' && typeof msg.text === 'string') void vscode.env.clipboard.writeText(msg.text);
       else if ((msg.type === 'focus' || msg.type === 'resume') && typeof msg.sessionId === 'string') opened(this.controller.goToSession(msg.sessionId, host));
       else if (msg.type === 'artifact' && typeof msg.sessionId === 'string' && typeof msg.path === 'string') opened(this.controller.openArtifact(msg.sessionId, host, msg.path));
       // A PR or page opened from a Made row: it is no longer new to you (C5).
       else if (msg.type === 'seen' && typeof msg.key === 'string') void this.controller.markOpened(msg.key);
+      else if (msg.type === 'tabAct' && typeof msg.sessionId === 'string' && typeof msg.act === 'string') void this.controller.tabAct(msg.sessionId, msg.act);
       else if (msg.type === 'close') void this.controller.closeSessions(targets);
       else if (msg.type === 'reopen') void this.controller.reopen(targets);
       else if (msg.type === 'hide') void this.controller.hide(targets, true);
       else if (msg.type === 'unhide') void this.controller.hide(targets, false);
+      else if (msg.type === 'keys' && typeof msg.id === 'string') void vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', `@command:${msg.id}`);
       else if (msg.type === 'closeAll') void this.controller.closeLeftoverTabs();
       else if (msg.type === 'prefs' && typeof msg.key === 'string') void this.controller.setPref(msg.key, msg.value);
       else if (msg.type === 'reviewPrefs' && typeof msg.key === 'string' && typeof msg.value === 'string') void this.controller.setReviewPref(msg.key, msg.value).then((html) => { if (html) this.post('prs', html); });
@@ -225,13 +247,12 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'milestone' && typeof msg.name === 'string') void this.pickMilestone(msg.name);
       else if (msg.type === 'fixPr' && typeof msg.repo === 'string' && typeof msg.number === 'number') void this.controller.fixPr(msg.repo, msg.number);
       // The front card's reply box: its words go into that session's tab here, through
-      // the one reply rail; the mic is the Active Session sidebar's recorder.
+      // the one reply rail; the mic is the one recorder (dictation.vscode.ts).
       else if (msg.type === 'reply' && typeof msg.sessionId === 'string' && typeof msg.text === 'string') {
         const error = deliverReply(terminals.getBySessionId(msg.sessionId), msg.text);
         void view.webview.postMessage({ type: 'replyResult', sessionId: msg.sessionId, ok: !error, ...(error ? { error } : {}) });
       }
       else if (msg.type === 'dictate' || msg.type === 'dictationState') dictationMessage(msg, view.webview);
-      else if (msg.type === 'openSidebar') revealAgentPanel();
       else if (msg.type === 'answer' && typeof msg.key === 'string' && (typeof msg.choice === 'string' || typeof msg.text === 'string')) void this.answer(msg.key, typeof msg.choice === 'string' ? { choice: msg.choice } : { text: msg.text as string });
       else if (msg.type === 'merge' && typeof msg.repo === 'string' && typeof msg.number === 'number') void this.mergeRow(msg.repo, msg.number, typeof msg.sha === 'string' ? msg.sha : undefined);
       else if (msg.type === 'setting' && typeof msg.key === 'string') {
@@ -250,10 +271,10 @@ class ProjectView implements vscode.WebviewViewProvider {
       this.syncDemand();
       if (view.visible) {
         // Shown any other way than ⌘S: ⌘S hides it again rather than restoring a stale bar.
-        if (!this.board) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
+        if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
         void this.load(this.active, false); void this.loadGoals(false);
       }
-      else if (this.board) this.controller.peek(undefined);
+      else this.controller.unpeek(this.kind);
     });
     this.syncDemand();
     void this.load(this.active, false);
@@ -264,10 +285,10 @@ class ProjectView implements vscode.WebviewViewProvider {
         this.leadSub?.dispose();
         this.leadSub = undefined;
         this.view = undefined;
-        if (this.board) this.controller.peek(undefined);
+        this.controller.unpeek(this.kind);
         this.paletteOpen = false;
         for (const t of this.tabs.values()) { t.loadedFor = undefined; t.generation++; }
-        sessionStreamDemand.setProjectSessionsVisible(false, this.board ? 'board' : 'panel');
+        sessionStreamDemand.setProjectSessionsVisible(false, this.kind);
       },
     };
   }
@@ -276,17 +297,28 @@ class ProjectView implements vscode.WebviewViewProvider {
   private drawLead(): void {
     const lead = leadPanel();
     if (!lead || this.active !== 'lead' || !this.view?.visible) return;
-    this.post('lead', renderLeadTab(lead.model(this.leadProject)));
+    this.post('lead', renderLeadTab({ ...lead.model(this.leadProject), sessions: this.leadSessionFacts() }));
+  }
+
+  /** Each live session's state, last move and open question, for the Lead tab's rows and reply cards. */
+  private leadSessionFacts(): Record<string, LeadSessionFacts> {
+    const out: Record<string, LeadSessionFacts> = {};
+    for (const r of preferLive(sessionPresentationStore.presentedSessions(LOCAL_MACHINE_ID, LOCAL_LABEL)) as unknown as SessionLike[]) {
+      const q = (r.attention?.state === 'open' ? r.attention.question?.text : undefined) ?? r.question?.text;
+      out[r.sessionId] = { state: sessionStateOf(r), ...(r.lastActivityMs ? { lastActivityMs: r.lastActivityMs } : {}), ...(q ? { question: q } : {}) };
+    }
+    return out;
   }
 
   private syncDemand(): void {
-    sessionStreamDemand.setProjectSessionsVisible(!!this.view?.visible && this.active === 'sessions', this.board ? 'board' : 'panel');
+    sessionStreamDemand.setProjectSessionsVisible(!!this.view?.visible && (this.active === 'sessions' || this.active === 'lead'), this.kind);
   }
 
   /** A message posted before the webview's script listens is dropped, so the first
    *  draw can be lost; the script says when it is ready and gets the tab again. */
   private onReady(): void {
     void this.view?.webview.postMessage({ type: 'tab', tab: this.active });
+    this.beside(pageBeside());
     this.syncTabContext();
     this.postTabs();
     void this.loadGoals(false);
@@ -298,14 +330,14 @@ class ProjectView implements vscode.WebviewViewProvider {
 
   /** Settings > In the header: which icons VS Code's row shows (its menus read these keys). */
   private postTabs(): void {
-    if (this.board) return;
+    if (!this.side) return;
     const header = panelHeader(getSettings(this.context).header);
     for (const k of PANEL_HEADER) void vscode.commands.executeCommand('setContext', `agents.project.show.${k}`, header[k]);
   }
 
   /** The tab buttons in VS Code's row: the one shown is drawn pressed. */
   private syncTabContext(): void {
-    if (this.board) return;
+    if (!this.side) return;
     void vscode.commands.executeCommand('setContext', 'agents.project.tab', this.active);
   }
 
@@ -315,7 +347,7 @@ class ProjectView implements vscode.WebviewViewProvider {
   }
 
   private async show(tab: TabId): Promise<void> {
-    if (tab === this.active || this.board) return;
+    if (tab === this.active || !this.side) return;
     this.active = tab;
     void this.context.workspaceState.update(TAB_KEY, tab);
     this.syncTabContext();
@@ -345,14 +377,25 @@ class ProjectView implements vscode.WebviewViewProvider {
     try {
       project = await this.controller.project();
     } catch (e) {
-      if (gen === state.generation) this.post(tab, `<div class="err">${escapeHtml(errorText(e))}</div>`);
-      return;
+      if (this.kind === 'overview') project = null;
+      else {
+        if (gen === state.generation) this.post(tab, `<div class="err">${escapeHtml(errorText(e))}</div>`);
+        return;
+      }
     }
     if (gen !== state.generation) return;
     // "AGI: RUSH": VS Code's top row names the project; the Sessions tab is "Sessions".
-    this.projectName = this.board ? '' : project?.name ?? '';
+    this.projectName = this.side ? project?.name ?? '' : '';
     this.setTitle();
     void view.webview.postMessage({ type: 'project', name: project?.name ?? '', picked: this.controller.picked() });
+    // The overview needs no project: in a folder no project maps to, it is the front tab's card all the same.
+    if (this.kind === 'overview') {
+      const own = project && !this.controller.ticketsOnly(project) ? project : null;
+      if (own) { this.controller.warmTicketFaces(own); this.controller.warmPrs(own); }
+      const html = this.controller.overviewHtml(own, view.webview);
+      if (html !== state.html) this.post(tab, html);
+      return;
+    }
     if (!project) {
       this.post(tab, '<div class="empty">No project found for this folder. <a href="#" data-pick>Pick a project</a></div>');
       return;
@@ -375,10 +418,10 @@ class ProjectView implements vscode.WebviewViewProvider {
       this.controller.warmTicketFaces(project);
       // A card's PR words and merge rings come from Review's read, shared the same way (C6–C8).
       this.controller.warmPrs(project);
-      const { html, count } = this.controller.sessions(project, view.webview, this.board ? { board: true } : { peek: this.controller.peeked });
+      const { html, count } = this.controller.sessions(project, view.webview, this.board ? { board: true } : {});
       // VS Code's row has no room for a number: Sessions' icon takes an amber dot, and the
       // count goes on the bar's own icon.
-      if (!this.board) {
+      if (this.side) {
         void vscode.commands.executeCommand('setContext', 'agents.project.asks', count.asks > 0);
         view.badge = count.asks ? { value: count.asks, tooltip: `${count.asks} ${count.asks === 1 ? 'session asks' : 'sessions ask'} for you` } : undefined;
       }
@@ -412,7 +455,11 @@ class ProjectView implements vscode.WebviewViewProvider {
 
   /** A burst of redraws (stream facts, a click, the tab it fronts) is one draw plus one catch-up. */
   redrawSessions(): Promise<void> {
-    return coalesceTrailing(this.redraws, 'sessions', () => this.load('sessions', false));
+    return coalesceTrailing(this.redraws, 'sessions', () => {
+      // The Lead tab's rows and reply cards read each session's state and age.
+      this.drawLead();
+      return this.load('sessions', false);
+    });
   }
 
   /** Settings draws the list prefs too (Ended, Section order), so a change redraws it while shown. */
@@ -426,6 +473,11 @@ class ProjectView implements vscode.WebviewViewProvider {
     if (!this.view) { this.active = tab; void this.context.workspaceState.update(TAB_KEY, tab); this.syncTabContext(); }
     await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
     void this.view?.webview.postMessage({ type: 'choose', tab });
+  }
+
+  /** Marks the page the panel shows beside the front agent on its pinned card. */
+  beside(url: string | undefined): void {
+    void this.view?.webview.postMessage({ type: 'beside', url: url ?? '' });
   }
 
   /** 🔍 and ⇅ in VS Code's row act in the page: ⌘K or the list's filter, and the ⇅ menu. */
@@ -459,11 +511,14 @@ class ProjectView implements vscode.WebviewViewProvider {
   }
 
 
+  /** The host ended this page's card peek: the card under the pointer may peek again. */
+  unpeeked(): void { void this.view?.webview.postMessage({ type: 'unpeeked' }); }
+
   /** A ticket tile, here or in the session panel: its row peeks in Issues and its Linear
    *  page opens as a tab. */
   async openTicketTab(id: string): Promise<void> {
     // The Sessions tab has no Issues: the panel peeks at the ticket.
-    if (this.board) return this.controller.view.openTicketTab(id);
+    if (!this.side) return this.controller.view.openTicketTab(id);
     if (this.view) this.view.show(true);
     else await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
     if (this.active !== 'tickets') {
@@ -624,6 +679,14 @@ function errorText(e: unknown): string {
   return (e as { stderr?: string }).stderr?.trim() || (e instanceof Error ? e.message : String(e));
 }
 
+/** Settings › Overview: "At the top of the AGI panel" hides the right sidebar's Overview view
+ *  (package.json, `!agents.overviewTop`) and pins the card above the list instead. Set at
+ *  activation and on every change, so the view is hidden before anything draws. */
+const overviewOnTop = (context: vscode.ExtensionContext) => cardSettings(getSettings(context).cards).overview === 'top';
+function syncOverviewPlace(context: vscode.ExtensionContext): void {
+  void vscode.commands.executeCommand('setContext', 'agents.overviewTop', overviewOnTop(context));
+}
+
 class ProjectPanelController {
   private detected: Promise<ProjectRef | null> | undefined;
   /** One `linear tasks` read feeds Issues (and a ticket's Start agent and peek). */
@@ -635,10 +698,14 @@ class ProjectPanelController {
   readonly view: ProjectView;
   /** The Sessions editor tab (⌘⇧K): the same cards for every session in the project, as a grid. */
   readonly board: ProjectView;
+  /** The right sidebar: the front tab's card alone, at the sidebar's height. */
+  readonly overview: ProjectView;
   readonly pages: HomePages;
   private boardTab: vscode.WebviewPanel | undefined;
-  /** The Sessions tab's card under the pointer, which the panel pins in place of the front tab's. */
+  /** The Sessions tab's card under the pointer, which the overview shows in place of the front tab's. */
   peeked: { sessionId: string; host: string } | undefined;
+  /** Which page's pointer set `peeked`: Home and the sidebar list each end only their own. */
+  private peekedFrom: string | undefined;
   /** Which session tabs this window had in front, and when: Next that needs you reads it. */
   readonly history = new FrontHistory();
 
@@ -646,7 +713,9 @@ class ProjectPanelController {
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.view = new ProjectView(this, context);
-    this.board = new ProjectView(this, context, true);
+    this.board = new ProjectView(this, context, 'board');
+    this.overview = new ProjectView(this, context, 'overview');
+    setMadeOf((sessionId) => this.madeOf(sessionId));
     this.pages = new HomePages(context, () => { void this.board.redrawSessions(); });
     // Before the first run everything counts as seen, so nothing starts out marked new (C5).
     if (!context.globalState.get<number>(MADE_SINCE_KEY)) void context.globalState.update(MADE_SINCE_KEY, Date.now());
@@ -826,7 +895,7 @@ class ProjectPanelController {
       const parsed = parseTickets(stdout);
       // A read that lands after a project switch is not the shown project's.
       if (this.tickets?.project === p.name) { this.ticketsSeen = parsed; this.ticketsRead = p.name; }
-      if (rememberTicketGroups(parsed)) { void this.redrawSessions(); notifyAgentPanelSessionUpdate(); }
+      if (rememberTicketGroups(parsed)) void this.redrawSessions();
       return parsed;
     })();
     this.tickets = { project: p.name, at: Date.now(), groups };
@@ -962,7 +1031,7 @@ class ProjectPanelController {
         if (!url) {
           const { stdout } = await runLinear(['tasks', id, '--json'], project.linearProfile, 60_000);
           const t = parseTicketView(stdout);
-          if (rememberTicket(t)) { void this.redrawSessions(); notifyAgentPanelSessionUpdate(); }
+          if (rememberTicket(t)) void this.redrawSessions();
           url = t.url;
         }
       }
@@ -1027,6 +1096,7 @@ class ProjectPanelController {
       secondaryAgentTitle: this.context.globalState.get<string>(SECONDARY_AGENT_KEY, PICKABLE_AGENTS[1].title),
       modifier: process.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+',
       leadSpeak: vscode.workspace.getConfiguration('agents').get<boolean>('lead.speak', false),
+      linkTabs: vscode.workspace.getConfiguration('agents').get<LinkTabs>('links.tabs', 'beside'),
       list: { view: this.prefs().view, sort: this.prefs().sort, group: this.prefs().group, ended: this.prefs().ended, sections: this.prefs().sections, ordered: this.prefs().order.length > 0 },
     });
   }
@@ -1061,22 +1131,45 @@ class ProjectPanelController {
       await vscode.workspace.getConfiguration('agents').update('lead.speak', value, vscode.ConfigurationTarget.Global);
       return;
     }
+    // The page panel's place is the editor's own `agents.links.tabs`, the same one its Settings editor shows.
+    if (key === 'links.tabs') {
+      if (!PAGE_PLACES.some((p) => p.value === value)) return;
+      // Written where the value in effect comes from, so a workspace's own choice is the one changed.
+      const config = vscode.workspace.getConfiguration('agents');
+      const set = config.inspect('links.tabs');
+      const target = set?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : set?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      await config.update('links.tabs', value, target);
+      return;
+    }
     const previous = getSettings(this.context);
     const next = applyPanelSetting(previous, key, value);
     if (!next) return;
     await saveSettings(this.context, next);
     if (key.startsWith('display.')) await maybeUpdateTerminalTitles(previous, next);
+    if (key.startsWith('pages.')) await vscode.commands.executeCommand('agents.pages.refresh');
     if (key.startsWith('home.')) void this.board.redrawSessions();
+    // The overview is its own page, always shown: a card setting redraws it now, not at the next stream fact.
+    if (key.startsWith('cards.')) { syncOverviewPlace(this.context); void this.redrawSessions(); }
   }
 
   /** The project's sessions: the CLI's own project, plus (until agents-cli maps a
    *  project's old names) a session whose checkout is one of its repositories, plus
-   *  every session with a tab in this window, whatever its project. */
-  private projectRows(p: ProjectRef): SessionLike[] {
+   *  every session with a tab in this window, or sent to the background from one and not yet back, whatever its project.
+   *  `window` (the sidebar's list, its count, Settings' preview, Next That Needs You) keeps only the last. */
+  private projectRows(p: ProjectRef | null, scope: 'project' | 'window' = 'project'): SessionLike[] {
+    const ours = this.heldByThisWindow();
+    // No project for this folder: the overview still shows the front tab, from the rows with a tab here.
+    if (!p || scope === 'window') return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p?.name ?? '', undefined, ours, 'window');
     const registry = registrySnapshot();
     // The registry answers once; the list redraws then. Until it has, only rows the CLI filed under no project fall back.
     if (!registry) void readRegistry().then(() => this.redrawSessions(), () => undefined);
-    return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p.name, projectFallback(p, registry), (r) => !!terminals.getBySessionId(r.sessionId));
+    return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p.name, projectFallback(p, registry), ours);
+  }
+
+  /** Whether this window holds a session: a tab here, or sent to the background from one and not yet back. */
+  private heldByThisWindow(): (r: SessionLike) => boolean {
+    const sentHere = new Set(this.context.workspaceState.get<string[]>(SENT_HERE_KEY, []));
+    return (r) => heldHere(r, !!terminals.getBySessionId(r.sessionId), sentHere);
   }
 
   private presented(): RemoteSession[] {
@@ -1103,10 +1196,17 @@ class ProjectPanelController {
     return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
   }
 
+  /** ☆ adds a session to the bottom of the starred ones; ★ takes it out. */
   async setFavorite(sessionId: string, on: boolean): Promise<void> {
     const favs = this.favorites();
     if (on) favs.add(sessionId); else favs.delete(sessionId);
     await this.context.globalState.update(FAVORITES_KEY, [...favs]);
+    void this.redrawSessions();
+  }
+
+  /** A starred card dropped before or after another starred one; the stored list is the order every view draws. */
+  async moveFavorite(sessionId: string, target: string, after: boolean): Promise<void> {
+    await this.context.globalState.update(FAVORITES_KEY, moveFavorite([...this.favorites()], sessionId, target, after));
     void this.redrawSessions();
   }
 
@@ -1173,6 +1273,25 @@ class ProjectPanelController {
     void this.redrawSessions();
   }
 
+  /** ⋯ > Send to background or Fork with a recap: the agent tab's own command, run on the card's tab,
+   *  which becomes the active terminal first since both commands act on it. */
+  async tabAct(sessionId: string, act: string): Promise<void> {
+    const command = TAB_ACTS.find((t) => t.act === act)?.command;
+    const tab = (await terminals.sessionTabs(sessionId)).live?.terminal;
+    if (!command || !tab) return;
+    if (vscode.window.activeTerminal !== tab) {
+      const active = new Promise<void>((done) => {
+        const sub = vscode.window.onDidChangeActiveTerminal((t) => { if (t === tab) { sub.dispose(); done(); } });
+        setTimeout(() => { sub.dispose(); done(); }, 1000);
+      });
+      tab.show(false);
+      await active;
+    }
+    // Both commands act on the active terminal: if this tab never became it, act on nothing rather than another agent.
+    if (vscode.window.activeTerminal !== tab) { void this.view.notice('That agent\'s tab did not come to the front, so nothing was done'); return; }
+    await vscode.commands.executeCommand(command);
+  }
+
   async reopen(targets: SessionTarget[]): Promise<void> {
     for (const t of targets) await this.goToSession(t.sessionId, t.host);
   }
@@ -1192,6 +1311,30 @@ class ProjectPanelController {
     void this.redrawSessions();
   }
 
+  /** Everything a session made, as its card's Made row lists it (shares, PRs, pages, files), each
+   *  opening as its chip does: a link as one clicked in the agent's tab, a file through the row. */
+  madeOf(sessionId: string): MadeEntry[] {
+    const { rows, opts } = this.listOptions(null, 'window');
+    const row = rows.find((r) => r.sessionId === sessionId);
+    if (!row) return [];
+    return madeGroups(opts.madeFor?.(row)?.items ?? []).flatMap((g) => g.items.map((item) => {
+      const url = item.share ?? item.url;
+      return {
+        app: g.app,
+        label: item.name ?? item.label,
+        detail: [item.word, url ? url.replace(/^https?:\/\//i, '') : item.path].filter(Boolean).join(' · '),
+        url,
+        open: async (owner: PageOwner) => {
+          // As a link clicked in the agent's tab: the page shows and the agent keeps the focus.
+          if (url) await openLink(url, false, owner, true);
+          else if (item.path) await this.openArtifact(sessionId, row.host, item.path);
+          else return false;
+          return true;
+        },
+      };
+    }));
+  }
+
   async openArtifact(sessionId: string, host: string | undefined, filePath: string): Promise<void> {
     await openListedArtifact(sessionId, host, filePath, this.presented());
   }
@@ -1205,34 +1348,43 @@ class ProjectPanelController {
       localHost: LOCAL_LABEL,
       workspace: (vscode.workspace.name ?? 'this window').replace(/ \(Workspace\)$/, ''),
       folders: (vscode.workspace.workspaceFolders ?? []).map((f) => path.basename(f.uri.fsPath)),
+      roots: (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
       editor,
       editorName: editor === 'vscodium' ? 'VSCodium' : editor === 'cursor' ? 'Cursor' : 'VS Code',
       icons: { vscodium: asset('apps', 'vscodium.png'), vscode: asset('apps', 'vscode.png'), cursor: asset('cursor.png'), ghostty: asset('apps', 'ghostty.png') },
+      mac: process.platform === 'darwin',
     };
   }
 
   /** The project's rows with this window's tabs on them, and what the list reads beside them. */
-  private sessionFacts(p: ProjectRef) {
+  private sessionFacts(p: ProjectRef | null, scope: 'project' | 'window') {
     const tabNumbers = terminalTabNumbers();
-    const rows = this.projectRows(p)
+    const rows = this.projectRows(p, scope)
       .map((r) => {
         const tab = terminals.getBySessionId(r.sessionId);
         const who = sessionPresentationStore.liveSession(r.sessionId);
         return { ...r, tabHere: !!tab, tabIndex: tab ? tabNumbers.get(tab.terminal) : undefined, account: who?.account ?? who?.accountLabel ?? undefined };
       });
     const byId = new Map(this.presented().map((r) => [r.sessionId, r]));
-    const lastUserAt = (id: string) => { const live = byId.get(id) ?? byId.get('session_' + id); const turns = live?.userTurns ?? []; return turns.length ? turns[turns.length - 1]!.atMs : undefined; };
-    const blockedIds = new Set(blockedSessions(sessionPresentationStore.activityEvents(), lastUserAt).keys());
     const front = frontTerminal();
     const frontId = front ? terminals.getByTerminal(front)?.sessionId || null : null;
     // A tab whose session the stream bound after it came forward enters the history here.
     this.history.front(frontId || undefined, Date.now());
-    return { rows, byId, blockedIds, frontId, prefs: this.prefs() };
+    return { rows, byId, frontId, prefs: this.prefs() };
   }
 
-  sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board' | 'peek'> = {}): { html: string; count: { shown: number; asks: number } } {
+  /** The right sidebar: the front tab's card, or the Sessions tab's card under the pointer. */
+  overviewHtml(p: ProjectRef | null, webview: vscode.Webview): string {
+    // With the card at the top of the AGI panel, an editor that still shows this view never shows the card twice.
+    if (overviewOnTop(this.context)) return '<div class="empty">The Overview is at the top of the AGI panel (Settings › Overview).</div>';
+    if (!sessionPresentationStore.hasSeenReset()) return '<div class="empty">Waiting for the session stream…</div>';
+    const { rows, opts } = this.listOptions(p, 'project', webview);
+    return renderOverview(rows, Date.now(), { ...opts, peek: this.peeked });
+  }
+
+  sessions(p: ProjectRef, webview: vscode.Webview, extra: Pick<SessionListOptions, 'board'> = {}): { html: string; count: { shown: number; asks: number } } {
     if (!sessionPresentationStore.hasSeenReset()) return { html: '<div class="empty">Waiting for the session stream…</div>', count: { shown: 0, asks: 0 } };
-    const { rows, opts } = this.listOptions(p, webview);
+    const { rows, opts } = this.listOptions(p, extra.board ? 'project' : 'window', webview);
     Object.assign(opts, extra, extra.board ? {
       openPages: openBrowserPages(webview), pinnedPages: this.pages.pins(), recentPages: this.pages.recent(), homePanels: getSettings(this.context).home,
       review: this.prsSettled.size ? prFacts([...this.prsSettled.values()]) : null,
@@ -1246,14 +1398,14 @@ class ProjectPanelController {
   /** Settings' card preview: the project's own sessions drawn as the list draws them. */
   cardPreview(p: ProjectRef | null, webview: vscode.Webview | undefined): string | undefined {
     if (!p || !webview || !sessionPresentationStore.hasSeenReset()) return undefined;
-    const { rows, opts } = this.listOptions(p, webview);
+    const { rows, opts } = this.listOptions(p, 'window', webview);
     return renderCardPreview(rows, Date.now(), opts);
   }
 
   /** What the Sessions list and Settings' preview draw from: the rows, and how to draw each one. */
-  private listOptions(p: ProjectRef, webview: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
-    const { rows, byId, blockedIds, frontId, prefs } = this.sessionFacts(p);
-    const previewUri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f)).toString();
+  private listOptions(p: ProjectRef | null, scope: 'project' | 'window', webview?: vscode.Webview): { rows: SessionLike[]; opts: SessionListOptions } {
+    const { rows, byId, frontId, prefs } = this.sessionFacts(p, scope);
+    const previewUri = (f: string) => (webview ? webview.asWebviewUri(vscode.Uri.file(f)) : vscode.Uri.file(f)).toString();
     const thumbsFor = (s: SessionLike) => {
       const live = byId.get(s.sessionId);
       return live ? requestImageThumbs(live, { home: os.homedir(), remoteDevice: remoteDeviceArg(live.host), exists: (f) => fs.existsSync(f), previewUri }) : [];
@@ -1273,21 +1425,26 @@ class ProjectPanelController {
       const f = fieldsFor(s);
       if (!f) return null;
       const made = sessionMade(f.card);
-      // Every page it made, its plan included; images are the card's previews.
-      const plan = f.card.plan && !f.card.artifacts.some((a) => a.path === f.card.plan!.path) ? [{ path: f.card.plan.path, basename: path.basename(f.card.plan.path), title: undefined, editedAtMs: undefined }] : [];
-      const files = [...f.card.artifacts, ...plan].filter((a) => !IMAGE_FILE.test(a.basename)).map((a) => ({ path: a.path, name: a.basename, title: a.title, editedAtMs: a.editedAtMs }));
+      // Every page it made, its plan included, and every picture, video and PDF it produced (Files).
+      const plan = f.card.plan && !f.card.artifacts.some((a) => a.path === f.card.plan!.path) ? [{ path: f.card.plan.path, basename: path.basename(f.card.plan.path), title: undefined, editedAtMs: undefined, uri: undefined }] : [];
+      const files = [...f.card.artifacts, ...plan].map((a) => ({ path: a.path, name: a.basename, title: a.title, editedAtMs: a.editedAtMs, uri: a.uri }));
       const steps = s.timeline?.steps ?? [];
       const said = [s.lastResponse, steps[steps.length - 1]?.text ?? '', s.recap?.text ?? ''].join('\n');
-      made.items = madeItems({ prs: f.card.pullRequests ?? [], main: f.live.prStatus, touched: f.live.touchedPrs ?? [], files, said, fact: (k) => facts.get(k), known, opened: openedAt, since });
+      made.items = madeItems({ prs: f.card.pullRequests ?? [], facts: f.live.prFacts ?? [], touched: f.live.touchedPrs ?? [], files, said, shared: f.live.sharedLinks ?? [], fact: (k) => facts.get(k), known, opened: openedAt, since });
       return made;
     };
     const cards = cardSettings(getSettings(this.context).cards);
-    // The pinned card's Made shelf is the Active Session sidebar's, with no Share (that lives
-    // there), drawn as one row of chips unless Settings asks for previews.
+    // The overview's Made shelf, with no Share, drawn as one row of chips unless Settings asks for previews.
     const shelfFor = (s: SessionLike) => { const f = fieldsFor(s); return f ? { ...madeShelf(f.live, f.card), sessionLocal: false, chips: cards.made === 'chips' } : null; };
     const here = this.here(webview);
-    const subject = currentAgentPanelSubject();
-    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, madeFor, shelfFor, todayId: this.todayId, blockedIds, project: p.name, linearName: p.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
+    const subject = currentSubject();
+    // A screenshot your message names, looked up by file name where the CLI saved your pastes,
+    // as a request's are (Cmd+V's `zion:/…/attachments/x.png`, wherever the agent runs).
+    const pastedImage = (f: string) => {
+      const file = path.join(os.homedir(), '.agents', '.history', 'attachments', path.basename(f));
+      return fs.existsSync(file) ? { path: file, label: path.basename(file), uri: previewUri(file) } : undefined;
+    };
+    return { rows, opts: { selectedId: subject?.sessionId ?? null, frontId, here, prefs, thumbsFor, pastedImage, madeFor, shelfFor, todayId: this.todayId, project: p?.name, linearName: p?.linearName ?? undefined, cards, memory: this.history, favorites: this.favorites(), mergeWith: validMergeMethod(getSettings(this.context).mergeMethod) ?? 'squash',
       youAvatar: (owner: string) => (owner.includes('@') ? this.avatarUri(gravatarUrl(owner), webview) : null) } };
   }
 
@@ -1297,8 +1454,8 @@ class ProjectPanelController {
   async nextNeedsYou(): Promise<void> {
     const p = await this.project().catch(() => null);
     const next = p && sessionPresentationStore.hasSeenReset() ? (() => {
-      const { rows, blockedIds, frontId, prefs } = this.sessionFacts(p);
-      return nextThatNeedsYou(rows, { selectedId: null, frontId, here: this.here(), prefs, todayId: this.todayId, blockedIds, memory: this.history });
+      const { rows, frontId, prefs } = this.sessionFacts(p, 'window');
+      return nextThatNeedsYou(rows, { selectedId: null, frontId, here: this.here(), prefs, todayId: this.todayId, memory: this.history });
     })() : undefined;
     if (!next) { vscode.window.setStatusBarMessage(p ? 'Nothing needs you: every other agent is working' : 'No project in this window', 4000); return; }
     this.select(next.row.sessionId, next.row.host, 'always');
@@ -1316,14 +1473,15 @@ class ProjectPanelController {
    *  agent runs (s1, m1…). A card asks through Settings > Card click; ⌘K and an answer
    *  always front it. Nothing is resumed or spawned. */
   select(sessionId: string, host: string | undefined, front: 'card' | 'always' | 'no' = 'no'): void {
-    setAgentPanelSubjectFromProject(sessionId, host);
+    setSubjectFromProject(sessionId, host);
     void this.redrawSessions();
     if (front === 'no' || (front === 'card' && cardSettings(getSettings(this.context).cards).click !== 'front')) return;
     terminals.getBySessionId(sessionId)?.terminal.show(false);
   }
 
   /** ⌘K's rows: every session the store holds (live and ended, any project), with its
-   *  tab here, what it made and the images you attached (`renderPalette`). Nothing is read. */
+   *  tab here, what it made and the images you attached (`renderPalette`), each marked this
+   *  window's or another's by the window's folders (`inThisWindow`). Nothing is read. */
   palette(webview: vscode.Webview): string {
     const tabNumbers = terminalTabNumbers();
     const previewUri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f)).toString();
@@ -1334,19 +1492,33 @@ class ProjectPanelController {
       const card = sessionCardFields(r, { sessionId: r.sessionId, home: os.homedir(), remoteDevice, previewUri: remoteDevice ? undefined : previewUri });
       return { row, made: sessionMade(card), images: requestImageThumbs(r, { home: os.homedir(), remoteDevice, exists: (f) => fs.existsSync(f), previewUri }) };
     });
-    return renderPalette(entries, Date.now(), this.favorites(), this.here(webview));
+    return renderPalette(entries, Date.now(), this.favorites(), this.here(webview), (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath));
   }
 
   /** Enter in ⌘K (the approved prototype's kpick): a tab here comes forward as a card click
-   *  does; a live session elsewhere shows in the sidebar and comes forward where it runs, as
-   *  its ↗ does; an ended one resumes, as its ▶ does, unless the CLI says it cannot. */
+   *  does; a live session elsewhere becomes the Overview's subject and comes forward where it
+   *  runs, as its ↗ does (the sidebar lists only this window's); an ended one resumes, as its ▶
+   *  does, unless the CLI says it cannot. */
   paletteGo(sessionId: string, host: string | undefined, here: boolean): Promise<void> | void {
     if (here) { this.select(sessionId, host, 'always'); this.view.reveal(sessionId); return; }
     const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId))[0];
     this.select(sessionId, host, 'no');
-    this.view.reveal(sessionId);
     if (row && sessionStateOf(row as unknown as SessionLike) === 'ended' && row.resumable === false) return;
     return this.goToSession(sessionId, host);
+  }
+
+  /** The Lead's open: a tab here comes forward; any other session is previewed in the Overview, its card
+   *  and reply box, and nothing is started (its ↗ there joins it where it runs). */
+  async show(sessionId: string, host: string | undefined): Promise<void> {
+    this.unpeek('lead');
+    const { live } = await terminals.sessionTabs(sessionId);
+    if (live) { live.terminal.show(); return; }
+    const row = preferLive(this.presented().filter((r) => r.sessionId === sessionId && (!host || r.host === host)))[0];
+    if (!row) { void vscode.window.showWarningMessage(`Session ${sessionId.slice(0, 8)} is not in this project's list, so there is nothing to show.`); return; }
+    // The sidebar lists only this window's agents, so with the overview on top the card is found on Home.
+    if (overviewOnTop(this.context)) { this.openBoard(); this.select(sessionId, row.host); this.board.reveal(sessionId); return; }
+    this.peek({ sessionId, host: row.host }, 'lead');
+    await vscode.commands.executeCommand('agentsPanel.terminal.focus');
   }
 
   /** The focus and resume icons: its tab comes to the front, else the live agent
@@ -1365,16 +1537,24 @@ class ProjectPanelController {
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(real), { preview: true });
   }
 
-  /** The pointer rests on a Sessions tab card, or left them: the panel's pinned card follows
-   *  it and nothing else changes, no tab comes forward (owner, 2026-11-27 9:46 AM). */
-  peek(target: { sessionId: string; host: string } | undefined): void {
+  /** The pointer rests on a Sessions tab card, or left them: the overview follows it and
+   *  nothing else changes, no tab comes forward (owner, 2026-11-27 9:46 AM). */
+  peek(target: { sessionId: string; host: string } | undefined, from?: string): void {
+    this.peekedFrom = target ? from : undefined;
     if (target?.sessionId === this.peeked?.sessionId && target?.host === this.peeked?.host) return;
     this.peeked = target;
-    void this.view.redrawSessions();
+    void this.overview.redrawSessions();
+  }
+
+  /** Ends the peek `from` set (its page hid, or a tab came forward over a sidebar peek) and tells that page. */
+  unpeek(from: string): void {
+    if (!this.peeked || this.peekedFrom !== from) return;
+    this.peek(undefined);
+    (from === 'board' ? this.board : this.view).unpeeked();
   }
 
   redrawSessions(): Promise<void> {
-    return Promise.all([this.view.redrawSessions(), this.board.redrawSessions()]).then(() => undefined);
+    return Promise.all([this.view.redrawSessions(), this.board.redrawSessions(), this.overview.redrawSessions()]).then(() => undefined);
   }
 
   /** Agents: Home (⌘⇧K): every session in this project as the sidebar's own cards, in a grid,
@@ -1463,10 +1643,25 @@ class ProjectPanelController {
     this.prsAt = 0;
     this.view.refresh();
     this.board.refresh();
+    this.overview.refresh();
   }
 }
 
 let activeController: ProjectPanelController | undefined;
+
+/** Send to background closes the tab, and a tab was what kept a session of another project (or of none) in
+ *  this window's list (owner, 2026-12-14: "it doesn't show up on the side"). The window remembers it instead.
+ *  @public loaded with require('./projectPanel.vscode') in extension.ts, which knip cannot see */
+export async function rememberSentHere(context: vscode.ExtensionContext, sessionId: string): Promise<void> {
+  const ids = context.workspaceState.get<string[]>(SENT_HERE_KEY, []).filter((id) => id !== sessionId);
+  await context.workspaceState.update(SENT_HERE_KEY, [...ids, sessionId].slice(-200));
+}
+
+/** Show a session the way ⌘K's Enter does: its card selected in the sidebar, and its tab forward where one can be. */
+export function showSession(sessionId: string, host: string | undefined): Promise<void> | void {
+  if (!activeController) { void vscode.window.showWarningMessage('Open the AGI panel to see sessions the Lead opens.'); return; }
+  return activeController.show(sessionId, host);
+}
 
 /** Called by extension.ts when a session-stream fact changed the store; the
  *  Sessions tab redraws from memory (no subprocess).
@@ -1481,11 +1676,19 @@ export function notifyProjectPanelSessionUpdate(): void {
 export function registerProjectPanel(context: vscode.ExtensionContext): void {
   const controller = new ProjectPanelController(context);
   activeController = controller;
+  syncOverviewPlace(context);
   context.subscriptions.push({ dispose: () => { if (activeController === controller) activeController = undefined; } });
+  // A recording still running when the window goes away ends without being transcribed.
+  context.subscriptions.push({ dispose: () => dictation.cancel() });
   context.subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_ID, controller.view, {
     webviewOptions: { retainContextWhenHidden: true },
   }));
   controller.view.dock.register(context);
+  // The right sidebar's view (formerly Active Terminal): its id keeps where you put it.
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider(OVERVIEW_VIEW_ID, controller.overview, {
+    webviewOptions: { retainContextWhenHidden: true },
+  }));
+  controller.overview.dock.register(context);
   const atStart = frontTerminal();
   controller.history.front(atStart ? terminals.getByTerminal(atStart)?.sessionId || undefined : undefined, Date.now());
   context.subscriptions.push(
@@ -1512,6 +1715,13 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
       await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, bar);
       await vscode.commands.executeCommand(hideCommand(bar));
     }),
+    // ⌘D shows the Overview without taking focus from the agent; closing it is the bar's own command (package.json).
+    vscode.commands.registerCommand('agents.overview.show', async () => {
+      const top = overviewOnTop(context);
+      if ((top ? controller.view : controller.overview).dock.revealSidebar()) return;
+      await vscode.commands.executeCommand(overviewContainer(top));
+      await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    }),
     vscode.commands.registerCommand('agents.project.showForPage', async (bar: unknown) => {
       if (!isPanelBar(bar)) return;
       await vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
@@ -1522,10 +1732,14 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     // A tab with no session yet (a new agent, a shell) still moves THIS TAB and the sidebar.
     onDidChangeFrontTab((t) => {
       const id = t ? terminals.getByTerminal(t)?.sessionId : undefined;
+      // A tab coming forward ends a sidebar list peek: the Overview shows that tab.
+      controller.unpeek('panel');
+      controller.unpeek('lead');
       controller.history.front(id || undefined, Date.now());
       followFrontTerminal();
       void controller.redrawSessions().then(() => { if (id) controller.view.reveal(id, false); });
     }),
+    onDidChangePagePanel((url) => controller.overview.beside(url)),
     vscode.commands.registerCommand('agents.project.openTicket', (id: unknown) => typeof id === 'string' && id ? controller.view.openTicketTab(id) : undefined),
     // Internal: the Lead talks to the project this panel shows (src/vscode/lead.vscode.ts).
     vscode.commands.registerCommand('agents.project.current', async () => (await controller.project())?.name),
@@ -1547,16 +1761,18 @@ const BOARD_OVERLAYS = '<aside class="bpeek" aria-label="Session details" aria-h
   + BOARD_KEYS.map(([k, what]) => `<tr><td>${k.split(' ').map((w) => (w === 'to' || w === 'or' ? w : `<kbd>${w}</kbd>`)).join(' ')}</td><td>${what}</td></tr>`).join('')
   + '</table></div></div>';
 
-export function shell(cspSource: string, logoCss = '', board = false): string {
+export function shell(cspSource: string, logoCss = '', kind: 'panel' | 'board' | 'overview' = 'panel'): string {
+  const board = kind === 'board';
   const n = getNonce();
   return /* html */ `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; img-src ${cspSource} data:; connect-src ${cspSource}; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${n}';" />
+  content="default-src 'none'; img-src ${cspSource} data:; media-src ${cspSource}; connect-src ${cspSource}; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${n}';" />
 <style>
-${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); font-size: 12px; color: var(--r-text);
+${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px; }
+  body { margin: 0; font-family: var(--vscode-font-family); font-size: 12px; color: var(--r-text);
     background: var(--vscode-sideBar-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }
   body.loading main { opacity: 0.55; }
   section { padding: 8px 0; border-bottom: 1px solid var(--r-edge); }
@@ -1572,7 +1788,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .ms { margin-top: 8px; } .ms .t { flex: 1; }
   .ic { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .srow { display: grid; grid-template-columns: minmax(0,1fr) 18px; gap: 2px 8px; width: 100%; text-align: left; padding: 7px 6px; margin: 1px 0; border: none; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
-  .srow:hover { background: var(--r-glass-hover); } .srow.sel { background: var(--r-glass-hover); box-shadow: inset 2px 0 0 var(--r-gold-line); }
+  .srow:hover { background: var(--r-glass-hover); } .srow.sel { background: var(--r-glass-hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r-gold-line) 55%, transparent); }
   .srow:focus-visible, a:focus-visible, summary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .mark { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: 10px; font-weight: 700; margin-top: 1px; color: var(--r-faint); }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -1596,7 +1812,7 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .iav.agent .hx { width: 12px; height: 12px; }
   .prli { gap: 6px; padding-left: 2px; }
   .prli .prow { flex: 1; min-width: 0; display: block; padding: 5px 2px; }
-  /* The row's ↗ (the Active Session header's open icon): shown on hover, opens the PR as a tab. */
+  /* The row's ↗: shown on hover, opens the PR as a tab. */
   .pro { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--r-caption); opacity: 0; }
   .prli:hover .pro, .pro:focus-visible { opacity: 1; }
   .pro:hover { background: var(--r-glass-hover); color: var(--r-text); }
@@ -1664,6 +1880,17 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .icon[disabled] { opacity: .3; cursor: default; pointer-events: none; }
   .icon:hover, .icon[aria-expanded="true"] { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .icon .ic { width: 14px; height: 14px; }
+  .lbar { display: flex; align-items: center; gap: 6px; margin: 4px 2px 6px; font-size: 11.5px; color: var(--r-caption); }
+  .lbar .vq { display: inline-flex; border: 1px solid var(--r-edge); border-radius: 7px; overflow: hidden; flex: none; }
+  .lbar .vq button { display: inline-flex; align-items: center; justify-content: center; color: var(--r-caption); background: none; border: 0; padding: 4px 6px; cursor: pointer; line-height: 0; }
+  .lbar .vq button + button { border-left: 1px solid var(--r-edge); }
+  .lbar svg { width: 14px; height: 12px; display: block; }
+  .lbar .vq button[aria-pressed="true"] { background: var(--r-glass-hover); color: var(--r-text); }
+  .lbar .vq button:hover, .lbar .lsb:hover { color: var(--r-text); }
+  .lbar .vw { color: var(--r-text-2); white-space: nowrap; }
+  .lbar .lsort { position: relative; margin-left: auto; }
+  .lbar .lsb { display: inline-flex; align-items: center; gap: 3px; font: inherit; color: var(--r-caption); background: none; border: 0; padding: 3px 4px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+  .lbar .lsb .car { font-size: 9px; } .lbar .menu { min-width: 130px; }
   .menu { position: absolute; right: 0; top: 26px; z-index: 5; min-width: 176px; padding: 5px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: 0 10px 28px rgba(0,0,0,.28); }
   .menu .sec { font-size: 11px; color: var(--r-faint); padding: 6px 8px 2px; }
   .menu button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; color: var(--r-text); font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 5px; cursor: pointer; text-align: left; }
@@ -1673,8 +1900,11 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .pinned { margin: 6px 0 10px; padding: 2px 5px 6px; border-radius: 9px; background: var(--r-warn-tint); }
   .pinned .ph { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--r-warn); padding: 5px 4px 4px; }
   .pinned.now { background: var(--r-bad-tint); } .pinned.now .ph { color: var(--r-bad); }
-  .grp { margin-top: 8px; }
-  .gh { display: flex; align-items: center; gap: 7px; padding: 4px; border-radius: 6px; cursor: pointer; user-select: none; position: relative; }
+  .grp { margin-top: 8px; padding-bottom: 12px; }
+  /* A divider sits 12px from the card above and 12px from the next header's icon (4px inside its box); none after the last group shown (owner, 2026-12-11). */
+  .grp:not([hidden]) ~ .grp { margin-top: 0; } .grp.closed { padding-bottom: 4px; }
+  .grp:not(:has(~ .grp:not([hidden]))) { border-bottom: none; } .grp[hidden] { display: none !important; }
+  .gh { display: flex; align-items: center; gap: 7px; padding: 2px 4px; border-radius: 6px; cursor: pointer; user-select: none; position: relative; }
   .gh .menu { top: 24px; cursor: default; }
   .gh:hover { background: var(--r-glass-hover); }
   .gh .gmv { margin-left: auto; display: flex; gap: 2px; opacity: 0; }
@@ -1690,21 +1920,49 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; } .gname b { font-weight: 600; } .gs { color: var(--r-faint); font-size: 11px; }
   .gact { margin-left: auto; font: inherit; font-size: 10.5px; border: 1px solid var(--r-edge); background: none; color: var(--r-caption); border-radius: 5px; padding: 0 7px; cursor: pointer; }
   .gact:hover { color: var(--r-text); border-color: var(--r-faint); }
-  .items, .flat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 4px; } .pinned .card + .card { margin-top: 6px; }
+  .items, .flat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 2px; } .pinned .card + .card { margin-top: 4px; }
   .card { display: block; min-width: 0; color: inherit; cursor: pointer; transition: background .12s, border-color .12s; }
   .card:hover, .card:focus-visible { background: var(--r-glass-hover); border-color: var(--r-faint); outline: none; }
   /* Selected is its own look, not hover's: a gold rail inside the left edge. */
-  .card.sel { background: var(--r-glass-hover); border-color: var(--r-faint); box-shadow: inset 2px 0 0 var(--r-gold-line); }
-  /* The front tab's card, pinned above the list (owner, 2026-10-18). */
-  .front-pin { margin: 2px 0 8px; }
-  /* The pinned card keeps one height for every session: the grip under it sets it (owner video,
-     2026-11-07 1:29). Title row, its ask, then recap and steps scrolling inside, what it made in
-     one row that scrolls sideways, and the reply box at the bottom. */
-  .card.front { cursor: default; height: var(--fc-h, 340px); box-sizing: border-box; display: flex; flex-direction: column; }
+  /* Selected: the hover's tone with a faint gold outline all the way round, no side rail (owner, 2026-12-12 1:57 AM). */
+  .card.sel { background: var(--r-glass-hover); border-color: color-mix(in srgb, var(--r-gold-line) 55%, transparent); }
+  /* The overview: the front tab's card at the right sidebar's full height (owner, 2026-12-11 4:30 AM).
+     Title row, its ask, then recap and steps scrolling inside, what it made in one row that
+     scrolls sideways, and the reply box at the bottom. Settings' preview draws it 340 px tall. */
+  body.overview .frow, body.overview .sctl { display: none !important; }
+  body.overview main { padding: 6px 8px 8px; display: flex; flex-direction: column; }
+  .front-pin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* The Overview's row above its card (overviewNav): ‹ back, Next naming where it goes, how many need you. */
+  .ov-nav { display: flex; align-items: center; gap: 4px; flex: none; margin: 4px 0 6px; min-width: 0; }
+  .ov-nav button { font: inherit; color: var(--r-text); background: none; border: 1px solid var(--r-edge); border-radius: 7px; cursor: pointer; height: 24px; }
+  .ov-nav button:hover:not(:disabled) { background: var(--r-glass-hover); }
+  .ov-back { width: 24px; padding: 0; flex: none; font-size: 15px; line-height: 1; color: var(--r-caption); }
+  .ov-peek .ov-k { color: var(--r-caption); padding: 0 4px; }
+  .ov-unpeek { flex: 1; min-width: 0; padding: 0 8px; text-align: left; color: var(--r-caption); }
+  .ov-next { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; text-align: left; }
+  .ov-next:disabled { color: var(--r-caption); cursor: default; justify-content: center; }
+  .ov-next .ov-k { color: var(--r-caption); flex: none; } .ov-next .hx { width: 14px; height: 14px; flex: none; border-radius: 3px; }
+  .ov-next .ov-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ov-next .ov-why { flex: none; color: var(--r-caption); font-size: 11px; }
+  .ov-nav button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .ov-next[data-move="1"] .ov-why { color: var(--vscode-errorForeground, #f14c4c); }
+  .ov-next .ov-ar { flex: none; color: var(--r-caption); font-size: 15px; line-height: 1; }
+  .ov-n { flex: none; font-size: 11px; color: var(--r-caption); padding: 0 2px; white-space: nowrap; }
+  .card.front { cursor: default; height: 340px; box-sizing: border-box; display: flex; flex-direction: column; }
+  .front-pin .card.front { flex: 1; height: auto; min-height: 240px; margin: 0; }
+  /* At the top of the AGI panel (Settings › Overview): the card hugs what it shows, its scrolling part capped, the list under it. */
+  .front-pin.top { flex: none; margin-bottom: 6px; } .front-pin.top .card.front { flex: none; min-height: 0; }
+  .front-pin.top .fc-scroll { flex: none; max-height: 38vh; }
+  /* Dragged to a height (data-fch), the card keeps it for every session and its history fills what is left, scrolling. */
+  html[data-fch] .front-pin.top .card.front { height: var(--fc-h); max-height: max(220px, calc(100vh - 80px)); } html[data-fch] .front-pin.top .fc-scroll { flex: 1; max-height: none; }
+  .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+  .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
+  .fc-grip:hover::before { background: var(--r-gold-line); }
   .card.front.st-asks:hover, .card.front.st-stuck:hover, .card.front.st-blocked:hover, .card.front.st-working:hover, .card.front.st-waiting:hover, .card.front.st-idle:hover, .card.front.st-review:hover { filter: none; }
   .card.front > .top { height: auto; min-height: 20px; align-items: flex-start; flex: none; }
-  .card.front > .top .hx, .card.front > .top .lg { margin-top: 1px; }
-  .card.front > .top .vchip, .card.front > .top .age, .card.front > .top .cpy { margin-top: 1px; }
+  .card.front > .top .hx { margin-top: 1px; }
+  /* Everything after the title centres on its first 17 px line, so the dot, ☆, the age and the icons line up (owner, 2026-12-09 4:01 PM). */
+  .card.front > .top > :is(.rt, .cpw) { height: 17px; margin-top: 0; align-items: center; } .card.front > .top .age { line-height: 17px; } .card.front > .top :is(.rt, .cpw) .act { width: 22px; height: 22px; margin-block: -2.5px; }
   .card.front > .top .ttl { line-height: 17px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card.front .ttl.cp { cursor: copy; border-radius: 4px; } .card.front .ttl.cp:hover { background: var(--r-glass-hover); }
   /* A renamable title hugs its words, so the rest of the row still selects the card. */
@@ -1715,56 +1973,133 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   .grp.drop { outline: 1px dashed var(--r-gold-line); outline-offset: 2px; border-radius: 8px; }
   .grp.drop > .gh::after { content: 'Move here'; margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--r-gold-line); }
   .gneed { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--r-warn); }
-  .fc-acts { display: none; gap: 2px; flex: none; } .card.front:is(:hover, :focus-within, :has(.cmore[open])) .fc-acts { display: flex; }
   .card.front .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .fc-lead { flex: none; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
-  /* Steps fill what the card's height leaves (its grip sets it); a card too short for three of them scrolls whole. */
+  /* The ask and the prompt give way before the timeline's floor does, so nothing spills over Made or the reply box. */
+  .fc-lead { flex: 0 1 auto; min-height: 0; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
+  /* The recap or what you asked, and your pictures, stay put; what the card's height leaves scrolls: the timeline. */
+  .card.front .fc-body > .fc-latest { flex: 0 1 auto; min-height: 0; max-height: 30%; overflow-y: auto; scrollbar-width: thin; }
+  /* At the top of the AGI panel the card hugs its content, so a percentage cap has nothing to measure against: cap by the viewport (after the rules above, which it overrides). */
+  .front-pin.top .fc-body > .fc-lead, .front-pin.top .fc-body > .fc-latest { max-height: 24vh; }
+  /* The timeline keeps a few lines however long the ask and recap above it are. */
+  .card.front .fc-body > .fc-scroll { min-height: 64px; }
   .fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
-  .fc-scroll > .fc-latest { flex: none; }
-  .card.front .fc-act { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .card.front .fc-act ol { flex: 1; min-height: 52px; align-content: start; }
+  .card.front .fc-act { flex: none; }
   .card.front .fc-made, .card.front .fc-reply { flex: none; }
-  .fc-grip { height: 10px; margin: 1px 0 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
-  .fc-grip::before { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--r-edge); }
-  .fc-grip:hover::before { background: var(--r-gold-line); }
-  .fc-k { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; font-size: 9.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--r-caption); }
-  /* The recap reads as a step: its age where a step's clock is, two lines, no label. */
-  .fc-recap { margin-top: 6px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; }
-  .fc-recap time { padding-top: 2px; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-gold-line); white-space: nowrap; }
-  .fc-rt { font-size: 12px; line-height: 1.4; color: var(--r-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .fc-recap.stale time { color: var(--r-faint); } .fc-recap.stale .fc-rt { color: var(--r-text-2); }
+  .card.front .fc-bar { flex: none; } .fc-bar:empty { display: none; }
+  .seek { margin: 6px 0 8px; }
+  .seek-bars { display: flex; align-items: flex-end; gap: 2px; height: 34px; border-bottom: 1px solid var(--r-edge); }
+  .seek-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 3px; }
+  .seek-bar i { display: block; width: 100%; background: var(--r-bar); border-radius: 1.5px 1.5px 0 0; }
+  .seek-bar.bad i { box-shadow: inset 0 -3px 0 var(--r-bad); }
+  .seek-bar:hover i { background: var(--r-bar-hi); }
+  .seek-gap { flex: 3; align-self: stretch; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 8.5px; line-height: 1.1; color: var(--r-caption); border-left: 1px dashed var(--r-edge); border-right: 1px dashed var(--r-edge); }
+  .seek-marks { position: relative; height: 27px; }
+  .seek-mk { position: absolute; top: 2px; transform: translateX(-50%); box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; font-family: var(--r-mono); font-size: 7.5px; font-weight: 700; line-height: 10px; text-align: center; color: var(--r-text); background: var(--r-mark); border: 1px solid var(--r-text-2); }
+  .seek-mk.low { top: 15px; }
+  .seek-mk.sub { border-color: var(--r-caption); color: var(--r-text-2); border-radius: 2px; }
+  .seek-mk.ask { border-color: var(--r-warn); color: var(--r-warn); }
+  .seek-axis { display: flex; justify-content: space-between; font-family: var(--r-mono); font-size: 9.5px; color: var(--r-caption); }
+  .seek-hint { font-family: var(--r-sans); color: var(--r-faint); }
+  /* The title row says the state in words (approved prototype, 2026-12-07): a breathing dot while it works, Asks, ✓ Done. */
+  .card.front.st-asks:not(.u-high):not(.u-urgent) > .top .age.wait { color: var(--r-warn); }
+  .fc-doing i { animation: heartbeat 1.4s ease-in-out infinite; }
+  /* What it does now and the tool it runs, or its latest words, under the timeline. */
+  .fc-doing { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--r-text); }
+  .fc-doing i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-ok); transform: translateY(-1px); }
+  .fc-doing span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .fc-tool { margin-top: 1px; padding-left: 12px; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The recap: two lines, no label, its age on hover. */
+  .fc-recap { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--r-text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .fc-recap.stale { color: var(--r-faint); }
+  .fc-goal { margin-top: 5px; display: flex; gap: 4px; min-width: 0; font-size: 11px; color: var(--r-caption); cursor: default; white-space: nowrap; }
+  .fc-goal .next { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fc-goal .left { flex: none; } .fc-goal .gm { color: var(--r-ok); }
   .card.front .ask, .card.front .line.said { margin-top: 6px; }
   .fc-made, .fc-act { margin-top: 7px; }
+  .fc-made.fc-strip { display: flex; align-items: center; gap: 8px; min-width: 0; } .fc-made.fc-strip:empty { display: none; }
+  .card .fc-strip > .cstrip { flex: 1; min-width: 0; margin-top: 0; }
   .card .fc-made .cstrip, .card .fc-made .thumbs { margin-top: 0; } .fc-made .thumbs { margin-top: 4px; }
-  .fc-more { margin-left: auto; font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--vscode-textLink-foreground); }
-  .fc-more:hover { text-decoration: underline; }
   .fc-act ol, .bsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
   .bsteps { margin-top: 6px; }
   :is(.fc-act, .bsteps) li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; font-size: 11.5px; line-height: 1.35; color: var(--r-text-2); }
+  /* The pinned card's timeline: a mark (› yours, ★ important, ? an ask, · the rest), its words, and
+     its age at the right edge, seen on hover in a slot that is always there; a hairline above, no heading. */
+  .fc-act { padding-top: 6px; border-top: 1px solid var(--r-edge); }
+  .fc-act li { grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; border-radius: 4px; }
+  .fc-act li .ag { padding-top: 1px; text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; visibility: hidden; }
+  .fc-act li:hover .ag { visibility: visible; } .fc-act li:hover { background: var(--r-glass-hover); }
+  .fc-act li .w { font-size: 10px; text-align: center; color: var(--r-faint); }
+  .fc-act li.you .fc-at { color: var(--r-text); } .fc-act li.you .w { color: var(--r-info); }
+  .fc-act li.imp .fc-at { font-weight: 600; color: var(--r-text); } .fc-act li.imp .w { color: var(--r-need); }
+  .fc-act li.ask .fc-at { color: var(--r-text); } .fc-act li.ask .w { color: var(--r-warn); font-weight: 700; }
+  .fc-act li.asked .fc-at { color: var(--r-faint); } .fc-act li.asked s { text-decoration-color: var(--r-edge-hi, var(--r-edge)); }
   :is(.fc-act, .bsteps) li time { padding-top: 1px; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; }
   :is(.fc-act, .bsteps) li .fc-at { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bsteps li .fc-at { -webkit-line-clamp: 1; }
-  :is(.fc-act, .bsteps) li.user .fc-at { font-style: italic; color: var(--r-caption); }
-  :is(.fc-act, .bsteps) li .fc-you { font-style: normal; font-weight: 600; color: var(--r-text); }
-  :is(.fc-act, .bsteps) li.live .fc-at { display: block; color: var(--r-text); }
-  .fc-act li.whole .fc-at { display: block; }
+  .bsteps li.user .fc-at { font-style: italic; color: var(--r-caption); }
+  .bsteps li .fc-you { font-style: normal; font-weight: 600; color: var(--r-text); }
+  .bsteps li.live .fc-at { display: block; color: var(--r-text); }
+  .fc-act li.whole .fc-at { display: block; } .fc-act li.more { cursor: pointer; }
+  /* The subagents of this turn under the step it is on now: the cards' dot in the history's mark
+     column, its description and its age, read as the history's next rows; a click opens what it
+     said (.fc-sah, rows like the history's), a second folds it (approved prototype, 2026-12-12). */
+  .fc-subs { display: grid; gap: 3px; margin-top: 3px; } .fc-subs:empty { display: none; }
+  .fc-sal { display: grid; grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; align-items: center; font-size: 11.5px; line-height: 1.35; border-radius: 4px; color: var(--r-text); }
+  .fc-sal[role=button] { cursor: pointer; } .fc-sal:hover, .fc-sa[data-sa-open] > .fc-sal { background: var(--r-glass-hover); }
+  .fc-sal .pill.solo { padding: 0; justify-self: center; } .fc-sal .pill i { width: 7px; height: 7px; }
+  .fc-sal .pill i::after { display: none; }
+  .fc-sal .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fc-sal .ag { text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; }
+  .fc-sah { display: none; list-style: none; margin: 2px 0 3px; padding: 0 0 0 16px; gap: 3px; } .fc-sa[data-sa-open] > .fc-sah { display: grid; }
+  .fc-sah li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 22px; gap: 4px; border-radius: 4px; font-size: 11.5px; line-height: 1.35; color: var(--r-text-2); }
+  .fc-sah li .fc-at { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .fc-sah li.whole .fc-at { display: block; } .fc-sah li.more { cursor: pointer; } .fc-sah li:hover { background: var(--r-glass-hover); }
+  .fc-sah li .w { font-size: 10px; text-align: center; color: var(--r-faint); }
+  .fc-sah li .ag { padding-top: 1px; text-align: right; font-family: var(--vscode-editor-font-family); font-size: 10px; color: var(--r-faint); white-space: nowrap; visibility: hidden; } .fc-sah li:hover .ag { visibility: visible; }
+  .fc-sah li.report .fc-at { color: var(--r-text); } .fc-sah li.report b { font-weight: 600; }
+  .fc-sah li.did .fc-at, .fc-sah li.asked-it .fc-at { color: var(--r-faint); } .fc-sah li.asked-it .w { color: var(--r-info); }
   .fc-now { display: block; margin-top: 1px; font-size: 11px; color: var(--r-ok); }
   .fc-reply { margin-top: 8px; cursor: auto; }
   .fc-reply .reply-box textarea { resize: none; min-height: 32px; border-radius: 8px; }
   .fc-reply .reply-box .reply-mic { top: 4px; right: 4px; }
-  /* A card's Made row (C3–C8): every PR with its word, a page by its headline, when each changed,
-     a still dot and bold for what you have not opened, “ for what its latest reply names. */
-  .chip.mi { max-width: 230px; gap: 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
-  a.chip.mi .mn { font-family: var(--vscode-editor-font-family); color: var(--r-text); }
-  .chip.mi .mw { color: var(--r-caption); } .chip.mi.pr-ok .mw { color: var(--r-ok); } .chip.mi.pr-bad .mw { color: var(--r-bad); }
-  .chip.mi .mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .chip.mi .mwhen { color: var(--r-faint); font-size: 10px; flex: none; }
-  .chip.mi.r-new .mt, .chip.mi.r-new .mn, .chip.mi.r-changed .mt, .chip.mi.r-changed .mn { font-weight: 650; color: var(--r-text); }
-  .chip.mi.r-changed .mwhen { color: var(--r-text-2); }
-  .rd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-text); display: inline-block; }
-  .said-q { flex: none; color: var(--r-gold); font-weight: 700; }
-  .mi-pr { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-  .mi-pr .pring { width: 20px; height: 20px; } .mi-pr .pring svg { width: 16px; height: 16px; }
+  /* A card's Made row: one chip per product on one line, led by what its latest reply names, then
+     the newest; each chip's +N ▾ lists the rest of its product. A title stops at 120 px; what you
+     have not opened is bold with a dot on its icon. */
+  .cstrip > .chip.mi { max-width: none; }
+  .cstrip > .chip .mt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .chip.mi { gap: 4px; padding: 1px 2px 1px 4px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--r-text-2); }
+  .chip.mi:hover { border-color: var(--r-caption); }
+  /* The page showing beside the agent (src/vscode/pagePanel.vscode.ts): its chip and its +N row. */
+  .front-pin .chip.mi.beside { border-color: var(--r-gold-line); background: var(--r-glass-hover); } .front-pin .mrow.beside { box-shadow: inset 2px 0 0 var(--r-gold-line); background: var(--r-glass-hover); }
+  .chip.mi .mgo { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 4px 0 0; color: inherit; text-decoration: none; }
+  .chip.mi .mn { flex: none; font-family: var(--vscode-editor-font-family); color: var(--r-text); }
+  .chip.mi .mt { max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--r-text-2); }
+  .chip.mi .mw { flex: none; }
+  .mmenu .mw { flex: none; } :is(.chip.mi, .mmenu) .mw { color: var(--r-caption); } :is(.chip.mi, .mmenu) .mw.pr-ok { color: var(--r-ok); } :is(.chip.mi, .mmenu) .mw.pr-bad { color: var(--r-bad); } :is(.chip.mi, .mmenu) .mw.pr-merged { color: var(--r-merged); }
+  /* What this session made is bold; what it only touched is muted (no edge, owner 2026-12-07). */
+  .mmenu .mrow.mine .mrt { font-weight: 650; color: var(--r-text); }
+  .mmenu .mrow.tch .mrt { font-weight: 400; color: var(--r-caption); }
+  .mmenu .mnum { font-weight: 500; color: var(--r-caption); font-family: var(--vscode-editor-font-family); }
+  .mmenu .mf { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--r-faint); white-space: nowrap; }
+  .mmenu .msep { opacity: .6; } .mmenu .mact { color: var(--r-faint); }
+  :is(.mgo, .mrow):is(.r-new, .r-changed) :is(.mt, .mn, .mrt) { font-weight: 650; color: var(--r-text); }
+  .mic { position: relative; display: inline-flex; flex: none; }
+  .mic .rd { position: absolute; right: -1px; top: -1px; width: 5px; height: 5px; border-radius: 50%; background: var(--r-gold); box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background, var(--vscode-editor-background)); }
+  .chip.mi .pring { width: 18px; height: 18px; } .chip.mi .pring svg { width: 14px; height: 14px; }
+  .mmore { flex: none; } .mmore > summary { list-style: none; display: inline-flex; align-items: center; gap: 2px; height: 14px; padding: 0 3px 0 5px; border-left: 1px solid var(--r-edge); color: var(--r-caption); font-size: 10.5px; cursor: pointer; }
+  .mmore > summary::-webkit-details-marker { display: none; } .mmore > summary:hover, .mmore[open] > summary { color: var(--r-text); }
+  .mmore .car { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+  .mmenu { position: fixed; z-index: 1000; width: min(420px, calc(100vw - 26px)); padding: 4px; border-radius: 9px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: var(--r-float); white-space: normal; cursor: default; }
+  .mmenu { max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; overscroll-behavior: contain; }
+  .mmenu.up:not([hidden]) { display: flex; flex-direction: column-reverse; }
+  .mic > .pv, .mrow .mic .th-img, .mrow .mic img[data-thumb] { width: 30px; height: 20px; border-radius: 3px; object-fit: cover; object-position: top; display: block; }
+  .mic { position: relative; } .mic > .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .mic > .play::after { content: ''; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; filter: drop-shadow(0 0 2px #000); }
+  .chip .mgo .mic > .pv { width: 16px; height: 12px; }
+  .mmenu .mrow { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border-radius: 6px; color: var(--r-text-2); text-decoration: none; font-size: 11.5px; }
+  .mmenu .mrow:hover, .mmenu .mrow:focus-visible { background: color-mix(in srgb, var(--r-text) 7%, transparent); outline: none; }
+  .mmenu .mrt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mmenu .mra { flex: none; color: var(--r-faint); font-size: 10px; font-family: var(--vscode-editor-font-family); }
+  .mmenu .mf .mra { font-size: inherit; font-family: inherit; color: inherit; }
   /* Home (⌘⇧K, the approved prototypes of 2026-12-02 and 2026-12-04): one toolbar (Home, the filter,
      Grid | Columns, ?), a Needs you lane pinned first, then the topics as a grid or packed columns. */
   body.board { background: var(--vscode-editor-background); background-image: radial-gradient(130% 55% at 72% 0%, var(--r-sky), transparent 70%); }
@@ -1794,9 +2129,9 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .card.sel { box-shadow: none; }
   body.board .card { cursor: pointer; }
   body.board .card:focus-visible { outline: 2px solid color-mix(in srgb, var(--r-gold-line) 85%, transparent); outline-offset: 2px; }
-  /* The header's peek, copy and ⋯ are always there, quiet until the card is hovered; the age sits at the bottom. */
+  /* The header's peek and copy are always there, quiet until the card is hovered; the age sits at the bottom. */
   body.board .card .top .acts { display: flex; gap: 0; flex: none; margin-right: -4px; opacity: .5; transition: opacity .12s; }
-  body.board .card:is(:hover, :focus-within, :has(.cmore[open])) .top .acts { opacity: 1; }
+  body.board .card:is(:hover, :focus-within) .top .acts { opacity: 1; }
   body.board .card .act .ic { fill: none; stroke: currentColor; }
   body.board .card .cbot { align-items: center; }
   body.board .card :is(.cbot, .bsteps li) > .age { flex: none; margin-left: auto; padding-left: 8px; font: 11px var(--vscode-editor-font-family, monospace); color: var(--r-faint); white-space: nowrap; }
@@ -1804,20 +2139,8 @@ ${RUSH_THEME_CSS}  body { margin: 0; font-family: var(--vscode-font-family); fon
   body.board .card :is(.cbot, .bsteps li) > .age.wait { color: var(--r-need); }
   body.board .bsteps li .you-av { width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; margin-right: 5px; box-shadow: 0 0 0 1px var(--r-edge-hi); }
   body.board .bsteps li.user .fc-at:has(.you-av) { font-style: normal; color: var(--r-text); }
-  /* ⋯ opens beside its button above everything (placed by the page), so no column's scroll clips it. */
-  body.board .card:has(.cmore[open]) { filter: none; } /* a filter would make the card the fixed menu's frame */
-  body.board .cmenu { position: fixed; z-index: 1000; width: 240px; padding: 5px; border-radius: 10px; box-shadow: var(--r-float); }
-  body.board .cmenu .minfo { padding: 5px 9px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--r-edge); display: grid; gap: 3px; cursor: default; }
-  body.board .cmenu .minfo div { display: flex; gap: 8px; font-size: 11.5px; min-width: 0; }
-  body.board .cmenu .minfo span { flex: none; width: 52px; color: var(--r-faint); }
-  body.board .cmenu .minfo b { font: 400 11px var(--vscode-editor-font-family, monospace); color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   /* Chips scroll sideways under the wheel; an edge fades where more are hidden (never a "+N"). */
-  body.board .card .cbot .cstrip { overscroll-behavior-x: contain; }
-  .cstrip.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
-  .cstrip.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
-  .cstrip.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
   /* A turn that stopped short reads like an ask: Asks or Unfinished, the agent's sentence, "Not done:" first. */
-  .card.short .pill.short { color: var(--r-need); border-color: var(--r-need); } .card.short .pill.short i { background: var(--r-need) !important; }
   .card .ask .slead { font-weight: 600; color: var(--r-need); }
   /* Needs you answers in place: the choices (keys 1–9) and one reply line; once sent, the card says so. */
   body.board .lane .ask .amore { display: block; } body.board .lane .ask .alt { display: none; }
@@ -2007,12 +2330,18 @@ ${MADE_CSS}
   .fc-made .made.chips { margin: 0; }
   .fc-made button.mk, .fc-made button.mk-open { color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .fc-made button.mk-open { background: transparent; border: 0; }
-  .fc-act ol { overflow-y: auto; scrollbar-width: thin; }
-  /* About a quarter shorter than it was, so more of the list shows under it (owner video, 2026-10-22 8:50 AM); the recap's full text is its tooltip. */
-  .fc-rt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .fc-act ol[hidden] { display: none; }
-  .fc-act ol:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .fc-scroll:focus-visible, .fc-latest:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .fc-act li.fc-earlier { display: block; font-size: 10.5px; color: var(--r-faint); }
+  /* What it is doing now, and at its right "N steps ▾" (Its posts) or "Its posts ▴": one row, never its own. */
+  .fc-doingnow { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .fc-doingnow .fc-nl { flex: 1; min-width: 0; }
+  .fc-flip:empty { display: none; } .fc-flip { flex: none; margin-left: auto; }
+  .fc-flip .fc-more { font-size: 10.5px; color: var(--r-faint); background: none; border: 0; padding: 0; cursor: pointer; } .fc-flip .fc-more:hover { color: var(--r-text); }
+  /* The images you sent: your › mark, the newest four, then +N ▾ with every one. */
+  .fc-mine { display: flex; align-items: center; gap: 5px; margin-top: 6px; min-width: 0; }
+  .fc-mine > .w { width: 12px; flex: none; text-align: center; font-size: 10px; color: var(--r-info); }
+  .fc-mine > .th { width: 38px; height: 26px; flex: none; margin: 0; }
+  .fc-mine > .chip.mi { flex: none; }
   .card .started { margin-top: 2px; font-size: 10.5px; color: var(--r-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card.multi { border-color: var(--r-gold-line); }
   .card .top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
@@ -2020,12 +2349,11 @@ ${MADE_CSS}
   .card .age { font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); flex: none; }
   .acts { display: none; gap: 2px; flex: none; }
   /* On a card shrunk to its title row ⧉ takes the age's place, top right, on hover (owner video, 2026-11-07 7:05 AM). */
-  .top .cpy { display: none; flex: none; } .card:is(:hover, :focus-within) .top .cpy { display: grid; } .card:is(:hover, :focus-within) .top .age { display: none; }
-  /* The agent's logo stars the session (owner video, 2026-11-07 7:19 AM). */
-  .lg { position: relative; flex: none; display: inline-grid; place-items: center; padding: 1px; margin: -1px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
-  .lg:hover { background: var(--r-glass-hover); } .lg:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-  .lg.on::after { content: '★'; position: absolute; right: -5px; bottom: -5px; font-size: 8px; line-height: 1; color: var(--r-gold-line); }
-  .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; } .cbot .acts { margin-left: auto; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .top:has(.acts) .age { display: none; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .hst { margin-left: 0; }
+  .card:hover .acts, .card.sel .acts, .card:focus-within .acts { display: flex; }
+  /* The last row's icons and its machine and age share one slot, the icons showing in their place on hover, so the Made row is the same width at rest and on hover. */
+  .cbot .cmeta { display: grid; flex: none; margin-left: auto; align-items: center; justify-items: end; } .cbot .cmeta > * { grid-area: 1 / 1; }
+  .cbot .cwhere { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+  .cbot .acts { display: flex; visibility: hidden; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts { visibility: visible; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .cwhere { visibility: hidden; }
   .act { width: 22px; height: 20px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 5px; color: var(--r-caption); cursor: pointer; padding: 0; }
   .act:hover { background: var(--r-glass-hover); border-color: var(--r-edge); color: var(--r-text); }
   .act .ic { width: 13px; height: 13px; stroke-width: 1.6; }
@@ -2033,25 +2361,40 @@ ${MADE_CSS}
   .pill i { background: var(--r-faint); } .pill i { width: 6px; height: 6px; border-radius: 50%; display: block; }
   .pill.solo { padding: 0 4px; border: 0; }
   .st-asks.pill { color: var(--r-warn); border-color: var(--r-warn); } .pill.st-asks i { background: var(--r-warn) !important; }
-  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: breathe 1.6s ease-in-out infinite; }
+  .st-working.pill { color: var(--r-ok); } .pill.st-working i { background: var(--r-ok) !important; } .st-working.pill i { animation: heartbeat 1.4s ease-in-out infinite; }
   .st-stuck.pill { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-stuck i { background: var(--r-bad) !important; }
   .pill.st-review i { background: var(--r-info) !important; }
+  /* A met goal that still asks reads as done: ✓ in the dot's place, no ring (owner, 2026-12-09 12:39 PM). */
+  .pill.st-met i { background: var(--r-ok) !important; }
+  .chip.mi .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--r-faint); margin-left: 4px; } .chip.mi .pd-merged { background: var(--r-ok); } .chip.mi .pd-fix { background: var(--r-bad); } .chip.mi .pd-run { background: var(--r-ok); animation: heartbeat 1.4s ease-in-out infinite; } .chip.mi .mn.closed { text-decoration: line-through; color: var(--r-faint); } .chip.mi .pd-closed { width: 0; height: 0; margin: 0; }
   /* Waiting on its own work reads Running: green and breathing. */
-  .st-waiting.pill { color: var(--r-ok); } .pill.st-waiting i { background: var(--r-ok) !important; }
-  .st-waiting.pill i { animation: breathe 1.6s ease-in-out infinite; }
   .fx { display: inline-flex; gap: 2px; flex: none; } .fx span { font-size: 10.5px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: var(--r-well); }
   .fx .fast { color: var(--r-warn); } .fx .hi { color: var(--r-info); }
-  .cbot { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
-  .cbot .hst { margin-left: auto; flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
-  /* The icons that show on hover sit inside the bottom row, and on a title-row-only card ⧉ lies over the age it hides, so a card never grows or shifts under the pointer and looks as before at rest (owner, 2026-12-03). */
+  .cbot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-width: 0; } .card .cbot .cstrip { margin-top: 0; flex: 1; min-width: 0; }
+  .cbot .hst { flex: none; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); opacity: .8; }
+  /* ↗ or ▶ shows on hover inside the bottom row, over the machine, so a card never grows or shifts under the pointer (owner, 2026-12-03). */
   .cbot .acts { align-self: center; margin-block: -8px; }
-  /* ⧉ sits in a slot of no width before the state; on hover the title gives up the room, so the pill and the card never move (owner, 2026-12-04 9:44 AM). */
-  .top .cpw { position: relative; flex: none; width: 0; align-self: stretch; margin-left: -6px; } .top .cpw > .cpy { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
-  /* On hover the slot itself widens, so ⧉ sits outside the title and its hover highlight (owner, 2026-12-04 12:39 PM). */
-  .card:is(:hover, :focus-within) .top .cpw { width: 30px; }
-  /* The age ends the last row, after the machine (owner video, 2026-12-04 9:25 AM). */
-  .cbot > .age { margin-left: auto; } .cbot > .hst + .age { margin-left: 0; } .card:is(:hover, .sel, :focus-within, :has(.cmore[open])) .cbot .acts + .age { margin-left: 0; }
-  .card .top:has(> .age):not(:has(> .acts, > .fc-acts)) { position: relative; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .age { display: inline; visibility: hidden; } .card:is(:hover, :focus-within) .top:has(> .age):not(:has(> .acts, > .fc-acts)) > .cpy { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); place-items: center end; }
+  /* ⧉ (and ↗ or ▶ on a card with no last row) keep their slot before the three at rest, unseen, so a hover never changes the title's width (owner video, 2026-12-09 7:59 PM: "why does the size change so weirdly"). */
+  .top .cpw { display: flex; flex: none; gap: 0; } .top .cpw > * { visibility: hidden; } .card:is(:hover, :focus-within) .top .cpw > * { visibility: visible; }
+  /* Three fixed slots end every title row, the pinned card's and ⌘K's too: ☆ or ★, the age (the pinned card's ⋯ in its place on hover), and the dot at the right edge, so every dot lines up in one column (approved prototype, 2026-12-09). */
+  .top .rt { display: grid; grid-template-columns: var(--slot-star) var(--slot-age) var(--slot-dot); align-items: center; justify-items: center; flex: none; margin-right: -4px; }
+  .rt .ra { display: grid; justify-items: end; align-items: center; width: 100%; } .rt .ra > * { grid-area: 1 / 1; }
+  .rt .ra .cmore { visibility: hidden; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra .cmore { visibility: visible; } .card:is(:hover, :focus-within, :has(.cmore[open])) .rt .ra:has(.cmore) .age { visibility: hidden; }
+  .rt .pill.solo { padding: 0; } .rt .pill i, .kmeta .pill i { width: 7px; height: 7px; }
+  /* Glyphs a third smaller than before, each still a 22 px click target (owner video, 2026-12-09 0:30). */
+  .rt .act, .top .cpw .act { width: 22px; height: 20px; } .rt .cmore > summary { font-size: 12px; letter-spacing: 1px; } .top .cpw .act .ic { width: 12px; height: 12px; }
+  /* ☆ shows on hover in the star's slot, and stays as a gold ★ once starred (owner, 2026-12-09 4:00 PM). */
+  .act.fav::before { content: '☆'; font-size: 13px; line-height: 1; color: var(--r-faint); } .act.fav.on::before { content: '★'; color: var(--r-gold-line); }
+  .top > .fav:not(.on) { display: none; } .card:is(:hover, :focus-within) .top > .fav { display: grid; }
+  .rt .fav:not(.on) { visibility: hidden; } .card:is(:hover, :focus-within) .rt .fav { visibility: visible; }
+  /* Sent to the background: ☁ in the star's slot, always in view, as a ★ is (owner, 2026-12-14). */
+  .bgm { font-family: var(--vscode-font-family); font-size: 13px; line-height: 1; color: var(--r-caption); cursor: default; }
+  /* A starred card in the one list (or Favorites) drags among the starred: its grip shows on hover, and a line marks where it lands. */
+  .card[data-reorder] { position: relative; } .card[data-reorder] .grip { position: absolute; left: 0; top: 9px; width: 9px; font-size: 10px; line-height: 12px; letter-spacing: -2px; color: var(--r-faint); cursor: grab; opacity: 0; text-align: center; }
+  .card[data-reorder]:hover .grip { opacity: 1; }
+  .card.over-before { box-shadow: 0 -2px 0 var(--r-gold-line); } .card.over-after { box-shadow: 0 2px 0 var(--r-gold-line); }
+  /* Home's cards keep the age at the end of their last row. */
+  .cbot > .age { margin-left: auto; }
   /* This machine's tab onto the session: a turning arc while it reconnects, a crossed-out tab once it is gone. */
   .hst .cn, .glost .cn { width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
   .hst.conn-dropped { opacity: 1; color: var(--r-caption); }
@@ -2064,17 +2407,22 @@ ${MADE_CSS}
   .cmenu { position: absolute; right: 0; top: 22px; z-index: 6; width: 230px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--r-edge); background: var(--vscode-menu-background, var(--vscode-sideBar-background)); box-shadow: 0 8px 22px rgba(0,0,0,.3); cursor: default; }
   .cmenu { width: 200px; padding: 4px; }
   .cmenu button { display: block; width: 100%; padding: 4px 6px; text-align: left; font: inherit; font-size: 11.5px; border: 0; border-radius: 5px; background: none; color: var(--r-text); cursor: pointer; } .cmenu button:hover { background: var(--r-glass-hover); }
-  .cmenu button.danger { margin-top: 3px; border-top: 1px solid var(--r-edge); border-radius: 0 0 5px 5px; } .cmenu button.copied::after { content: ' ✓'; color: var(--r-faint); }
-  .pill.st-blocked { color: var(--r-bad); border-color: var(--r-bad); } .pill.st-blocked i { background: var(--r-bad) !important; }
-  .st-ended.pill { opacity: .8; }
+  .cmenu:has(.k) { width: max-content; min-width: 200px; } .cmenu button:has(.k) { display: flex; gap: 18px; white-space: nowrap; } .cmenu button .k { margin-left: auto; color: var(--r-faint); letter-spacing: .04em; }
+  .cmenu button.danger { margin-top: 3px; border-top: 1px solid var(--r-edge); border-radius: 0 0 5px 5px; }
   @keyframes breathe { 50% { opacity: .25; } }
+  @keyframes heartbeat { 0%, 100% { opacity: .3; transform: scale(.8); } 15% { opacity: 1; transform: scale(1.15); } 30% { opacity: .55; transform: scale(.95); } 45% { opacity: 1; transform: scale(1.1); } 70% { opacity: .3; transform: scale(.8); } }
   /* A card always shows the same preview; hover only reveals its icons, so nothing moves. */
   .card .ask, .card .line.said { margin-top: 5px; }
   .card .cstrip, .card .thumbs { margin-top: 6px; }
-  /* One row of chips that scrolls sideways, never a second row (owner video, 2026-10-17). */
-  .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .cstrip::-webkit-scrollbar { display: none; } .cstrip > * { flex: none; }
+  /* A list's row of chips scrolls sideways, never a second row and never a mixed "+N more" (owner
+     video, 2026-10-17; again 2026-12-12 10:47 PM). The Overview's wraps: the exception below. */
+  .cstrip { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .cstrip:hover { scrollbar-color: var(--r-edge) transparent; }
+  .cstrip::-webkit-scrollbar { height: 3px; } .cstrip::-webkit-scrollbar-thumb { background: transparent; border-radius: 2px; } .cstrip:hover::-webkit-scrollbar-thumb { background: var(--r-edge); }
+  .cstrip > * { flex: none; }
   .cbot .cstrip { flex: 1; min-width: 0; }
+  /* The right sidebar's Overview wraps its Made row onto lines; every list keeps one that scrolls (owner, 2026-12-19). */
+  body.overview .card.front .fc-made .cstrip { flex-wrap: wrap; row-gap: 4px; }
   /* The card's tint is its state: red asks or blocked, green working, yellow idle. */
   .card.st-stuck, .card.st-blocked { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
   .card.st-asks { background: color-mix(in srgb, var(--r-warn) 12%, transparent); border-color: color-mix(in srgb, var(--r-warn) 45%, transparent); }
@@ -2082,13 +2430,14 @@ ${MADE_CSS}
   .card.st-asks.u-high, .card.st-asks.u-urgent { background: color-mix(in srgb, var(--r-bad) 14%, transparent); border-color: color-mix(in srgb, var(--r-bad) 45%, transparent); }
   .card.st-working, .card.st-waiting { background: color-mix(in srgb, var(--r-ok) 9%, transparent); border-color: color-mix(in srgb, var(--r-ok) 32%, transparent); }
   /* Amber is only for an ask now, so a finished turn is the plain card (owner video, 2026-10-22 8:50 AM). */
-  .card.st-idle, .card.st-review { background: var(--r-glass); border-color: var(--r-edge); }
-  .card.st-asks:hover, .card.st-stuck:hover, .card.st-blocked:hover, .card.st-working:hover, .card.st-waiting:hover, .card.st-idle:hover, .card.st-review:hover { filter: brightness(1.15); }
+  .card.st-idle, .card.st-review, .card.st-met { background: var(--r-glass); border-color: var(--r-edge); }
+  .card.st-asks:hover, .card.st-stuck:hover, .card.st-blocked:hover, .card.st-working:hover, .card.st-waiting:hover, .card.st-idle:hover, .card.st-review:hover, .card.st-met:hover { filter: brightness(1.15); }
+  .card:has(.mmore[open]) { filter: none; } /* a filter would make the card the fixed list's frame */
   .card .age.wait { color: var(--r-bad); font-variant-numeric: tabular-nums; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pill .wait { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .pill.st-asks i, .pill.st-stuck i, .pill.st-blocked i { position: relative; overflow: visible; }
-  .pill.st-stuck i::after, .pill.st-blocked i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--r-bad); opacity: 0; animation: askring 2.4s ease-out infinite; }
+  .pill.st-asks i, .pill.st-stuck i { position: relative; overflow: visible; }
+  .pill.st-stuck i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--r-bad); opacity: 0; animation: askring 2.4s ease-out infinite; }
   .pill.st-asks i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--r-warn); opacity: 0; animation: askring 2.4s ease-out infinite; }
   @keyframes askring { 0% { transform: scale(.4); opacity: .7; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
   /* A question that just arrived: the card glows three times, then rests. */
@@ -2099,6 +2448,12 @@ ${MADE_CSS}
   .ic.mark { width: 11px; height: 11px; }
   .card .line { color: var(--r-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .card .line.said { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .card .line.said.one { -webkit-line-clamp: 1; margin-top: 2px; }
+  /* The agent's latest update: its title alone, bold when important or blocked, red while blocked (owner, 2026-12-08). */
+  .card .line.upd { margin-top: 5px; display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--r-text); }
+  .card .line.upd b, .card .line.upd .upd-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .card .line.upd b { font-weight: 600; }
+  .card .line.upd.lv-blocked b { color: var(--r-bad); }
   .card.compact .line.said { -webkit-line-clamp: 1; } .card.compact .ask, .card.compact .line.said { margin-top: 3px; }
   .card .line.live { color: var(--r-caption); margin-top: 3px; } .card .line .cmd { font-family: var(--vscode-editor-font-family); font-size: 11px; } .card .line .tool { font-weight: 600; font-size: 11px; }
   .card .ask { display: block; padding: 6px 8px; border-radius: 6px; background: var(--r-warn-tint); color: var(--r-text); font-size: 12px; line-height: 1.4; cursor: default; }
@@ -2132,6 +2487,7 @@ ${MADE_CSS}
   a.chip { text-decoration: none; cursor: pointer; } a.chip:hover { border-color: var(--r-caption); color: var(--r-text); }
   .chip.pr-ok { color: var(--r-ok); } .chip.pr-bad { color: var(--r-bad); } .chip.pr-warn { color: var(--r-warn); }
   .thumbs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
+  .fc-act .fc-at .th { display: inline-block; vertical-align: middle; width: 46px; height: 29px; margin: 1px 3px; }
   .th { position: relative; height: 40px; border-radius: 4px; overflow: hidden; border: 1px solid var(--r-edge); display: block; flex: none; }
   .th { width: 64px; } .card .th { width: 54px; height: 34px; aspect-ratio: 54 / 34; contain: strict; background: var(--r-well); } .th.in { outline: 1.5px dashed var(--r-faint); outline-offset: 1px; } .th img { width: 100%; height: 100%; object-fit: cover; display: block; } .th:hover { border-color: var(--r-gold-line); }
   .th i { position: absolute; left: 3px; bottom: 3px; font-style: normal; font-size: 9px; background: rgba(0,0,0,.62); color: #fff; border-radius: 3px; padding: 0 3px; }
@@ -2141,6 +2497,8 @@ ${MADE_CSS}
   .confirm .danger { color: var(--r-warn); border-color: var(--r-warn); }
   .bulk { position: sticky; bottom: 6px; display: flex; gap: 8px; align-items: center; margin-top: 8px; padding: 6px 8px; border-radius: 9px; font-size: 11.5px; }
   .bulk { background: var(--vscode-menu-background, var(--vscode-sideBar-background)); border: 1px solid var(--r-faint); box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+  .snz { margin: 6px 12px 0; font-size: 11px; color: var(--r-faint); }
+  .snz button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .bulk span { flex: 1; }
   .bulk[hidden], .menu[hidden] { display: none; }
   .reveal { position: fixed; z-index: 20; pointer-events: none; border-radius: 8px; border: 1px solid var(--r-faint); background: var(--vscode-sideBar-background); padding: 3px; display: none; }
@@ -2148,7 +2506,6 @@ ${MADE_CSS}
   .card .top .hx { width: 14px; height: 14px; border-radius: 3px; }
   .card .top .fork { flex: none; display: inline-flex; color: var(--r-caption); }
   /* ☆ on hover, ★ kept on a favorite; it always holds its place, so the row never moves. */
-  .star { flex: none; font-size: 13px; line-height: 1; color: var(--r-gold-line); }
   .fav-ic { color: var(--r-gold-line); font-size: 13px; }
   .card .line.said.you b { font-weight: 600; color: var(--r-caption); margin-right: 2px; }
   .ttl-edit { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; font-size: 12.5px; padding: 0 4px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-focusBorder); border-radius: 4px; outline: none; }
@@ -2198,6 +2555,8 @@ ${MADE_CSS}
   .settings .srow b { display: block; font-weight: 500; } .settings small { display: block; color: var(--r-caption); font-size: 11px; }
   .settings .krow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 96px; align-items: center; gap: 6px; padding: 4px 0; }
   .settings .krow small { display: inline; margin-left: 4px; }
+  .settings .kbd { font-family: var(--vscode-editor-font-family); font-size: 10.5px; border: 1px solid var(--r-edge); border-radius: 4px; padding: 1px 4px; text-align: center; background: none; color: inherit; cursor: pointer; }
+  .settings .kbd:hover { background: var(--r-glass-hover); }
   .settings kbd { font-family: var(--vscode-editor-font-family); font-size: 10.5px; border: 1px solid var(--r-edge); border-radius: 4px; padding: 1px 4px; text-align: center; }
   .settings select { font: inherit; font-size: 11px; color: var(--vscode-dropdown-foreground, var(--r-text)); border: 1px solid var(--vscode-dropdown-border, var(--r-edge)); border-radius: 4px; background: var(--vscode-dropdown-background, var(--r-glass)); padding: 2px; }
   .settings .auto { font-size: 11px; color: var(--r-caption); padding-left: 3px; }
@@ -2252,7 +2611,7 @@ ${MADE_CSS}
   .krow:hover { background: var(--r-glass-hover); } .krow[aria-selected="true"] { background: var(--r-selected, var(--r-glass-hover)); box-shadow: inset 2px 0 0 var(--r-gold-line); }
   .krow .hx { width: 14px; height: 14px; border-radius: 3px; grid-row: 1; }
   .krow .kt { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
-  .kstar { flex: none; width: 20px; height: 20px; margin-right: -4px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--r-faint); font-size: 13px; line-height: 20px; cursor: pointer; opacity: 0; }
+  .kstar { flex: none; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--r-faint); font-size: 12px; line-height: 20px; cursor: pointer; opacity: 0; }
   .krow:hover .kstar, .krow[aria-selected="true"] .kstar, .kstar:focus-visible, .kstar[aria-pressed="true"] { opacity: 1; }
   .kstar[aria-pressed="true"] { color: var(--r-text-2); } .kstar:hover { background: var(--r-glass-hover); color: var(--r-text); }
   .krow .kapp { grid-column: 1; grid-row: 2; display: grid; place-items: center; width: 16px; height: 16px; }
@@ -2265,7 +2624,9 @@ ${MADE_CSS}
   .kask [data-ask-input] { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 4px 7px; border: 1px solid var(--r-edge); border-radius: 5px; background: var(--r-glass); color: var(--r-text); font: inherit; font-size: 11.5px; outline: none; }
   .kask [data-ask-input]:focus { border-color: var(--vscode-focusBorder); }
   .ksep { padding: 10px 10px 4px; font-size: 10.5px; letter-spacing: .04em; color: var(--r-caption); border-top: 1px solid var(--r-edge); margin-top: 4px; }
-  .krow .kmeta { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; justify-self: end; max-width: 100%; white-space: nowrap; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); }
+  /* The same three slots as a card's title row: ☆, the age, the dot at the right edge. */
+  .krow .kmeta { grid-column: 3; display: grid; grid-template-columns: var(--slot-star) var(--slot-age) var(--slot-dot); align-items: center; justify-items: center; justify-self: end; white-space: nowrap; font-family: var(--vscode-editor-font-family); font-size: 10.5px; color: var(--r-faint); }
+  .krow .kmeta .kw { justify-self: end; }
   /* A row's PRs, pages and images scroll sideways; the edge that hides more fades (owner, 2026-11-11 11:18 PM). */
   .krow .ksub { grid-column: 2 / 4; display: flex; align-items: center; gap: 5px; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; white-space: nowrap; font-size: 11.5px; color: var(--r-caption); }
   .krow .ksub::-webkit-scrollbar { display: none; }
@@ -2273,12 +2634,14 @@ ${MADE_CSS}
   .krow .ksub.fl { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
   .krow .ksub.fl.fr { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
   .krow .ksub > * { flex: none; }
-  .krow .chip.hit { border-color: var(--r-gold-line); color: var(--r-text); }
-  .krow .chip[data-page] { max-width: 220px; } .krow .chip .kc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .krow .chip[data-page] { max-width: 220px; } .krow .chip .kc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .krow .knote { grid-column: 2 / 4; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--r-caption); }
   .krow .knote.kalt:not(.why) { display: none; }
-  .krow .knote mark { background: none; color: var(--r-gold); font-weight: 600; }
-  .krow .kmeta .pill { flex: none; } .krow .kmeta .kw { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* What was typed, marked where the row shows it, as a browser's find marks it (owner, 2026-12-09). */
+  .krow mark.khit { background: #ffe14d; color: #1f1c16; border-radius: 2px; padding: 0 1px; }
+  .kother { order: 90; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px; padding: 7px 10px; border: 1px dashed var(--r-edge); border-radius: 8px; background: none; color: var(--r-caption); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+  .kother b { color: var(--r-text); font-weight: 600; } button.kother:hover { background: var(--r-glass-hover); } div.kother { cursor: default; }
+  .krow .kmeta .pill { flex: none; }
   /* ⌘K palette rows. */
   .krow.ended { opacity: .55; }
   .kth { display: block; width: 46px; height: 28px; border-radius: 4px; overflow: hidden; border: 1px solid var(--r-edge); outline: 1.5px dashed var(--r-faint); outline-offset: 1px; background: var(--r-well); cursor: zoom-in; }
@@ -2288,17 +2651,18 @@ ${MADE_CSS}
   .kql { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }
   .kql figure { margin: 0; text-align: center; max-width: 94vw; } .kql img { max-width: 94vw; max-height: 82vh; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .kql figcaption { color: #fff; font-size: 11.5px; margin-top: 6px; }
-  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-waiting.pill i, .st-working.pill i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .pill.st-blocked i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pring.v-run .arc, .pring.merging .arc, .pring.v-merged, .prfix[disabled], .st-working.pill i, .chip.mi .pd-run, .fc-doing i, .ring .arc, .pill.st-asks i::after, .pill.st-stuck i::after, .card.fresh, .card.flash, .tli.mq .t > span, .hst .spin { animation: none; } .gh .car { transition: none; } }
 </style>
 </head>
-<body${board ? ' class="board"' : ''}>
+<body${kind === 'panel' ? '' : ` class="${kind}"`}>
+${SERVICE_SPRITE}
 <div class="frow" hidden>
   ${board ? BOARD_TITLE : ''}<label class="hfind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input type="search" data-find placeholder="${board ? 'Filter everything' : 'Filter'}" aria-label="Filter" spellcheck="false" autocomplete="off">${board ? '<kbd>⌘F</kbd>' : ''}</label>${board ? BOARD_TOOLS : ''}
 </div>
 <div class="sctl">${tabHead(null)}</div>
 <span class="hnote" role="status" aria-live="polite" hidden></span>
 <main role="tabpanel"><div class="empty">Loading…</div></main>
-<div class="kscrim" hidden><div class="kpal" role="dialog" aria-label="Search sessions"><input id="kq" placeholder="Search sessions" autocomplete="off" spellcheck="false" aria-controls="klist"><div class="klist" id="klist" role="listbox"></div><div class="kfoot">Favorites, then asks, running, idle; ended last · ↑↓ ↵ · esc</div></div></div>
+<div class="kscrim" hidden><div class="kpal" role="dialog" aria-label="Search sessions"><input id="kq" placeholder="Search sessions" autocomplete="off" spellcheck="false" aria-controls="klist"><div class="klist" id="klist" role="listbox"></div><div class="kfoot">This window's sessions · asks first · ↑↓ ↵ · esc</div></div></div>
 <div class="kql" hidden><figure><img alt=""><figcaption></figcaption></figure></div>${board ? BOARD_OVERLAYS : ''}
 <script nonce="${n}">
   const vscode = acquireVsCodeApi();
@@ -2306,6 +2670,7 @@ ${MADE_CSS}
   // The Sessions tab (⌘⇧K): a card click goes to its session, the pointer on a card shows it in the
   // panel's pinned card; the filter and its views always show.
   const BOARD = ${board};
+  const SIDE = ${kind === 'panel'};
   const ctl = document.querySelector('.sctl');
   const EMPTY_HEAD = ${JSON.stringify(tabHead(null))};
 ${PATCH_SCRIPT}
@@ -2321,6 +2686,19 @@ ${MADE_SCRIPT}
     slot.__made = slot.dataset.made;
     slot.innerHTML = renderMadeShelf(JSON.parse(slot.dataset.made), null);
     observeThumbs(slot);
+  }
+  // The page beside the front agent (src/vscode/pagePanel.vscode.ts): its chip or tile on the
+  // pinned card is marked, again after every patch, which resets a chip's classes.
+  let besideUrl = '';
+  function markBeside() {
+    for (const el of main.querySelectorAll('.front-pin .beside')) el.classList.remove('beside');
+    if (!besideUrl) return;
+    for (const el of main.querySelectorAll('.front-pin .fc-made [data-url]')) {
+      if (el.dataset.url !== besideUrl) continue;
+      el.classList.add('beside');
+      const chip = el.closest('.chip.mi');
+      if (chip) chip.classList.add('beside');
+    }
   }
   // The pinned card's activity box stays at its newest step unless you scrolled up in it.
   // A card click keeps the clicked card where it was on screen: the pinned card above
@@ -2347,12 +2725,12 @@ ${MADE_SCRIPT}
     findWords[current] = findBox.value;
     const groups = [...main.querySelectorAll(':scope > .grp, :scope > .pcol > .grp, :scope > .rgrp, :scope > details, :scope > .lead')];
     const rows = (g) => g.querySelectorAll('.items .card, li.prli, li.tli, .lt');
-    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi[title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
+    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi [data-made-key][title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
     let shown = 0;
     for (const grp of groups) {
       let left = 0;
       for (const c of rows(grp)) { const on = hit(c); c.style.display = on ? '' : 'none'; if (on) left++; }
-      if (!grp.classList.contains('lead')) grp.style.display = words.length && !left && !grp.classList.contains('closed') ? 'none' : '';
+      if (!grp.classList.contains('lead')) grp.hidden = !!words.length && !left && !grp.classList.contains('closed');
       shown += left;
     }
     if (BOARD) shown += boardFind(words, hit);
@@ -2402,8 +2780,10 @@ ${MADE_SCRIPT}
     if (e.key === 'Enter' && address) { e.preventDefault(); vscode.postMessage({ type: 'openPage', url: typed, external: e.metaKey || e.ctrlKey }); }
   });
   // The ⇅ menu sits in the tab row (Review) or on the list's first group header (Sessions).
-  function anyMenu() { return ctl.querySelector('.menu') || main.querySelector('.menu'); }
   function openMenu() { return document.querySelector('.menu:not([hidden])'); }
+  // A page can hold more than one menu (⇅ and the list bar's sort): one is open at a time, and a redraw re-opens that one by its trigger's place.
+  function closeMenus(keep) { for (const m of document.querySelectorAll('.menu:not([hidden])')) if (m !== keep) { m.hidden = true; m.parentElement.querySelector(':scope > [data-menu]')?.setAttribute('aria-expanded', 'false'); } }
+  const menuTriggers = () => [...document.querySelectorAll('[data-menu]')];
   function cardsOf(attr, value) { return [...main.querySelectorAll('.card[data-' + attr + '="' + CSS.escape(value) + '"]')]; }
   // A session can show three times: pinned, in Favorites and in its own group.
   function placeOf(c) { return c.closest('.front-pin') ? 'pin' : c.closest('.grp[data-group="favorites"]') ? 'fav' : 'list'; }
@@ -2474,25 +2854,82 @@ ${MADE_SCRIPT}
       { transform: 'translateX(' + (dir * 24) + 'px)', opacity: 0.5 }, { transform: 'none', opacity: 1 },
     ], { duration: 150, easing: 'ease-out' });
   }
-  function activityBox() { return main.querySelector('.front-pin .fc-act ol'); }
-  function activityAtEnd(box) { return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 6; }
-  // The steps show whole while the box has room, newest first (older ones keep two lines), and
-  // stay on the newest through a redraw or a change of size (the grip, the sidebar, the panel
-  // shown again after a redraw while hidden) until you scroll up.
+  // The card's height at the top of the AGI panel, set by its grip and kept for this window's
+  // panel; none until you drag it, and a double-click goes back to fitting what it shows.
+  const FC_MIN = 220, FC_MAX = 900;
+  function applyFrontHeight() {
+    const h = (vscode.getState() || {}).fcH, root = document.documentElement;
+    if (h) { root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; } else { root.style.removeProperty('--fc-h'); delete root.dataset.fch; }
+  }
+  applyFrontHeight();
+  main.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    const grip = e.target.closest && e.target.closest('.fc-grip'); if (!grip) return;
+    const card = grip.parentElement.querySelector('.card.front'); if (!card) return;
+    e.preventDefault();
+    const y0 = e.clientY, h0 = card.getBoundingClientRect().height, root = document.documentElement;
+    let h = h0, moved = false;
+    grip.setPointerCapture(e.pointerId);
+    // A few pixels of jitter in a click is not a drag; the card never grows past the panel's height.
+    const move = (ev) => { if (!moved && Math.abs(ev.clientY - y0) < 3) return; moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, innerHeight - 80, h0 + ev.clientY - y0))); root.style.setProperty('--fc-h', h + 'px'); root.dataset.fch = '1'; };
+    // A click without a drag sets nothing; a cancelled drag keeps where it got to.
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) vscode.setState(Object.assign({}, vscode.getState() || {}, { fcH: h })); };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  main.addEventListener('dblclick', (e) => {
+    if (!(e.target.closest && e.target.closest('.fc-grip'))) return;
+    const st = Object.assign({}, vscode.getState() || {}); delete st.fcH; vscode.setState(st); applyFrontHeight();
+  });
+  function activityBox() { return main.querySelector('.front-pin .fc-scroll'); }
+  // The timeline is newest first: every row keeps two lines and opens whole on a click, a second
+  // click folds it (owner, 2026-12-12 1:03 AM: long posts show "only when I click on them"); rows
+  // opened stay open through a redraw, keyed by their words. It stays on the newest through a
+  // redraw or a change of size (the grip, the sidebar, the panel shown again after a redraw while
+  // hidden) until you scroll down; scrolled down, a new row arriving on top leaves what you are
+  // reading where it was.
   let actStick = true;
-  main.addEventListener('scroll', (e) => { if (e.target === activityBox()) actStick = activityAtEnd(e.target); }, true);
+  const actOpen = new Set();
+  main.addEventListener('scroll', (e) => { if (e.target === activityBox()) actStick = e.target.scrollTop < 6; }, true);
   function fitActivity() {
     const box = activityBox(); if (!box) return;
-    const steps = [...box.querySelectorAll('li:not(.fc-earlier)')];
+    const steps = [...box.querySelectorAll('li:not(.fc-earlier):not(.fc-day)')];
     if (!steps.length) return;
     const back = box.scrollHeight - box.scrollTop;
-    for (const li of steps) li.classList.remove('whole');
-    const last = steps[steps.length - 1];
-    for (let i = steps.length - 1; i >= 0; i--) {
-      steps[i].classList.add('whole');
-      if (last.getBoundingClientRect().bottom - steps[i].getBoundingClientRect().top > box.clientHeight) { steps[i].classList.remove('whole'); break; }
+    for (const li of steps) {
+      const at = li.querySelector('.fc-at');
+      li.classList.toggle('whole', !!at && actOpen.has(at.textContent));
+      const more = !!at && (li.classList.contains('whole') || at.scrollHeight > at.clientHeight + 1);
+      li.classList.toggle('more', more);
+      if (more) { li.tabIndex = 0; li.setAttribute('aria-expanded', String(li.classList.contains('whole'))); } else { li.removeAttribute('tabindex'); li.removeAttribute('aria-expanded'); }
     }
-    box.scrollTop = actStick ? box.scrollHeight : box.scrollHeight - back;
+    box.scrollTop = actStick ? 0 : box.scrollHeight - back;
+  }
+  // Rows with the same words open and fold together; finishing a text selection on a row toggles nothing.
+  function toggleStep(li) {
+    const words = li.querySelector('.fc-at').textContent;
+    if (actOpen.has(words)) actOpen.delete(words); else actOpen.add(words);
+    // The row you clicked stays where it is: fitActivity's keep-the-bottom is for rows arriving on top.
+    const box = activityBox(), top = box ? box.scrollTop : 0;
+    fitActivity();
+    if (box) box.scrollTop = top;
+  }
+  // A subagent line opens what it said in place and a second click folds it; which ones are open is
+  // the page's, keyed by the subagent's id, marked data-sa-open (which nodeSig ignores, so a redraw
+  // keeps the node and its focus) and put back after every redraw, whose patch drops the mark.
+  const subOpen = new Set();
+  function syncSubagents() {
+    for (const sa of main.querySelectorAll('.front-pin .fc-sa')) {
+      const on = subOpen.has(sa.dataset.sa);
+      sa.toggleAttribute('data-sa-open', on);
+      if (sa.firstElementChild?.hasAttribute('role')) sa.firstElementChild.setAttribute('aria-expanded', String(on));
+    }
+  }
+  function toggleSubagent(sa) {
+    if (subOpen.has(sa.dataset.sa)) subOpen.delete(sa.dataset.sa); else subOpen.add(sa.dataset.sa);
+    const box = activityBox(), top = box ? box.scrollTop : 0;
+    syncSubagents();
+    fitActivity();
+    if (box) box.scrollTop = top;
   }
   const actSize = typeof ResizeObserver === 'function' ? new ResizeObserver(fitActivity) : null;
   // The front card's reply box: its session's draft, bound once per node, the mic as
@@ -2522,54 +2959,52 @@ ${MADE_SCRIPT}
   // Ended cards opened in place (▶ Resume, how long it ran), and whether empty sessions show.
   const endedOpen = new Set();
   let showEmpty = false;
-  // The pinned card's height, set by its grip and kept for this window's panel (owner video,
-  // 2026-11-07 1:29: "the view size should not change"); none until you drag it.
-  const FC_MIN = 220, FC_MAX = 900;
-  function applyFrontHeight() {
-    const h = (vscode.getState() || {}).fcH;
-    if (h) document.documentElement.style.setProperty('--fc-h', h + 'px'); else document.documentElement.style.removeProperty('--fc-h');
-  }
-  applyFrontHeight();
-  main.addEventListener('pointerdown', (e) => {
-    const grip = e.target.closest && e.target.closest('.fc-grip'); if (!grip) return;
-    const card = grip.parentElement.querySelector('.card.front'); if (!card) return;
-    e.preventDefault();
-    const y0 = e.clientY, h0 = card.getBoundingClientRect().height;
-    let h = h0, moved = false;
-    grip.setPointerCapture(e.pointerId);
-    const move = (ev) => { moved = true; h = Math.round(Math.max(FC_MIN, Math.min(FC_MAX, h0 + ev.clientY - y0))); document.documentElement.style.setProperty('--fc-h', h + 'px'); };
-    // A click without a drag sets nothing; a cancelled drag keeps where it got to.
-    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (moved) vscode.setState(Object.assign({}, vscode.getState() || {}, { fcH: h })); };
-    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
-  });
   // Drag a listed card onto another topic's section: one setTopic, and the card moves when the
   // stream reports the new topic (PHNX-4676). Only sections named by a topic take a drop.
+  // A starred card (data-reorder) drags among the starred cards beside it instead: one
+  // moveFavorite, and the card moves at once (owner, 2026-12-09: "drag a starred card").
   let dragged = null;
-  const dropOn = (e) => { const g = e.target.closest && e.target.closest('section.grp[data-topic]'); return dragged && g && g.dataset.topic !== dragged.from ? g : null; };
-  const clearDrop = () => main.querySelectorAll('section.grp.drop').forEach((g) => g.classList.remove('drop'));
+  const dropOn = (e) => { const g = e.target.closest && e.target.closest('section.grp[data-topic]'); return dragged && !dragged.reorder && g && g.dataset.topic !== dragged.from ? g : null; };
+  const clearDrop = () => { main.querySelectorAll('section.grp.drop').forEach((g) => g.classList.remove('drop')); main.querySelectorAll('.over-before, .over-after').forEach((c) => c.classList.remove('over-before', 'over-after')); };
+  const reorderOn = (e) => {
+    const c = dragged && dragged.reorder && e.target.closest && e.target.closest('.card[data-reorder]');
+    if (!c || c === dragged.card || c.parentElement !== dragged.card.parentElement) return null;
+    const r = c.getBoundingClientRect();
+    return { card: c, after: e.clientY > r.top + r.height / 2 };
+  };
   main.addEventListener('dragstart', (e) => {
     const card = e.target.closest && e.target.closest('.card[draggable="true"]'); if (!card) return;
     const from = card.closest('section.grp');
-    dragged = { card, sessionId: card.dataset.session, from: (from && from.dataset.topic) || '' };
+    dragged = { card, sessionId: card.dataset.session, from: (from && from.dataset.topic) || '', reorder: card.dataset.reorder === '1' };
     card.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.dataset.title || '');
   });
   main.addEventListener('dragover', (e) => {
+    const spot = reorderOn(e);
+    if (spot) {
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      const cls = spot.after ? 'over-after' : 'over-before';
+      if (!spot.card.classList.contains(cls)) { clearDrop(); spot.card.classList.add(cls); }
+      return;
+    }
     const g = dropOn(e); if (!g) return;
     e.preventDefault(); e.dataTransfer.dropEffect = 'move';
     if (!g.classList.contains('drop')) { clearDrop(); g.classList.add('drop'); }
   });
   main.addEventListener('dragleave', (e) => { const g = e.target.closest && e.target.closest('section.grp.drop'); if (g && !g.contains(e.relatedTarget)) g.classList.remove('drop'); });
   main.addEventListener('drop', (e) => {
+    const spot = reorderOn(e);
+    if (spot) {
+      e.preventDefault(); clearDrop();
+      spot.card.parentElement.insertBefore(dragged.card, spot.after ? spot.card.nextSibling : spot.card);
+      vscode.postMessage({ type: 'moveFavorite', sessionId: dragged.sessionId, target: spot.card.dataset.session, after: spot.after });
+      return;
+    }
     const g = dropOn(e); if (!g) return;
     e.preventDefault(); clearDrop();
     vscode.postMessage({ type: 'setTopic', sessionId: dragged.sessionId, topic: g.dataset.topic, from: dragged.from });
   });
   main.addEventListener('dragend', () => { if (dragged) dragged.card.classList.remove('dragging'); dragged = null; clearDrop(); });
-  main.addEventListener('dblclick', (e) => {
-    if (!(e.target.closest && e.target.closest('.fc-grip'))) return;
-    const st = Object.assign({}, vscode.getState() || {}); delete st.fcH; vscode.setState(st); applyFrontHeight();
-  });
   let shownProject;
   ${agoWords}
   // The wait on a question ticks every second; only these numbers change.
@@ -2595,22 +3030,36 @@ ${MADE_SCRIPT}
     const li = e.target.closest && e.target.closest('.tli');
     if (li && !li.contains(e.relatedTarget)) li.classList.remove('mq');
   });
-  // The Sessions tab: the card the pointer rests on shows in the panel's pinned card, and no
-  // tab comes forward; off the page, the pinned card follows the front tab again.
-  if (BOARD) {
-    let peekKey = '', peekTimer = 0;
+  // Home and the sidebar list: the card the pointer rests on shows in the Overview, and no tab comes
+  // forward. Off Home the Overview follows the front tab again; off the sidebar it keeps the card, so
+  // the pointer can cross to the Overview and reply (owner, 2026-12-19). With the Overview at the top
+  // of this panel the list moves under the pointer when the card changes, so the sidebar does not peek.
+  if (BOARD || SIDE) {
+    let peekKey = '', sentKey = '', peekTimer = 0;
+    const send = (card) => { sentKey = card ? card.dataset.key : ''; vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' }); };
     const peekAt = (card) => {
       const key = card ? card.dataset.key : '';
       if (key === peekKey) return;
       peekKey = key; clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' }), card ? 150 : 0);
+      peekTimer = setTimeout(() => send(card), card ? 150 : 0);
     };
-    main.addEventListener('mouseover', (e) => { const c = e.target.closest && e.target.closest('.card[data-session]'); if (c) peekAt(c); });
-    document.documentElement.addEventListener('mouseleave', () => peekAt(null));
+    const listCard = (el) => el && el.closest && !el.closest('.front-pin') ? el.closest('.card[data-session]') : null;
+    main.addEventListener('mouseover', (e) => {
+      if (SIDE && main.querySelector('.front-pin')) return;
+      const c = listCard(e.target); if (c) peekAt(c);
+    });
+    // Passing over a card on the way out of the sidebar does not peek it.
+    if (SIDE) main.addEventListener('mouseout', (e) => {
+      if (listCard(e.target) && !listCard(e.relatedTarget)) { clearTimeout(peekTimer); peekKey = sentKey; }
+    });
+    if (BOARD) document.documentElement.addEventListener('mouseleave', () => peekAt(null));
+    // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
+    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; sentKey = ''; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'unpeeked') { forget(); sentKey = ''; } });
   }
   // Home's own page state, kept in the webview's state across reloads: Grid or Columns, Needs you folded.
   let boardLayout = 'grid';
@@ -2661,7 +3110,7 @@ ${MADE_SCRIPT}
     [...main.children].forEach((c, i) => { c.__i = i; });
     const cs = getComputedStyle(main);
     const room = main.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - 2;
-    const shown = [...main.querySelectorAll(':scope > .grp')].filter((g) => g.style.display !== 'none' && g.querySelector('.items > .card'));
+    const shown = [...main.querySelectorAll(':scope > .grp')].filter((g) => !g.hidden && g.querySelector('.items > .card'));
     const probe = document.createElement('div'); probe.className = 'pprobe'; main.append(probe);
     const heights = shown.map((g) => { const at = g.nextSibling; probe.append(g); const h = g.getBoundingClientRect().height + 14; main.insertBefore(g, at); return h; });
     probe.remove();
@@ -2672,12 +3121,6 @@ ${MADE_SCRIPT}
     });
   }
   window.addEventListener('resize', () => { if (BOARD && boardLayout === 'cols') packColumns(); });
-  // A chip row scrolls sideways under the wheel; an edge fades while more is hidden that way.
-  function chipEdges(st) {
-    const max = st.scrollWidth - st.clientWidth;
-    st.classList.toggle('more-r', max > 1 && st.scrollLeft < max - 1);
-    st.classList.toggle('more-l', st.scrollLeft > 1);
-  }
   // A redraw puts the topics back in place to patch them, then packs them again: where the viewer
   // scrolled (along the columns and inside each topic) and the reply they were typing come back.
   function boardHold() {
@@ -2704,7 +3147,6 @@ ${MADE_SCRIPT}
   }
   function boardAfterPatch() {
     applyRailFold(); laneFoldLabel();
-    for (const st of main.querySelectorAll('.card .cstrip')) chipEdges(st);
     if (bpeekKey) { const c = cardByKey(bpeekKey); if (c) fillPeek(c); else closePeek(); }
     for (const [id] of pendingReply) drawReply(id);
   }
@@ -2721,7 +3163,6 @@ ${MADE_SCRIPT}
     const q = c.querySelector('.ask .q');
     const pill = c.querySelector('.top .pill');
     const where = c.closest('.lw') ? c.closest('.lw').querySelector('.ltopic em') : c.closest('.grp') ? c.closest('.grp').querySelector('.gname b') : null;
-    const machine = [...c.querySelectorAll('.cmenu .minfo b')].pop();
     const answers = c.querySelector('.ask[data-ask]') || c.querySelector('.ask[data-reply]') || (c.dataset.here === '1' ? c : null);
     const facts = [];
     if (f.last) facts.push([new Date(f.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 'last active, ' + new Date(f.last).toLocaleDateString([], { month: 'short', day: 'numeric' })]);
@@ -2731,12 +3172,12 @@ ${MADE_SCRIPT}
     if (f.subagents != null) facts.push([String(f.subagents), 'subagents']);
     if (f.files != null) facts.push([String(f.files), 'files changed']);
     const steps = c.querySelector('.bsteps');
-    const hide = c.querySelector('.cmenu [data-act="hide"]');
+    const hide = c.dataset.tab !== '1';
     const short = !!c.querySelector('.ask.short .slead');
     const was = bpeek.querySelector('[data-peek-input]');
     const typed = was ? { value: was.value, focused: document.activeElement === was, at: [was.selectionStart, was.selectionEnd] } : null;
-    bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .lg')?.innerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
-      + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (machine ? '<span>·</span><span>' + esc(machine.textContent) + '</span>' : '') + '</div>'
+    bpeek.innerHTML = '<div class="ph">' + (c.querySelector('.top .hx')?.outerHTML || '') + '<h2></h2>' + (pill ? pill.outerHTML : '') + '<button class="act x" data-peek-close title="Close (Esc)" aria-label="Close">✕</button></div>'
+      + '<div class="pb"><div class="sub">' + (where ? '<span>' + esc(where.textContent) + '</span>' : '') + (f.machine ? '<span>·</span><span>' + esc(f.machine) + '</span>' : '') + '</div>'
       + (q ? '<div><h4>' + (short ? 'Where it stopped' : 'It is asking') + '</h4><div class="stop">' + q.innerHTML + '</div></div>' : '')
       + (answers ? '<div class="preply">' + (q ? '' : '<h4>Reply</h4>') + '<div class="opts"></div><label class="rin"><input data-peek-input aria-label="Reply" placeholder="Reply to ' + esc(c.dataset.title) + '" spellcheck="false" autocomplete="off"><kbd aria-hidden="true">↵</kbd></label><div class="asend" hidden></div></div>' : '')
       + (f.said ? '<div><h4>Its last word</h4><div class="said"></div></div>' : '')
@@ -2793,7 +3234,7 @@ ${MADE_SCRIPT}
     if (!BOARD || !card || card.classList.contains('replied')) return;
     card.classList.add('replied'); card.removeAttribute('data-h');
     const pill = card.querySelector('.top .pill');
-    if (pill) { pill.className = 'pill st-working'; pill.innerHTML = '<i></i>Working'; }
+    if (pill) { pill.className = 'pill st-working solo'; pill.title = 'Working'; pill.setAttribute('aria-label', 'Working'); }
   }
   function syncPeekSend() {
     if (!bpeekKey) return;
@@ -2848,7 +3289,7 @@ ${MADE_SCRIPT}
       const c = bpeekKey ? cardByKey(bpeekKey) : null;
       if (e.target.closest('[data-peek-close]') || !c) { closePeek(); return; }
       if (e.target.closest('[data-peek-open]')) { opening(c); vscode.postMessage({ type: 'focus', sessionId: c.dataset.session, host: c.dataset.host }); return; }
-      if (e.target.closest('[data-peek-hide]')) { closePeek(); c.querySelector('.cmenu [data-act="hide"]')?.click(); return; }
+      if (e.target.closest('[data-peek-hide]')) { closePeek(); closeCards([c]); return; }
       const opt = e.target.closest('.opts .opt');
       if (opt) peekSend(c, opt, '');
     });
@@ -2871,12 +3312,9 @@ ${MADE_SCRIPT}
       m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
     }, true);
     document.addEventListener('scroll', (e) => {
-      if (e.target.classList && e.target.classList.contains('cstrip')) { chipEdges(e.target); return; }
       for (const d of document.querySelectorAll('.cmore[open]')) d.open = false;
     }, true);
     main.addEventListener('wheel', (e) => {
-      const st = e.target.closest && e.target.closest('.card .cstrip');
-      if (st && st.scrollWidth > st.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); st.scrollLeft += e.deltaY; chipEdges(st); return; }
       // Columns: the wheel over a header or a column that cannot scroll moves along the columns.
       const items = e.target.closest && e.target.closest('.pcol .items');
       if (boardLayout !== 'cols' || !(e.target.closest && e.target.closest('.pcol')) || (items && items.scrollHeight > items.clientHeight) || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -3065,6 +3503,19 @@ ${MADE_SCRIPT}
     const b = box.querySelector('#lead-mic'); if (b) b.setAttribute('aria-pressed', String(mic === 'listening'));
     const input = box.querySelector('#lead-input'); if (input) input.placeholder = ask.dataset.busy === 'true' ? 'The Lead is working…' : 'Ask the Lead… (Enter asks)';
   }
+  function leadEditing(from, on) {
+    const sw = from.closest('.sw'); if (!sw) return;
+    sw.classList.toggle('editing', on);
+    const ta = sw.querySelector('.lt-edit-input');
+    if (!ta) return;
+    if (on) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } else ta.value = ta.defaultValue;
+  }
+  function leadSendEdit(from) {
+    const card = from.closest('.lt-card'); const ta = card && card.querySelector('.lt-edit-input');
+    const text = ta ? ta.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim() : '';
+    if (!text) { ta && ta.focus(); return; }
+    vscode.postMessage({ type: 'leadConfirm', key: card.dataset.token, text });
+  }
   const scroll = {};
   const TAB_NAMES = { lead: 'Lead', sessions: 'Sessions', prs: 'Review', tickets: 'Issues', settings: 'Settings' };
   let current = 'sessions';
@@ -3100,8 +3551,9 @@ ${MADE_SCRIPT}
     else if (m.type === 'html' && m.tab === current) {
       // A redraw of the same tab keeps what the viewer opened and where they scrolled.
       const same = main.dataset.tab === m.tab;
-      // A card's ⋯ menu keeps its own open state through the patch; only folds are matched by their summary.
-      const folds = () => [...main.querySelectorAll('details:not(.cmore)')];
+      // A card's ⋯ menu and a Made chip's +N list keep their own open state through the patch;
+      // only folds are matched by their summary (every "+2" would match every other).
+      const folds = () => [...main.querySelectorAll('details:not(.cmore):not(.mmore)')];
       const open = new Set(same ? folds().filter((d) => d.open).map((d, i) => d.querySelector('summary')?.textContent || i) : []);
       const y = same ? main.scrollTop : (scroll[m.tab] || 0);
       // Focus comes back to the same card in the same place (pinned or listed), without scrolling to it.
@@ -3114,7 +3566,7 @@ ${MADE_SCRIPT}
       const leadEnd = m.tab === 'lead' && same && main.scrollHeight - main.scrollTop - main.clientHeight < 80;
       // A stream tick must not take away a pending "close anyway?" or the open menu.
       const keepConfirm = same ? [...main.querySelectorAll('.confirm')].map((c) => { const card = c.closest('.card'); return [card.dataset.key, placeOf(card), c]; }) : [];
-      const menuOpen = same && openMenu();
+      const openAt = same && openMenu() ? menuTriggers().indexOf(openMenu().parentElement.querySelector(':scope > [data-menu]')) : -1;
       // The tab's heading row (☀, search, ⇅ and its menu) goes into the tab row; the rest into main.
       const page = document.createElement('template'); page.innerHTML = m.html;
       const head = [...page.content.children].find((c) => c.classList.contains('shead')); if (head) head.remove();
@@ -3123,9 +3575,11 @@ ${MADE_SCRIPT}
       if (BOARD) unpackColumns();
       if (same) patchChildren(main, page.innerHTML); else main.innerHTML = page.innerHTML;
       for (const [key, place, box] of keepConfirm) cardsOf('key', key).find((c) => placeOf(c) === place)?.appendChild(box);
-      if (menuOpen) { const mm = anyMenu(); if (mm) { mm.hidden = false; mm.parentElement.querySelector('[data-menu]')?.setAttribute('aria-expanded', 'true'); } }
+      if (openAt >= 0) { const b = menuTriggers()[openAt]; const mm = b?.parentElement.querySelector(':scope > .menu'); if (mm) { mm.hidden = false; b.setAttribute('aria-expanded', 'true'); } }
       main.dataset.tab = m.tab;
       if (same) folds().forEach((d, i) => { const k = d.querySelector('summary')?.textContent || i; if (open.has(k)) d.open = true; });
+      // A patch rewrites an open list's style, so it goes back under its chip.
+      for (const d of main.querySelectorAll('.mmore[open]')) placeMade(d);
       observeThumbs(main);
       applyFind();
       main.scrollTop = y;
@@ -3134,11 +3588,12 @@ ${MADE_SCRIPT}
       if (focused) { const el = cardsOf('key', focused.key).find((c) => placeOf(c) === focused.place); if (el) el.focus({ preventScroll: true }); }
       if (m.tab === 'lead') { syncLeadBox(); if (!same || leadEnd) main.scrollTop = main.scrollHeight; }
       if (m.tab === 'sessions') {
-        syncBulk(); syncFrontReply(typing); drawFrontMade(); syncTitles(); slideIn();
+        syncBulk(); syncFrontReply(typing); drawFrontMade(); markBeside(); syncTitles(); slideIn();
         // A patch mid-drag rewrites the card's classes; keep it dimmed, or end the drag if the card is gone.
         if (dragged) { if (dragged.card.isConnected) dragged.card.classList.add('dragging'); else { dragged = null; clearDrop(); } }
         const box = activityBox();
         if (box !== actBox) { actStick = true; if (actSize) { actSize.disconnect(); if (box) actSize.observe(box); } }
+        syncSubagents();
         fitActivity();
       }
       if (m.tab === 'settings') syncPreview();
@@ -3152,6 +3607,7 @@ ${MADE_SCRIPT}
       if (shownProject !== undefined && m.name !== shownProject) peeked = null;
       shownProject = m.name;
     }
+    else if (m.type === 'beside') { besideUrl = typeof m.url === 'string' ? m.url : ''; markBeside(); }
     else if (m.type === 'loading') document.body.classList.add('loading');
     else if (m.type === 'idle') document.body.classList.remove('loading');
     else if (m.type === 'peek') { peeked = m.id; scrollToPeek = true; drawPeek(); }
@@ -3205,6 +3661,12 @@ ${MADE_SCRIPT}
   // 'opened', so nothing silently waits (owner video, 2026-10-19 12:58 AM); no words.
   // The ring is a Web Animation, not a class: the redraw a click causes rewrites the card's
   // classes, and an animation on the node outlives that.
+  // The session a link belongs to: its card, a ⌘K row or a Home artifact tile. The host opens
+  // the link with that session's agent, in the page panel when Settings puts pages there.
+  function linkSession(el) {
+    const owner = el.closest('[data-session], [data-art-session]');
+    return owner ? owner.dataset.session || owner.dataset.artSession : undefined;
+  }
   function opening(el) {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && el.animate) el.animate([
       { boxShadow: '0 0 0 0 color-mix(in srgb, var(--r-gold-line) 70%, transparent)' },
@@ -3241,22 +3703,23 @@ ${MADE_SCRIPT}
   function syncBulk() {
     main.querySelectorAll('.card').forEach((c) => c.classList.toggle('multi', multi.has(c.dataset.session)));
     const bar = main.querySelector('.bulk'); if (!bar) return;
-    if (multi.size < 2) { bar.hidden = true; bulkSure = false; return; }
+    if (!multi.size) { bar.hidden = true; bulkSure = false; return; }
     const cards = [...multi].map((id) => main.querySelector('.card[data-session="' + CSS.escape(id) + '"]')).filter(Boolean);
     const tabs = cards.filter((c) => c.dataset.tab === '1').length;
     const hide = cards.length - tabs;
-    const words = [tabs ? 'Close ' + tabs + ' tab' + (tabs === 1 ? '' : 's') : '', hide ? (tabs ? 'hide ' : 'Hide ') + hide : ''].filter(Boolean).join(', ');
+    const words = [tabs ? 'Close ' + tabs + ' tab' + (tabs === 1 ? '' : 's') : '', hide ? (tabs ? 'snooze ' : 'Snooze ') + hide : ''].filter(Boolean).join(', ');
     const busy = cards.filter((c) => c.dataset.tab === '1' && c.dataset.busy === '1').length;
     bar.innerHTML = '<span>' + multi.size + ' selected</span><button data-bulk="close">' + (bulkSure && busy ? busy + ' still running · close anyway' : words) + '</button><button data-bulk="clear">Clear</button>';
     bar.hidden = false;
   }
+  function toggleMulti(card) { const id = card.dataset.session; if (multi.has(id)) multi.delete(id); else multi.add(id); syncBulk(); }
   function closeCards(cards) {
     const tabs = cards.filter((c) => c.dataset.tab === '1').map(target);
     const hide = cards.filter((c) => c.dataset.tab !== '1').map(target);
     if (tabs.length) vscode.postMessage({ type: 'close', targets: tabs });
     if (hide.length) vscode.postMessage({ type: 'hide', targets: hide });
     multi.clear(); syncBulk();
-    const words = [tabs.length ? 'Closed ' + tabs.length + ' tab' + (tabs.length === 1 ? '' : 's') : '', hide.length ? 'hid ' + hide.length : ''].filter(Boolean).join(', ');
+    const words = [tabs.length ? 'Closed ' + tabs.length + ' tab' + (tabs.length === 1 ? '' : 's') : '', hide.length ? 'snoozed ' + hide.length : ''].filter(Boolean).join(', ');
     note(words, () => {
       if (tabs.length) vscode.postMessage({ type: 'reopen', targets: tabs });
       if (hide.length) vscode.postMessage({ type: 'unhide', targets: hide });
@@ -3274,14 +3737,38 @@ ${MADE_SCRIPT}
     if (current === 'lead' && e.target.closest) {
       const ref = e.target.closest('[data-lead-ref]');
       if (ref) { e.preventDefault(); vscode.postMessage({ type: 'leadRef', ref: JSON.parse(ref.dataset.leadRef), external: e.metaKey || e.ctrlKey || e.altKey }); return; }
+      // A held reply's Send, Edit, Skip and the edit box's own Send and Cancel live in a data-keep
+      // block (an edit survives a redraw), so they are never disabled: the host ignores a stale click.
+      const edit = e.target.closest('[data-lead-edit]');
+      if (edit) { leadEditing(edit, true); return; }
+      const cancel = e.target.closest('[data-lead-edit-cancel]');
+      if (cancel) { leadEditing(cancel, false); return; }
+      const sendEdit = e.target.closest('[data-lead-send-edit]');
+      if (sendEdit) { leadSendEdit(sendEdit); return; }
+      const skip = e.target.closest('[data-lead-skip]');
+      if (skip) { vscode.postMessage({ type: 'leadConfirm', key: skip.dataset.leadSkip, skip: true }); return; }
       const one = e.target.closest('[data-lead-confirm]');
-      if (one && !one.disabled) { one.disabled = true; vscode.postMessage({ type: 'leadConfirm', key: one.dataset.leadConfirm }); return; }
+      if (one && !one.disabled) { if (!one.closest('.ed')) one.disabled = true; vscode.postMessage({ type: 'leadConfirm', key: one.dataset.leadConfirm }); return; }
       const all = e.target.closest('[data-lead-confirm-all]');
-      if (all && !all.disabled) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: all.dataset.leadConfirmAll }); return; }
+      if (all && !all.disabled) {
+        // A reply being edited is not sent as the Lead wrote it.
+        const editing = new Set([...main.querySelectorAll('.lt-card .sw.editing')].map((s) => s.closest('.lt-card').dataset.token));
+        const tokens = all.dataset.leadConfirmAll.split(' ').filter((t) => t && !editing.has(t));
+        if (tokens.length) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: tokens.join(' ') }); }
+        return;
+      }
       if (e.target.closest('#lead-mic')) { vscode.postMessage({ type: 'leadTalk' }); return; }
     }
     // A card's ⋯ menu: its summary toggles it; a click anywhere else closes it.
     main.querySelectorAll('.cmore[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+    // A Made chip's +N ▾ toggles its list and does nothing else; any other click closes it, a row's
+    // too, which then opens below as the chip does.
+    const madeMore = e.target.closest('.mmore > summary');
+    // Inside a chip, a click that misses its links (the list's header or padding, the chip's
+    // border) does nothing: it never reaches the card behind it.
+    const madeChipMiss = !!e.target.closest('.chip.mi') && !e.target.closest('a, summary, button');
+    main.querySelectorAll('.mmore[open]').forEach((d) => { if (madeMore ? madeMore.parentElement !== d : !(madeChipMiss && d.contains(e.target))) d.open = false; });
+    if (madeMore || madeChipMiss) return;
     // ☆/★: a favorite is this viewer's own; every copy of the card turns at once.
     const fav = e.target.closest('[data-fav]');
     if (fav) {
@@ -3289,14 +3776,13 @@ ${MADE_SCRIPT}
       toggleFavorite(fav);
       return;
     }
-    // The agent's logo (or ⋯ > Add to Favorites) stars the session; every copy turns at once.
+    // ☆ stars the session; every copy of its card turns at once.
     const favLogo = e.target.closest('[data-favlogo]');
     if (favLogo) {
       e.preventDefault(); e.stopPropagation();
       const id = favLogo.dataset.favlogo, on = favLogo.getAttribute('aria-pressed') !== 'true';
       const words = on ? 'Remove from Favorites' : 'Add to Favorites';
-      document.querySelectorAll('[data-favlogo="' + CSS.escape(id) + '"]').forEach((b) => { b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); if (b.closest('.cmenu')) b.textContent = words; else { b.title = words; b.setAttribute('aria-label', words); } });
-      const more = favLogo.closest('.cmore'); if (more) more.open = false;
+      document.querySelectorAll('[data-favlogo="' + CSS.escape(id) + '"]').forEach((b) => { b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.title = words; b.setAttribute('aria-label', words); });
       vscode.postMessage({ type: 'favorite', sessionId: id, value: on });
       return;
     }
@@ -3311,23 +3797,18 @@ ${MADE_SCRIPT}
     // A PR or page opened from a Made row is no longer new to you; it still opens below.
     const madeKey = e.target.closest('[data-made-key]');
     if (madeKey) vscode.postMessage({ type: 'seen', key: madeKey.dataset.madeKey });
-    // Copy, on a card or in its ⋯ menu: the text goes to the clipboard through the host.
+    // Copy: the text goes to the clipboard through the host.
     const copy = e.target.closest('[data-copy]');
-    // A value in ⋯ copies quietly: a faint "copied" beside it for a moment, the menu stays open.
-    if (copy && copy.hasAttribute('data-quiet')) { e.stopPropagation(); vscode.postMessage({ type: 'copy', text: copy.dataset.copy }); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1200); return; }
-    if (copy) { e.stopPropagation(); vscode.postMessage({ type: 'copy', text: copy.dataset.copy }); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1200); }
+    if (copy) { e.stopPropagation(); vscode.postMessage({ type: 'copy', text: copy.dataset.copy }); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1200); return; }
     const more = e.target.closest('.cmore');
-    if (copy && !more) return;
     if (more) {
-      if (copy) more.open = false;
       // Close and Hide live in ⋯; they run below, as the card's own [data-act].
       if (!e.target.closest('.cmenu [data-act]')) return;
       more.open = false;
     }
     // The pinned card's Made shelf: a PR opens on GitHub, a ticket in Issues; files open below.
     const shelfLink = e.target.closest('.fc-made [data-url], .fc-made [data-ticket]');
-    if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
-    if (e.target.closest('[data-open-sidebar]')) { e.preventDefault(); vscode.postMessage({ type: 'openSidebar' }); return; }
+    if (shelfLink) { e.preventDefault(); e.stopPropagation(); opening(shelfLink); if (shelfLink.dataset.url) vscode.postMessage({ type: 'open', url: shelfLink.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(shelfLink) }); else vscode.postMessage({ type: 'ticketTab', id: shelfLink.dataset.ticket }); return; }
     const tab = e.target.closest('.tab');
     if (tab) { choose(tab.dataset.tab); return; }
     // The project button: its menu lists every Linear project (read when it opens).
@@ -3359,6 +3840,8 @@ ${MADE_SCRIPT}
     const rpref = e.target.closest('[data-rpref]');
     if (rpref) { vscode.postMessage({ type: 'reviewPrefs', key: rpref.dataset.rpref, value: rpref.dataset.value }); return; }
     if (e.target.closest('[data-refresh]')) { vscode.postMessage({ type: 'refresh' }); return; }
+    const keys = e.target.closest('[data-keys]');
+    if (keys) { vscode.postMessage({ type: 'keys', id: keys.dataset.keys }); return; }
     const jump = e.target.closest('[data-jump]');
     if (jump) { document.getElementById(jump.dataset.jump)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (e.target.closest('[data-reset-order]')) { vscode.postMessage({ type: 'prefs', key: 'order', value: [] }); return; }
@@ -3391,7 +3874,7 @@ ${MADE_SCRIPT}
     if (goal) { e.preventDefault(); const gm = goal.closest('.menu'); if (gm) gm.hidden = true; vscode.postMessage({ type: 'open', url: goal.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
     const menuBtn = e.target.closest('[data-menu]');
     const menu = menuBtn ? menuBtn.parentElement.querySelector(':scope > .menu') : openMenu();
-    if (menuBtn && menu) { const open = menu.hidden; menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); return; }
+    if (menuBtn && menu) { const open = menu.hidden; closeMenus(menu); menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); return; }
     const pref = e.target.closest('[data-pref]');
     if (pref) { vscode.postMessage({ type: 'prefs', key: pref.dataset.pref, value: pref.dataset.value }); return; }
     const closeMenu = (m) => { m.hidden = true; m.parentElement.querySelector('[data-menu]')?.setAttribute('aria-expanded', 'false'); };
@@ -3418,6 +3901,13 @@ ${MADE_SCRIPT}
     // The front card's reply box handles its own keys and mic; a click there selects nothing.
     if (e.target.closest('.fc-reply')) return;
     if (e.target.closest('button[data-undo]')) { const u = undo; undo = null; hideNote(); if (u) u(); return; }
+    // The Overview's ‹ and Next: the same move as a sideways swipe over the card.
+    const step = e.target.closest('button[data-step]');
+    if (step) { vscode.postMessage({ type: 'swipe', dir: Number(step.dataset.step) }); return; }
+    // The Overview's preview row: show the tab in front again.
+    if (e.target.closest('button[data-unpeek]')) { vscode.postMessage({ type: 'peek' }); return; }
+    const unhide = e.target.closest('button[data-unhide]');
+    if (unhide) { vscode.postMessage({ type: 'unhide', targets: JSON.parse(unhide.dataset.unhide) }); return; }
     const bulk = e.target.closest('[data-bulk]');
     if (bulk) {
       if (bulk.dataset.bulk === 'clear') { multi.clear(); syncBulk(); return; }
@@ -3447,13 +3937,15 @@ ${MADE_SCRIPT}
       const kind = act.dataset.act;
       if (kind === 'peek') { e.stopPropagation(); openPeek(card); }
       else if (kind === 'focus' || kind === 'resume') { opening(card); vscode.postMessage({ type: kind, sessionId: card.dataset.session, host: card.dataset.host }); }
-      else if (kind === 'rename') { const t = card.querySelector('.ttl[data-rename="1"]'); if (t) editTitle(t); }
+      else if (kind === 'detach' || kind === 'fork') { act.closest('details')?.removeAttribute('open'); vscode.postMessage({ type: 'tabAct', sessionId: card.dataset.session, act: kind }); }
       else if (kind === 'close') { if (card.dataset.busy === '1') askClose(card); else closeCards([card]); }
       else if (kind === 'hide') closeCards([card]);
       return;
     }
-    const th = e.target.closest('.th[data-path]');
-    if (th) { e.preventDefault(); opening(th); vscode.postMessage({ type: 'image', path: th.dataset.path }); return; }
+    const flip = e.target.closest('[data-history]');
+    if (flip) { e.preventDefault(); vscode.postMessage({ type: 'setting', key: 'cards.history', value: flip.dataset.history }); return; }
+    const th = e.target.closest('.th[data-path], .mrow[data-path]');
+    if (th) { const d = th.closest('.mmore'); if (d) d.open = false; e.preventDefault(); opening(th); vscode.postMessage({ type: 'image', path: th.dataset.path }); return; }
     // Tickets: a row unfolds its peek and a second click folds it; ↗ opens its Linear page.
     // The agent's logo starts that agent on it, once per click.
     const trow = e.target.closest('.trow[data-ticket]');
@@ -3481,17 +3973,21 @@ ${MADE_SCRIPT}
     const page = e.target.closest('[data-page]');
     if (page) { e.preventDefault(); opening(page); vscode.postMessage({ type: 'page', url: page.dataset.page }); return; }
     const a = e.target.closest('a');
-    if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
+    if (a && a.dataset.url) { e.preventDefault(); opening(a); vscode.postMessage({ type: 'open', url: a.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(a) }); return; }
+    const row = e.target.closest('.front-pin :is(.fc-act, .fc-sah) li.more');
+    if (row) { if (!String(window.getSelection?.() ?? '')) toggleStep(row); return; }
+    const subLine = e.target.closest('.front-pin .fc-sal[role=button]');
+    if (subLine) { if (!String(window.getSelection?.() ?? '')) toggleSubagent(subLine.parentElement); return; }
     // The Sessions tab: one click goes to a live session, its tab here forward or the agent where it
     // runs, as ↗ does (owner, 2026-11-27 9:46 AM: "I have to click twice"); an ended one opens in place.
-    // A card whose tab here is gone, anywhere, reopens it the same way: the tab joins the agent still running.
-    if (card && (BOARD || card.dataset.gone === '1') && !(e.metaKey || e.ctrlKey || e.shiftKey) && !card.classList.contains('st-ended')) {
+    // A card whose tab here is gone, anywhere, or one you sent to the background (☁) reopens it the same way: the tab joins the agent still running.
+    if (card && !(e.metaKey || e.ctrlKey || e.shiftKey) && (card.dataset.rejoin === '1' || ((BOARD || card.dataset.gone === '1') && !card.classList.contains('st-ended')))) {
       opening(card);
       vscode.postMessage({ type: 'focus', sessionId: card.dataset.session, host: card.dataset.host });
       return;
     }
     if (card) {
-      if (e.metaKey || e.ctrlKey || e.shiftKey) { const id = card.dataset.session; if (multi.has(id)) multi.delete(id); else multi.add(id); syncBulk(); return; }
+      if (e.metaKey || e.ctrlKey || e.shiftKey) { toggleMulti(card); return; }
       // An ended card opens in place with ▶ Resume and how long it ran; a second click folds it.
       if (card.classList.contains('st-ended') && !card.closest('.front-pin')) { if (endedOpen.has(card.dataset.key)) endedOpen.delete(card.dataset.key); else endedOpen.add(card.dataset.key); card.classList.toggle('open', endedOpen.has(card.dataset.key)); }
       if (!card.closest('.front-pin')) anchor = { key: card.dataset.key, place: placeOf(card), top: card.getBoundingClientRect().top, at: Date.now() };
@@ -3513,7 +4009,7 @@ ${MADE_SCRIPT}
   // just turned on rings once where it appeared.
   const PIN_ONLY = new Set(['activity']);
   const ASK_PARTS = new Set(['asks', 'options', 'question', 'answerUndo']);
-  const PART_SEL = { description: '.said, .line:not(.live), .started, .fc-latest', command: '.line.live', chips: '.cstrip', previews: '.thumbs', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
+  const PART_SEL = { update: '.line.upd', description: '.said, .line:not(.live):not(.upd), .started, .fc-recap', command: '.line.live', chips: '.cstrip', previews: '.thumbs', hoverPreview: '.thumbs, .fc-mine', machine: '.hst', age: '.age', state: '.pill', verdict: '.vchip, .fc-goal', firstMessage: '.started', activity: '.fc-act', made: '.cstrip, .fc-made', asks: '.ask', options: '.ask .opts', question: '.ask .q' };
   const cpv = { mode: 'list', i: 0, hl: null, rang: null };
   function partOf(el) { const k = el && el.dataset && el.dataset.setting; return k && k.startsWith('cards.') ? k.slice(6) : null; }
   function cpvPane(box) { return box.querySelector('[data-cpv-pane="' + cpv.mode + '"]'); }
@@ -3587,17 +4083,47 @@ ${MADE_SCRIPT}
     star.setAttribute('aria-pressed', String(on)); star.textContent = on ? '★' : '☆';
     vscode.postMessage({ type: 'device', name: star.dataset.star, field: 'preferred', value: on });
   });
-  // Hovering a small image floats a larger one, saying whose it is.
+  // Hovering a small image floats a larger one, saying whose it is, on a card whose Settings >
+  // A card shows › Larger picture on hover is on (.zoom); off by default (owner, 2026-12-12 1:58 AM).
   const reveal = document.createElement('div');
   reveal.className = 'reveal'; reveal.innerHTML = '<img alt=""><span></span>';
   document.body.appendChild(reveal);
   document.addEventListener('mouseover', (e) => {
     const img = e.target.closest && e.target.closest('.tiny, .th img');
-    if (!img) { reveal.style.display = 'none'; return; }
+    if (!img || !img.closest('.zoom')) { reveal.style.display = 'none'; return; }
     reveal.querySelector('img').src = img.src;
     reveal.querySelector('span').textContent = img.classList.contains('in') || img.closest('.th.in') ? 'Attached by you' : 'Made by the agent';
     reveal.style.display = 'block';
   });
+  // A Made chip's list opens under its chip at page level, so neither the row nor a column clips it.
+  function placeMade(d) {
+    const m = d.querySelector('.mmenu'), r = d.closest('.chip').getBoundingClientRect();
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+    const up = r.bottom + 4 + h > innerHeight;
+    m.style.top = (up ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+    // The newest row sits next to the chip: at the bottom of a list that opens upward (owner, 2026-12-12 2:52 AM).
+    m.classList.toggle('up', up);
+  }
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d.classList && d.classList.contains('mmore') && d.open) placeMade(d);
+  }, true);
+  // A wheel over a Made row that runs past its card scrolls the row sideways, until it reaches an end.
+  // An open list inside the row scrolls itself, and a pinch (ctrl + wheel) stays a zoom.
+  main.addEventListener('wheel', (e) => {
+    const strip = e.target.closest && !e.target.closest('.mmenu') && e.target.closest('.cstrip');
+    if (!strip || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const to = Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth, strip.scrollLeft + e.deltaY));
+    if (to === strip.scrollLeft) return;
+    strip.scrollLeft = to; e.preventDefault(); e.stopPropagation();
+  }, { passive: false, capture: true });
+  // Only a scroll that moves the chip closes its list. The activity box keeping its newest step in
+  // view, or the list's own scroll, leaves it open (owner video, 2026-12-12 2:52 AM: "it closes automatically").
+  document.addEventListener('scroll', (e) => {
+    const t = e.target;
+    for (const d of main.querySelectorAll('.mmore[open]')) if (t === document || (t.contains && t.contains(d))) d.open = false;
+  }, true);
   document.addEventListener('mousemove', (e) => {
     if (reveal.style.display !== 'block') return;
     reveal.style.left = Math.min(e.clientX + 12, innerWidth - 272) + 'px';
@@ -3606,6 +4132,14 @@ ${MADE_SCRIPT}
   document.addEventListener('keydown', (e) => {
     // While ⌘K is open no key reaches the list behind it; Esc closes it.
     if (!kscrim.hidden) { if (e.key === 'Escape') kclose(); return; }
+    // Esc closes a Made chip's open list before anything else.
+    const madeOpen = e.key === 'Escape' ? main.querySelector('.mmore[open]') : null;
+    if (madeOpen) { madeOpen.open = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.target && e.target.classList && e.target.classList.contains('lt-edit-input')) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); leadSendEdit(e.target); }
+      else if (e.key === 'Escape') { e.preventDefault(); leadEditing(e.target, false); }
+      return;
+    }
     if (e.target && e.target.id === 'lead-input') {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
@@ -3614,8 +4148,13 @@ ${MADE_SCRIPT}
       }
       return;
     }
-    // The reply box and the filter bar take their own keys; the activity box scrolls with the arrow keys.
-    if (e.target.closest && e.target.closest('.fc-reply, .fc-act ol, .hfind')) return;
+    // A long timeline row opens and folds with Enter or Space, as a click does.
+    const stepRow = e.target.closest && e.target.closest('.front-pin :is(.fc-act, .fc-sah) li.more');
+    if (stepRow && e.target === stepRow && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleStep(stepRow); return; }
+    const subKey = e.target.closest && e.target.closest('.front-pin .fc-sal[role=button]');
+    if (subKey && e.target === subKey && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSubagent(subKey.parentElement); return; }
+    // The reply box and the filter bar take their own keys; the card's body scrolls with the arrow keys.
+    if (e.target.closest && e.target.closest('.fc-reply, .fc-scroll, .fc-latest, .hfind')) return;
     // Other…: Enter sends what was typed (with the same Undo setting), Escape closes the box.
     const input = e.target.closest && e.target.closest('[data-ask-input]');
     if (input) {
@@ -3647,15 +4186,17 @@ ${MADE_SCRIPT}
       const next = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
       next.focus(); choose(next.dataset.tab); return;
     }
-    if (e.key === 'Escape') { const m = openMenu(); if (m) m.hidden = true; multi.clear(); syncBulk(); return; }
+    if (e.key === 'Escape') { closeMenus(); multi.clear(); syncBulk(); return; }
     if (e.target.closest && e.target.closest('a, button, summary')) return;
     const gh = e.target.closest && e.target.closest('.gh');
     if (gh && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); gh.click(); return; }
     const card = e.target.closest && e.target.closest('.card[data-session]');
-    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); }
+    // Shift+Enter or Shift+Space selects it for the close-or-hide bar, as ⌘- or Shift-click does.
+    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (e.shiftKey) toggleMulti(card); else card.click(); }
   });
   // ⌘K: the host sends the rows (\`renderPalette\`) when it opens and as the stream moves;
   // the page filters them as you type and keeps what you typed and selected.
+  ${paletteWords}
   ${paletteMatch}
   ${saidSnippet}
   const kscrim = document.querySelector('.kscrim'), kq = document.getElementById('kq'), klist = document.getElementById('klist'), kql = document.querySelector('.kql');
@@ -3666,46 +4207,103 @@ ${MADE_SCRIPT}
     if (!rows.some((r) => r.dataset.session === kpicked)) kpicked = rows[0] ? rows[0].dataset.session : null;
     for (const r of klist.querySelectorAll('.krow')) r.setAttribute('aria-selected', String(r.dataset.session === kpicked));
   }
-  // Rows rank by how well they match (paletteMatch), then keep the host's order; the best
-  // 60 show, and the footer says how many more the words would need to narrow.
+  // Rows rank by how well they match (paletteMatch), then keep the host's order, so a live
+  // session leads an ended one that matches as well; the best 60 show, and the footer says how
+  // many more the words would need to narrow. Only this window's sessions list; another
+  // window's matches wait behind one line that opens them (owner, 2026-12-09: "this search is
+  // showing me sessions from the other workspace window"), and list under it on their own when
+  // nothing here matches (owner, 2026-12-14).
+  let kother = false;
   function kfilter() {
-    const ranked = [...klist.querySelectorAll('.krow')].map((r, i) => ({ r, i, t: paletteMatch({ ids: r.dataset.ids, title: r.dataset.title, text: r.dataset.text, said: r.dataset.said }, kq.value) }));
-    const hits = ranked.filter((x) => x.t !== null).sort((a, b) => a.t - b.t || a.i - b.i);
-    const shownSet = new Set(hits.slice(0, 60).map((x) => x.r));
-    for (const x of ranked) { x.r.hidden = !shownSet.has(x.r); x.r.style.order = String(x.t ?? 0); kwhy(x.r, x.r.hidden ? null : x.t, kq.value); }
-    for (const el of klist.querySelectorAll('.kempty:not(.kwait), .kmore, .ksep')) el.remove();
+    const ranked = [...klist.querySelectorAll('.krow')].map((r, i) => ({ r, i, other: r.dataset.scope === 'other', t: paletteMatch({ ids: r.dataset.ids, title: r.dataset.title, text: r.dataset.text, said: r.dataset.said, refs: r.dataset.refs, state: r.dataset.state, pages: r.dataset.pages, prs: r.dataset.prs, agent: r.dataset.agent }, kq.value) }));
+    const hits = ranked.filter((x) => x.t !== null && !x.other).sort((a, b) => a.t - b.t || a.i - b.i);
+    const typed = !!kq.value.trim();
+    const away = typed ? ranked.filter((x) => x.t !== null && x.other).sort((a, b) => a.t - b.t || a.i - b.i) : [];
+    // Opened on its own only for a direct match: a typo-only one stays behind Show, as it is no answer.
+    const awayAuto = typed && !hits.length && away.some((x) => x.t < ${PALETTE_FUZZY});
+    const awayOpen = kother || awayAuto;
+    const shownSet = new Set([...hits.slice(0, 60), ...(awayOpen ? away.slice(0, 60) : [])].map((x) => x.r));
+    for (const x of ranked) { x.r.hidden = !shownSet.has(x.r); x.r.style.order = String(x.other ? 91 + (x.t ?? 0) : x.t ?? 0); khighlight(x.r, x.r.hidden ? null : x.t, kq.value); }
+    for (const el of klist.querySelectorAll('.kempty:not(.kwait), .kmore, .ksep, .kother')) el.remove();
     // Rows found only by a typo-tolerant match come after every direct one, under their own heading.
     const fuzzy = hits.slice(0, 60).filter((x) => x.t === ${PALETTE_FUZZY}).length;
-    if (fuzzy) { const d = document.createElement('div'); d.className = 'ksep'; d.style.order = '${PALETTE_FUZZY}'; d.textContent = (fuzzy === hits.slice(0, 60).length ? 'No exact match \u00b7 close matches for \u201c' : 'Close matches for \u201c') + kq.value.trim() + '\u201d'; klist.prepend(d); }
-    if (!hits.length && !klist.dataset.waiting) { const d = document.createElement('div'); d.className = 'kempty'; d.textContent = kq.value.trim() ? 'Nothing matches \u201c' + kq.value.trim() + '\u201d' : 'No sessions yet'; klist.append(d); }
-    if (hits.length > 60) { const d = document.createElement('div'); d.className = 'kempty kmore'; d.style.order = '99'; d.textContent = (hits.length - 60) + ' more \u00b7 type to narrow'; klist.append(d); }
+    if (fuzzy) { const d = document.createElement('div'); d.className = 'ksep'; d.style.order = '${PALETTE_FUZZY}'; d.textContent = (fuzzy === hits.slice(0, 60).length ? 'No exact match · close matches for “' : 'Close matches for “') + kq.value.trim() + '”'; klist.prepend(d); }
+    if (!hits.length && !away.length && !klist.dataset.waiting) { const d = document.createElement('div'); d.className = 'kempty'; d.textContent = typed ? 'Nothing matches “' + kq.value.trim() + '”' : 'No sessions in this window yet'; klist.append(d); }
+    if (hits.length > 60) { const d = document.createElement('div'); d.className = 'kempty kmore'; d.style.order = '89'; d.textContent = (hits.length - 60) + ' more · type to narrow'; klist.append(d); }
+    if (away.length) {
+      // Opened on its own, the line only heads them; there is nothing to hide them behind.
+      const b = document.createElement(awayAuto ? 'div' : 'button'); b.className = 'kother'; b.style.order = '90';
+      const n = document.createElement('span'); const strong = document.createElement('b');
+      strong.textContent = away.length + (away.length === 1 ? ' match' : ' matches'); n.append(strong, ' in other windows');
+      b.append(n);
+      if (!awayAuto) { b.setAttribute('aria-expanded', String(kother)); const act = document.createElement('span'); act.textContent = kother ? 'Hide ↑' : 'Show ↓'; b.append(act); }
+      klist.append(b);
+    }
     for (const strip of klist.querySelectorAll('.krow:not([hidden]) .ksub')) kfade(strip);
     kmark();
   }
-  // Why a row matched, where its recap line sits: the page it made whose title or path
-  // holds the words (its chip marked and scrolled into view), or what was said in it.
-  // The line goes back to the recap when the words change.
-  function kpage(r, q) {
-    const words = q.trim().toLowerCase().split(/\\s+/).filter(Boolean);
-    if (!words.length || words.every((w) => r.dataset.title.toLowerCase().includes(w))) return null;
-    return [...r.querySelectorAll('.chip[data-page]')].find((c) => words.every((w) => c.dataset.page.toLowerCase().includes(w))) || null;
-  }
-  function kwhy(r, t, q) {
-    for (const c of r.querySelectorAll('.chip.hit')) c.classList.remove('hit');
-    const page = t !== null && t <= 3 ? kpage(r, q) : null;
-    const cut = page ? saidSnippet(page.textContent, q) || { before: page.textContent, hit: '', after: '' } : t === 4 ? saidSnippet(r.dataset.said || '', q) : null;
-    let n = r.querySelector('.knote');
-    if (!cut) {
-      if (n && n.dataset.was !== undefined) { n.textContent = n.dataset.was; delete n.dataset.was; n.classList.remove('why'); if (!n.textContent) n.remove(); }
-      return;
+  klist.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button.kother')) { kother = !kother; kfilter(); kq.focus(); } });
+  // What was typed is marked where the row shows it, as a browser's find does: the title, a PR's
+  // or page's chip (scrolled into view), the line under it. A row matched only by what was said
+  // in it shows that snippet on its second line, marked the same way; nothing says why in words.
+  function kmarkText(el, words) {
+    if (el.dataset.plain === undefined) el.dataset.plain = el.textContent;
+    const text = el.dataset.plain;
+    const lower = text.toLowerCase();
+    const spans = [];
+    for (const w of words) {
+      for (const cand of /^[0-9]+$/.test(w) ? ['#' + w, w] : [w]) {
+        let at = lower.indexOf(cand), found = false;
+        while (at >= 0) { spans.push([at, at + cand.length]); found = true; at = lower.indexOf(cand, at + cand.length); }
+        if (found) break;
+      }
     }
+    if (!spans.length) { if (el.textContent !== text || el.children.length) el.textContent = text; return false; }
+    spans.sort((a, b) => a[0] - b[0]);
+    const parts = []; let pos = 0;
+    for (const [a, b] of spans) {
+      if (b <= pos) continue;
+      const from = Math.max(a, pos);
+      if (from > pos) parts.push(text.slice(pos, from));
+      const m = document.createElement('mark'); m.className = 'khit'; m.textContent = text.slice(from, b); parts.push(m);
+      pos = b;
+    }
+    parts.push(text.slice(pos));
+    el.replaceChildren(...parts);
+    return true;
+  }
+  function khighlight(r, t, q) {
+    const words = t === null ? [] : paletteWords(q).filter((w) => w.length > 1 || /[0-9]/.test(w));
+    let n = r.querySelector('.knote');
+    if (n && n.dataset.was !== undefined) {
+      n.dataset.plain = n.dataset.was; delete n.dataset.was; n.classList.remove('why');
+      if (!n.dataset.plain) { n.remove(); n = null; }
+    }
+    let shown = false, recap = null;
+    for (const el of r.querySelectorAll('.kt, .chip .mn, .chip .kc, .knote')) {
+      const hit = kmarkText(el, words);
+      // A row with chips hides its recap (.kalt) unless only the recap holds the match (below).
+      if (el.classList.contains('kalt')) { el.classList.remove('why'); if (hit) recap = el; continue; }
+      const chip = el.closest('.chip');
+      // A page or PR match shows only on its chip: a title sharing a word does not explain it.
+      shown = shown || (hit && (!!chip || t > 4));
+      if (chip && hit) { const strip = chip.parentElement; strip.scrollLeft = Math.max(0, chip.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
+    }
+    // Matched in text the row does not show (what was said, a branch, a path): that piece is its
+    // second line, marked the same way; nothing says why in words.
+    if (shown || !words.length || t === null || t < 3 || t > 6) return;
+    if (recap) { recap.classList.add('why'); return; }
+    const typed = words.join(' ');
+    // A PR's title, a page's path, what was said: the piece the match is in, the tier's first.
+    const from = t === 3 ? ['pages', 'prs', 'said', 'text'] : t === 4 ? ['prs', 'pages', 'said', 'text'] : ['said', 'prs', 'pages', 'text'];
+    let cut = null;
+    for (const k of from) { cut = saidSnippet(r.dataset[k] || '', typed); if (cut) break; }
+    if (!cut) return;
     if (!n) { n = document.createElement('span'); n.className = 'knote'; r.insertBefore(n, r.querySelector('.kopen')); }
-    if (n.dataset.was === undefined) n.dataset.was = n.textContent;
+    n.dataset.was = n.dataset.plain ?? n.textContent;
     n.classList.add('why');
-    const m = document.createElement('mark');
-    m.textContent = cut.hit;
-    n.replaceChildren(page ? 'Made \u00b7 ' : '', cut.before, m, cut.after);
-    if (page) { page.classList.add('hit'); const strip = page.parentElement; strip.scrollLeft = Math.max(0, page.offsetLeft - strip.offsetLeft - 24); kfade(strip); }
+    n.dataset.plain = cut.before + cut.hit + cut.after;
+    kmarkText(n, words);
   }
   // The strip's fades say which side holds more.
   function kfade(strip) {
@@ -3755,7 +4353,7 @@ ${MADE_SCRIPT}
     if (open) { const fresh = klist.querySelector('.krow[data-session="' + CSS.escape(open.dataset.session) + '"]'); if (fresh) { fresh.replaceWith(open); if (typing) typing.focus(); } }
     observeThumbs(klist);
     // Reopened, ⌘K keeps what you last typed, selected, so it never vanishes and typing replaces it.
-    if (was) { kscrim.hidden = false; kpicked = null; }
+    if (was) { kscrim.hidden = false; kpicked = null; kother = false; }
     kfilter();
     if (was) { kq.focus(); kq.select(); }
     const sel = klist.querySelector('.krow[aria-selected="true"]');
@@ -3767,10 +4365,14 @@ ${MADE_SCRIPT}
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault(); e.stopPropagation();
-      // Open already: back to the box with its words selected; nothing is sent again.
-      find();
+      // Open already: ⌘K closes it, as Esc does.
+      if (!kscrim.hidden) kclose(); else find();
     }
   }, true);
+  // Focus left the panel. The host closes ⌘K when it went to a terminal or a tab in this
+  // window, and leaves it open when the whole app lost focus (switching to another app).
+  window.addEventListener('blur', () => { if (!kscrim.hidden) vscode.postMessage({ type: 'paletteBlur' }); });
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'paletteClose' && !document.hasFocus()) kclose(); });
   kq.addEventListener('input', () => { kpicked = null; kfilter(); klist.scrollTop = 0; });
   kq.addEventListener('keydown', (e) => {
     // ⌘/Ctrl keys go on to the webview host, which runs copy, paste and cut for the page.
@@ -3810,7 +4412,7 @@ ${MADE_SCRIPT}
     const ql = e.target.closest('[data-ql]');
     if (ql) { e.preventDefault(); kql.querySelector('img').src = ql.dataset.ql; kql.querySelector('figcaption').textContent = ql.dataset.name + ' \u00b7 attached by you \u00b7 space or esc closes'; kql.hidden = false; return; }
     const url = e.target.closest('[data-url]');
-    if (url) { e.preventDefault(); opening(url); kclose(); vscode.postMessage({ type: 'open', url: url.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey }); return; }
+    if (url) { e.preventDefault(); opening(url); kclose(); vscode.postMessage({ type: 'open', url: url.dataset.url, external: e.metaKey || e.ctrlKey || e.altKey, sessionId: linkSession(url) }); return; }
     const art = e.target.closest('[data-artifact]');
     if (art && row) { e.preventDefault(); opening(art); kclose(); vscode.postMessage({ type: 'artifact', sessionId: row.dataset.session, host: row.dataset.host, path: art.dataset.artifact }); return; }
     if (row) kpick(row);

@@ -4,6 +4,7 @@
 // `agents devices`. The CLI decides placement; this only draws its verdict.
 
 import { escapeHtml } from '../shared/sessionCards';
+import type { LinkTabs } from './webviewSecurity';
 import { BUILT_IN_AGENTS } from './agents';
 import { CLI_AGENT_META, type CliAgentId } from './agents.cli';
 import { CARD_PARTS, cardSettings, LIST_PARTS, getQuickLaunchSlot, HOME_PANELS, homePanels, MERGE_METHODS, PANEL_HEADER, panelHeader, type AgentSettings, type CardSettings, type DisplayPreferences, type QuickLaunchSlotKey } from './settings';
@@ -33,30 +34,35 @@ const DISPLAY_ROWS: { key: keyof DisplayPreferences; label: string; sub: string 
 const CARD_ROWS: { key: Exclude<keyof CardSettings, (typeof CARD_PARTS)[number] | (typeof LIST_PARTS)[number]>; label: string; sub: string; options: { value: string; label: string }[] }[] = [
   { key: 'click', label: 'Card click', sub: 'What a click on a session card does', options: [{ value: 'front', label: 'Show it and bring its tab forward' }, { value: 'show', label: 'Only show it in the sidebar' }] },
   { key: 'answerUndo', label: 'Undo before an answer is sent', sub: 'An answer from the list never changes the tab in front; Off sends it at once', options: [{ value: 'off', label: 'Off: send at once' }, { value: 'five', label: '5 seconds' }] },
-  { key: 'made', label: 'What it made', sub: 'PRs, tickets and files, on the pinned card and in the Active Session sidebar', options: [{ value: 'chips', label: 'Chips in one row' }, { value: 'previews', label: 'Previews' }] },
-  { key: 'asks', label: 'Asks on listed cards', sub: 'The pinned card always has the answers; a listed ask keeps the Lead’s ★ draft; Off leaves only the card and its wait', options: [{ value: 'answers', label: 'With answers' }, { value: 'question', label: 'Question only' }, { value: 'off', label: 'Off' }] },
+  { key: 'overview', label: 'Overview', sub: 'The front tab’s card: its own view in the right sidebar, or on top of the session list', options: [{ value: 'right', label: 'In the right sidebar' }, { value: 'top', label: 'At the top of the AGI panel' }] },
+  { key: 'history', label: 'History', sub: 'On the overview; with no posts it shows every step', options: [{ value: 'posts', label: 'Its posts' }, { value: 'all', label: 'Everything' }] },
+  { key: 'made', label: 'What it made', sub: 'PRs, tickets and files, on the overview', options: [{ value: 'chips', label: 'Chips' }, { value: 'previews', label: 'Previews' }] },
+  { key: 'asks', label: 'Asks on listed cards', sub: 'The overview always has the answers; a listed ask keeps the Lead’s ★ draft; Off leaves only the card and its wait', options: [{ value: 'answers', label: 'With answers' }, { value: 'question', label: 'Question only' }, { value: 'off', label: 'Off' }] },
   { key: 'options', label: 'Answer options', sub: 'Each option’s description shows on hover either way', options: [{ value: 'titles', label: 'Titles only' }, { value: 'details', label: 'Titles and details' }] },
   { key: 'question', label: 'Question text', sub: 'The full question is on hover either way', options: [{ value: 'two', label: 'Two lines' }, { value: 'full', label: 'Full' }] },
 ];
 
 /** What a card shows; turning everything off leaves the harness logo and the title. */
 const CARD_PART_ROWS: Record<(typeof CARD_PARTS)[number], { label: string; sub: string }> = {
+  update: { label: 'Agent’s latest update', sub: 'What it last posted for you, colored when it is important or blocked' },
   description: { label: 'Description', sub: 'The agent’s latest words, or what it asks' },
-  command: { label: 'Command', sub: 'The shell command a working agent runs, under its words' },
+  command: { label: 'Command', sub: 'The shell command a working agent runs, under its words; the overview always shows it' },
   chips: { label: 'PRs, tickets, folders', sub: 'One row that scrolls sideways' },
   previews: { label: 'Image previews', sub: 'What you attached and what the agent made, three at most' },
+  hoverPreview: { label: 'Larger picture on hover', sub: 'Pointing at a small picture floats a larger copy over the card; a click opens it either way' },
   machine: { label: 'Host', sub: 'Where the agent runs' },
   age: { label: 'Age', sub: 'Since the last activity, or how long an ask has waited' },
   state: { label: 'State', sub: 'Asks, Blocked, Running or Idle beside the age; hover names any background work' },
   verdict: { label: 'Done verdict', sub: 'A finished turn shows ✓ Done or Not done beside its title' },
   firstMessage: { label: 'First message', sub: 'What the session was started with, when its title says something else' },
-  activity: { label: 'Activity on the pinned card', sub: 'Its steps with their times, in a box that scrolls' },
+  activity: { label: 'Activity on the overview', sub: 'Its steps with their times, in a box that scrolls' },
+  activityBar: { label: 'Activity bar on the overview', sub: 'Tool calls over time above its steps, red where they failed, your messages numbered under it' },
 };
 
-/** What Sessions lists under the pinned card. */
+/** What Sessions lists. */
 const LIST_PART_ROWS: Record<(typeof LIST_PARTS)[number], { label: string; sub: string }> = {
-  list: { label: 'Show the session list', sub: 'Off leaves only the front tab’s card and its ask; ⌘K finds every other session' },
-  favorites: { label: 'Favorites group', sub: 'Sessions you starred (click an agent’s logo), on top as well as in their own group' },
+  favorites: { label: 'Favorites group', sub: 'Sessions you starred (☆ on a card), on top in the order you drag them into; with Groups on, also in their own group' },
+  background: { label: 'Background group', sub: 'Sessions you sent to the background, in their own group' },
   finishedGroups: { label: 'Ready for review and Idle groups', sub: 'Finished sessions with no tab here in groups of their own; off lists them in their place, after what asks' },
 };
 
@@ -191,10 +197,26 @@ export interface PanelSettingsModel {
   modifier: string;
   /** `agents.lead.speak`, a VS Code setting shared by every window. */
   leadSpeak: boolean;
+  /** `agents.links.tabs`, a VS Code setting: where a page from an agent opens. */
+  linkTabs?: LinkTabs;
   /** Real cards drawn with these settings (`renderCardPreview`), under A card shows. */
   preview?: string;
   /** The session list's View and Sort, this workspace's own (the ⇅ menu's same two choices). */
   list: { view: string; sort: string; group: string; ended: string; sections: string; ordered: boolean };
+}
+
+/** Settings > A page from an agent opens: the page panel right of, below or floating over the
+ *  agent, or no panel (a browser tab that comes forward if the page is already open). */
+export const PAGE_PLACES: { value: LinkTabs; label: string }[] = [
+  { value: 'beside', label: 'Right of the agent' },
+  { value: 'below', label: 'Below the agent' },
+  { value: 'floating', label: 'Floating over the agent' },
+  { value: 'reuse', label: 'In a browser tab' },
+];
+
+/** The row's choice for an `agents.links.tabs` value: `single` and `new` are browser tabs too. */
+function pagePlace(tabs: LinkTabs | undefined): LinkTabs {
+  return tabs === 'below' || tabs === 'floating' || tabs === 'reuse' ? tabs : tabs === 'single' || tabs === 'new' ? 'reuse' : 'beside';
 }
 
 /** Apply one Settings-tab change to the stored settings; null for a key or value it does not know. */
@@ -226,7 +248,7 @@ export function applyPanelSetting(settings: AgentSettings, key: string, value: u
     const slots = { ...(settings.quickLaunch?.slots ?? {}) };
     if (value === '') delete slots[field];
     else if (PICKABLE_AGENTS.some((a) => a.key === value)) {
-      // A new agent starts the slot fresh: a model or flags chosen for another agent do not carry over.
+      // A new agent starts the slot fresh: a machine chosen for another agent does not carry over.
       if (slots[field]?.agent !== value) slots[field] = { agent: value };
     } else return null;
     return { ...settings, quickLaunch: { ...settings.quickLaunch, slots } };
@@ -247,11 +269,13 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   const display = s.display;
   const byTitle = PICKABLE_AGENTS.map((a) => ({ value: a.title, label: a.name }));
   const byKey = [{ value: '', label: '—' }, ...PICKABLE_AGENTS.map((a) => ({ value: a.key, label: a.name }))];
-  const kbd = (k: string) => `<kbd>${escapeHtml(m.modifier + k)}</kbd>`;
+  // A key opens Keyboard Shortcuts at its command, where it is changed; the panel keeps no key store of its own.
+  const key = (words: string, command: string) => `<button class="kbd" data-keys="${escapeHtml(command)}" title="Change in Keyboard Shortcuts">${escapeHtml(words)}</button>`;
+  const kbd = (k: string, command?: string) => command ? key(m.modifier + k, command) : `<kbd>${escapeHtml(m.modifier + k)}</kbd>`;
+  const mod = m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl+';
   const slot = (k: QuickLaunchSlotKey) => {
     const q = getQuickLaunchSlot(s.quickLaunch, k);
-    const model = q?.modelAlias || q?.model || '';
-    return `<div class="krow">${kbd(k)}<span>Quick launch ${k}${model ? ` <small>${escapeHtml(model)}</small>` : ''}</span>${picker(`quickLaunch.${k}`, byKey, q?.agent ?? '', `Quick launch ${k}`)}</div>`;
+    return `<div class="krow">${kbd(k, `agents.quickLaunch${k}`)}<span>Quick launch ${k}</span>${picker(`quickLaunch.${k}`, byKey, q?.agent ?? '', `Quick launch ${k}`)}</div>`;
   };
   const cards = cardSettings(s.cards);
   const row = (label: string, sub: string, control: string) => `<label class="srow"><span><b>${escapeHtml(label)}</b><small>${escapeHtml(sub)}</small></span>${control}</label>`;
@@ -263,13 +287,13 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   <div class="srow"><span><b>Refresh</b><small>Read issues, review, goals and devices again; sessions are already live</small></span><button class="rbtn" data-refresh>Refresh</button></div>
   ${part('Sessions', 'set-sessions', `
   <div class="sh">The list</div>
-  ${listToggle('list')}
-  ${row('View', 'Compact: a listed card is its title, the agent\'s latest line and what it made', picker('list.view', [{ value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }], m.list.view, 'View'))}
+  ${row('View', 'Default: a listed card is its title, its latest update and what it made. Compact: its title and what it made. Minimal: its title row. Extended: everything below', picker('list.view', [{ value: 'extended', label: 'Extended' }, { value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }, { value: 'minimal', label: 'Minimal' }], m.list.view, 'View'))}
   ${row('Sort', 'Sessions that ask always lead', picker('list.sort', [{ value: 'tab', label: 'Tab order' }, { value: 'last', label: 'Last active' }, { value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name' }], m.list.sort, 'Sort'))}
   <div class="sh">Sections</div>
-  ${row('Group', 'By topic: what each session is about, as agents-cli names it', picker('list.group', [{ value: 'topic', label: 'By topic' }, { value: 'place', label: 'By where it runs' }], m.list.group, 'Group'))}
+  ${row('Group', 'By topic: what each session is about, as agents-cli names it. Off: one list, starred sessions first', picker('list.group', [{ value: 'topic', label: 'By topic' }, { value: 'off', label: 'Off' }], m.list.group, 'Group'))}
   ${row('Order', 'Needs you first: a section with a session that asks moves to the top', picker('list.sections', [{ value: 'needs', label: 'Needs you first' }, { value: 'order', label: 'Your order' }], m.list.sections, 'Order'))}
   ${listToggle('favorites')}
+  ${listToggle('background')}
   ${listToggle('finishedGroups')}
   ${row('Ended sessions', 'The most recent ones, as the last section; ⌘K finds every one', picker('list.ended', [{ value: 'off', label: 'Off' }, { value: '10', label: 'Last 10' }, { value: '25', label: 'Last 25' }, { value: 'all', label: 'All' }], m.list.ended, 'Ended sessions'))}
   <div class="srow"><span><b>Section order</b><small>${m.list.ordered ? 'Your order, from ↑ ↓ on a section\'s header' : 'Move a section with ↑ ↓ on its header'}</small></span>${m.list.ordered ? '<button class="rbtn" data-reset-order>Reset</button>' : ''}</div>
@@ -285,14 +309,24 @@ export function renderPanelSettings(m: PanelSettingsModel): string {
   ${part('Header', 'set-header', `<div class="sh">Buttons <span class="shsub">Sessions, ⚙ and ⋯ are always there</span></div>
   ${HEADER_ROWS.map((r) => toggle(`header.${r.key}`, r.label, r.sub, panelHeader(s.header)[r.key])).join('')}`)}
   ${part('Shortcuts', 'set-keys', `
-  <div class="krow">${kbd('A')}<span>New agent <small>CLI picks</small></span><span class="auto">Auto</span></div>
-  <div class="krow"><span></span><span>Default agent <small>tickets, splits</small></span>${picker('defaultAgent', byTitle, m.defaultAgentTitle, 'Default agent')}</div>
+  <div class="sh">Agent tabs <span class="shsub">click a key to change it</span></div>
+  <div class="krow">${key(`${mod}B`, 'agents.detach')}<span>Send to background <small>click its card to bring it back</small></span></div>
+  <div class="krow">${key(`${mod}W`, 'workbench.action.closeActiveEditor')}<span>Close <small>ends the agent too</small></span></div>
+  <div class="krow">${key('None', 'agents.forkCurrentSession')}<span>Fork <small>a new agent reads it and catches up</small></span></div>
+  <div class="krow">${kbd('T', 'agents.reopenLastSession')}<span>Reopen last closed</span></div>
+  <div class="krow">${key(`${mod}K`, 'agents.searchSessions')}<span>Find a session</span></div>
+  <div class="sh">New agents</div>
+  <div class="krow">${kbd('A', 'agents.newAgent')}<span>New agent <small>CLI picks</small></span><span class="auto">Auto</span></div>
+  <div class="krow"><span></span><span>Default agent <small>tickets</small></span>${picker('defaultAgent', byTitle, m.defaultAgentTitle, 'Default agent')}</div>
   <div class="krow"><span></span><span>Second agent <small>Assign a shortcut in Keyboard Shortcuts</small></span>${picker('secondaryAgent', byTitle, m.secondaryAgentTitle, 'Second agent')}</div>
-  ${SLOTS.map(slot).join('')}`)}
+  ${SLOTS.map(slot).join('')}
+  <div class="sh">Lead</div>
+  <div class="krow">${key('None', 'agents.lead.talk')}<span>Talk to the Lead <small>or its 🎤 button</small></span></div>`)}
   ${part('Pull requests, pages and more', 'set-more', `
   <div class="sh">Pull requests and pages</div>
   ${row('Merge with', 'One click on Merge uses this; a repository that does not allow it uses one it allows', picker('mergeMethod', [{ value: 'squash', label: 'Squash' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge commit' }], s.mergeMethod ?? 'squash', 'Merge with'))}
-  <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
+  <label class="srow"><span><b>A page opens in</b><small>A pinned or recent page in Pages (${kbd('B')}) or on Home (${kbd('K')}); ${m.modifier.startsWith('⌘') ? '⌘' : 'Ctrl'}-click does the other</small></span>${picker('pages.click', [{ value: 'same', label: 'This tab' }, { value: 'new', label: 'A new tab' }], s.pages?.click ?? 'same', 'A page opens in')}</label>
+  ${row('A page from an agent opens', `A link in an agent tab or on its card; ${m.modifier.startsWith('⌘') ? '⌘;' : 'Ctrl+Alt+;'} hides and shows it`, picker('links.tabs', PAGE_PLACES, pagePlace(m.linkTabs), 'A page from an agent opens'))}
   <div class="sh">Home shows <span class="shsub">a box hidden from its header\u2019s eye comes back here</span></div>
   ${HOME_ROWS.map((r) => toggle(`home.${r.key}`, r.label, r.sub, homePanels(s.home)[r.key])).join('')}
   <div class="sh">More</div>

@@ -2,7 +2,7 @@ import { execFile } from 'child_process';
 
 // Parse the output of `ps -p <pid> -o lstart=` (e.g. "Sat Jun 28 11:02:13 2026")
 // into epoch milliseconds. Returns undefined when the value can't be parsed.
-export function parseLstart(stdout: string): number | undefined {
+function parseLstart(stdout: string): number | undefined {
   const start = Date.parse(stdout.trim());
   return Number.isNaN(start) ? undefined : start;
 }

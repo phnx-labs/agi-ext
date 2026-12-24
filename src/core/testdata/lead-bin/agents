@@ -39,6 +39,7 @@ if (verb === 'ask') {
   const reply = `Two sessions wait on you: E2B Pro upgrade and PHNX-4365 (#3607). You asked: ${text}`;
   out({ type: 'text', delta: reply.slice(0, 20) });
   out({ type: 'text', delta: reply.slice(20) });
+  if (/^open /i.test(text)) out({ type: 'open', ref: { kind: 'session', id: 'abc12345', title: 'E2B Pro upgrade', host: 'm6' } });
   if (/stop/i.test(text)) out({ type: 'confirm', token: 'c_9', action: 'stop', sessionId: 'abc12345', label: 'Stop “E2B Pro upgrade”' });
   if (/three things/i.test(text)) {
     out({ type: 'confirm', token: 'c_a', action: 'send', sessionId: 'abc12345', label: 'Message “Automations”', detail: 'From now on, skip draft PRs.' });
@@ -56,6 +57,7 @@ if (verb === 'ask') {
   });
 } else if (verb === 'confirm') {
   const token = argv[2];
+  if (argv[3] === '--text' && /^[/!#]/.test(argv[4])) { out({ type: 'error', message: 'Refusing a reply that starts with /, ! or #.' }); process.exit(1); }
   if (['c_a', 'c_b', 'c_c'].includes(token)) { out({ type: 'done', turn: `t_${token}`, text: `Did ${token}.`, summary: `Did ${token}.`, refs: [] }); return; }
   if (token !== 'c_9') { out({ type: 'error', message: `confirm token ${token} expired` }); process.exit(1); }
   out({ type: 'tool', id: 'u2', label: 'agents ps stop', cmd: 'agents ps stop abc12345', state: 'run' });

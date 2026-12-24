@@ -54,6 +54,7 @@ const namespaceSurface = {
       const p = [base?.fsPath ?? '', ...parts].join('/');
       return { fsPath: p, path: p, toString: () => p };
     },
+    from: (c: { scheme: string; path: string }) => ({ ...c, fsPath: c.path, toString: () => `${c.scheme}:${c.path}` }),
   },
 };
 

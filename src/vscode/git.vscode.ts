@@ -1,11 +1,11 @@
 // Git commit generation - VS Code dependent functions
 
+import * as path from 'path';
 import * as vscode from 'vscode';
 import {
   buildCommitPrompt,
   formatChangeStatus,
   parseIgnorePatterns,
-  detectDirectoryMoves,
   shouldIgnoreFile
 } from '../core/git';
 import { generateCommitMessageWithClaude } from '../core/commitgen';
@@ -80,26 +80,12 @@ export async function generateCommitMessage(sourceControl?: { rootUri?: vscode.U
       // Filter changes based on ignore patterns
       const ignorePatterns = parseIgnorePatterns(ignoreFilesRaw);
 
-      const filteredWorkingTreeChanges = workingTreeChanges.filter(
-        (c: { uri: vscode.Uri }) => !shouldIgnoreFile(c.uri.path, ignorePatterns)
-      );
-      const filteredIndexChanges = indexChanges.filter(
-        (c: { uri: vscode.Uri }) => !shouldIgnoreFile(c.uri.path, ignorePatterns)
-      );
+      // Relative to the repository: a checkout under ~/build must not match `build`.
+      const kept = (c: { uri: vscode.Uri }) =>
+        !shouldIgnoreFile(path.posix.relative(repo.rootUri.path, c.uri.path), ignorePatterns);
 
-      const deletedPaths: string[] = [];
-      const addedPaths: string[] = [];
-
-      for (const change of [...filteredWorkingTreeChanges, ...filteredIndexChanges]) {
-        const status = (change as { status: number }).status;
-        const path = (change as { uri: vscode.Uri }).uri.path;
-
-        if (status === 6) {
-          deletedPaths.push(path);
-        } else if (status === 7) {
-          addedPaths.push(path);
-        }
-      }
+      const filteredWorkingTreeChanges = workingTreeChanges.filter(kept);
+      const filteredIndexChanges = indexChanges.filter(kept);
 
       const unstagedStatusChanges = filteredWorkingTreeChanges.map(
         (change: { status: number; uri: vscode.Uri }) =>
@@ -120,28 +106,14 @@ export async function generateCommitMessage(sourceControl?: { rootUri?: vscode.U
         return;
       }
 
-      let unstagedDiffChanges: string | undefined;
-      let stagedDiffChanges: string | undefined;
-      let allDiffChanges: string | undefined;
+      const unstagedDiffChanges: string = await repo.diff();
+      const stagedDiffChanges: string = await repo.diffWithHEAD();
+      const diffParts: string[] = [];
+      if (stagedDiffChanges) diffParts.push(`Staged Changes:\n${stagedDiffChanges}`);
+      if (unstagedDiffChanges) diffParts.push(`Unstaged Changes:\n${unstagedDiffChanges}`);
 
-      const directoryMove = detectDirectoryMoves(deletedPaths, addedPaths);
-
-      if (!directoryMove) {
-        unstagedDiffChanges = await repo.diff();
-        stagedDiffChanges = await repo.diffWithHEAD();
-
-        const diffParts: string[] = [];
-        if (stagedDiffChanges) {
-          diffParts.push(`Staged Changes:\n${stagedDiffChanges}`);
-        }
-        if (unstagedDiffChanges) {
-          diffParts.push(`Unstaged Changes:\n${unstagedDiffChanges}`);
-        }
-        allDiffChanges = diffParts.join('\n\n');
-      }
-
-      // Build prompt for OpenAI with git diff stat, first ~50 lines of diff, and examples
-      const diffLines = allDiffChanges?.split('\n') || [];
+      // Build the prompt with git diff stat, first ~50 lines of diff, and examples
+      const diffLines = diffParts.join('\n\n').split('\n');
       const truncatedDiff = diffLines.slice(0, 50).join('\n');
       const diffSummary = diffLines.length > 50 ? `${truncatedDiff}\n\n... (${diffLines.length - 50} more lines)` : truncatedDiff;
 
@@ -159,32 +131,6 @@ export async function generateCommitMessage(sourceControl?: { rootUri?: vscode.U
       if (allChangesToStage.length > 0) {
         const changePaths = allChangesToStage.map((change: { uri: vscode.Uri }) => change.uri.fsPath);
         await repo.add(changePaths);
-      }
-
-      // If directory move detected, ensure all new files/dirs are staged
-      if (directoryMove) {
-        const stagedPaths = new Set(
-          [...(repo.state.indexChanges || [])].map((change: { uri: vscode.Uri }) => change.uri.fsPath)
-        );
-
-        const newFilePaths = addedPaths
-          .map(path => {
-            const repoRoot = repo.rootUri.fsPath;
-            const fullPath = path.startsWith('/') ? path : `${repoRoot}/${path}`;
-            return fullPath;
-          })
-          .filter(path => {
-            try {
-              const fs = require('fs');
-              return fs.existsSync(path) && !stagedPaths.has(path);
-            } catch {
-              return false;
-            }
-          });
-
-        if (newFilePaths.length > 0) {
-          await repo.add(newFilePaths);
-        }
       }
 
       // Check if there are staged changes to commit

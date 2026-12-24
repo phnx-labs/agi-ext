@@ -42,17 +42,18 @@ export function blockedUpdate(updates: readonly SessionUpdate[], lastUserAtMs: n
   return lastUserAtMs && lastUserAtMs > last.atMs ? undefined : last;
 }
 
-/** Sessions whose agent says it is blocked, by session id (prefix-free), for the Project panel. */
-export function blockedSessions(events: readonly unknown[], lastUserAt: (sessionId: string) => number | undefined): Map<string, SessionUpdate> {
-  const ids = new Set<string>();
-  for (const value of events) {
-    const e = (value && typeof value === 'object' ? value : {}) as Raw;
-    if (s(e.event) === 'status.blocked') ids.add(s(e.sessionId).replace(/^session_/, ''));
-  }
-  const out = new Map<string, SessionUpdate>();
-  for (const id of ids) {
-    const b = blockedUpdate(sessionUpdates(events, id), lastUserAt(id));
-    if (b) out.set(id, b);
-  }
-  return out;
+/** One post as agents-cli puts it on the session row (`updates`, oldest first, agents-cli 1.23.73). */
+export interface AgentUpdate {
+  title: string;
+  detail: string;
+  atMs: number;
+  level: 'milestone' | 'important' | 'blocked';
+}
+
+/** The update a card draws: a blocked post stands until you write after it, then reads as a plain update. */
+export function cardUpdateOf(s: { updates?: AgentUpdate[]; userTurns?: { atMs: number }[] }): AgentUpdate | undefined {
+  const u = s.updates?.[s.updates.length - 1];
+  if (!u?.title || u.level !== 'blocked') return u?.title ? u : undefined;
+  const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
+  return lastUser > u.atMs ? { ...u, level: 'milestone' } : u;
 }

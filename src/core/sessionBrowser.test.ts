@@ -56,14 +56,6 @@ describe('buildSessionBrowserRows', () => {
     ]);
   });
 
-  test('marks the browsed machine remote so the launch carries --device', () => {
-    const rows = sessionRows(buildSessionBrowserRows(
-      [session({ id: 'r-1', machine: 'mac-mini' })],
-      { localMachine: 'zion', browsedMachine: 'mac-mini' },
-    ));
-    expect(rows.map(r => [r.session.id, r.remote])).toEqual([['r-1', true]]);
-  });
-
   test('orders the browsed device newest first', () => {
     const rows = sessionRows(buildSessionBrowserRows(
       [

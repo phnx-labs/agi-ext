@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { registerEditorBrowser } from './editorBrowser.vscode';
-import { BUILT_IN_AGENTS, getBuiltInByKey, getBuiltInDefByTitle, getBuiltInByPrefix, isAgentRunner, RunStrategy, buildAgentLaunchCommand, wrapNativeAgentCommand, isDeprecatedAgentKey } from '../core/agents';
+import { PagesPanel } from './pages.vscode';
+import { BUILT_IN_AGENTS, getBuiltInByKey, getBuiltInDefByTitle, getBuiltInByPrefix, isAgentRunner, RunStrategy, buildAgentLaunchCommand, launchesHere, wrapNativeAgentCommand, isDeprecatedAgentKey } from '../core/agents';
 import { shellQuote } from '../core/shellQuote';
 import { readManagedProjects } from '../core/managedProjects';
 import { decideSpawn, projectWindowResume, rejoinSpawnRequest, resumeSessionTab, spawnNonce, parseSpawnRequest, resolveSpawnSurface, SpawnAck, SpawnRequest, writeSpawnAck } from '../core/spawn';
@@ -31,6 +32,7 @@ import * as settingsStore from './agentSettings.vscode';
 import * as swarm from './swarm.vscode';
 import * as terminals from './terminals.vscode';
 import { registerTerminalLinks } from './webviewSecurity';
+import { registerPagePanel } from './pagePanel.vscode';
 import { LOCAL_LABEL, LOCAL_MACHINE_ID, remoteDeviceArg } from './remoteSessions.vscode';
 import { sessionPresentationStore } from '../core/sessionPresentationStore';
 import {
@@ -68,10 +70,9 @@ import {
   SessionAgentType
 } from '../core/utils';
 import * as path from 'path';
-import { spawn } from 'child_process';
 import { DEFAULT_DISPLAY_PREFERENCES } from '../core/settings';
 import * as readiness from './terminalReadiness';
-import { resolveAlias, isAgentInstalled } from '../core/agentModels';
+import { isAgentInstalled } from '../core/agentModels';
 import { buildForkSessionRequest, forkCommand, forkFailed, forkTabLabel } from '../core/forkSession';
 import { handleForkPickHost, registerForkPickHostCommand } from './forkCommands.vscode';
 import { frontTerminal } from './frontTab.vscode';
@@ -91,7 +92,7 @@ import {
 } from './sessionBrowser.vscode';
 import { buildHarnessOptions } from '../core/resumeTarget';
 import { fetchAgentInventories } from '../core/agentInventory';
-import { resolveAgentsBin, AgentsBinNotFoundError } from '../core/agentsBin';
+import { resolveAgentsBin, AgentsBinNotFoundError, runAgentsArgs } from '../core/agentsBin';
 
 const AGENTS_CLI_INSTALL_CMD = 'npm install -g @phnx-labs/agents-cli';
 let agentsCliPromptShown = false;
@@ -180,23 +181,10 @@ function launchStage(placed: boolean): TabStage {
   return placed ? 'placing' : 'starting';
 }
 
-// PATH augmented with the agents shim dirs — the extension-host PATH can omit them,
-// so a bare `agents` spawn would fail to resolve. Shared by the detached spawns below.
-function agentsSpawnEnv(): NodeJS.ProcessEnv {
-  const home = os.homedir();
-  const extraPath = [
-    path.join(home, '.agents/.cache/shims'),
-    path.join(home, '.local/bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-  ].join(':');
-  return { ...process.env, PATH: `${extraPath}:${process.env.PATH ?? ''}` };
-}
-
 // Send the active agent terminal to the background: `agents ps detach <id>`
 // stops its interactive process and continues it headless, then we close the tab.
 // When the active terminal isn't an agent, fall back to a picker over the live agent tabs.
-async function detachAgentToBackground(): Promise<void> {
+async function detachAgentToBackground(context: vscode.ExtensionContext): Promise<void> {
   const active = vscode.window.activeTerminal;
   let sessionId: string | undefined;
   let target: vscode.Terminal | undefined;
@@ -227,47 +215,25 @@ async function detachAgentToBackground(): Promise<void> {
     void vscode.window.showWarningMessage('That agent has no resolved session id yet — try again once it has started.');
     return;
   }
-  const child = spawn('agents', ['ps', 'detach', sessionId], {
-    detached: true,
-    stdio: 'ignore',
-    env: agentsSpawnEnv(),
-  });
-  child.unref();
+  // The tab closes only once agents-cli has the agent running headless: closing it first would end the agent.
+  const id = sessionId;
+  try {
+    await runAgentsArgs(['ps', 'detach', id]);
+  } catch (err) {
+    const e = err as { stderr?: string; message?: string };
+    void vscode.window.showWarningMessage(`Could not send it to the background, so its tab stays: ${(e.stderr || e.message || '').trim() || `agents ps detach ${id} failed`}`);
+    return;
+  }
+  const { rememberSentHere } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
+  await rememberSentHere(context, id);
   target?.dispose();
-  void vscode.window.showInformationMessage(
-    `Sent ${sessionId.slice(0, 8)} to the background — running headless. Bring it back with “Agents: Attach”.`,
-  );
+  // Its card stays where it was, marked ☁; a click on it brings it back (owner, 2026-12-14).
+  void vscode.window.showInformationMessage('Sent to background');
 }
 
 // Bring a backgrounded/parked agent to the foreground: pick from the CLI's
 // active-session list (presence background/parked) and reopen it as a registered
 // editor tab via the shared resume helper, so it resumes its real session there.
-async function attachAgentFromBackground(): Promise<void> {
-  const sessions = sessionPresentationStore.presentedSessions(LOCAL_MACHINE_ID, LOCAL_LABEL)
-    .filter((session) => session.host === LOCAL_LABEL);
-  const backgrounded = sessions.filter((s) => s.presence === 'background' || s.presence === 'parked');
-  if (backgrounded.length === 0) {
-    void vscode.window.showInformationMessage('No backgrounded agents to bring forward. Send one back with “Agents: Detach”.');
-    return;
-  }
-  const pick = await vscode.window.showQuickPick(
-    backgrounded.map((s) => ({
-      label: `${s.agentType || 'agent'} ${(s.sessionId || '').slice(0, 8)}`,
-      description: s.presence,
-      detail: s.topic || s.label,
-      sessionId: s.sessionId,
-    })),
-    { placeHolder: 'Bring which agent to the foreground?' },
-  );
-  if (!pick?.sessionId) return;
-  if (!extensionContext) return;
-  await openAgentSessionTerminal(extensionContext, {
-    id: pick.sessionId,
-    shortId: pick.sessionId.slice(0, 8),
-    agent: backgrounded.find((session) => session.sessionId === pick.sessionId)?.agentType || '',
-  });
-}
-
 // --- Fleet-aware launch: routing belongs to agents-cli -----------------------
 const BALANCED_HOST = 'balanced';
 
@@ -855,15 +821,9 @@ export async function activate(context: vscode.ExtensionContext) {
   initMonitorHost(context);
   initMonitorFollower(context);
 
-  // Activity-bar sidebar that always reflects the currently focused agent
-  // terminal: title, version, label, cwd, PLAN.md, and any teams running in
-  // this directory. Lazy-resolves when the user clicks the activity-bar icon.
-  const { registerAgentPanel } = require('./agentPanel.vscode') as typeof import('./agentPanel.vscode');
-  registerAgentPanel(context);
-
-  // Left-sidebar Project container: Overview, Sessions, Pull requests, Tickets for
-  // the workspace's project (PHNX-4289). Reads run on reveal; Sessions redraws from
-  // the store on stream facts.
+  // The AGI sidebar (Sessions, Pull requests, Issues for the workspace's project, PHNX-4289)
+  // and the right sidebar's overview of the front tab. Reads run on reveal; Sessions and the
+  // overview redraw from the store on stream facts.
   const { registerProjectPanel } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
   registerProjectPanel(context);
 
@@ -871,7 +831,7 @@ export async function activate(context: vscode.ExtensionContext) {
   // (PHNX-4623). Runs only once argv.json enables the `browser` API proposal.
   registerEditorBrowser(context);
 
-  // The Lead, docked: ⌥Space overlay, status-bar last update, the Lead tab.
+  // The Lead, docked: status-bar last update, the Lead tab.
   const { registerLead } = require('./lead.vscode') as typeof import('./lead.vscode');
   registerLead(context);
 
@@ -959,6 +919,7 @@ export async function activate(context: vscode.ExtensionContext) {
   });
 
   context.subscriptions.push(registerTerminalLinks());
+  registerPagePanel(context);
 
   // Register URI handler for notification callbacks
   context.subscriptions.push(
@@ -1076,11 +1037,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('agents.detach', () => detachAgentToBackground())
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('agents.attach', () => attachAgentFromBackground())
+    vscode.commands.registerCommand('agents.detach', () => detachAgentToBackground(context))
   );
 
   context.subscriptions.push(
@@ -1110,30 +1067,10 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  const pages = new PagesPanel(context, process.platform === 'darwin' ? '⌘⇧' : 'Ctrl+Shift+');
   context.subscriptions.push(
-    vscode.commands.registerCommand('agents.newAgentHSplit', async () => {
-      // Create horizontal split (new editor group below current)
-      await vscode.commands.executeCommand('workbench.action.splitEditorDown');
-
-      // Open default agent in the new (active) group
-      const agentConfig = getBuiltInByTitle(context.extensionPath, defaultAgentTitle);
-      if (agentConfig) {
-        openSingleAgent(context, agentConfig);
-      }
-    })
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('agents.newAgentVSplit', async () => {
-      // Create vertical split (new editor group to the side)
-      await vscode.commands.executeCommand('workbench.action.splitEditor');
-
-      // Open default agent in the new (active) group
-      const agentConfig = getBuiltInByTitle(context.extensionPath, defaultAgentTitle);
-      if (agentConfig) {
-        openSingleAgent(context, agentConfig);
-      }
-    })
+    vscode.commands.registerCommand('agents.pages.open', () => pages.show()),
+    vscode.commands.registerCommand('agents.pages.refresh', () => pages.refresh()),
   );
 
   // Persist the primary/secondary agent titles the Project panel's Settings tab
@@ -1259,12 +1196,9 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('agents.closeWithRecap', () => closeActiveAgentWithRecap(context))
+    vscode.commands.registerCommand('agents.closeWithRecap', () => closeActiveAgentWithRecap())
   );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('agents.continueInNew', () => continueInNewSession(context))
-  );
 
   context.subscriptions.push(
     vscode.commands.registerCommand('agents.continueFromSelection', () => continueFromSelection(context))
@@ -1279,8 +1213,8 @@ export async function activate(context: vscode.ExtensionContext) {
       const entry = await terminals.promptSessionId(args);
       if (!entry) return;
       applyHydratedSessionId(entry.terminal, entry, entry.agentConfig?.prefix ?? '', entry.sessionId!, { armLabeling: false });
-      const { notifyAgentPanelSessionUpdate } = require('./agentPanel.vscode') as typeof import('./agentPanel.vscode');
-      notifyAgentPanelSessionUpdate();
+      const { notifyProjectPanelSessionUpdate } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
+      notifyProjectPanelSessionUpdate();
     })
   );
   context.subscriptions.push(
@@ -1306,7 +1240,7 @@ export async function activate(context: vscode.ExtensionContext) {
         return live && { terminalId: live.id, focus: () => live.terminal.show() };
       },
       runningUnshown: (id) => sessionPresentationStore.runningUnshown(id, os.hostname()),
-      droppedHere: (id) => sessionPresentationStore.droppedHere(id, os.hostname()),
+      rejoinable: (id) => sessionPresentationStore.rejoinable(id, os.hostname()),
       rejoin: async (id) => {
         const live = sessionPresentationStore.liveSession(id);
         const { resolveAgentsBin } = await import('../core/agentsBin');
@@ -1513,27 +1447,16 @@ export async function activate(context: vscode.ExtensionContext) {
     const agentConfig = getBuiltInByTitle(context.extensionPath, builtInDef.title);
     if (!agentConfig) return;
 
-    let modelId = slot.model;
-    if (!modelId && slot.modelAlias) {
-      modelId = (await resolveAlias(slot.agent, slot.modelAlias)) ?? undefined;
-    }
-
-    const parts: string[] = [];
-    if (modelId) parts.push(`--model ${modelId}`);
-    if (slot.mode) parts.push(`--mode ${slot.mode}`);
-    if (slot.extraFlags && slot.extraFlags.trim()) parts.push(slot.extraFlags.trim());
-    const flags = parts.length ? parts.join(' ') : undefined;
-
     let host: string | undefined;
     if (forceHostPick) {
-      const picked = await pickLaunchHost(`Run ${slot.label || builtInDef.title} on…`);
+      const picked = await pickLaunchHost(`Run ${builtInDef.title} on…`);
       if (picked.cancelled) return;
       host = picked.host;
     } else {
       host = await resolveSlotHost(slot);
     }
 
-    openSingleAgent(context, agentConfig, flags, slot.version || undefined, undefined, host);
+    openSingleAgent(context, agentConfig, undefined, undefined, undefined, host);
   };
 
   for (const digit of QUICK_LAUNCH_SLOT_KEYS) {
@@ -1739,12 +1662,6 @@ async function openSingleAgent(
 
   let sessionId: string | null = null;
 
-  // Track OpenCode sessions before spawn to detect new one
-  let opencodeSessionsBefore: string[] | null = null;
-  if (agentKey === 'opencode') {
-    opencodeSessionsBefore = await listOpencodeSessions(cwd);
-  }
-
   // Mint Claude's session id up front for LOCAL and REMOTE alike. The id is
   // what every downstream surface keys off: the status bar, the auto-label
   // poller that fills in the tab title, and Session Resume / Trace / Fork.
@@ -1770,6 +1687,9 @@ async function openSingleAgent(
     pinnedVersion,
     strategy,
   }) ?? agentConfig.command;
+  const opencodeSessionsBefore = agentKey === 'opencode' && launchesHere(command)
+    ? await listOpencodeSessions(cwd)
+    : null;
 
   // Track + poll any known harness, not just the prewarm five (#1747).
   const { terminal } = await openTrackedTab(context, {
@@ -2102,55 +2022,6 @@ async function handoffToAgent(context: vscode.ExtensionContext) {
   const prompt = handoff.formatHandoffPrompt(handoffContext);
 
   await openSingleAgentWithQueue(context, selectedAgent.agentConfig, [prompt]);
-}
-
-async function continueInNewSession(context: vscode.ExtensionContext) {
-  const activeTerminal = vscode.window.activeTerminal;
-
-  if (!activeTerminal) {
-    vscode.window.showInformationMessage('No active terminal to continue from');
-    return;
-  }
-
-  const terminalEntry = terminals.getByTerminal(activeTerminal);
-
-  if (!terminalEntry || !terminalEntry.agentConfig) {
-    vscode.window.showInformationMessage('Active terminal is not an agent terminal');
-    return;
-  }
-
-  const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-
-  if (!terminalEntry.sessionId || !terminalEntry.agentType) {
-    vscode.window.showInformationMessage('No session data available to continue from');
-    return;
-  }
-
-  const [messages, toolStats] = await Promise.all([
-    handoff.getSessionMessagesViaAgentsCli(terminalEntry.sessionId, 999, workspacePath),
-    handoff.getSessionToolStatsViaAgentsCli(terminalEntry.sessionId, workspacePath)
-  ]);
-
-  const originalTask = messages.find(m => m.role === 'user')?.content ?? null;
-  const lastResponse = [...messages].reverse().find(m => m.role === 'assistant')?.content ?? null;
-
-  if (!originalTask && !lastResponse) {
-    vscode.window.showInformationMessage('No session history available to continue from');
-    return;
-  }
-
-  const continueCtx: handoff.ContinueContext = {
-    originalTask,
-    lastResponse,
-    recentFiles: toolStats.recentFiles,
-    toolCalls: toolStats.toolCalls,
-    filesEdited: toolStats.filesEdited,
-    filesRead: toolStats.filesRead
-  };
-
-  const prompt = handoff.formatContinuePrompt(continueCtx);
-
-  await openSingleAgentWithQueue(context, terminalEntry.agentConfig, [prompt]);
 }
 
 async function readSelectionForContinue(): Promise<string> {
@@ -2669,7 +2540,7 @@ async function launchResumeTerminal(
   } catch {
     centralContinueMdBody = null;
   }
-  const resumeInput = buildResumeInput(plan.oldSessionId, false, centralContinueMdBody);
+  const resumeInput = buildResumeInput(plan.oldSessionId, centralContinueMdBody);
 
   await sendCommandWhenReady(terminal, buildAgentLaunchCommand(
     plan.runAgentKey, plan.runSessionId, undefined, undefined, undefined, undefined, undefined,
@@ -2798,8 +2669,6 @@ export async function openSingleAgentWithQueue(
   const agentKey = builtInDef?.key as keyof AgentSettings['builtIn'] | undefined;
   const defaultModel = agentKey ? settingsStore.getDefaultModel(context, agentKey) : undefined;
 
-  const opencodeSessionsBefore = agentKey === 'opencode' ? await listOpencodeSessions(cwd) : null;
-
   // Route every agent runner through `agents run <agent> --interactive` so
   // `--strategy balanced --mode auto` applies uniformly (shell is the only
   // non-runner). Claude gets a pre-generated session id for the resume flow;
@@ -2815,6 +2684,9 @@ export async function openSingleAgentWithQueue(
       remoteCwd: opts?.remoteCwd,
     })
     : agentConfig.command;
+  const opencodeSessionsBefore = agentKey === 'opencode' && launchesHere(command)
+    ? await listOpencodeSessions(cwd)
+    : null;
 
   // Any known harness is tracked, not just the prewarm five (#1747): this feeds
   // the persistence that restore and reopen read. The agent type goes on even
@@ -2892,18 +2764,15 @@ async function openAgentTerminals(context: vscode.ExtensionContext) {
       const defaultModel = agentKey ? settingsStore.getDefaultModel(context, agentKey) : undefined;
 
       let sessionId: string | null = null;
-      let opencodeSessionsBefore: string[] | null = null;
-
-      if (agentKey === 'opencode') {
-        opencodeSessionsBefore = await listOpencodeSessions(cwd);
-      }
-
       if (agentKey === 'claude') {
         // Claude: generate session ID at open time; others are discovered post-spawn.
         sessionId = generateClaudeSessionId();
         console.log(`[SESSION] Auto-open Claude with session ID: ${sessionId}`);
       }
       const command = buildTabLaunchCommand(agentKey, { cwd, sessionId, defaultModel }) ?? agent.command;
+      const opencodeSessionsBefore = agentKey === 'opencode' && launchesHere(command)
+        ? await listOpencodeSessions(cwd)
+        : null;
 
       // Track session ID for any known harness, not just the prewarm five (#1747):
       // the label poller hydrates the live session id, so a grok/kimi/droid/
@@ -3676,7 +3545,7 @@ function updateActiveAgentContextKey(
   vscode.commands.executeCommand('setContext', 'agents.activeIsAgent', isAgent);
 }
 
-async function closeActiveAgentWithRecap(context: vscode.ExtensionContext): Promise<void> {
+async function closeActiveAgentWithRecap(): Promise<void> {
   const terminal = vscode.window.activeTerminal;
   if (!terminal) {
     await vscode.commands.executeCommand('workbench.action.terminal.kill');
@@ -3707,7 +3576,6 @@ async function closeActiveAgentWithRecap(context: vscode.ExtensionContext): Prom
       agentType,
       version,
       workspacePath,
-      extensionPath: context.extensionPath,
     });
   } catch (err) {
     console.warn('[recap] runRecapHeadless failed', err);
@@ -4429,8 +4297,6 @@ function initMonitorFollower(context: vscode.ExtensionContext): void {
         }
         void advanceLaunchStages(context);
         void syncCanonicalSessionTabLabels(context);
-        const { notifyAgentPanelSessionUpdate } = require('./agentPanel.vscode') as typeof import('./agentPanel.vscode');
-        notifyAgentPanelSessionUpdate();
         const { notifyProjectPanelSessionUpdate } = require('./projectPanel.vscode') as typeof import('./projectPanel.vscode');
         notifyProjectPanelSessionUpdate();
         const { notifyResumePickerUpdate } = require('./resumeSession.vscode') as typeof import('./resumeSession.vscode');

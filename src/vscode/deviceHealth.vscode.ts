@@ -37,14 +37,7 @@ interface AgentsDeviceEntry {
 // `agents projects status` on a recurring/activation path.
 let registeredDevicesCache: Device[] | null = null;
 
-export const __deviceHealthTestCounters = {
-  registeredDeviceCliCalls: 0,
-  reset() {
-    this.registeredDeviceCliCalls = 0;
-  },
-};
-
-export function setRegisteredDevicesCache(devices: readonly Device[] | null): void {
+function setRegisteredDevicesCache(devices: readonly Device[] | null): void {
   registeredDevicesCache = devices ? devices.map((device) => ({ ...device })) : null;
 }
 
@@ -71,7 +64,6 @@ export function streamReadiness(localMachineId: string, nowMs: number = Date.now
 
 /** Strict registry read used by the one activation seed. */
 async function fetchRegisteredDevices(): Promise<Device[]> {
-  __deviceHealthTestCounters.registeredDeviceCliCalls++;
   const bin = await resolveAgentsBin();
   // 20s, not 8s: on a loaded box the CLI's per-run startup alone can exceed
   // 8s. Nothing blocks rendering on this call; it starts with persisted

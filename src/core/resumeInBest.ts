@@ -22,19 +22,13 @@ export function inlineContinueInstructions(
 
 /**
  * Build the text the resume flow types into the agent's TUI prompt to make
- * it load the OLD session's transcript. Prefers the `/continue` slash
- * command when it's synced to the target version's home; falls back to the
- * inlined body of the central continue.md; last resort is a terse
- * instruction string.
+ * it load the OLD session's transcript: the inlined body of the central
+ * continue.md, or a terse instruction string when it cannot be read.
  */
 export function buildResumeInput(
   oldSessionId: string,
-  hasContinueCmd: boolean,
   centralContinueMdBody: string | null
 ): string {
-  if (hasContinueCmd) {
-    return `/continue ${oldSessionId}`;
-  }
   if (centralContinueMdBody) {
     return inlineContinueInstructions(centralContinueMdBody, oldSessionId);
   }

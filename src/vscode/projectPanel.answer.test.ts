@@ -13,7 +13,7 @@ let provider: { resolveWebviewView(view: unknown): void } | undefined;
 const noop = { dispose() { /* noop */ } };
 mock.module('vscode', () => vscodeDouble({
   window: {
-    registerWebviewViewProvider: (_id: string, p: typeof provider) => { provider = p; return noop; },
+    registerWebviewViewProvider: (id: string, p: typeof provider) => { if (id === 'agentsProject.panel') provider = p; return noop; },
     registerWebviewPanelSerializer: () => noop,
     onDidChangeActiveTerminal: () => noop,
     showErrorMessage: () => Promise.resolve(undefined),
@@ -28,10 +28,13 @@ mock.module('vscode', () => vscodeDouble({
 const { registerProjectPanel } = await import('./projectPanel.vscode');
 const { sessionPresentationStore } = await import('../core/sessionPresentationStore');
 const { clearAgentsBinCache } = await import('../core/agentsBin');
+const { getDefaultSettings } = await import('../core/settings');
 
 const KEY = 'zion/s-ask/g1';
 const memento = () => { const m = new Map<string, unknown>(); return { get: (k: string, d?: unknown) => (m.has(k) ? m.get(k) : d), update: (k: string, v: unknown) => { m.set(k, v); return Promise.resolve(); } }; };
-registerProjectPanel({ subscriptions: [], globalState: memento(), workspaceState: memento(), extensionUri: { fsPath: '/ext' } } as never);
+const globalState = memento();
+globalState.update('agentSettings', getDefaultSettings());
+registerProjectPanel({ subscriptions: [], globalState, workspaceState: memento(), extensionUri: { fsPath: '/ext' } } as never);
 
 let send: (msg: unknown) => void = () => undefined;
 const posted: { type: string; key?: string; error?: string | null }[] = [];

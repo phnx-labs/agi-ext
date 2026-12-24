@@ -10,7 +10,7 @@ describe('SessionStreamDemand', () => {
     const d = new SessionStreamDemand();
     expect(d.demand).toBe(false);
     for (const set of [
-      (v: boolean) => d.setSidebarVisible(v),
+      (v: boolean) => d.setProjectSessionsVisible(v, 'overview'),
       (v: boolean) => d.setProjectSessionsVisible(v),
       (v: boolean) => d.setResumePickerOpen(v),
       (v: boolean) => d.setUnresolvedTuples(v),
@@ -28,10 +28,10 @@ describe('SessionStreamDemand', () => {
     expect(d.demandSinceMs).toBeUndefined();
     d.setResumePickerOpen(true);
     clock = 200;
-    d.setSidebarVisible(true); // union already on: the start stays put
+    d.setProjectSessionsVisible(true, 'overview'); // union already on: the start stays put
     expect(d.demandSinceMs).toBe(100);
     d.setResumePickerOpen(false);
-    d.setSidebarVisible(false);
+    d.setProjectSessionsVisible(false, 'overview');
     expect(d.demandSinceMs).toBeUndefined();
   });
 
@@ -40,12 +40,12 @@ describe('SessionStreamDemand', () => {
     const seen: boolean[] = [];
     const off = d.onChange((v) => seen.push(v));
     d.setProjectSessionsVisible(true); // false -> true : fire true
-    d.setSidebarVisible(true);         // union still true : no fire
-    d.setProjectSessionsVisible(false);// union still true (sidebar) : no fire
-    d.setSidebarVisible(false);        // true -> false : fire false
+    d.setProjectSessionsVisible(true, 'overview');         // union still true : no fire
+    d.setProjectSessionsVisible(false);// union still true (overview) : no fire
+    d.setProjectSessionsVisible(false, 'overview');        // true -> false : fire false
     expect(seen).toEqual([true, false]);
     off();
-    d.setSidebarVisible(true);
+    d.setProjectSessionsVisible(true, 'overview');
     expect(seen).toEqual([true, false]);
   });
 
@@ -54,7 +54,7 @@ describe('SessionStreamDemand', () => {
     const seen: boolean[] = [];
     d.onChange(() => { throw new Error('boom'); });
     d.onChange((v) => seen.push(v));
-    d.setSidebarVisible(true);
+    d.setProjectSessionsVisible(true, 'overview');
     expect(seen).toEqual([true]);
     expect(d.demand).toBe(true);
   });

@@ -20,20 +20,6 @@ const { shouldTearDownAgentOnClose, maybeTearDownAgentOnClose } = await import('
 
 const R = VSCODE_API_CONSTANTS.TerminalExitReason;
 
-describe('shouldTearDownAgentOnClose', () => {
-  test('true ONLY for a genuine user close', () => {
-    expect(shouldTearDownAgentOnClose(R.User)).toBe(true);
-  });
-
-  test('false for a reload/shutdown, a programmatic close, a natural exit, unknown, and absent', () => {
-    expect(shouldTearDownAgentOnClose(R.Shutdown)).toBe(false);
-    expect(shouldTearDownAgentOnClose(R.Extension)).toBe(false);
-    expect(shouldTearDownAgentOnClose(R.Process)).toBe(false);
-    expect(shouldTearDownAgentOnClose(R.Unknown)).toBe(false);
-    expect(shouldTearDownAgentOnClose(undefined)).toBe(false);
-  });
-});
-
 describe('maybeTearDownAgentOnClose', () => {
   test('user close of a local tab stops the session with --local', async () => {
     const calls: Array<{ id: string; local: boolean }> = [];
@@ -57,14 +43,11 @@ describe('maybeTearDownAgentOnClose', () => {
     expect(calls).toEqual([{ id: 'abcd1234', local: false }]);
   });
 
-  test('a window RELOAD (Shutdown) does NOT stop the session — restore reattaches it', async () => {
+  test('only a user close stops the session: not a reload (restore reattaches it), an exit, or a programmatic close', async () => {
     let called = false;
-    await maybeTearDownAgentOnClose({
-      reason: R.Shutdown,
-      sessionId: 'abcd1234',
-      host: undefined,
-      stop: async () => { called = true; },
-    });
+    for (const reason of [R.Shutdown, R.Extension, R.Process, R.Unknown, undefined]) {
+      await maybeTearDownAgentOnClose({ reason, sessionId: 'abcd1234', host: undefined, stop: async () => { called = true; } });
+    }
     expect(called).toBe(false);
   });
 

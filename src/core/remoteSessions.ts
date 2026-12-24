@@ -7,7 +7,8 @@
 import { resolveProject, normalizeHost, worktreeSlugOf } from '../shared/project';
 import { isHarnessEnvelope } from './harnessEnvelope';
 import { normalizePrStatus, type RemotePrStatus } from './prStatus';
-import type { DoneVerdict, PendingItem, SessionPending, TurnVerdict } from '../shared/sessionState';
+import type { DoneVerdict, PendingItem, SessionPending, TurnGoal, TurnVerdict } from '../shared/sessionState';
+import type { AgentUpdate } from './sessionUpdates';
 
 export { resolveProject, normalizeHost };
 
@@ -61,7 +62,7 @@ interface RemotePullRequest {
   mergeable: 'mergeable' | 'conflicting' | 'unknown'; readyToMerge: boolean;
 }
 
-export interface RemoteAttachment {
+interface RemoteAttachment {
   path: string;
   label: string;
   mediaType: string;
@@ -167,7 +168,7 @@ interface RemoteTodoItem {
 }
 
 /** One progress checkpoint from the CLI summarizer: a short line + its ISO timestamp. */
-export interface RemoteCheckpoint {
+interface RemoteCheckpoint {
   text: string;
   at: string;
 }
@@ -275,7 +276,7 @@ export interface RemoteSessionArtifact {
 }
 
 /** One failed or policy-blocked tool call, newest last (CLI `failures[]`). */
-export interface RemoteFailure {
+interface RemoteFailure {
   atMs: number;
   tool: string;
   summary: string;
@@ -284,7 +285,7 @@ export interface RemoteFailure {
 }
 
 /** Whole-session activity histogram: 48 equal buckets over [startMs, endMs]. */
-export interface RemoteActivity {
+interface RemoteActivity {
   startMs: number;
   endMs: number;
   buckets: { tools: number; failed: number; blocked: number }[];
@@ -295,12 +296,28 @@ export interface RemoteActivity {
 export interface RemoteTouchedPr { url: string; number: number; repo?: string; action: string }
 /** A ticket the session acted on without creating it. */
 export interface RemoteTouchedTicket { id: string; action: string }
+interface RemoteSharedLink { url: string; atMs: number }
+/** One PR the session opened or touched as agents-cli last read it (`prFacts`): its status,
+ *  how many commits, when it last changed, and whether this session opened it. */
+export type RemotePrFact = RemotePrStatus & { repo?: string; commits?: number; updatedAtMs?: number; mergedAtMs?: number; created: boolean };
 
 /** A list of touched PRs or tickets, keeping only entries the CLI filled in; absent when none. */
 function normalizeTouched<T>(raw: unknown, one: (o: Record<string, unknown>) => T | undefined): T[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out = raw.flatMap((e) => { const v = e && typeof e === 'object' ? one(e as Record<string, unknown>) : undefined; return v ? [v] : []; });
   return out.length ? out : undefined;
+}
+
+function normalizePrFact(o: Record<string, unknown>): RemotePrFact | undefined {
+  const pr = normalizePrStatus(o);
+  if (!pr) return undefined;
+  const commits = Math.round(asNum(o.commits));
+  const updatedAtMs = asNum(o.updatedAtMs);
+  const mergedAtMs = asNum(o.mergedAtMs);
+  return {
+    ...pr, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), ...(commits > 0 ? { commits } : {}),
+    ...(updatedAtMs > 0 ? { updatedAtMs } : {}), ...(mergedAtMs > 0 ? { mergedAtMs } : {}), created: o.created === true,
+  };
 }
 
 /** Claude's recap as the row carries it (agents-cli `SessionRecap`): `at` is ISO. */
@@ -310,14 +327,14 @@ interface RemoteRecap {
 }
 
 /** One genuine user turn, oldest first (CLI `userTurns[]`). */
-export interface RemoteUserTurn {
+interface RemoteUserTurn {
   atMs: number;
   text: string;
   images: number;
 }
 
 /** One Claude subagent of the session (CLI `subagents[]`). */
-export interface RemoteSubagent {
+interface RemoteSubagent {
   id: string;
   agentType: string;
   description: string;
@@ -331,7 +348,11 @@ export interface RemoteSubagent {
   model?: string;
   /** What the subagent was asked (its first turn, clamped by the CLI). */
   prompt?: string;
+  /** What it said, oldest first: its sentences, a count of what it did, its final report. Absent on an older CLI. */
+  messages?: SubagentMessage[];
 }
+
+export interface SubagentMessage { atMs: number; kind: 'said' | 'did' | 'report'; text: string }
 
 /** One tab showing a session, as the CLI's projection names it. */
 interface RemoteObserver {
@@ -464,6 +485,8 @@ export interface RemoteSession {
   /** The CLI's done-check (agents-cli `doneVerdict`); absent on an older CLI or before
    *  a check ran, and then a card draws no verdict. */
   doneVerdict?: DoneVerdict;
+  /** The agent's recent `agents feed post`s, oldest first (agents-cli `updates`); absent on an older CLI. */
+  updates?: AgentUpdate[];
   /** How its last turn ended (agents-cli `turnVerdict`): a question, work left undone, done or
    *  waiting, in the agent's own sentence; absent on an older CLI. */
   turnVerdict?: TurnVerdict;
@@ -475,6 +498,11 @@ export interface RemoteSession {
    *  commented, updated); absent until agents-cli sends them. */
   touchedPrs?: RemoteTouchedPr[];
   touchedTickets?: RemoteTouchedTicket[];
+  /** Every PR in `pr`/`prs` (created) and `touchedPrs` as agents-cli last fetched it; a PR not
+   *  fetched yet is missing. Absent on an older CLI. */
+  prFacts?: RemotePrFact[];
+  /** Shared pages its replies linked (share.getrush.ai, Claude artifacts), newest first. */
+  sharedLinks?: RemoteSharedLink[];
   /** Model id of the latest assistant reply (e.g. `claude-opus-5-5`). Absent when unknown. */
   model?: string;
   /** Who the session runs for (the CLI's `owner`, an email); the sidebar shows their avatar on the request. */
@@ -563,10 +591,13 @@ export interface RawActiveSession {
   recap?: unknown;
   doneVerdict?: unknown;
   turnVerdict?: unknown;
+  updates?: unknown;
   forkOf?: string;
   createdTickets?: unknown;
   touchedPrs?: unknown;
   touchedTickets?: unknown;
+  prFacts?: unknown;
+  sharedLinks?: unknown;
   model?: string;
   owner?: string;
   failures?: unknown;
@@ -1002,7 +1033,19 @@ function normalizeTurnVerdict(raw: unknown): TurnVerdict | undefined {
   const kind = asStr(v.kind);
   if (!TURN_KINDS.has(kind)) return undefined;
   const choices = Array.isArray(v.choices) ? v.choices.map(asStr).filter(Boolean) : [];
-  return { kind: kind as TurnVerdict['kind'], quote: asStr(v.quote), choices, atMs: asNum(v.atMs) };
+  const goal = normalizeTurnGoal(v.goal);
+  return { kind: kind as TurnVerdict['kind'], quote: asStr(v.quote), choices, atMs: asNum(v.atMs), ...(goal ? { goal } : {}) };
+}
+
+const GOAL_STATES = new Set(['met', 'partly', 'not_met', 'unclear']);
+
+function normalizeTurnGoal(raw: unknown): TurnGoal | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const g = raw as Record<string, unknown>;
+  const state = asStr(g.state);
+  if (!GOAL_STATES.has(state)) return undefined;
+  const list = (xs: unknown) => (Array.isArray(xs) ? xs.map(asStr).filter(Boolean).slice(0, 3) : []);
+  return { state: state as TurnGoal['state'], statement: asStr(g.statement), left: state === 'met' ? [] : list(g.left), proof: list(g.proof) };
 }
 
 /** The row's `doneVerdict`, kept only with a state this version draws and a time. */
@@ -1014,6 +1057,18 @@ function normalizeDoneVerdict(raw: unknown): DoneVerdict | undefined {
   if (!VERDICT_STATES.has(state) || !Number.isFinite(Date.parse(at))) return undefined;
   const gaps = Array.isArray(v.gaps) ? v.gaps.map(asStr).filter(Boolean) : [];
   return { state: state as DoneVerdict['state'], gaps, at };
+}
+
+const UPDATE_LEVELS = new Set(['milestone', 'important', 'blocked']);
+
+/** One of the row's `updates`, kept only with a title, a time and a level this version draws. */
+function normalizeUpdate(raw: unknown): AgentUpdate | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const v = raw as Record<string, unknown>;
+  const title = asStr(v.title).trim();
+  const level = asStr(v.level);
+  if (!title || typeof v.atMs !== 'number' || !Number.isFinite(v.atMs) || !UPDATE_LEVELS.has(level)) return undefined;
+  return { title, detail: asStr(v.detail), atMs: v.atMs, level: level as AgentUpdate['level'] };
 }
 
 function normalizeUserTurns(raw: unknown): RemoteUserTurn[] | undefined {
@@ -1072,7 +1127,21 @@ function normalizeSubagents(raw: unknown): RemoteSubagent[] | undefined {
       transcriptPath: asStr(v.transcriptPath),
       ...(asStr(v.model) ? { model: asStr(v.model) } : {}),
       ...(asStr(v.prompt).trim() ? { prompt: clamp(asStr(v.prompt).trim(), SUBAGENT_PROMPT_MAX) } : {}),
+      ...(Array.isArray(v.messages) ? { messages: normalizeSubagentMessages(v.messages) } : {}),
     }];
+  });
+}
+
+const SUBAGENT_MESSAGE_KINDS = new Set(['said', 'did', 'report']);
+
+function normalizeSubagentMessages(raw: unknown[]): SubagentMessage[] {
+  return raw.flatMap((m) => {
+    if (!m || typeof m !== 'object') return [];
+    const o = m as Record<string, unknown>;
+    const text = asStr(o.text).trim();
+    const atMs = finiteNum(o.atMs);
+    if (!text || !atMs || !SUBAGENT_MESSAGE_KINDS.has(o.kind as string)) return [];
+    return [{ atMs, kind: o.kind as SubagentMessage['kind'], text }];
   });
 }
 
@@ -1323,11 +1392,14 @@ export function normalizeActiveSession(
     startedAs: asStr(raw.startedAs) || undefined,
     recap: normalizeRecap(raw.recap),
     doneVerdict: normalizeDoneVerdict(raw.doneVerdict),
+    updates: Array.isArray(raw.updates) ? raw.updates.map(normalizeUpdate).filter((u): u is AgentUpdate => !!u) : undefined,
     turnVerdict: normalizeTurnVerdict(raw.turnVerdict),
     forkOf: asStr(raw.forkOf) || undefined,
     createdTickets: Array.isArray(raw.createdTickets) && raw.createdTickets.some((t) => asStr(t)) ? raw.createdTickets.map(asStr).filter(Boolean) : undefined,
     touchedPrs: normalizeTouched(raw.touchedPrs, (o) => { const url = asStr(o.url); const number = Math.round(asNum(o.number)); return url && number > 0 ? { url, number, ...(asStr(o.repo) ? { repo: asStr(o.repo) } : {}), action: asStr(o.action) } : undefined; }),
     touchedTickets: normalizeTouched(raw.touchedTickets, (o) => { const id = asStr(o.id); return id ? { id, action: asStr(o.action) } : undefined; }),
+    prFacts: normalizeTouched(raw.prFacts, normalizePrFact),
+    sharedLinks: normalizeTouched(raw.sharedLinks, (o) => { const url = asStr(o.url); const atMs = asNum(o.atMs); return url.startsWith('https://') && atMs > 0 ? { url, atMs } : undefined; }),
     model: asStr(raw.model) || undefined,
     owner: asStr(raw.owner) || undefined,
     failures: normalizeFailures(raw.failures),

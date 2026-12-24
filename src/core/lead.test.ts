@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   leadAskArgs,
-  LeadClient, ageText, answerLines, applyLeadEvent, linkify, newTurn, parseLeadHistory, parseLeadLine,
-  isWebUrl, nextSurface, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
+  LeadClient, applyLeadEvent, linkify, newTurn, parseLeadHistory, parseLeadLine,
+  isWebUrl, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
   type LeadEvent, type LeadRef,
 } from './lead';
 
@@ -29,12 +29,15 @@ describe('parseLeadLine: the ask --json stream', () => {
       '{"type":"tool","id":"u1","label":"agents ps","state":"ok","secs":1.24}',
       '{"type":"text","delta":"Two "}',
       '{"type":"confirm","token":"c_1","action":"stop","sessionId":"abc","label":"Stop “x”"}',
+      '{"type":"open","ref":{"kind":"session","id":"s9","title":"T","host":"m6"}}',
       '{"type":"done","turn":"t_1","text":"Two wait.","summary":"Two wait.","refs":[{"kind":"ticket","id":"PHNX-1"},{"kind":"pr","repo":"o/r","number":7,"url":"https://github.com/o/r/pull/7"},{"kind":"session","id":"s9","title":"T","host":"m6"}],"timing":{"boot":0,"model":1.45,"tools":1.24}}',
       '{"type":"error","message":"boom"}',
     ];
     const events = lines.map(parseLeadLine);
-    expect(events.map((e) => e?.type)).toEqual(['turn', 'status', 'tool', 'tool', 'text', 'confirm', 'done', 'error']);
-    const done = events[6] as Extract<LeadEvent, { type: 'done' }>;
+    expect(events.map((e) => e?.type)).toEqual(['turn', 'status', 'tool', 'tool', 'text', 'confirm', 'open', 'done', 'error']);
+    expect(events[6]).toEqual({ type: 'open', ref: { kind: 'session', id: 's9', title: 'T', host: 'm6' } });
+    expect(parseLeadLine('{"type":"open","ref":{"kind":"pr","repo":"no slash","number":1}}')).toBeNull();
+    const done = events[7] as Extract<LeadEvent, { type: 'done' }>;
     expect(done.refs).toEqual([
       { kind: 'ticket', id: 'PHNX-1' },
       { kind: 'pr', repo: 'o/r', number: 7, url: 'https://github.com/o/r/pull/7' },
@@ -122,19 +125,6 @@ describe('linkify', () => {
   });
 });
 
-test('answerLines splits the answer into one row per sentence', () => {
-  expect(answerLines('Two wait on you. One is stuck!\nAsk me?')).toEqual(['Two wait on you.', 'One is stuck!', 'Ask me?']);
-  expect(answerLines('v1.2 shipped')).toEqual(['v1.2 shipped']);
-});
-
-test('ageText', () => {
-  expect(ageText(1000)).toBe('now');
-  expect(ageText(42_000)).toBe('42s');
-  expect(ageText(5 * 60_000)).toBe('5m');
-  expect(ageText(3 * 3600_000)).toBe('3h');
-  expect(ageText(2 * 86400_000)).toBe('2d');
-});
-
 test('parseLeadHistory accepts NDJSON, an array or { turns }', () => {
   const one = { turn: 't', at: '2026-10-13T08:00:00Z', ask: 'q', text: 'PHNX-1 done. More.', refs: [{ kind: 'ticket', id: 'PHNX-1' }], tools: [{ label: 'linear', state: 'ok', secs: 0.7 }] };
   for (const out of [JSON.stringify(one) + '\n' + JSON.stringify(one), JSON.stringify([one, one]), JSON.stringify({ turns: [one, one] })]) {
@@ -162,12 +152,6 @@ test('refs keep only http(s) urls and owner/repo PRs', () => {
 });
 
 describe('the surface switch', () => {
-  test('a malformed file keeps the last known surface; no file means docked', () => {
-    expect(nextSurface('invalid', 'bubble')).toBe('bubble');
-    expect(nextSurface('absent', 'bubble')).toBe('docked');
-    expect(nextSurface('docked', 'bubble')).toBe('docked');
-  });
-
   test('the watcher keeps the last value through a malformed write', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-surface-'));
     try {
@@ -314,6 +298,17 @@ describe('LeadClient against the fake `agents lead`', () => {
     });
   });
 
+  test('an open event from the live turn reaches onOpen once, and not after dispose', async () => {
+    const client = new LeadClient({ resolveBin: stubBin });
+    const opened: unknown[] = [];
+    const sub = client.onOpen((r) => opened.push(r));
+    await client.ask('rush', 'open the E2B one');
+    expect(opened).toEqual([{ kind: 'session', id: 'abc12345', title: 'E2B Pro upgrade', host: 'm6' }]);
+    sub.dispose();
+    await client.ask('rush', 'open it again');
+    expect(opened.length).toBe(1);
+  });
+
   test('a Confirm runs `agents lead confirm <token> --json` and marks its row done', async () => {
     const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-log-')), 'argv');
     await withEnv({ LEAD_STUB_LOG: log }, async () => {
@@ -328,6 +323,30 @@ describe('LeadClient against the fake `agents lead`', () => {
       const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
       expect(calls[1]).toEqual(['lead', 'confirm', 'c_9', '--json']);
     });
+  });
+
+  test('an edited Send passes --text and shows the owner\'s words; a Skip passes --skip and marks the row skipped', async () => {
+    const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-log-')), 'argv');
+    await withEnv({ LEAD_STUB_LOG: log }, async () => {
+      const client = new LeadClient({ resolveBin: stubBin });
+      const asked = await client.ask('rush', 'three things please');
+      await client.confirm('c_a', { text: 'merge main first' });
+      expect(asked.confirms[0]).toMatchObject({ state: 'done', detail: '[Lead] merge main first' });
+      await client.confirm('c_b', { skip: true });
+      expect(asked.confirms[1].state).toBe('skipped');
+      const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      expect(calls.slice(1)).toEqual([['lead', 'confirm', 'c_a', '--text', 'merge main first', '--json'], ['lead', 'confirm', 'c_b', '--skip', '--json']]);
+    });
+  });
+
+  test('an edit the CLI refuses leaves the card open on the owner\'s words with the reason', async () => {
+    const client = new LeadClient({ resolveBin: stubBin });
+    const asked = await client.ask('rush', 'three things please');
+    await client.confirm('c_a', { text: '#123 is merged, rebase' });
+    expect(asked.confirms[0]).toMatchObject({ state: 'open', refusedEdit: '#123 is merged, rebase', detail: 'From now on, skip draft PRs.' });
+    await client.confirm('c_a', { text: 'it is merged, rebase' });
+    expect(asked.confirms[0]).toMatchObject({ state: 'done', detail: '[Lead] it is merged, rebase' });
+    expect(asked.confirms[0].refusedEdit).toBeUndefined();
   });
 
   test('Confirm all runs each held action in turn, with its detail on the row', async () => {

@@ -4,6 +4,694 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.531] - Unreleased
+
+- When you ask the Lead what your agents are doing, its answer is a sentence and then one row per
+  working or waiting session: the session's state dot and how long since it last moved, its title,
+  and what it is doing. Click a row to open that session, as with links. Idle sessions are a count
+  in the sentence. This needs agents-cli with the Lead's per-session lines.
+- A reply the Lead holds for an agent is a card: the session it goes to, the question it answers,
+  the whole reply rather than three lines of it, and Send. Before, the held reply's row vanished a
+  few seconds after the Lead held it, once its turn was saved, and only "Send it?" was left.
+- A held reply card has Edit and Skip beside Send. Edit opens the reply in a box (Enter sends your
+  words, Esc goes back), and what you type stays while the Lead tab redraws. Skip drops the reply
+  without sending anything and the card says so. Edit appears only where your words can replace the
+  Lead's: a message to a session or a written answer, not an answer that picks a choice. Send all
+  leaves out a reply you are editing. An edit agents-cli refuses (one that starts with /, ! or #)
+  keeps the box open with your words and the reason. Needs agents-cli with `agents lead confirm --text/--skip`.
+
+## [0.9.530] - Unreleased
+
+- The session list in the AGI panel shows only the agents this window runs: its tabs, wherever
+  the agent runs, and the ones you sent to the background from it. An agent of the same project
+  running in Ghostty, another editor window or another app no longer appears there as if it were
+  one of this window's; the Sessions tab and ⌘K still find it. Before, every session agents-cli
+  filed under the project was listed, so a Ghostty session started in the repository sat among
+  this window's tabs.
+- Favorites, Ended, the list's count, Settings' card preview and Next Agent That Needs You follow the
+  same rule. Enter in ⌘K on an agent running elsewhere brings it forward where it runs without
+  pointing the sidebar at a card it does not list, and the Lead's open with the Overview pinned at
+  the top selects the session on Home.
+
+## [0.9.529] - Unreleased
+
+- The session list's first row switches the view again: Minimal, Compact, Default and Extended are one
+  click each, with the current view named beside them, and Sort (Tab order, Last active, Newest, Name)
+  is a short menu next to them. The row sits above the cards whether the Overview is in the right
+  sidebar or pinned above the list. ⇅ keeps every item it had; grouping stays in Settings.
+
+## [0.9.528] - Unreleased
+
+- The header change in 0.9.526 now reaches a header you had already set up: once, the Lead icon comes
+  back after Sessions and the Pull requests and Issues icons leave. Before, a header saved earlier kept
+  its old icons and never showed the Lead. Settings › In the header still turns any of them back on.
+
+## [0.9.527] - Unreleased
+
+- When you ask the Lead to open a session, its tab comes forward if this window has one; any other
+  session (running on another machine or in the background) shows in the Overview as a preview: its
+  card, its question with the answers to pick, and the reply box with its mic. Nothing is started, so
+  a session running elsewhere is never duplicated; the card's ↗ still joins it where it runs. Before,
+  the open tried to resume such a session and failed with "Could not resume".
+
+## [0.9.526] - Unreleased
+
+- The Lead's button sits right after Sessions in the panel's header and shows by default; Review
+  (pull requests) and Issues are off by default and come back from Settings > Header. When you ask
+  the Lead to open a session, a PR or a ticket ("open the Fastwispr session", "show me #8091"), it
+  opens at once: the session in its tab, the PR's page, the ticket in Issues. Needs agents-cli with
+  `agents lead tool open`.
+
+## [0.9.525] - Unreleased
+
+- Resting the pointer on a card in the AGI list for a moment shows that agent in the Overview on
+  the right, with its latest update, its question and the reply box, and no tab comes forward. The
+  Overview says "Previewing" and keeps the card when the pointer moves across to it; "Back to the
+  open tab", or a tab coming forward (a click on a card with a tab here, or any tab switch) ends the
+  preview. Home already did this; the
+  list now does too. With the Overview at the top of the AGI panel the list does not preview.
+
+## [0.9.524] - Unreleased
+
+- The reply box under an agent says "Reply…". It said "Message this agent… (Enter sends)", which
+  wrapped onto two lines in a narrow sidebar and cut off "sends)". The ask box and ⌘K drop their
+  "Enter sends" hints the same way, and a page's change box asks "What should it change?".
+
+## [0.9.523] - Unreleased
+
+- An OpenCode tab started with `--device` (a picked machine or auto) no longer sticks to a session
+  on this machine. The tab follows the session running on the other machine, and fixes the id it
+  saved. Before, a local session in the same folder could claim the tab, and the two claims
+  cancelled out, so the tab never found its real session.
+
+## [0.9.522] - Unreleased
+
+- What an agent made wraps onto more lines again on the Overview card in the right sidebar, so
+  every chip shows without scrolling. A card in the session list, and the card pinned at its top,
+  keep one row that scrolls sideways.
+
+## [0.9.521] - Unreleased
+
+- The Overview has a row above the agent's card: ‹ goes back to the tab you had before, and Next
+  goes to the next agent that needs you, naming it and why (blocked, asks you, finished since you
+  looked). The row also says how many other tabs are blocked or ask
+  you, and reads "Nothing else needs you" when every other agent is working.
+- Next Agent That Needs You (the new Next, the command and the swipe) now goes to a blocked agent
+  before one that asks a question, as the session list already orders them. Before, a question
+  that had waited longer came first.
+- The row of view icons and the group toggle at the top of the session list is gone. Pick the
+  view in ⇅'s menu, and grouping in Settings › Group.
+
+## [0.9.520] - Unreleased
+
+- A session you send to the background (⌘B) stays in this window's list, marked ☁, even when it
+  belongs to another project or to none. Before, sending it closed the tab that had kept it in the
+  list, and it vanished from the side until you found it with ⌘K.
+
+## [0.9.519] - Unreleased
+
+- ⌘' (Ctrl+' elsewhere) over an agent's page, or the speech-bubble button in the floating
+  window's header, opens a box to message the agent that made the page. Enter types it into that
+  agent's tab, which stays where it is, and the page keeps floating, so you can ask for a change
+  while you look at it. An agent with no tab in this window gets it through `agents send`.
+- A link that opens in a new tab from a floating page now floats in its place. Before, the
+  floating window closed, the page you were reading closed with it, and the new page opened
+  behind the agent where you could not see it. The page it came from stays in ⌥L and ⌥↑.
+- ⌥L lists everything the agent made, not only the pages you opened: under "Made by this agent"
+  come its PRs, shared pages, pages and files, each opening as its chip on the card does. It works
+  with one page open, or none.
+- A page floating over an agent has a split button in its header, and ⌘\ (Ctrl+\ elsewhere) does
+  the same: the agent's tab moves into the floating window, left of its page, so you read the page
+  and type to the agent side by side there. ⌥↑ ⌥↓ flip the page beside it. ⌘; or Esc on the page
+  moves the agent back into the window before the floating window closes. The floating window's ✕,
+  or a click outside it, closes the agent's tab with it and ends the agent running there, with no
+  prompt: VSCodium closes everything inside. For the move the extension sets
+  `workbench.editor.useModal` to `all` and back to your value; if the window dies mid-move, the
+  next start puts your value back. Another agent's page, or a refused move, brings the agent back
+  into the window.
+
+## [0.9.518] - Unreleased
+
+- ⌘D shows and hides the panel on the window's right, whatever it holds, wherever the Overview is.
+- Fork has no default key: it is Fork with a recap in the overview's ⋯, and Settings › Shortcuts
+  gives it one. ⌘⇧S goes back to Save As, since S reads as save everywhere else.
+- New Split (Side) and New Split (Below) are gone, and ⌘⇧V with them.
+- ⌘⇧1 to ⌘⇧8 open Claude, Codex, OpenCode, Cursor, Antigravity, Grok, Kimi and Droid, each with
+  its own default model. A slot is now just an agent and where it runs: a saved slot drops its
+  model, mode and flags once and keeps its agent and machine, while the old ⌘⇧1 Claude Opus and
+  ⌘⇧2 Claude Haiku, and a slot naming an agent AGI cannot launch, take the new default.
+
+## [0.9.517] - Unreleased
+
+- A session you send to the background stays in the list after it is parked, with its ☁. Before,
+  one that had finished its turn and started outside this window's folders dropped into the
+  hidden Ended group, and ⌘K showed it greyed out like an ended session.
+
+## [0.9.516] - Unreleased
+
+- ⌘K closes when you press ⌘K again, and when you click a terminal or an editor tab in the
+  same window. Before, ⌘K only went back to the search box, and the palette stayed open over
+  the panel after you clicked away. Switching to another app still leaves it open.
+
+## [0.9.515] - Unreleased
+
+- A session you send to the background is a normal card with ☁ where the star sits, on the
+  card and in ⌘K. Its dot shows what it is really doing: working while the background run is
+  alive, asking when it is waiting on you, and no longer "Running" once the run has ended. ⌘K no
+  longer says "Running in the background" for a run that has stopped, and a background agent
+  that is gone resumes on Enter. Click the card to bring it back in a tab; the ☁ goes away.
+- New setting, Settings > Session list > Background group (off by default): the sessions you
+  sent to the background in their own group under Favorites, headed "Sent to background".
+- ⌘B shows one notification, "Sent to background". A finished session sent to the background
+  stays on the list instead of being snoozed.
+
+## [0.9.514] - Unreleased
+
+- The card at the top of the AGI panel can be resized again: drag the grip under it. Its history
+  of updates shrinks or grows to fill the height you set, which stays for every session in that
+  window; double-click the grip to fit the card to what it shows again.
+
+## [0.9.513] - Unreleased
+
+- ⌘K finds a session by its agent ("opencode", "open code", "agy"), its model, its topic, its
+  project, its account, the titles of its pull requests and the pictures it made. Before, typing
+  "opencode" found none of your running OpenCode sessions.
+- ⌘K puts the best match first: a title, then a page the session made, then one of its pull
+  requests, then anything else on the row, then what was said in it, then near-misses. A pull
+  request found by its title shows that title under the row, with the words marked.
+- A starred session that has ended no longer sits at the top of ⌘K above sessions that ask you
+  something; it leads the ended sessions instead. Among equal matches, a live session comes before
+  an ended one.
+- When nothing in this window matches, ⌘K lists the matches from other windows straight away
+  instead of hiding them behind "Show". A match by a typo alone still waits behind "Show".
+
+## [0.9.512] - Unreleased
+
+- ⌘D always shows and hides the panel on the right of the window. With Settings > Overview set to
+  "At the top of the AGI panel" it used to hide the AGI panel instead; now it toggles whichever
+  panel sits on the right.
+
+## [0.9.511] - Unreleased
+
+- With Settings > Overview set to "At the top of the AGI panel", the front tab's card no longer
+  also shows in the right sidebar. The right Overview hides as soon as the window starts, and if
+  the editor keeps it open anyway it says where the card is instead of showing it a second time.
+
+## [0.9.510] - Unreleased
+
+- What an agent made stays on one line, in every card and on the Overview, and that line scrolls
+  sideways when it runs past the card: swipe it, or turn the wheel over it. Every product keeps its
+  own chip and its own +N list, so a list never mixes pull requests, pages and tickets. The row no
+  longer wraps onto a second line or gathers chips into one "+20 more".
+
+## [0.9.509] - 2026-12-12
+
+- The Overview shows the subagents the agent started this turn, one line each under what it is
+  doing now: a green beating dot while it runs, a still green dot once done, red if it failed, with
+  its description and how long ago. Click a line to read what that subagent said, newest first,
+  and what it was asked; click again to fold it. It stays open while the agent keeps working.
+
+## [0.9.508] - 2026-12-12
+
+- A "+N" list on the Overview now really stays open while its agent works. 0.9.507 stopped
+  scrolling from closing it, but every redraw still rebuilt the row and closed the list, about
+  every few seconds while an agent runs.
+
+## [0.9.507] - 2026-12-12
+
+- A "+N" list on a card stays open while its agent works. It used to close by itself whenever the
+  activity box scrolled to show a new step, and scrolling a long list closed it too.
+- A list that opens upward shows its newest item at the bottom, next to the chip, and its oldest at
+  the top.
+- A pull request whose checks all passed but that GitHub still won't merge, because a required check
+  never reported or a review is still required, now says "Waiting on checks", "Needs review" or
+  "Changes requested" instead of Ready, and offers no merge. Review lists these PRs in their own section.
+
+## [0.9.506] - 2026-12-12
+
+- The Overview in the side panel shows what the agent made on up to three rows, every group in
+  view before anything folds into "+N more".
+- Pictures and videos saved on disk each have their own group, Images and Videos; PDFs stay Files.
+- In every group the item created or changed last leads its chip and tops its list.
+- ⌘; on an agent none of whose pages you opened yet opens its newest page or Rush share (else its
+  newest PR) beside it, instead of saying there are no pages.
+- A selected card is outlined in faint gold all the way round; the gold bar on its left edge is gone.
+- Pointing at a small picture no longer floats a larger copy unless Settings > A card shows >
+  Larger picture on hover is on; it is off by default.
+
+## [0.9.505] - 2026-12-12
+
+- In the Overview card's history, every row keeps to two lines. A click opens a long row in full
+  and a second click folds it; the newest rows no longer spread out on their own.
+
+## [0.9.504] - 2026-12-12
+
+- On the Overview card, what you asked and your pictures stay in place while its history scrolls on
+  its own; scrolling the history used to carry them out of sight.
+
+## [0.9.503] - 2026-12-11
+
+- The Overview card's ⋯ menu offers Send to background (⌘B) and Fork with a recap (⌘⇧S), each with
+  its shortcut, above Close the tab. Rename leaves the menu: a click on the title renames.
+- Fixed a 0.9.501 regression: an agent with no PR showed its Linear ticket as the row's first chip,
+  so everything it made folded into one "+N more" list. What it made leads again; the ticket follows
+  its PRs, or comes last.
+
+## [0.9.502] - 2026-12-11
+
+- ⌘D shows and hides the Overview on the right, from an agent tab, a page or anywhere but a
+  text editor, where ⌘D still adds the next match. Showing it leaves focus on the agent. With
+  Settings > Overview set to "At the top", ⌘D shows and hides the AGI panel instead.
+- The page beside an agent moves from ⌘D to ⌘; (Ctrl+Alt+; off a Mac), in the agent tab and on
+  the page. ⌘L stays the page's address bar, as in a browser.
+
+## [0.9.501] - 2026-12-11
+
+- The overview's history is one line per entry: a mark, the words and a short age on the right
+  that shows on hover, with its clock in the age's tooltip. Clock times and day headings are
+  gone. By default it lists only the agent's posts and asks; "N steps ▾" on the doing-now line
+  shows every step, and Settings > History sets which one you get.
+- Under the title, a session from Codex, OpenCode or Antigravity (no Claude recap) shows what you
+  asked it. The images you pasted show as thumbnails, newest four first, and "+N ▾" lists every
+  one with the words you sent alongside it.
+- What it made is one chip per product: GitHub, Pages (local pages and their share links),
+  Files, then any other site by its name, such as Claude, Linear, GitLab or Google Docs. Pictures,
+  videos and PDFs the agent produced show under Files with a picture or a video's first frame.
+  "+N more" keeps each product's rows together and scrolls. A PR row's commit count moved to its
+  tooltip.
+- Settings > Overview can put the overview at the top of the AGI panel instead of the right
+  sidebar.
+- The view switches are icons at the end of the first group's header. Cards are tighter: less
+  padding, a smaller gap between cards, and no bottom row holding only the machine name (it is
+  in the age's tooltip).
+
+## [0.9.500] - 2026-12-11
+
+- The front tab's overview (its title, Claude's recap, the timeline, what it made and the reply
+  box) moves to the right sidebar, where Agents: Active Terminal was, and fills its height.
+  The AGI sidebar is now just the session list, with nothing pinned above it. The old Active
+  Terminal panel is gone, with its failures box, files, subagents and checklist.
+- Settings > Cards > Activity bar on the overview draws the session's tool calls over time
+  above its steps, with your messages numbered under it. Off by default.
+- Settings > Show the session list is removed: the list is always shown.
+
+## [0.9.499] - 2026-12-11
+
+- The line between two groups in the Sessions list now sits halfway between them: 12px below
+  the last card and 12px above the next group's icon, where it was 8px and 20px. The last
+  group shown, including while you filter, has no line under it.
+
+## [0.9.498] - 2026-12-11
+
+- An agent you send to the background with ⌘B after it has finished keeps its card in its
+  project, marked ☁, instead of disappearing. agents-cli parks it rather than starting a new
+  turn, and a click on the card resumes it. When the card is snoozed, the "snoozed · Show" line
+  now counts it. Needs agents-cli 1.23.92.
+
+## [0.9.497] - 2026-12-11
+
+- Session cards have four views, from least to most: Minimal (the title row), Compact (the
+  title row and what it made), Default (the title row, the agent's latest update or words, and
+  what it made) and Extended (everything Settings > Cards turns on, answers to an ask included).
+  Default is what Compact was; what Default was is now Extended. The switches above the list,
+  ⇅ > View and Settings > Sessions list all four. Home always shows Extended cards. If you had
+  chosen Compact, you now get Default, which shows what Compact did.
+- A page the agent shared, with no title of its own, is named after its shared link on the
+  card's row and in Home's artifacts, and opens that link from both. Before, a plan saved in
+  the folder of a shared prototype showed as "plan.md" and Home opened the plan file instead
+  of the prototype.
+
+## [0.9.496] - 2026-12-10
+
+- ⌘B in an agent's tab sends it to the background: the tab closes and the agent keeps
+  working. Its card stays in its project's group, after the tabs, with ☁ before the title.
+  Clicking the card (or Enter on it in ⌘K) opens a tab joined to the same running agent.
+  If agents-cli cannot detach it, the tab stays and says why.
+  On Linux and Windows the key is Ctrl+B, which an agent's own Ctrl+B (Claude Code's
+  "background this command", tmux's prefix) no longer receives in an agent tab; rebind it in
+  Settings > Shortcuts if you need that.
+  Before, that click was refused with "it is still running … so nothing was started". ⌘B in
+  an agent's tab no longer shows or hides the side bar. Agents: Attach is gone; the card does it.
+- ⌘W still closes a tab and stops its agent, so nothing keeps running unseen.
+- An agent sent to the background after it has finished is snoozed: its card is hidden until
+  it does something new. ⌘-click's bar says Snooze instead of Hide. One faint line under the
+  list says how many are snoozed, and its Show brings them back.
+- ⌘⇧S in an agent's tab forks it. The new agent reads the session (`sessions <id> --markdown`),
+  says in two lines what it knows and waits for your question, instead of carrying on the work
+  (needs agents-cli with the same change). ⌘⇧S was New Shell, which is now in the command
+  palette only. Continue in New Session (⌘⇧Y) is gone.
+- Settings > Shortcuts lists the core keys first (Send to background, Close, Fork, Reopen
+  last closed, Find a session), then the new-agent keys, then Talk to the Lead. Clicking a key
+  opens Keyboard Shortcuts at its command, so you change it there.
+- The Lead's microphone no longer starts from ⌥Space, which fired whenever a dictation app's
+  Option key met a space. It has no key by default; its 🎤 still works, and Settings >
+  Shortcuts gives it one.
+
+## [0.9.495] - 2026-12-10
+
+- ⌘K searches this window's sessions only: the ones with a tab here or started in one of its
+  folders. A search that also matches sessions from other windows ends in one "N matches in
+  other windows" line, which shows them when clicked. The footer reads "This window's sessions
+  · asks first".
+- ⌘K finds a session by a PR or ticket number in any form (`282`, `#282`, `pr 282`,
+  `PHNX-4714`) and by a state word (`asks`, `running`, `idle`, `ended`). What you typed is
+  highlighted in yellow wherever the row shows it (the title, a PR or page chip, the line
+  under it), as a browser's find does. A row matched only by something it does not show,
+  such as one of your prompts, shows that text on its second line with the match highlighted.
+- Turning Groups off now gives one list instead of grouping by workspace. Starred sessions
+  come first, each once, with no header or divider, then the rest in the list's sort, ended
+  last. A saved "By where it runs" choice reads as off.
+- Drag a starred card up or down among the starred ones to reorder them (a grip shows on
+  hover). The order is saved and used everywhere: the one list, the Favorites group and ⌘K.
+  ☆ on a card's hover adds it to the bottom of the starred ones.
+- Every card's title row ends in the same three slots: ☆ or ★, the age, and the state dot at
+  the right edge, so the dots line up in one column. Every card now shows its age there (how
+  long it has waited, if it asks). The same slots are on the pinned card, whose ⋯ takes the
+  age's place on hover, and on ⌘K's rows; the pinned card's icons are smaller.
+
+## [0.9.494] - 2026-12-10
+
+- A card's title keeps its width on hover: ⧉ and ☆ hold a small slot just before the state,
+  unseen at rest but for a starred ★, so the title no longer shortens or jumps when you point
+  at it. The icons are smaller and sit closer together.
+- A listed card has no ⋯ menu. ⧉ already copies the session id and folder in its handoff; to
+  close a tab or hide a card, ⌘- or Shift-click it (or Shift+Enter on a focused card) and use the bar, which now appears from one
+  selected card. The pinned card keeps ⋯ with Rename and Close the tab (or Hide), and Home's
+  peek names the machine.
+
+## [0.9.493] - 2026-12-09
+
+- Every card says its state with one dot and no words, in four meanings: green with a heartbeat
+  while it works (also while it waits on its own work, or runs with no transcript), pulsing amber while it asks (red when it is blocked or urgent), a still green
+  dot once it is done, and gray otherwise. Hover the dot for the exact words ("✓ Done", "Not done"
+  and what is left, "Goal met", "No transcript"). The pinned card uses the same dot in place of
+  "Asks", "✓ Done" and "Not done", and ⌘K's rows show the same dot beside the age.
+- A PR chip in a card's Made row shows the same dots instead of a word: still green when merged,
+  a heartbeat while checks run, red when it needs a fix (failing, conflicts, changes requested),
+  gray otherwise. A ready PR keeps its merge ring, and a closed PR's number is struck through.
+  The word stays on the dot's hover and in the chip's ▾ list.
+
+## [0.9.492] - 2026-12-09
+
+- A link on any session card now opens where Settings > A page from an agent opens says
+  (floating over the agent, right of it or below it), as one on the pinned card always did.
+  Before, a page, PR or ticket on a listed card, in its `+N ▾` list, on Home, in ⌘K or in the
+  Active Session sidebar opened as an ordinary editor tab. The page joins that session's own
+  pages (⌥↑ ⌥↓, ⌥L), including a session on another machine or one that ended.
+
+## [0.9.491] - 2026-12-09
+
+- A session agents-cli sees running but whose transcript it cannot read is a gray dot on its
+  card, in the list, on Home and on the pinned card, instead of the long "Running · no
+  transcript" pill. Hover the dot for "No transcript"; ⌘K says "No transcript" too.
+
+## [0.9.490] - 2026-12-09
+
+- ☆ shows only while you hover a card, beside ⧉, and stays as a gold ★ once the session is
+  starred. The pinned card uses the same ☆, so the agent logo is just a logo again (no small ★
+  under it, no click to star) and ⋯ no longer has Add to Favorites.
+- A listed card whose done-check found work still open now shows its gray idle dot, with what is
+  left on the dot's hover, instead of a red "Not done" pill. Red is kept for cards that are
+  blocked or ask something urgent. The pinned card still says "Not done".
+- The pinned card's title row lines up: the state dot, ☆, the age and the hover icons all sit on
+  the title's first line.
+
+## [0.9.489] - 2026-12-09
+
+- Copying a session (⧉ on a card, or a click on the pinned card's title) gives another agent
+  enough to pick the work up: the title; the session id, harness, machine and folder; what you
+  asked (and your latest ask, when it differs); where it got to (Claude's recap, else its last
+  three messages); a "Stopped:" line when its last message was a usage limit or an API error;
+  every PR, page and shared link it made, with its URL; and the `sessions <id> --markdown` command
+  that prints the whole transcript, with `--host` for a session on another machine. Before
+  this, a session that hit its weekly limit with no recap copied only that limit line as its
+  summary. The agent's words now keep their underscores ("America/Los_Angeles", not
+  "America/LosAngeles").
+
+## [0.9.488] - 2026-12-09
+
+- Every listed card shows ☆ just left of its status dot; one click stars the session (a gold ★)
+  and a second click unstars it. ⧉ appears to its left on hover. The small ★ on the logo and the
+  one after the title are gone from listed cards, and so is ⋯ > Add to Favorites there; the
+  pinned card still stars from its logo or ⋯.
+- A listed card whose goal is met while it still asks reads as done: a plain card with ✓ where
+  the ringing amber dot was, and no red wait. Its question is on the ✓'s hover, and under it in
+  Default. An ask agents-cli ranks high or urgent stays red, and the pinned card still says Asks.
+- The pinned card stays at the top of the panel while the session list scrolls under it.
+
+## [0.9.487] - 2026-12-09
+
+- A folder of pages in the Pages tab draws its four small icons apart again, with the tile
+  showing between them. An icon that needs a dark backing (a white favicon, or one that turns
+  white while the system is in dark mode, such as Buffer's) used to grow 6 px past its slot, so
+  four of them fused into one dark block. The backing now fits inside the icon's size
+  everywhere: on a single page's tile, in an open folder, and in Recent.
+
+## [0.9.486] - 2026-12-09
+
+- ⌥L lists every page an agent opened, by title, with the one showing marked; pick one and it
+  shows, floating or beside the agent. The floating window has no tabs of its own (VSCodium
+  draws them there only when every file floats), so this is how to see them all at once. The
+  status bar's "Page 2 of 3" now mentions ⌥L too.
+
+## [0.9.485] - 2026-12-09
+
+- Compact shows one line under each card's title: the agent's latest update, or its latest words
+  when it has posted none.
+- A listed card's state is its dot alone when it asks (amber, with a ring) or is idle (gray), as
+  it already was while working. The word is on hover.
+- Listed cards no longer show "N left". What is left is the pinned card's "Next:" line, and the
+  Active Session sidebar still counts it; "✓ Goal met" still shows.
+
+## [0.9.484] - 2026-12-09
+
+- A page from an agent can float over the agent, in the same overlay window Keyboard Shortcuts
+  opens in: Settings > A page from an agent opens > Floating over the agent. Nothing resizes,
+  so the agent's text never rewraps. Esc, its ✕ or ⌘D hides it and puts you back in the agent;
+  ⌘D brings it back, and ⌥↑ ⌥↓ cycle through that agent's pages inside it.
+- With two or more pages for an agent, the status bar says which one shows ("Page 2 of 3")
+  and how to reach the others.
+
+## [0.9.483] - 2026-12-09
+
+- A Pages folder no longer blurs the page. A click on its tile drops it open right under the
+  tile, with a notch pointing at it, in 100 ms; the rest of the page stays as it is. A click
+  outside it, on its tile again, or Esc closes it.
+- Each small icon on a folder's tile is its page: a click on one opens that page straight
+  away, and while the pointer is over it the name under the tile shows that page's name.
+
+## [0.9.482] - 2026-12-09
+
+- A stack in Pages is a folder, as on an iPhone: its tile shows its first four pages small, and
+  a click anywhere on it opens the folder. It grows out of the tile to the middle of the tab,
+  over a blur of the page behind, with the site's name above it; a click outside it or Esc
+  closes it. Its pages no longer open straight from the tile (typing a page's name still does),
+  and the corner button is gone.
+
+## [0.9.481] - 2026-12-09
+
+- Pages shows the pages you star with the built-in browser's own ☆ (its address bar) beside the
+  ones you pinned, so one star is enough: a Buffer channel starred in the browser joins the
+  buffer.com stack. Unstar it in the browser to remove it; renaming it pins it, moving any page pins
+  every starred one where it shows, and a pinned page keeps its ✕. The browser keeps favorites per folder, so each window shows its own;
+  Home's Pages box shows only what you pinned.
+
+## [0.9.480] - 2026-12-09
+
+- Pages (⌘⇧B): your pinned pages from one site are one tile, a stack named by the site
+  (buffer.com, github.com). Its first three pages are on the tile, one click each; its corner opens
+  all of them in a panel over the grid, where you rename or unpin one, and nothing under it moves.
+  Esc or a click outside closes it. A file, localhost or an IP address stays a tile of its own.
+- Dragging a stack, or ⌥← ⌥→ on it, moves all its pages together.
+- Typing a word in Pages' filter reaches pinned pages too, inside a stack or not: Enter opens the
+  first pinned page with a word that starts with it, before any Recent match. The hint names it
+  ("Enter opens TikTok") and outlines its tile. Pages inside a stack keep the order you pinned them in.
+
+## [0.9.479] - Unreleased
+
+- A row of switches between the pinned card and the session list: Minimal, Compact or Default,
+  then Groups. They set the same View and Group by topic as ⇅ and Settings, so the choice is
+  remembered in the same place.
+- New view, Minimal: each listed card is one line, its title, its state and its age.
+- Compact keeps the agent's latest update under the title, as Default does.
+- The update line drops its "Update", "Important" or "Blocked" word and its second age (the age
+  is already at the card's bottom right). An important or blocked post stays bold; a routine
+  update is regular weight.
+- The pinned card leads with the goal ("Next: … · N left"), then any open ask with its answers,
+  then Claude's recap and the timeline; what the agent is doing now and its command come after
+  them. The panel icon that opened the Active Session sidebar is gone from it.
+
+## [0.9.478] - Unreleased
+
+- A page you open from an agent shows to its right again, as in 0.9.475: below the agent it only
+  got half the height and was hard to read. `agents.links.tabs` defaults to `beside` again.
+- Settings > Pull requests, pages and more > A page from an agent opens: Right of the agent,
+  Below the agent, or In a browser tab. It is the editor's `agents.links.tabs`, so the editor's own
+  Settings shows the same choice. A page that is showing moves at once.
+- After a reload or an extension update, the page panel no longer leaves its page behind where
+  it was, where ⌘D could not hide it. The page comes back in the current placement.
+
+## [0.9.477] - Unreleased
+
+- A page you open from an agent now shows below the agent instead of to its right. The tab strip
+  keeps all its agent tabs and the terminal keeps its width, so ⌘D no longer rewraps the agent's
+  output; it only gives the agent its height back. A second link, ⌥↑ and ⌥↓ replace the page in
+  the same place.
+- `agents.links.tabs` has a new default, `below`. Set it to `beside` for the page on the right,
+  as in 0.9.475.
+
+## [0.9.476] - Unreleased
+
+- The pinned card leads with what the agent is doing now. Its title row says the state in words:
+  a breathing green dot and how long the turn has run, "Asks" and the wait, or "✓ Done" and the
+  age. Under it is one line picked by that state: what the agent is doing and the tool it runs,
+  its question and answers, or its latest words. A finished question no longer leads the card.
+- The recap is two lines, its age on hover. The goal reads "Next: <item> · 2 left" instead of a
+  "2 left" chip, with the whole goal on hover.
+- Activity is one timeline, newest first, with no heading and no Updates / + Messages / + Tools &
+  reasoning switch: your messages, the agent's words and updates, and its asks. An important update
+  is bold with ★, and an ask you answered stays struck through with "you replied". Tool calls and
+  reasoning are in the Active Session sidebar, which the panel icon in the title row opens (it
+  replaces "Open the sidebar ›").
+- What it made is the chips alone, without the "Made 12" label.
+
+## [0.9.475] - Unreleased
+
+- A link you click in an agent's tab, or on its pinned card, opens in one page panel beside that
+  agent instead of another browser tab. A second link replaces the page in the same place. The
+  panel follows the agent tab in front, so each agent shows its own page, and an agent with no
+  page shows none. The pinned card marks the page that is showing beside it.
+- ⌘D (Ctrl+Alt+D) hides the page and brings it back. Esc hides it while the page has focus.
+  ⌥↑ and ⌥↓ flip through that agent's pages. ⌘S still hides the AGI panel while you browse.
+- `agents.links.tabs` has a new default, `beside`. It needs the `browser` API proposal (Agents: Let
+  Agents Use the Built-in Browser); without it, links act as `reuse`, as before.
+
+## [0.9.474] - Unreleased
+
+- A Made chip's `+N ▾` list, and the row's `+N more ▾`, is one row per item again: no "Opened by
+  this session", "Touched" or "Pages and docs" headings, and no gold edge beside what the session
+  made. What it made still comes first, in bold.
+
+## [0.9.473] - Unreleased
+
+- The pinned card shows what the session made the way a listed card does: "Made 13", then one
+  chip per app (shared pages, PRs, the ticket, pages) with its newest item and `+N ▾`, and
+  `+N more ▾` for what does not fit, instead of a long row of every item that scrolled sideways.
+  Settings › What it made › Previews still shows the tiles.
+- ⌘⇧B opens Pages again: an editor tab with a field that filters Recent or opens a typed address,
+  your pinned pages as tiles (rename one by clicking its name, drag to reorder), then Recent from
+  the built-in browser's history. Your pins are the ones Home's Pages box shows. In 0.9.472 ⌘⇧B
+  opened a blank browser tab instead.
+
+## [0.9.472] - Unreleased
+
+- A screenshot you paste into a message (Cmd+V's `zion:/…/attachments/x.png`) shows as its thumbnail in
+  the pinned card's Activity, where the path was, so you can see which screenshot went with which
+  message and spot one pasted twice. A click opens it. It is looked up by file name in this machine's
+  `~/.agents/.history/attachments/`; a screenshot not there stays as its path.
+- ⌘⇧B opens the built-in browser in a new tab again. It had fallen back to the editor's Run
+  Build Task when the Pages tab went away in 0.9.459.
+
+## [0.9.471] - Unreleased
+
+- A Made row's PR lists say where each PR stands in one line: `#580 The stop judge… · Ready · 4 commits · 23h`,
+  `Merged · 3 commits · 2h`, or only `Closed`, with the time since it last changed (or merged). What the
+  session made comes first and stands out: a PR list reads "Opened by this session" over the PRs it
+  opened, with a gold edge and bold titles, then "Touched" over the PRs it merged, reviewed, commented
+  on or edited, muted and led by that word; a shared-pages list reads "Created" over its own pages, then
+  "Linked". A chip led by something the session made carries the same gold edge. A PR agents-cli has not
+  read yet still shows, without a status. Needs agents-cli 1.23.74 or later, which sends `prFacts` on
+  the session row.
+- Activity's Updates no longer reads as empty for an agent that has not posted, which is most of
+  them: it shows that agent's messages, as + Messages does, under one line that says "No posts
+  yet; showing its messages". Once the agent posts, Updates shows only its posts again; with no
+  messages either it says "No updates from this agent yet."
+
+## [0.9.470] - Unreleased
+
+- The pinned card's Activity shows every update the agent posted, in its place among the steps:
+  tinted gold for an Update, amber for Important and red for Blocked (until you write after it),
+  with its title in bold and one line of its body, under a day line wherever the day changes.
+  The card no longer draws a separate update line above its latest words. Activity's header
+  picks what it shows: Updates (only the agent's posts), + Messages (the default) or
+  + Tools & reasoning, which reads that session's tool calls and reasoning once per click.
+  Needs agents-cli 1.23.73 or later, which sends `updates` on the session row in place of
+  `latestUpdate`.
+
+## [0.9.469] - Unreleased
+
+- A Made row short of room no longer shrinks chips to a bare icon, which read as a lone file icon
+  in a box. Chips that do not fit move whole into one `+N more ▾` at the end of the row; it lists every
+  item they held under its app's heading (Pull requests · 2, Tickets · 1, Pages and docs · 1), each
+  with its title, a PR's word in its color and its age, and a row opens as the chip did. The ticket
+  and pages go first, then shared pages, then the lead's title shortens, and a PR goes last. A card
+  whose Made read has not arrived yet uses the same `+N more ▾`.
+
+## [0.9.468] - Unreleased
+
+- A session card's Made row is one chip per app on one line that no longer scrolls: shared pages,
+  pull requests, the Linear ticket, then pages and docs. A chip shows the item the agent's latest
+  reply names, else the newest; `+2 ▾` lists the rest with each one's state and age. Titles stop at
+  120 px, shared pages carry the Rush or Claude mark, and the “ and ● markers are gone: what you
+  have not opened is bold with a small dot on its icon. On a narrow panel the ticket and pages
+  fold to their icon first and the lead keeps about 8 characters of its title; a PR's number and
+  word are never cut (it folds whole, outlined in its verdict's color, only as a last resort). The
+  card's hover icons now show in place of its machine and age, so the row keeps their room for chips.
+- Reader: a Markdown file's frontmatter shows as metadata fields and is saved exactly as written.
+  It was being read as part of the document, so the first edit to a file such as a SKILL.md turned
+  its YAML into headings.
+- The extension no longer adds Swarm instructions to a workspace's CLAUDE.md when it finds none of
+  Claude, Codex or OpenCode on its PATH, as in an editor opened from the Dock.
+- Generate Commit: `agents.ignoreFiles` matches whole names inside the repository, so the default
+  no longer skips `.github/`, `.gitignore`, `scripts/build.sh` or `src/outline.ts`. Staged files
+  are described as new, modified or deleted, and an agent's "Error: …" is never used as the message.
+- Review: "+N drafts" shows the drafts. An Issues row and today's ☀ match a ticket's whole id, so
+  PHNX-46 no longer picks up PHNX-4676.
+- A session card never shows your own message as the agent's words, and the status bar reads a
+  session's live row when an older one from another machine is still listed.
+- Merging from the Active Session sidebar names the registered project, not the checkout's folder.
+- Close Terminal With Recap asks for what was done, its evidence and what is left; its guidelines
+  file was missing.
+- With automatic tab names off, a tab stops looking for its session once it has found it.
+- The newest nvm Node is chosen by version number (v22.11 over v9), and the symlink command counts
+  only the links it made.
+
+## [0.9.467] - 2026-12-06
+
+- A session card says how far the agent is from its goal: "✓ Goal met" in green, or "3 left"
+  in amber, on the title row of an idle card and beside a question. Hover it for the goal,
+  what is left and what the agent showed as proof. The goal is the session's latest `/goal`,
+  else its first request, judged at every stop by the same hook that decides whose move it is.
+  Needs agents-cli 1.23.72 or later and the `.agents` stop judge that writes it; without them
+  cards read as before.
+
+## [0.9.466] - 2026-12-06
+
+- A session card shows the agent's latest update for you, the last thing it posted with
+  `agents feed post`, as one line above its latest words: a small colored word, the update's
+  title and its age, with the full update on hover. "Update" is gold, "Important" amber, and
+  "Blocked" red until you write to the agent. Settings > A card shows > Agent's latest update
+  turns it off. Needs agents-cli 1.23.71 or later, which puts `latestUpdate` on the session row.
+- A session whose agent posted that it is blocked now stays Blocked across reloads and on every
+  machine, read from the session row rather than the last day of the activity stream. With an
+  agents-cli older than 1.23.71 no card reads Blocked; agents-cli updates itself within a day.
+
+## [0.9.465] - 2026-12-04
+
+- Clicking a session card, its focus or resume icon, or a row in Resume Session no longer pops
+  a "Focused …" or "Opened …" notification when the tab is in this window: the tab is the
+  answer. A focus or open in another window still says which, and a failure still shows its
+  reason as an error.
+
+## [0.9.464] - 2026-12-04
+
+- Shared pages lead what a session made. Every share.getrush.ai page and Claude artifact an
+  agent linked, in any reply and not only its last, shows first in the card's Made row, the most
+  recently shared first, and on Home's Artifacts in the order they were shared. A shared page you
+  have not opened carries the unread dot. Needs agents-cli with `sharedLinks` on the session row.
+- The Active Session sidebar's Made shelf shows those shared pages too, first, each opening its
+  link.
+
 ## [0.9.463] - 2026-12-04
 
 - Fold any panel on Home: − at the top right of Needs you, Pages, Artifacts, Review and Issues
@@ -2946,7 +3634,6 @@ palette commands, settings panel, and session preview render as in 0.9.370.
   `apps/factory/src/vscode/remoteSessions.vscode.ts`,
   `apps/factory/src/vscode/settings.vscode.ts`,
   `apps/factory/src/monitor/snapshotDetector.ts`.
-
 
 - **Resume / restore always routes through `agents run --resume`.** Removed the
   per-harness raw binary fallback (`claude -r`, `codex resume`, `cursor-agent

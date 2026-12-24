@@ -11,7 +11,7 @@ const ran: { id: string; args: { agent?: string; prompt?: string; where?: string
 let defaultTarget: string | undefined;
 mock.module('vscode', () => vscodeDouble({
   window: {
-    registerWebviewViewProvider: (_id: string, p: typeof provider) => { provider = p; return noop; },
+    registerWebviewViewProvider: (id: string, p: typeof provider) => { if (id === 'agentsProject.panel') provider = p; return noop; },
     registerWebviewPanelSerializer: () => noop,
     onDidChangeActiveTerminal: () => noop,
     showErrorMessage: () => Promise.resolve(undefined),

@@ -100,10 +100,12 @@ export async function getSwarmStatus(): Promise<SwarmStatus> {
   };
 }
 
-// Check if swarm is fully enabled (MCP registered and commands installed)
+// Check if swarm is fully enabled (MCP registered and commands installed) for every agent
+// found here. Finding none (an editor opened from the Dock has a minimal PATH) is not enabled:
+// activation edits each workspace's CLAUDE.md on a yes.
 export async function isSwarmEnabled(): Promise<boolean> {
   const status = await getSwarmStatus();
-  return status.mcpEnabled && status.commandInstalled;
+  return Object.values(status.agents).some((a) => a.cliAvailable) && status.mcpEnabled && status.commandInstalled;
 }
 
 const AGENTS_CLI_PACKAGE = '@swarmify/agents-cli';

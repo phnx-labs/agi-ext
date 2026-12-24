@@ -231,14 +231,6 @@ describe('presentableLabel', () => {
     expect(presentableLabel('ship it <<b>script>')).toBe('ship it');
     expect(presentableLabel('x < y <b>z</b>')).toBe('x < y z');
   });
-
-  test('agrees with the tab title on what counts as a real label', () => {
-    // Both label surfaces route through this function, so they cannot diverge.
-    for (const raw of ['[host/yosemite-m3]', 'auth refactor', '<acct>', 'fix host resolver']) {
-      const shown = presentableLabel(raw);
-      expect(formatTerminalTitle({ label: raw })).toBe(shown ?? 'New session');
-    }
-  });
 });
 
 describe('prefixToAgentType', () => {

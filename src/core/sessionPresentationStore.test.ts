@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { SessionPresentationStore } from './sessionPresentationStore';
 
 describe('SessionPresentationStore', () => {
@@ -223,17 +225,20 @@ describe('SessionPresentationStore', () => {
     expect(store.liveSession('kimi-1')).toMatchObject({ version: null, account: null });
   });
 
+  test('liveSession reads the live row, not an earlier `previous` row of the same session', () => {
+    const store = new SessionPresentationStore();
+    const old = { rowKey: 'old', sessionId: 's1', machine: 'yosemite-m1', version: '2.1.1', previous: true };
+    const reset = { v: 1, type: 'reset', streamId: 's', capturedAt: 1, scope: 'local', attention: [] } as const;
+    store.apply({ ...reset, sequence: 1, agents: [old, { rowKey: 'live', sessionId: 's1', machine: 'yosemite-m2', version: '2.1.2' }] });
+    expect(store.liveSession('s1')).toMatchObject({ machine: 'yosemite-m2', version: '2.1.2' });
+    store.apply({ ...reset, streamId: 's2', capturedAt: 2, sequence: 1, agents: [old] });
+    expect(store.liveSession('s1')).toMatchObject({ machine: 'yosemite-m1' });
+  });
+
   describe('terminalSessionMap observer binding (PHNX-3939)', () => {
     let resetSeq = 0;
     const reset = (store: SessionPresentationStore, agents: unknown[]) =>
       store.apply({ v: 1, type: 'reset', streamId: `reset-${++resetSeq}`, sequence: 1, capturedAt: resetSeq, scope: 'local', attention: [], agents });
-
-    test('back-compat: with no observerDevice, top-level terminalId binds under the host filter', () => {
-      const store = new SessionPresentationStore();
-      reset(store, [{ rowKey: 'a', sessionId: 'sid1', terminalId: 'T1', sourceDevice: 'worker' }]);
-      expect(store.terminalSessionMap('worker').get('T1')).toBe('sid1');
-      expect(store.terminalSessionMap().get('T1')).toBe('sid1');
-    });
 
     test('a worker session with no top-level terminalId binds via observerTerminals for THIS desktop', () => {
       const store = new SessionPresentationStore();
@@ -324,13 +329,35 @@ describe('SessionPresentationStore', () => {
       expect(store.terminalSessionMap('worker-b', 'desktop').get('SAME')).toBe('worker-b-session');
     });
 
-    test('filtering to the wrong execution host yields no binding', () => {
+    // zion, 2026-12-19: `agents run opencode --device auto` ran on yosemite-s1, but the tab's
+    // persisted id (a cwd guess) kept a local row claiming the same terminal.
+    const deviceTab = JSON.parse(readFileSync(resolve(import.meta.dir, 'testdata/session-rows.device-tab-stale-local.json'), 'utf8')) as Array<Record<string, unknown>>;
+    const [staleLocal, remote] = deviceTab;
+    const TAB = 'oc-1797693272566-21';
+
+    test('the remote session naming this tab beats a local row that only guessed it', () => {
+      for (const rows of [deviceTab, [remote, staleLocal]]) {
+        const store = new SessionPresentationStore();
+        reset(store, rows);
+        expect(store.terminalSessionMap(undefined, 'zion').get(TAB)).toBe(remote.sessionId as string);
+      }
+    });
+
+    test('claims of equal proof stay ambiguous: two guesses, or a recorded local launch against the remote', () => {
       const store = new SessionPresentationStore();
-      reset(store, [{
-        rowKey: 'a', sessionId: 'sid1', sourceDevice: 'worker',
-        observerTerminals: [{ device: 'desktop', terminalId: 'TAB1' }],
-      }]);
-      expect(store.terminalSessionMap('some-other-host', 'desktop').size).toBe(0);
+      reset(store, [staleLocal, { ...staleLocal, rowKey: 'other', sessionId: 'ses_other' }]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
+      reset(store, [{ ...staleLocal, launchId: 'local-launch' }, remote]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
+    });
+
+    test('an ended remote session, or one with no recorded launch, does not take the tab', () => {
+      const store = new SessionPresentationStore();
+      reset(store, [staleLocal, { ...remote, pidAlive: false }]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
+      const unrecorded = { ...remote, launchId: undefined, observerTerminals: [{ device: 'zion', terminalId: TAB, viewingIn: null }] };
+      reset(store, [staleLocal, unrecorded]);
+      expect(store.terminalSessionMap(undefined, 'zion').has(TAB)).toBe(false);
     });
   });
 });
@@ -353,18 +380,21 @@ test('runningUnshown: a live agent no tab on this machine shows, and nothing els
 
 // PHNX-4685: agents-cli reports this machine's tab gone while its agent still runs. That tab
 // does not show the session, and a tab opened here rejoins the agent rather than resuming it.
-test('droppedHere: a tab agents-cli reports gone on this machine, for a live agent only', () => {
+test('rejoinable: a tab agents-cli reports gone on this machine, or an agent you sent to the background, while it runs', () => {
   const store = new SessionPresentationStore();
   store.apply({ v: 1, type: 'reset', streamId: 's', sequence: 1, capturedAt: 1, scope: 'yosemite-s1', attention: [], agents: [
     { rowKey: 'gone', sessionId: 'c8c8391f', machine: 'yosemite-s1', pidAlive: true, observerTerminals: [{ device: 'zion', viewingIn: null, connection: { state: 'dropped' } }] },
     { rowKey: 'down', sessionId: 'f8a54f0b', machine: 'yosemite-s1', pidAlive: true, observerTerminals: [{ device: 'zion', terminalId: 'cl-1', viewingIn: null, connection: { state: 'reconnecting', sinceMs: 1 } }] },
     { rowKey: 'ended', sessionId: '72ef0a21', machine: 'yosemite-s1', pidAlive: false, observerTerminals: [{ device: 'zion', viewingIn: null, connection: { state: 'dropped' } }] },
+    { rowKey: 'bg', sessionId: '4b2f1a9c', machine: 'zion', pidAlive: true, presence: 'background', observerTerminals: [] },
+    { rowKey: 'bgdone', sessionId: '9a1e2f30', machine: 'zion', pidAlive: false, presence: 'background', observerTerminals: [] },
   ] });
-  expect(store.droppedHere('c8c8391f', 'Zion.local')).toBe(true);
-  expect(store.droppedHere('c8c8391f', 'pinnacles')).toBe(false);
-  expect(store.droppedHere('f8a54f0b', 'zion')).toBe(false);
-  expect(store.droppedHere('72ef0a21', 'zion')).toBe(false);
+  expect(store.rejoinable('c8c8391f', 'Zion.local')).toBe(true);
+  expect(store.rejoinable('c8c8391f', 'pinnacles')).toBe(false);
+  expect(store.rejoinable('f8a54f0b', 'zion')).toBe(false);
+  expect(store.rejoinable('72ef0a21', 'zion')).toBe(false);
+  expect(store.rejoinable('4b2f1a9c', 'zion')).toBe(true);
+  expect(store.rejoinable('9a1e2f30', 'zion')).toBe(false);
   expect(store.runningUnshown('c8c8391f', 'zion')).toBe('yosemite-s1');
   expect(store.runningUnshown('f8a54f0b', 'zion')).toBeNull();
 });
-

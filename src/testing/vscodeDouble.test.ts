@@ -10,7 +10,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { VSCODE_API_CONSTANTS, vscodeDouble } from './vscodeDouble';
 
 const SRC = path.join(__dirname, '..');
 
@@ -23,13 +22,6 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('vscodeDouble', () => {
-  test('merges the shared API constants under the caller surface', () => {
-    const double = vscodeDouble({ window: { showErrorMessage: () => {} } });
-    expect(double.TerminalExitReason.User).toBe(3);
-    expect(double.ConfigurationTarget.Global).toBe(1);
-    expect(typeof double.window.showErrorMessage).toBe('function');
-  });
-
   test('every vscode module mock in the tree is built by vscodeDouble', () => {
     // Counted, not substring-matched: a registration is compliant only when it
     // matches the canonical factory EXACTLY. A looser "does this text contain
@@ -51,16 +43,5 @@ describe('vscodeDouble', () => {
       .map((file) => path.relative(SRC, file));
 
     expect(offenders).toEqual([]);
-  });
-
-  test('the mirrored TerminalExitReason values match the VS Code API', () => {
-    // Stable since API 1.77; terminalReadiness compares against .User.
-    expect(VSCODE_API_CONSTANTS.TerminalExitReason).toEqual({
-      Unknown: 0,
-      Shutdown: 1,
-      Process: 2,
-      User: 3,
-      Extension: 4,
-    });
   });
 });

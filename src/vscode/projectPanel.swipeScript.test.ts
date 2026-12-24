@@ -10,6 +10,7 @@ import { vscodeDouble } from '../testing/vscodeDouble';
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
 const { DEFAULT_SESSION_PREFS, renderSessions } = await import('../core/projectPanel');
+const { bothPanels } = await import('../testing/panelPages');
 type Row = import('../core/projectPanel').SessionLike;
 
 const NOW = Date.parse('2026-11-12T06:00:00Z');
@@ -19,7 +20,7 @@ const row = (id: string, i: number): Row => ({
   activity: '', ticket: null, lastActivityMs: NOW - i * 60_000, confirmedProject: 'agi', tabHere: true, tabIndex: i + 1,
 });
 const rows: Row[] = [row('a', 0), row('b', 1), row('c', 2)];
-const draw = (front: string) => renderSessions(rows, NOW, { selectedId: front, frontId: front, here: HERE, prefs: DEFAULT_SESSION_PREFS });
+const draw = (front: string) => bothPanels(rows, NOW, { selectedId: front, frontId: front, here: HERE, prefs: DEFAULT_SESSION_PREFS });
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -158,4 +159,12 @@ test('a row inside the pinned card that can still scroll that way takes the swip
   expect(swipes()).toHaveLength(2);
   shelf.remove();
   await settle(500);
+});
+
+test("the Overview's Next and ‹ send the swipe's own message, one per click (owner, 2026-12-19)", async () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw('a') });
+  sent.length = 0;
+  ($('.ov-nav .ov-next') as unknown as { click(): void }).click();
+  ($('.ov-nav .ov-back') as unknown as { click(): void }).click();
+  expect(swipes()).toEqual([{ type: 'swipe', dir: 1 }, { type: 'swipe', dir: -1 }]);
 });

@@ -73,8 +73,8 @@ export function normalizePrStatus(raw: unknown): RemotePrStatus | undefined {
 
 export type PrTone = 'ok' | 'bad' | 'warn' | 'idle';
 
-/** One word for where the PR stands, and its tone: the Active Session sidebar's PR
- *  tile and the Project panel card's PR chip both say it. Green checks alone are not
+/** One word for where the PR stands, and its tone: the Made shelf's PR tile and a
+ *  card's PR chip both say it. Green checks alone are not
  *  Ready: a conflict, a requested change, a required review or an unknown merge
  *  state still stands between the PR and a merge. */
 export function prVerdict(pr: Pick<RemotePrStatus, 'state' | 'isDraft' | 'checks' | 'mergeable' | 'review'>): { word: string; tone: PrTone } {

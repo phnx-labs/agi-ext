@@ -3,6 +3,8 @@ import { Window } from 'happy-dom';
 import { PATCH_SCRIPT } from './sessionCards';
 import { REPLY_SCRIPT, replyBoxHtml } from './replyBox';
 import { DEFAULT_SESSION_PREFS, renderSessionCard, renderSessions, sessionPlace, type SessionHere, type SessionLike } from '../core/projectPanel';
+import { DEFAULT_CARD_SETTINGS } from '../core/settings';
+import { bothPanels } from '../testing/panelPages'
 
 // The Project panel redraws its list on every stream tick. A card thumbnail used
 // to be a full-size <img src> that each redraw rewrote, so the browser decoded the
@@ -87,7 +89,7 @@ test('a redraw puts a clicked checkbox back to the stored value (Settings, a wri
 // patches the card (a new step, a new recap) while the owner types or dictates; the
 // box (data-keep) must be the same node with the same words and the mic's state.
 test('the pinned card takes a new recap and step while its reply box keeps the draft, the node and the mic state', () => {
-  const front = (o: Partial<SessionLike>) => renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 2, agentType: 'claude', ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS })
+  const front = (o: Partial<SessionLike>) => bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 2, agentType: 'claude', ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS })
   const root = document.createElement('main')
   patchChildren(root, front({ recap: { text: 'First recap.', at: new Date(NOW - 120_000).toISOString() }, timeline: { steps: [{ text: 'step one', at: new Date(NOW - 60_000).toISOString() }] } }))
   const input = root.querySelector('.card.front textarea') as unknown as { value: string }
@@ -98,16 +100,18 @@ test('the pinned card takes a new recap and step while its reply box keeps the d
   expect(root.querySelector('.card.front textarea') === (input as unknown)).toBe(true)
   expect(input.value).toBe('half a sentence')
   expect(root.querySelector('.card.front .reply-box')!.classList.contains('listening')).toBe(true)
-  expect(root.querySelector('.fc-rt')!.textContent).toBe('Second recap.')
-  expect(root.querySelector('.fc-act')!.textContent).toContain('step two')
+  expect(root.querySelector('.fc-recap')!.textContent).toBe('Second recap.')
+  // The newest step is what it is doing now, under the timeline; the one before it moves into the timeline.
+  expect(root.querySelector('.fc-doingnow')!.textContent).toContain('step two')
+  expect(root.querySelector('.fc-act')!.textContent).toContain('step one')
 })
 
-test('a recap reads as a step with its age and no label; older than your last message, it is dimmed and its hover says so', () => {
+test('a recap is its words alone, its age on hover; older than your last message, it is dimmed and its hover says so', () => {
   const html = (lastUser: number) => renderSessionCard(row({ sessionId: 'f', tabHere: true, recap: { text: 'R', at: new Date(NOW - 600_000).toISOString() }, userTurns: [{ atMs: lastUser }] }), sessionPlace(row({ tabHere: true }), HERE), NOW, { selected: false, front: true, pinned: true, thumbs: [], made: null, here: HERE })
   const root = document.createElement('main')
   patchChildren(root, html(NOW - 60_000))
   expect(root.querySelector('.fc-recap')!.classList.contains('stale')).toBe(true)
-  expect(root.querySelector('.fc-recap')!.textContent).toBe('10mR')
+  expect(root.querySelector('.fc-recap')!.textContent).toBe('R')
   expect(root.querySelector('.fc-recap')!.getAttribute('title')).toBe("Claude's recap, 10 min ago, before your last message\nR")
   patchChildren(root, html(NOW - 900_000))
   expect(root.querySelector('.fc-recap')!.classList.contains('stale')).toBe(false)
@@ -151,7 +155,7 @@ test('the reply box keeps each session\'s draft across a rebuilt box and a moved
 // updates the slot's data-made (so the page knows to redraw) but never wipes what is
 // drawn, so a shelf scrolled sideways stays where it was.
 test('a data-keep slot takes new attributes and keeps what the page drew inside it', () => {
-  const front = (shelf: object) => renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 1 })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf })
+  const front = (shelf: object) => bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 1 })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf, cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
   const root = document.createElement('main')
   patchChildren(root, front({ artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }))
   const slot = root.querySelector('.fc-made')!
@@ -166,7 +170,7 @@ test('a data-keep slot takes new attributes and keeps what the page drew inside 
 test('a live line, an ask or a recap coming and going never rebuilds the Made shelf or the activity box', () => {
   const steps = { steps: [{ text: 'one', at: new Date(NOW - 60_000).toISOString() }] }
   const shelf = { artifacts: [], sessionLocal: false, ticket: { id: 'PHNX-1' } }
-  const front = (o: Partial<SessionLike>) => renderSessions([row({ sessionId: 'f', tabHere: true, tabIndex: 1, timeline: steps, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf })
+  const front = (o: Partial<SessionLike>) => bothPanels([row({ sessionId: 'f', tabHere: true, tabIndex: 1, timeline: steps, ...o })], NOW, { selectedId: null, frontId: 'f', here: HERE, prefs: DEFAULT_SESSION_PREFS, shelfFor: () => shelf, cards: { ...DEFAULT_CARD_SETTINGS, made: 'previews' } })
   const root = document.createElement('main')
   patchChildren(root, front({ phase: 'idle', liveStatus: 'idle' }))
   const slot = root.querySelector('.fc-made')!
@@ -181,21 +185,20 @@ test('a live line, an ask or a recap coming and going never rebuilds the Made sh
   expect(root.querySelector('.fc-act ol') === box).toBe(true)
 })
 
-test('a verdict that changes is patched into the same card node: Not done becomes ✓ Done in place', () => {
+test('a verdict that changes is patched into the same card node: the gray dot becomes the still green one in place', () => {
   const root = document.createElement('main');
   const at = '2026-10-12T23:55:00Z';
   patchChildren(root, card(row({ sessionId: 'v', doneVerdict: { state: 'open', gaps: ['delivery'], at } })));
   const live = root.querySelector('.card')!;
   const top = live.querySelector('.top')!;
-  expect(live.querySelector('.vchip')!.textContent).toBe('Not done');
-  expect(live.querySelector('.vchip')!.getAttribute('title')).toBe('Idle · not done: merge, release or install not verified');
+  expect(live.querySelector('.pill.st-idle')!.getAttribute('title')).toBe('Idle · not done: merge, release or install not verified');
   patchChildren(root, card(row({ sessionId: 'v', doneVerdict: { state: 'done', gaps: [], at } })));
   expect(root.querySelector('.card') === live).toBe(true);
   expect(live.querySelector('.top') === top).toBe(true);
-  expect(live.querySelector('.vchip')!.className).toBe('vchip v-ok');
-  expect(live.querySelector('.vchip')!.textContent).toBe('✓ Done');
-  // It starts working again: the chip goes, the card stays.
+  expect(live.querySelector('.top .pill')!.className).toBe('pill st-met solo');
+  expect(live.querySelector('.top .pill')!.getAttribute('title')).toBe('Idle · its done-check passed');
+  // It starts working again: the dot beats, the card stays.
   patchChildren(root, card(row({ sessionId: 'v', phase: 'running', liveStatus: 'running', doneVerdict: { state: 'done', gaps: [], at } })));
   expect(root.querySelector('.card') === live).toBe(true);
-  expect(live.querySelector('.vchip')).toBeNull();
+  expect(live.querySelector('.top .pill')!.className).toBe('pill st-working solo');
 });

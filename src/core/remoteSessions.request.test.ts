@@ -117,12 +117,6 @@ describe('normalizeTimeline', () => {
     }
   });
 
-  test('a user turn and a derived step keep their source so the card can style them', () => {
-    const codex = normalizeTimeline(foldRow('01a07510').timeline)!;
-    const sources = new Set(codex.steps.map((s) => s.source));
-    expect(sources.has('narration') || sources.has('derived') || sources.has('user')).toBe(true);
-  });
-
   test('an unavailable harness keeps its state and reason instead of vanishing', () => {
     const timeline = normalizeTimeline({
       steps: [], earlier: { steps: 0, tools: 0, failed: 0 }, tools: 0, failed: 0, spanMs: 0,

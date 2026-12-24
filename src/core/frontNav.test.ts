@@ -1,11 +1,12 @@
 // Next that needs you (owner video, 2026-10-19 1:32 AM; the catch-up prototype's
 // planNext/nextForYou): an unseen ask first, by the CLI's urgency then the longest
 // wait; then a turn that finished since you last had it in front, newest first; then
-// the other asking and idle tabs round-robin; never a working or waiting one. The pinned
-// card has no ‹ ›: it follows the front tab (owner video, 2026-11-07 0:04).
+// the other asking and idle tabs round-robin; never a working or waiting one. The Overview's
+// Next and ‹ make the same move (owner, 2026-12-19).
 import { expect, test } from 'bun:test';
 import { FrontHistory, nextNeedsYou } from './frontNav';
-import { DEFAULT_SESSION_PREFS, nextThatNeedsYou, renderSessions, type SessionLike } from './projectPanel';
+import { DEFAULT_SESSION_PREFS, nextThatNeedsYou, renderOverview, renderSessions, type SessionLike } from './projectPanel';
+import { DEFAULT_CARD_SETTINGS } from './settings';
 
 const T = Date.parse('2026-10-19T01:00:00Z');
 const min = (m: number) => T + m * 60_000;
@@ -60,16 +61,38 @@ test('a tab passed through for under 1.5 s (restoring tabs at startup, a quick s
   expect(nextNeedsYou(tabs, 'c', h)?.row.sessionId).toBe('b');
 });
 
-test('the pinned card draws no arrows and no place among the tabs; the command still picks the next that needs you', () => {
+test('the Overview leads with ‹ and Next, which names the tab Next fronts and why; Next goes to a blocked agent first, even one still at work (owner, 2026-12-19)', () => {
   const h = new FrontHistory();
   h.front('a', min(0)); h.front('b', min(1));
-  const rows = [tab('a', 1), tab('b', 2), tab('c', 3, asking(min(2)))];
-  const html = renderSessions(rows, min(5), { selectedId: 'b', frontId: 'b', here: HERE, prefs: DEFAULT_SESSION_PREFS, memory: h });
-  const pin = html.slice(html.indexOf('<div class="front-pin">'), html.indexOf('data-group='));
-  expect(pin).not.toContain('data-front-step');
-  expect(pin).not.toContain('Tab 2 of 3');
-  // The command picks what needs you, from a shell or editor in front too.
-  expect(nextThatNeedsYou(rows, { selectedId: null, frontId: null, here: HERE, prefs: DEFAULT_SESSION_PREFS, memory: h })?.row.sessionId).toBe('c');
+  const blockedPost = { updates: [{ title: 'Need npm login', detail: '', atMs: min(2), level: 'blocked' as const }] };
+  const rows = [tab('a', 1), tab('b', 2), tab('done', 3, { lastActivityMs: min(3) }), tab('stuck', 4, { ...working, lastActivityMs: min(2), ...blockedPost }), tab('run', 5, working)];
+  const opts = { selectedId: 'b', frontId: 'b', here: HERE, prefs: DEFAULT_SESSION_PREFS, memory: h };
+  expect(nextThatNeedsYou(rows, opts)).toMatchObject({ row: { sessionId: 'stuck' }, why: 'blocked' });
+  // Blocked leads a question that has waited longer, as it leads the list; an urgent question still leads both.
+  const asked = [...rows, tab('q', 6, asking(min(0.5)))];
+  expect(nextThatNeedsYou(asked, opts)?.row.sessionId).toBe('stuck');
+  expect(nextThatNeedsYou([...rows, tab('q', 6, asking(min(0.5), 'urgent'))], opts)?.row.sessionId).toBe('q');
+  const html = renderOverview(rows, min(5), opts);
+  const nav = html.slice(html.indexOf('<nav class="ov-nav"'), html.indexOf('</nav>'));
+  expect(html.indexOf('<nav class="ov-nav"')).toBeLessThan(html.indexOf('class="card'));
+  expect(nav).toContain('data-step="-1"');
+  expect(nav).toContain('<button class="ov-next" data-move="1" data-step="1" title="Next: Task stuck (blocked)">');
+  expect(nav).toContain('<span class="ov-why">blocked</span>');
+  expect(nav).toContain('<span class="ov-n" title="Agent tabs here that are blocked or ask you">1 needs you</span>');
+  // Once you have seen it, the turn that finished since you looked; nothing holds your move, so no count.
+  h.front('stuck', min(6)); h.front('b', min(7));
+  const calm = rows.map((r) => (r.sessionId === 'stuck' ? tab('stuck', 4, working) : r));
+  const after = renderOverview(calm, min(8), { ...opts, memory: h });
+  expect(after).toContain('title="Next: Task done (finished since you looked)"');
+  expect(after).not.toContain('class="ov-n"');
+  // Only working tabs besides the front one: Next says so and does nothing.
+  expect(renderOverview([tab('b', 2), tab('run', 5, working)], min(8), opts)).toContain('<button class="ov-next" disabled title="No other agent tab here needs you">Nothing else needs you</button>');
+  // With no agent tab in front, Next still leads.
+  const none = renderOverview(rows, min(5), { ...opts, frontId: null, selectedId: null });
+  expect(none.indexOf('class="ov-nav"')).toBeLessThan(none.indexOf('Bring an agent tab to the front'));
+  // At the top of the AGI panel the card carries the same row.
+  const top = renderSessions(rows, min(5), { ...opts, cards: { ...DEFAULT_CARD_SETTINGS, overview: 'top' } });
+  expect(top.indexOf('class="ov-nav"')).toBeGreaterThan(top.indexOf('<div class="front-pin top">'));
 });
 
 test('back walks through the tabs that were in front before, newest first, without bouncing between two, and skips a closed one', () => {

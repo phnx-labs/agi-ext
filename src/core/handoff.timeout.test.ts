@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync, chmodSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { SESSIONS_CLI_TIMEOUT_MS, runSessionsCli } from './handoff';
+import { runSessionsCli } from './handoff';
 import { clearAgentsBinCache } from './agentsBin';
 
 // PHNX-3467: a one-shot `sessions` refresh spawn must be bounded. A wedged CLI
@@ -49,12 +49,8 @@ describe('runSessionsCli bounding (PHNX-3467)', () => {
     }
     const elapsed = Date.now() - started;
     expect(rejected).toBe(true);
+    expect(elapsed).toBeGreaterThanOrEqual(190); // the deadline fired, not a missing binary
     // Killed near the 200ms deadline, nowhere near the stub's 30s sleep.
     expect(elapsed).toBeLessThan(5_000);
-  });
-
-  test('default production budget is a real, bounded deadline', () => {
-    expect(SESSIONS_CLI_TIMEOUT_MS).toBeGreaterThan(0);
-    expect(Number.isFinite(SESSIONS_CLI_TIMEOUT_MS)).toBe(true);
   });
 });

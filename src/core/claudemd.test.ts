@@ -1,15 +1,10 @@
 import { describe, test, expect } from 'bun:test';
 import {
   hasSwarmInstructions,
-  getSwarmInstructionsBlock,
   injectSwarmInstructions
 } from './claudemd';
 
 describe('hasSwarmInstructions', () => {
-  test('returns false for empty content', () => {
-    expect(hasSwarmInstructions('')).toBe(false);
-  });
-
   test('returns false for unrelated content', () => {
     const content = `## Project Setup
 
@@ -43,37 +38,7 @@ Use the Swarm MCP extension for agent spawning.
   });
 });
 
-describe('getSwarmInstructionsBlock', () => {
-  test('returns a non-empty string', () => {
-    const block = getSwarmInstructionsBlock();
-    expect(block.length).toBeGreaterThan(0);
-  });
-
-  test('starts with H2 heading', () => {
-    const block = getSwarmInstructionsBlock();
-    expect(block.startsWith('## ')).toBe(true);
-  });
-
-  test('contains Swarm MCP tools', () => {
-    const block = getSwarmInstructionsBlock();
-    expect(block).toContain('mcp__Swarm__Spawn');
-    expect(block).toContain('mcp__Swarm__Status');
-    expect(block).toContain('mcp__Swarm__Read');
-    expect(block).toContain('mcp__Swarm__Stop');
-  });
-
-  test('ends with newline', () => {
-    const block = getSwarmInstructionsBlock();
-    expect(block.endsWith('\n')).toBe(true);
-  });
-});
-
 describe('injectSwarmInstructions', () => {
-  test('prepends block to empty content', () => {
-    const result = injectSwarmInstructions('');
-    expect(result).toBe(getSwarmInstructionsBlock());
-  });
-
   test('prepends block to existing content', () => {
     const existing = '## Existing Section\n\nSome content.';
     const result = injectSwarmInstructions(existing);

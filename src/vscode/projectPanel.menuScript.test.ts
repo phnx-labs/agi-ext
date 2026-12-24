@@ -38,6 +38,33 @@ const click = (sel: string) => el(sel).dispatchEvent(new window.MouseEvent('clic
 deliver({ type: 'tab', tab: 'sessions' });
 deliver({ type: 'html', tab: 'sessions', html: draw() });
 
+test('the list bar\'s sort menu and ⇅ are open one at a time; a redraw re-opens the one that was open, and Escape closes it (owner, 2026-12-21)', () => {
+  const key = (k: string) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }) as unknown as Event);
+  click('.lbar .lsb');
+  expect(el('.lbar .menu').hidden).toBe(false);
+  expect(el('.sctl .menu').hidden).toBe(true);
+  sent.length = 0;
+  click('.lbar .menu [data-pref="sort"][data-value="name"]');
+  expect(sent).toContainEqual({ type: 'prefs', key: 'sort', value: 'name' });
+  deliver({ type: 'html', tab: 'sessions', html: draw({ sort: 'name' }) });
+  expect(el('.lbar .menu').hidden).toBe(false);
+  expect(el('.sctl .menu').hidden).toBe(true);
+  expect(el('.sctl [data-menu]').getAttribute('aria-expanded')).toBe('false');
+  // Opening ⇅ closes the sort menu.
+  deliver({ type: 'menu' });
+  expect(el('.sctl .menu').hidden).toBe(false);
+  expect(el('.lbar .menu').hidden).toBe(true);
+  expect(el('.lbar .lsb').getAttribute('aria-expanded')).toBe('false');
+  key('Escape');
+  expect(document.querySelectorAll('.menu:not([hidden])')).toHaveLength(0);
+  // A view button is one click and opens no menu.
+  sent.length = 0;
+  click('.lbar [data-pref="view"][data-value="compact"]');
+  expect(sent).toContainEqual({ type: 'prefs', key: 'view', value: 'compact' });
+  expect(document.querySelectorAll('.menu:not([hidden])')).toHaveLength(0);
+  deliver({ type: 'html', tab: 'sessions', html: draw() });
+});
+
 test('⇅ in VS Code\'s row or ⋯ opens the list\'s menu from the panel\'s corner; a click in it never folds a group, and the menu survives a redraw', () => {
   expect(el('.grp .gh [data-menu]')).toBeNull();
   expect(el('.sctl [data-menu]')).not.toBeNull();
@@ -68,16 +95,15 @@ test('with nothing to list, ⇅ is in the header so Show can be turned back on',
   expect(sent).toContainEqual({ type: 'prefs', key: 'showOpen', value: 'true' });
 });
 
-test('⋯ holds actions only: Copy session id copies it, marks itself ✓ and closes ⋯, with no toast (owner video, 2026-11-07 5:42 AM)', () => {
+test('a listed card has no ⋯: ⧉ copies its handoff, session id included, and marks itself ✓, with no toast (owner video, 2026-12-09 7:59 PM)', () => {
   deliver({ type: 'html', tab: 'sessions', html: draw() });
-  const more = document.querySelector('.card .cmore') as unknown as HTMLDetailsElement;
-  more.open = true;
+  expect(document.querySelector('.card .cmore')).toBeNull();
   sent.length = 0;
-  expect(el('.card .cmore .cmenu').querySelector('dl')).toBeNull();
-  click('.card .cmore [data-copy="a"]');
-  expect(sent).toEqual([{ type: 'copy', text: 'a' }]);
-  expect(el('.card .cmore [data-copy="a"]').classList.contains('copied')).toBe(true);
-  expect(more.open).toBe(false);
+  click('.card[data-session="a"] .top .cpw [data-copy]');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ type: 'copy' });
+  expect((sent[0] as { text: string }).text).toContain('Session a');
+  expect(el('.card[data-session="a"] .top .cpw [data-copy]').classList.contains('copied')).toBe(true);
   expect(el('.hnote').hidden).toBe(true);
 });
 
@@ -99,6 +125,22 @@ test('the filter bar keeps only the listed cards that match every word typed, su
   box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
   expect(box.value).toBe('');
   expect(shown()).toEqual(['a', 'b', 'c']);
+});
+
+test('a group the filter empties is hidden with the hidden attribute, which the last-shown divider rule reads, and comes back when the filter clears (owner, 2026-12-11)', () => {
+  deliver({ type: 'html', tab: 'sessions', html: draw({}, [{ ...row('a', 1), title: 'Zebra launch' }, { ...row('b', 2), tabHere: false, workstream: 'Rush SEO' }]) });
+  const box = el('[data-find]') as unknown as HTMLInputElement;
+  const groups = () => [...document.querySelectorAll('main > .grp')] as unknown as HTMLElement[];
+  expect(groups().length).toBe(2);
+  box.value = 'zebra';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  const hiddenOf = () => Object.fromEntries(groups().map((g) => [g.dataset.group, g.hidden]));
+  expect(hiddenOf()['topic:rush seo']).toBe(true);
+  expect(Object.values(hiddenOf()).filter(Boolean).length).toBe(1);
+  expect(groups().every((g) => g.style.display !== 'none')).toBe(true);
+  box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
+  expect(Object.values(hiddenOf()).some(Boolean)).toBe(false);
+  expect(page).toContain('.grp:not(:has(~ .grp:not([hidden]))) { border-bottom: none; }');
 });
 
 test('⌘K is the one search (owner, 2026-11-05 2:21 AM): the session palette on Sessions; on Review the filter field, shown only while it filters; ⇅ on a tab with nothing to sort says so', () => {
@@ -125,14 +167,14 @@ test('⌘K is the one search (owner, 2026-11-05 2:21 AM): the session palette on
   expect(el('.sctl [data-menu]')).not.toBeNull();
 });
 
-test("filtering hides cards, never a matching card's ⋯; each tab's words come back with it and decide whether the field shows", () => {
+test("filtering hides cards, never a matching card's icons; each tab's words come back with it and decide whether the field shows", () => {
   deliver({ type: 'tab', tab: 'sessions' });
   deliver({ type: 'html', tab: 'sessions', html: draw() });
   const box = el('.hfind [data-find]') as unknown as HTMLInputElement;
   box.value = 'a';
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
-  const drawer = el('.card[data-session="a"] details.cmore');
-  expect(drawer.style.display).toBe('');
+  const icons = el('.card[data-session="a"] .top .cpw');
+  expect(icons.style.display).toBe('');
   // Review has no words: no field; back on Sessions the words and the field return.
   deliver({ type: 'choose', tab: 'prs' });
   expect(box.value).toBe('');

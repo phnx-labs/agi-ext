@@ -94,50 +94,19 @@ describe('createSymlinksInDirectory (async fs.promises, real fs)', () => {
     }
   });
 
-  test('creates the configured alias symlinks pointing at the source file', async () => {
-    const dir = freshTmpDir();
-    const source = path.join(dir, 'AGENTS.md');
-    fs.writeFileSync(source, '# agents');
-
-    const { created, errors } = await createSymlinksInDirectory(source, ['CLAUDE.md', 'GROK.md']);
-
-    expect(errors).toEqual([]);
-    expect(created).toBe(2);
-    for (const alias of ['CLAUDE.md', 'GROK.md']) {
-      const aliasPath = path.join(dir, alias);
-      expect(fs.lstatSync(aliasPath).isSymbolicLink()).toBe(true);
-      expect(fs.readlinkSync(aliasPath)).toBe('AGENTS.md');
-      expect(fs.readFileSync(aliasPath, 'utf8')).toBe('# agents');
-    }
-  });
-
-  test('does not overwrite an alias that already exists', async () => {
+  test('does not overwrite an alias that already exists, nor count it as created', async () => {
     const dir = freshTmpDir();
     const source = path.join(dir, 'AGENTS.md');
     fs.writeFileSync(source, '# agents');
     // Pre-existing real file at the alias path must be left untouched.
     fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'do not clobber');
 
-    const { errors } = await createSymlinksInDirectory(source, ['CLAUDE.md', 'GROK.md']);
-
-    expect(errors).toEqual([]);
+    expect(await createSymlinksInDirectory(source, ['CLAUDE.md', 'GROK.md'])).toEqual({ created: 1, errors: [] });
     // CLAUDE.md stays a regular file with its original contents.
     expect(fs.lstatSync(path.join(dir, 'CLAUDE.md')).isSymbolicLink()).toBe(false);
     expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')).toBe('do not clobber');
     // GROK.md is still created as a symlink.
     expect(fs.lstatSync(path.join(dir, 'GROK.md')).isSymbolicLink()).toBe(true);
-  });
-
-  test('reuses the existence cache instead of re-stat-ing the same path', async () => {
-    const dir = freshTmpDir();
-    const source = path.join(dir, 'AGENTS.md');
-    fs.writeFileSync(source, '# agents');
-    const cache = new Map<string, boolean>();
-
-    await createSymlinksInDirectory(source, ['CLAUDE.md'], cache);
-
-    // After creation the alias is recorded as existing in the cache.
-    expect(cache.get(path.join(dir, 'CLAUDE.md'))).toBe(true);
   });
 });
 

@@ -135,25 +135,18 @@ export async function maybePromptForAgentSymlinks(
   vscode.window.showInformationMessage('Symlinks created.');
 }
 
-// Create symlink at a specific path
+// Create symlink at a specific path; false when something is already there (never overwritten)
 async function createSymlink(
   sourcePath: string,
   targetPath: string,
   cache?: Map<string, boolean>
-): Promise<string | null> {
-  if (await pathExists(targetPath, cache)) {
-    return null; // Target exists, skip (safety: don't overwrite)
-  }
+): Promise<boolean> {
+  if (await pathExists(targetPath, cache)) return false;
 
-  try {
-    const relativeSource = path.relative(path.dirname(targetPath), sourcePath);
-    await fs.promises.symlink(relativeSource, targetPath, 'file');
-    cache?.set(targetPath, true);
-    return null;
-  } catch (err) {
-    const error = err as Error;
-    return error.message;
-  }
+  const relativeSource = path.relative(path.dirname(targetPath), sourcePath);
+  await fs.promises.symlink(relativeSource, targetPath, 'file');
+  cache?.set(targetPath, true);
+  return true;
 }
 
 // In-flight guard + short TTL cache for findFiles. Each findFiles spawns VS
@@ -216,13 +209,10 @@ export async function createSymlinksInDirectory(
     const targetPath = path.join(dirPath, target);
     // Old workspace configurations can still explicitly request the retired alias.
     if (path.basename(targetPath).toUpperCase() === 'GEMINI.MD') continue;
-    const error = await createSymlink(sourcePath, targetPath, cache);
-    if (error) {
-      errors.push(`${targetPath}: ${error}`);
-    } else if (!(await pathExists(targetPath, cache))) {
-      // Symlink was not created because target already existed
-    } else {
-      created++;
+    try {
+      if (await createSymlink(sourcePath, targetPath, cache)) created++;
+    } catch (err) {
+      errors.push(`${targetPath}: ${(err as Error).message}`);
     }
   }
 

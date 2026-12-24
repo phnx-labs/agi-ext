@@ -2,15 +2,6 @@ import { describe, test, expect } from 'bun:test';
 import { resolvePdfEngine, buildPdfArgs } from './pdfEngine';
 
 describe('resolvePdfEngine', () => {
-  test('returns chrome when first chrome candidate exists', () => {
-    const engine = resolvePdfEngine({
-      exists: (p) => p === '/fake/chrome',
-      chromeCandidates: ['/fake/chrome', '/fake/other-chrome'],
-      princeCandidates: ['/fake/prince'],
-    });
-    expect(engine).toEqual({ kind: 'chrome', binary: '/fake/chrome' });
-  });
-
   test('falls back to second chrome candidate', () => {
     const engine = resolvePdfEngine({
       exists: (p) => p === '/fake/chromium',

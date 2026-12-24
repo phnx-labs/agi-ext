@@ -65,32 +65,18 @@ describe('rewriteRelativeResources', () => {
   });
 });
 
-describe('isExternalLink', () => {
-  test('hands session links, web links and mail to the OS', () => {
-    for (const href of ['agents://session/0495e152?host=mac-mini', 'https://github.com/phnx-labs/agi-ext/pull/106', 'http://localhost:3000', 'mailto:a@b.c', '  AGENTS://session/x']) {
-      expect(isExternalLink(href)).toBe(true);
-    }
-  });
-
-  test('keeps in-page anchors, relative files and every other scheme inside the reader', () => {
-    for (const href of ['#toc', './plan.md', 'javascript:alert(1)', 'file:///etc/passwd', 'vscode://settings', 'data:text/html,x']) {
-      expect(isExternalLink(href)).toBe(false);
-    }
-  });
-});
-
 describe('routeReaderMessage', () => {
   test('a clicked agents:// or web link opens outside the editor; other schemes and stray messages do not', () => {
     const opened: string[] = [];
     for (const message of [
       { type: 'open-external', href: 'agents://session/abc?host=mac-mini' },
       { type: 'open-external', href: 'https://github.com/phnx-labs/agi-ext/pull/107' },
-      { type: 'open-external', href: 'javascript:alert(1)' },
-      { type: 'open-external', href: 'file:///etc/passwd' },
+      { type: 'open-external', href: 'mailto:a@b.c' },
+      ...['#toc', './plan.md', 'javascript:alert(1)', 'file:///etc/passwd', 'vscode://settings', 'data:text/html,x'].map((href) => ({ type: 'open-external', href })),
       { type: 'navigate', href: 'https://example.com' },
       { type: 'open-external' },
       null,
     ]) routeReaderMessage(message, (href) => opened.push(href));
-    expect(opened).toEqual(['agents://session/abc?host=mac-mini', 'https://github.com/phnx-labs/agi-ext/pull/107']);
+    expect(opened).toEqual(['agents://session/abc?host=mac-mini', 'https://github.com/phnx-labs/agi-ext/pull/107', 'mailto:a@b.c']);
   });
 });

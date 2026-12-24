@@ -11,7 +11,7 @@
 //   running                                                  -> working  (Running)
 //   closed, or the process is gone (orphaned, crashed,
 //     abandoned, failed): nothing about whether it succeeded -> ended    (Ended)
-//   unknown: alive, no transcript the CLI could read          -> unknown  (Running · no transcript)
+//   unknown: alive, no transcript the CLI could read          -> unknown  (No transcript)
 
 export type SessionStateKey = 'asks' | 'stuck' | 'review' | 'idle' | 'working' | 'waiting' | 'ended' | 'unknown';
 
@@ -118,8 +118,6 @@ export function waitFor(ms: number): string {
   return h < 24 ? h + 'h ' + Math.floor((s % 3600) / 60) + 'm' : Math.floor(h / 24) + 'd ' + (h % 24) + 'h';
 }
 
-const SPARK = '▁▂▃▄▅▆▇█';
-
 // On screen they group by who has the ball (owner, 2026-10-13: "11 of 12 Your
 // move cards were idle"; only a real ask is your move):
 //   Your move — the agent does nothing until you act: a question, a permission,
@@ -139,6 +137,19 @@ export function ballOf(key: SessionStateKey): SessionBall {
   return key;
 }
 
+/** The one dot every card, ⌘K row and pinned card shows for its state, its words only on hover:
+ *  `working` beats like a heart, `asks` pulses amber, `stuck` pulses red, `met` is a still green
+ *  dot once judged done, `idle` a still gray one (owner, 2026-12-09 4:10-7:01 PM). */
+export type DotLook = 'working' | 'asks' | 'stuck' | 'met' | 'idle';
+
+export function dotLookOf(state: SessionStateKey, f: { blocked?: boolean; urgent?: boolean; done?: boolean; short?: boolean } = {}): DotLook {
+  if (f.blocked || state === 'stuck' || (state === 'asks' && f.urgent)) return 'stuck';
+  if (f.done) return 'met';
+  if (state === 'asks' || f.short) return 'asks';
+  if (state === 'working' || state === 'waiting' || state === 'unknown') return 'working';
+  return 'idle';
+}
+
 /** The words a state shows. */
 export const SESSION_STATE_WORD: Record<SessionStateKey, string> = {
   asks: 'Asks',
@@ -147,7 +158,7 @@ export const SESSION_STATE_WORD: Record<SessionStateKey, string> = {
   idle: 'Idle',
   working: 'Running',
   waiting: 'Running',
-  unknown: 'Running · no transcript',
+  unknown: 'No transcript',
   ended: 'Ended',
 };
 
@@ -243,6 +254,16 @@ export interface TurnVerdict {
   quote: string;
   choices: string[];
   atMs: number;
+  goal?: TurnGoal;
+}
+
+/** The same judge's read of the whole session against its goal (the latest /goal condition,
+ *  else the first request): what is left and what was shown. Absent on an older CLI or hook. */
+export interface TurnGoal {
+  state: 'met' | 'partly' | 'not_met' | 'unclear';
+  statement: string;
+  left: string[];
+  proof: string[];
 }
 
 /** A turn that stopped short: an idle card whose last turn ended on a question or with work
@@ -282,18 +303,32 @@ function doneGapWords(gaps: readonly string[]): string[] {
  *  idle label). An `unchecked` verdict reads plain Idle (owner, 2026-10-19 2:23 AM: 8 of
  *  14 idle cards said "Unverified", which read as an alarm). */
 export interface VerdictChip {
-  tone: 'ok' | 'bad';
+  tone: 'ok' | 'warn' | 'bad';
   word: string;
   why: string;
 }
 
-export function verdictChipOf(state: SessionStateKey, v: DoneVerdict | null | undefined): VerdictChip | null {
+/** The goal read wins over the done-check on an idle card, unless it says met while the
+ *  done-check failed, and also rides beside an ask (its pill stays): "✓ Goal met", or how many
+ *  steps are left. Nothing while it works or waits, nor for a goal the judge could not check. */
+export function verdictChipOf(state: SessionStateKey, v: DoneVerdict | null | undefined, t?: TurnVerdict | null): VerdictChip | null {
+  const goal = state === 'idle' || state === 'asks' ? goalChipOf(t?.goal) : null;
+  // A failed done-check is a fact (an open PR, an unverified release); it outranks a judged "met".
+  if (goal && !(goal.tone === 'ok' && state === 'idle' && v?.state === 'open')) return goal;
   if (!v || state !== 'idle') return null;
   if (v.state === 'done') return { tone: 'ok', word: '✓ Done', why: 'Idle · its done-check passed' };
   if (v.state === 'open') {
     const gaps = doneGapWords(v.gaps);
     return { tone: 'bad', word: 'Not done', why: gaps.length ? `Idle · not done: ${gaps.join('; ')}` : 'Idle · its done-check did not pass' };
   }
+  return null;
+}
+
+export function goalChipOf(g: TurnGoal | null | undefined): VerdictChip | null {
+  if (!g) return null;
+  const lines = [g.statement && `Goal: ${g.statement}`, g.left.length ? `Left: ${g.left.join('; ')}` : '', g.proof.length ? `Shown: ${g.proof.join('; ')}` : ''].filter(Boolean);
+  if (g.state === 'met') return { tone: 'ok', word: '✓ Goal met', why: lines.join('\n') };
+  if (g.left.length) return { tone: 'warn', word: `${g.left.length} left`, why: lines.join('\n') };
   return null;
 }
 

@@ -10,6 +10,8 @@ export interface PagePin {
   title: string;
   /** A data: URI, saved with the pin so it never goes blank; the view draws a letter without one. */
   icon?: string;
+  /** Starred with the built-in browser's own ☆; never stored, set as Pages draws it. */
+  starred?: true;
 }
 
 /** A tab open in the built-in browser, as Home's rail lists it; `icon` is a source the webview may load. */
@@ -56,8 +58,105 @@ export function unpinPage(pins: PagePin[], url: string): PagePin[] {
   return pins.filter((p) => p.url !== url);
 }
 
+/** An empty name gives the page its own title back. */
+export function renamePin(pins: PagePin[], url: string, name: string): PagePin[] {
+  return pins.map((p) => (p.url === url ? { ...p, name: name.trim() || p.title } : p));
+}
+
+/**
+ * Moves a pin to just before `before`, or to the end when `before` is null or not pinned.
+ * The same array comes back when nothing would move, so a caller can skip saving it.
+ */
+export function movePin(pins: PagePin[], url: string, before: string | null): PagePin[] {
+  const from = pins.findIndex((p) => p.url === url);
+  if (from < 0 || url === before) return pins;
+  const rest = pins.filter((_, i) => i !== from);
+  const found = before === null ? -1 : rest.findIndex((p) => p.url === before);
+  const to = found < 0 ? rest.length : found;
+  return to === from ? pins : [...rest.slice(0, to), pins[from], ...rest.slice(to)];
+}
+
+/** Pins of one site, drawn as one tile; `site` is empty for a pin that stacks with nothing. */
+export interface PageStack {
+  site: string;
+  pins: PagePin[];
+}
+
+/**
+ * Your pages as Pages draws them: the pins of one site (its domain, so publish.buffer.com and
+ * buffer.com are one) form a stack where that site's first pin is, its pins in your order. A file,
+ * localhost or an IP address stacks with nothing. Self-contained: the webview runs its source.
+ */
+export function stackPins(pins: PagePin[]): PageStack[] {
+  const siteOf = (url: string): string => {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return '';
+    }
+    const h = u.hostname.replace(/^www\./, '');
+    if (!/^https?:$/.test(u.protocol) || !h.includes('.') || /^[\d.]+$|^\[/.test(h)) return '';
+    const p = h.split('.'), two = p.slice(-2).join('.');
+    // A country's second level (co.uk, com.au) is part of the suffix, and so is a host where each
+    // subdomain is someone else's site (alice.github.io, an app on vercel.app).
+    const suffix = /^(co|com|net|org|gov|edu|ac)\.[a-z]{2}$/.test(two) || /^(github\.io|gitlab\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|herokuapp\.com|fly\.dev|onrender\.com)$/.test(two);
+    return p.slice(suffix ? -3 : -2).join('.');
+  };
+  const out: PageStack[] = [];
+  const bySite = new Map<string, PageStack>();
+  for (const pin of pins) {
+    const site = siteOf(pin.url);
+    const stack = site ? bySite.get(site) : undefined;
+    if (stack) {
+      stack.pins.push(pin);
+      continue;
+    }
+    const fresh = { site, pins: [pin] };
+    if (site) bySite.set(site, fresh);
+    out.push(fresh);
+  }
+  return out;
+}
+
 export function setPinIcon(pins: PagePin[], url: string, icon: string): PagePin[] {
   return pins.map((p) => (p.url === url ? { ...p, icon } : p));
+}
+
+/** The built-in browser's own favorites (its address bar's ☆): `workbench.browser.favorites`, a list of URLs in the window's workspace storage (VSCodium 1.143). */
+export function parseBrowserFavorites(json: string | null): string[] {
+  try {
+    const list: unknown = json ? JSON.parse(json) : [];
+    return Array.isArray(list) ? list.flatMap((u) => (typeof u === 'string' && normalizePageUrl(u) ? [normalizePageUrl(u) as string] : [])) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Your pages as Pages shows them: your pins, then each page starred in the browser that you have
+ * not pinned, named and drawn from its history entry and marked `starred`: its ✕ is left out, since
+ * the browser's ☆ is what removes it.
+ */
+export function withBrowserFavorites(pins: PagePin[], favorites: string[], recent: RecentPage[]): PagePin[] {
+  const starred = new Set(favorites);
+  const pinned = new Set(pins.map((p) => p.url));
+  const extra = [...starred].filter((url) => !pinned.has(url)).map((url): PagePin => {
+    const seen = recent.find((r) => r.url === url);
+    const title = seen?.title ?? hostOf(url);
+    return { url, name: title, title, ...(seen?.icon ? { icon: seen.icon } : {}), starred: true };
+  });
+  return [...pins, ...extra];
+}
+
+/**
+ * The pins to store so a rename or move keeps what Pages showed: the shown pages that are pins,
+ * then the starred ones in their shown order up to `through` (all of them when null), so nothing
+ * drawn before a page that becomes a pin moves behind it.
+ */
+export function pinStarred(shown: PagePin[], through: string | null): PagePin[] {
+  const last = through === null ? shown.length - 1 : shown.findIndex((p) => p.url === through);
+  return shown.flatMap((p, i) => (!p.starred ? [p] : i <= last ? [{ url: p.url, name: p.name, title: p.title, ...(p.icon ? { icon: p.icon } : {}) }] : []));
 }
 
 /** Pins as stored in globalState; anything malformed is dropped rather than drawn. */
@@ -111,6 +210,23 @@ export function parseBrowserHistory(entriesJson: string | null, faviconsJson: st
     }
   }
   return [...newest.values()].sort((a, b) => b.time - a.time);
+}
+
+/**
+ * Recent for the webview, each icon sent once: a page carries its icon's place in `icons`. The
+ * history repeats a site's icon on every visit (133 pages, 33 icons: 747 KB sent whole).
+ */
+export function shareIcons(recent: RecentPage[]): { recent: (Omit<RecentPage, 'icon'> & { icon?: number })[]; icons: string[] } {
+  const icons: string[] = [];
+  const at = new Map<string, number>();
+  return {
+    icons,
+    recent: recent.map(({ icon, ...p }) => {
+      if (!icon) return p;
+      if (!at.has(icon)) { at.set(icon, icons.length); icons.push(icon); }
+      return { ...p, icon: at.get(icon) };
+    }),
+  };
 }
 
 /**

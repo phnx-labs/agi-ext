@@ -10,7 +10,7 @@ let provider: { resolveWebviewView(view: unknown): void } | undefined;
 const noop = { dispose() { /* noop */ } };
 mock.module('vscode', () => vscodeDouble({
   window: {
-    registerWebviewViewProvider: (_id: string, p: typeof provider) => { provider = p; return noop; },
+    registerWebviewViewProvider: (id: string, p: typeof provider) => { if (id === 'agentsProject.panel') provider = p; return noop; },
     registerWebviewPanelSerializer: () => noop,
     onDidChangeActiveTerminal: () => noop,
     showErrorMessage: () => Promise.resolve(undefined),
@@ -28,6 +28,7 @@ const { getDefaultSettings, DEFAULT_CARD_SETTINGS } = await import('../core/sett
 
 const memento = () => { const m = new Map<string, unknown>(); return { get: (k: string, d?: unknown) => (m.has(k) ? m.get(k) : d), update: (k: string, v: unknown) => { m.set(k, v); return Promise.resolve(); } }; };
 const globalState = memento();
+globalState.update('agentSettings', getDefaultSettings());
 registerProjectPanel({ subscriptions: [], globalState, workspaceState: memento(), extensionUri: { fsPath: '/ext' }, extensionPath: '/ext' } as never);
 
 let send: (msg: unknown) => void = () => undefined;

@@ -9,7 +9,7 @@ export const AGENT_SYMLINK_TARGETS = ['CLAUDE.md', 'ANTIGRAVITY.md', 'GROK.md'] 
 export type AgentSymlinkTarget = (typeof AGENT_SYMLINK_TARGETS)[number];
 
 // Legacy functions for backward compatibility
-export function isAgentsFileName(fileName: string): boolean {
+function isAgentsFileName(fileName: string): boolean {
   return fileName === AGENTS_FILENAME;
 }
 

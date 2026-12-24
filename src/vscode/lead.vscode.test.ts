@@ -4,14 +4,10 @@ import * as path from 'path';
 
 const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dir, '..', '..', 'package.json'), 'utf8'));
 
-// ⌥Space is the Lead's only while docked: it opens the Lead tab and starts or stops talking.
-test('⌥Space talks to the Lead while docked, and does nothing in bubble mode', () => {
-  const keys = pkg.contributes.keybindings.filter((k: { key: string }) => k.key === 'alt+space');
-  expect(keys).toEqual([{ command: 'agents.lead.talk', key: 'alt+space', mac: 'alt+space', when: '!agents.lead.bubble' }]);
-});
-
-// Agent sessions are terminal tabs: without this the shell would eat ⌥Space there.
-test('the Lead commands skip the integrated terminal shell', () => {
-  expect(pkg.contributes.configurationDefaults['terminal.integrated.commandsToSkipShell']).toEqual(expect.arrayContaining(['agents.lead.talk']));
+// Owner, 2026-12-10: the Lead's mic started while dictating, since a dictation app's Option key
+// met a space as ⌥Space. Talking to the Lead ships with no key; its 🎤 and Settings > Shortcuts remain.
+test('no default key starts the Lead microphone', () => {
+  expect(pkg.contributes.keybindings.filter((k: { command: string }) => k.command === 'agents.lead.talk')).toEqual([]);
+  expect(pkg.contributes.keybindings.filter((k: { key: string; mac?: string }) => k.key === 'alt+space' || k.mac === 'alt+space')).toEqual([]);
 });
 

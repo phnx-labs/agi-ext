@@ -6,15 +6,14 @@
 //
 // The extension cannot import the CLI in-process (the repo has no JS
 // workspaces; the CLI is ESM, the extension CommonJS), so the registry is
-// mirrored here as a checked-in snapshot. agents.cli.test.ts reads the CLI
-// source files from the monorepo and fails when this snapshot drifts, so an
-// agent added to the CLI shows up here in the same change.
+// mirrored here as a checked-in snapshot. Nothing checks it against the CLI
+// (a separate repository): add an agent here when the CLI gains one.
 //
 // Only VS Code presentation (title, icon, prefix, commandId) stays in
 // core/agents.ts — everything an agent IS comes from this snapshot.
 
 /** Every agent id the CLI supports (apps/cli/src/lib/types.ts AgentId). */
-export const CLI_AGENT_IDS = [
+const CLI_AGENT_IDS = [
   'claude',
   'codex',
   'gemini',

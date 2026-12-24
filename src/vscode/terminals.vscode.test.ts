@@ -212,38 +212,31 @@ describe('adopting a tab the editor opens after activation', () => {
   });
 });
 
-describe('BUG A: startAutoLabelPoller guard blocks restart once autoLabel is set', () => {
-  test('pollFn is never called when autoLabel is already set', async () => {
-    const term = fakeTerm('CC-bug-a');
-    t.register(term, 'CC-002', fakeAgentConfig(), undefined);
-
-    // Label was set from a previous session
-    t.setAutoLabel(term, 'old label from session 1');
-
-    let pollCount = 0;
-    t.startAutoLabelPoller(term, async () => { pollCount++; });
-
-    // Give the poller time to fire if it were running
-    await new Promise(r => setTimeout(r, 50));
-
-    // BUG: pollFn never called — guard `if (entry.autoLabel || entry.label) return` fires
-    expect(pollCount).toBe(0);
+describe('startAutoLabelPoller', () => {
+  test('polls an unlabeled tab at once, and never one that already has a label', async () => {
+    const labeled = fakeTerm('CC-labeled');
+    const bare = fakeTerm('CC-bare');
+    t.register(labeled, 'CC-002', fakeAgentConfig(), undefined);
+    t.register(bare, 'CC-003', fakeAgentConfig(), undefined);
+    t.setAutoLabel(labeled, 'label from an earlier session');
+    const polled: string[] = [];
+    t.startAutoLabelPoller(labeled, async () => { polled.push('labeled'); });
+    t.startAutoLabelPoller(bare, async () => { polled.push('bare'); });
+    expect(polled).toEqual(['bare']);
+    t.stopAutoLabelPoller(bare);
   });
 
-  test('pollFn IS called when autoLabel is not set', async () => {
-    const term = fakeTerm('CC-no-bug');
-    t.register(term, 'CC-003', fakeAgentConfig(), undefined);
-
-    let pollCount = 0;
-    t.startAutoLabelPoller(term, async () => { pollCount++; });
-
-    await new Promise(r => setTimeout(r, 50));
-
-    // Without a label, the poller starts and fires immediately
-    expect(pollCount).toBeGreaterThan(0);
-
-    t.stopAutoLabelPoller(term);
-  });
+  // With tab labels off, the poll stops itself once the session id is known.
+  for (const stopOn of [1, 2]) {
+    test(`a poll that stops its own poller on run ${stopOn} is the last one`, async () => {
+      const term = fakeTerm(`CC-stop-${stopOn}`);
+      t.register(term, `CC-stop-${stopOn}`, fakeAgentConfig(), undefined);
+      let polls = 0;
+      t.startAutoLabelPoller(term, async () => { if (++polls === stopOn) t.stopAutoLabelPoller(term); }, 5);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(polls).toBe(stopOn);
+    });
+  }
 });
 
 describe('BUG I: setLabel immediately stops autoLabelPoller', () => {

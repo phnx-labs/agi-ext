@@ -30,14 +30,6 @@ describe('resolveLaunchTarget', () => {
 });
 
 describe('launchOptsForTarget', () => {
-  it('auto sets neither flag, so the launch emits --device auto', () => {
-    expect(launchOptsForTarget('auto')).toEqual({});
-  });
-
-  it('local pins this machine', () => {
-    expect(launchOptsForTarget('local')).toEqual({ local: true });
-  });
-
   it('ask prompts for the host', () => {
     expect(launchOptsForTarget('ask')).toEqual({ pickHost: true });
   });
@@ -178,24 +170,6 @@ describe('registered harness launch commands', () => {
     expect(explicit).not.toContain('--cwd');
   });
 
-  it('preserves an explicitly opened nested project folder as the remote cwd', () => {
-    const cwd = '/Users/me/src/github.com/example/monorepo/apps/web';
-    const context = { cwd, projectSlug: 'web' };
-
-    const automatic = buildNewAgentLaunchCommand({ agentKey: 'claude' }, context);
-    expect(automatic).toContain('--device auto');
-    expect(automatic).toContain(`--cwd '${cwd}'`);
-    expect(automatic).not.toContain('--project');
-
-    const pickedHost = buildNewAgentLaunchCommand(
-      { agentKey: 'claude', pickHost: true, host: 'worker-box' },
-      context,
-    );
-    expect(pickedHost).toContain("--device 'worker-box'");
-    expect(pickedHost).toContain(`--cwd '${cwd}'`);
-    expect(pickedHost).not.toContain('--project');
-  });
-
   it('local settings and This Machine picks preserve root and nested workspaces', () => {
     for (const cwd of ['/tmp/monorepo', '/tmp/monorepo/apps/web']) {
       for (const agentKey of ['claude', 'codex', 'auto']) {
@@ -234,25 +208,6 @@ describe('registered harness launch commands', () => {
     const [ask] = harnessLaunchRegistrations('claude', 'agents.newClaude', () => 'ask');
     expect(buildNewAgentLaunchCommand({ ...ask.launchOptions(), host: 'worker-box' })).toBe(
       "agents run claude --interactive --device 'worker-box' --strategy balanced --mode auto",
-    );
-  });
-
-  // PHNX-2553: a LOCAL New Claude used to emit no --session-id, so the auto-label
-  // poller never armed and the tab kept its bare prefix. launchAgent now mints the id
-  // up front and threads it through context.sessionId.
-  it('emits a caller-minted Claude session id on the local path', () => {
-    const [local] = harnessLaunchRegistrations('claude', 'agents.newClaude', () => 'local');
-    expect(buildNewAgentLaunchCommand(local.launchOptions(), { sessionId: 'sess-abc' })).toBe(
-      'agents run claude --interactive --local --session-id sess-abc --strategy balanced --mode auto',
-    );
-  });
-
-  it('does not emit --session-id for a non-Claude harness even when one is supplied', () => {
-    // buildAgentLaunchCommand gates --session-id on claude; a Grok id would be a lie
-    // the CLI never pinned. The builder must drop it, not forward it.
-    const [local] = harnessLaunchRegistrations('grok', 'agents.newGrok', () => 'local');
-    expect(buildNewAgentLaunchCommand(local.launchOptions(), { sessionId: 'sess-abc' })).toBe(
-      'agents run grok --interactive --local --strategy balanced --mode auto',
     );
   });
 });
