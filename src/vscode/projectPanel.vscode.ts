@@ -3054,7 +3054,7 @@ ${MADE_SCRIPT}
   if (BOARD || SIDE) {
     let peekKey = '', peekTimer = 0, closeTimer = 0, overviewOn = false;
     // The held height: held while the top Overview keeps its size; shown once the host drew the preview.
-    let held = false, shown = false, frontKey = '';
+    let held = false, shown = false, frontKey = '', pinKey = '';
     // The grown card, by key and place (a starred card is listed twice), and where the pointer was when it grew.
     let open = null, gx = -1, gy = -1;
     // Where the pointer was when it asked for the preview shown now: a card above that is on the way up to the Overview.
@@ -3070,8 +3070,8 @@ ${MADE_SCRIPT}
     const hold = (card) => {
       const pin = topPin(), c = pin && pin.querySelector('.card.front');
       if (!c) return;
-      // The front tab's own card is no preview: the host draws the pin as it is.
-      if (card.dataset.key === frontKey) { shown = true; return; }
+      // The front tab's own card, or the one already previewed, draws nothing new.
+      if (card.dataset.key === frontKey || card.dataset.key === pinKey) { shown = true; return; }
       shown = false;
       if (root.dataset.fch) return;
       root.style.setProperty('--fc-h', c.getBoundingClientRect().height + 'px'); root.dataset.fch = '1'; held = true;
@@ -3105,7 +3105,7 @@ ${MADE_SCRIPT}
         else if (!card && BOARD) send(null, -1);
       };
       // Moving up toward the Overview above the list crosses other cards: each waits a beat, so the one you left stays shown.
-      const w = card ? Math.max(wait(), up && topPin() ? 160 : 0) : 0;
+      const w = card ? Math.max(wait(), up && doPeek() && topPin() ? 160 : 0) : 0;
       if (w) peekTimer = setTimeout(go, w); else go();
     };
     const listCard = (el) => el && el.closest && !el.closest('.front-pin') ? el.closest('.card[data-session]') : null;
@@ -3126,7 +3126,7 @@ ${MADE_SCRIPT}
     if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) grow(null, -1, -1); });
     if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null, -1, -1));
     // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
-    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; });
+    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; peekY = -1; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
@@ -3141,7 +3141,8 @@ ${MADE_SCRIPT}
       else if (m.type === 'html' && SIDE) setTimeout(() => {
         const c = find(open); if (c) c.classList.add('gopen'); else open = null;
         const pin = topPin(), previewing = !!(pin && pin.querySelector('.ov-peek'));
-        if (pin && !previewing) { const f = pin.querySelector('.card.front'); frontKey = f ? f.dataset.key : ''; }
+        const f = pin && pin.querySelector('.card.front');
+        if (previewing) pinKey = f ? f.dataset.key : ''; else { pinKey = ''; if (pin) frontKey = f ? f.dataset.key : ''; }
         if (previewing) shown = true;
         else if (held && shown) release();
         if (!pin) release();

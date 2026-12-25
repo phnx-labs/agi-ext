@@ -265,6 +265,55 @@ test('the list filter matches what a card shows, not its hidden grown lines', ()
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });
 
+test('hovering the card already previewed, then Back, still lets go of the held height', async () => {
+  draw({ overview: 'top' });
+  leave();
+  delete document.documentElement.dataset.fch;
+  const topOpts = { ...opts, cards: { ...DEFAULT_CARD_SETTINGS, overview: 'top' as const } };
+  overAt(top('c'), 80, 180);
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { ...topOpts, peek: { sessionId: 'c', host: 'this-mac' } }) });
+  await settle(5);
+  // Up into the Overview and back down onto c: the host draws nothing for the same peek.
+  const listed = () => ([...main.querySelectorAll('.card[data-session="c"] .top')] as unknown as Element[]).find((e) => !e.closest('.front-pin'))!;
+  listed().dispatchEvent(new window.MouseEvent('mouseout', { bubbles: true, relatedTarget: main.querySelector('.front-pin.top') as never }) as unknown as Event);
+  sent.length = 0;
+  overAt(listed(), 84, 182);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+  await settle(5);
+  expect(document.documentElement.dataset.fch).toBe('1');
+  // Back to the open tab: the host draws the front tab again.
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, topOpts) });
+  await settle(5);
+  expect(document.documentElement.dataset.fch).toBeUndefined();
+  draw();
+});
+
+test('with the top Overview scrolled away, a card above grows at once (no beat on the way up)', () => {
+  deliver({ type: 'overviewShown', on: false });
+  draw({ overview: 'top' });
+  leave();
+  overAt(top('c'), 80, 180);
+  const pin = main.querySelector('.front-pin.top') as unknown as { getBoundingClientRect?: unknown };
+  pin.getBoundingClientRect = () => ({ top: -500, bottom: -300, left: 0, right: 300, width: 300, height: 200, x: 0, y: -500 });
+  overAt(top('b'), 80, 140);
+  expect(grown()).toEqual(['b']);
+  delete pin.getBoundingClientRect;
+  out('b', null);
+  return settle(60).then(() => { deliver({ type: 'overviewShown', on: true }); draw(); });
+});
+
+test('once the preview ends, the next card above previews at once', () => {
+  draw({ overview: 'top' });
+  leave();
+  overAt(top('c'), 80, 180);
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  overAt(top('b'), 80, 140);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
 test('a peeked card says so in the Overview, and Back to the open tab ends the peek', () => {
   const html = renderOverview(rows, NOW, { ...opts, peek: { sessionId: 'c', host: 'this-mac' } });
   expect(html).toContain('Previewing');

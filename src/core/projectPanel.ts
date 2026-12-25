@@ -1575,8 +1575,8 @@ const SORT_WORDS: Record<SessionSort, string> = { tab: 'Tab order', last: 'Last 
 
 /** The card list's first row, in both Overview places (owner, 2026-12-21: "I need them shown here at
  *  the top so I can quickly switch views, including Compact"): the view in one click, the sort in
- *  two. Show and Sections stay in ⇅; grouping stays in Settings (owner, 2026-12-19). */
-/** The list's bar; it carries Settings › Hover a card and Hover speed to the page's hover script. */
+ *  two. Show and Sections stay in ⇅; grouping stays in Settings (owner, 2026-12-19). It also carries
+ *  Settings › Hover a card and Hover speed to the page's hover script. */
 function listBar(p: SessionListPrefs, cards: CardSettings = DEFAULT_CARD_SETTINGS): string {
   const tips: Record<SessionView, string> = { minimal: 'Minimal: each card is its title row', compact: 'Compact: its title row and what it made', default: 'Default: its title row, latest update and what it made', extended: 'Extended: everything Settings turns on' };
   const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}" aria-label="${tips[v]}">${switchIcon(VIEW_ICONS[v])}</button>`).join('');
