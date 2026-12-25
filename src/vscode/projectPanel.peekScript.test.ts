@@ -42,7 +42,17 @@ const deliver = (data: unknown) => window.dispatchEvent(new window.MessageEvent(
 const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const peeks = () => sent.filter((m) => m.type === 'peek');
 const top = (id: string) => main.querySelector(`.card[data-session="${id}"] .top`) as unknown as Element;
-const over = (id: string) => top(id).dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }) as unknown as Event);
+// Each card sits at its own height; x shifts a pixel per move, as a real pointer does.
+const Y: Record<string, number> = { a: 100, b: 140, c: 180 };
+let jitter = 0;
+const overAt = (el: Element, x: number, y: number) => el.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true, clientX: x, clientY: y }) as unknown as Event);
+const over = (id: string) => overAt(top(id), 50 + (jitter++ % 7) * 3, Y[id]!);
+// happy-dom has no layout: every box is on screen unless a test says otherwise.
+// The prototype is shared with other test files in the run, so the original comes back afterwards.
+const proto = window.HTMLElement.prototype as unknown as { getBoundingClientRect(): object };
+const realRect = proto.getBoundingClientRect;
+proto.getBoundingClientRect = function () { return { top: 0, bottom: 600, left: 0, right: 300, width: 300, height: 600, x: 0, y: 0 }; };
+afterAll(() => { proto.getBoundingClientRect = realRect; });
 const out = (id: string, to: Element | null) => top(id).dispatchEvent(new window.MouseEvent('mouseout', { bubbles: true, relatedTarget: to as never }) as unknown as Event);
 const leave = () => document.documentElement.dispatchEvent(new window.MouseEvent('mouseleave') as unknown as Event);
 
@@ -108,9 +118,13 @@ test('with the Overview at the top of the sidebar, the card shows there the same
   expect(pin(peeked)).toContain('Previewing');
   expect(pin(peeked).replace('<div class="front-pin top">', '')).toBe(right.replace('<div class="front-pin">', '').replace(/<\/div>$/, ''));
   expect(peeked.slice(peeked.indexOf('<div class="fc-grip"'))).toBe(plain.slice(plain.indexOf('<div class="fc-grip"')));
-  // Back to the open tab: the host draws the front tab again and the Overview lets go of the height it held.
-  deliver({ type: 'html', tab: 'sessions', html: plain });
-  return settle(5).then(() => expect(document.documentElement.dataset.fch).toBeUndefined());
+  // The host draws the preview; then Back to the open tab: it draws the front tab again and the Overview lets go of the height it held.
+  deliver({ type: 'html', tab: 'sessions', html: peeked });
+  return settle(5).then(() => {
+    expect(document.documentElement.dataset.fch).toBe('1');
+    deliver({ type: 'html', tab: 'sessions', html: plain });
+    return settle(5);
+  }).then(() => expect(document.documentElement.dataset.fch).toBeUndefined());
 });
 
 test('with no Overview in sight, Auto grows the card in place with its newest lines and no question', async () => {
@@ -126,7 +140,6 @@ test('with no Overview in sight, Auto grows the card in place with its newest li
   expect(gx.querySelector('li.ask, .ask, button')).toBeNull();
   // The next card grows and this one shrinks; leaving the list shrinks it back.
   await settle(5);
-  document.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 10, clientY: 300 }) as unknown as Event);
   over('b');
   expect(grown()).toEqual(['b']);
   out('b', null);
@@ -135,7 +148,6 @@ test('with no Overview in sight, Auto grows the card in place with its newest li
 });
 
 test('a grown card stays grown through a redraw', () => {
-  document.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 20, clientY: 320 }) as unknown as Event);
   over('b');
   draw();
   return settle(5).then(() => expect(grown()).toEqual(['b']));
@@ -145,7 +157,6 @@ test('Hover a card › Nothing neither previews nor grows; Overview never grows'
   draw({ hover: 'off' });
   leave(); out('b', null); await settle(60);
   sent.length = 0;
-  document.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 30, clientY: 340 }) as unknown as Event);
   over('c');
   expect(peeks()).toEqual([]);
   expect(grown()).toEqual([]);
@@ -157,6 +168,101 @@ test('Hover a card › Nothing neither previews nor grows; Overview never grows'
   expect(grown()).toEqual([]);
   deliver({ type: 'overviewShown', on: true });
   draw();
+});
+
+test('moving slowly from a grown card onto the next grows that one (the still-pointer guard measures from where the card grew)', () => {
+  deliver({ type: 'overviewShown', on: false });
+  draw();
+  leave();
+  overAt(top('b'), 60, 140);
+  expect(grown()).toEqual(['b']);
+  // One pixel at a time down onto c: c's mouseover comes 20 px from where b grew.
+  overAt(top('c'), 60, 160);
+  expect(grown()).toEqual(['c']);
+  // A card that slides under a pointer that has not moved (b shrank) does not grow.
+  overAt(top('a'), 60, 160);
+  expect(grown()).toEqual(['c']);
+  out('c', null);
+  return settle(60).then(() => expect(grown()).toEqual([]));
+});
+
+test('a starred card is listed twice; growing one copy and moving on leaves neither grown', async () => {
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { ...opts, favorites: new Set(['b']), cards: DEFAULT_CARD_SETTINGS }) });
+  leave();
+  const copies = () => [...main.querySelectorAll('.card[data-session="b"]')] as unknown as HTMLElement[];
+  expect(copies().length).toBe(2);
+  overAt(copies()[1]!.querySelector('.top') as unknown as Element, 70, 300);
+  expect(copies().map((c) => c.classList.contains('gopen'))).toEqual([false, true]);
+  overAt(top('c'), 70, 340);
+  expect(copies().map((c) => c.classList.contains('gopen'))).toEqual([false, false]);
+  out('c', null);
+  await settle(60);
+});
+
+test('with the Overview at the top scrolled out of sight, Auto grows the card instead', () => {
+  draw({ overview: 'top' });
+  leave();
+  const pin = main.querySelector('.front-pin.top') as unknown as { getBoundingClientRect(): object };
+  pin.getBoundingClientRect = () => ({ top: -500, bottom: -300, left: 0, right: 300, width: 300, height: 200, x: 0, y: -500 });
+  sent.length = 0;
+  over('c');
+  expect(grown()).toEqual(['c']);
+  expect(peeks()).toEqual([]);
+  delete (pin as { getBoundingClientRect?: unknown }).getBoundingClientRect;
+  out('c', null);
+  return settle(60);
+});
+
+test('at the top, a card crossed on the way up to the Overview does not take the preview', async () => {
+  deliver({ type: 'overviewShown', on: true });
+  draw({ overview: 'top' });
+  leave();
+  sent.length = 0;
+  overAt(top('c'), 80, 180);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+  // Heading up: b is crossed in under a beat, then the pointer leaves the list for the Overview.
+  overAt(top('b'), 80, 140);
+  expect(peeks().length).toBe(1);
+  out('b', null);
+  await settle(200);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+  // Resting on b on the way up shows it after the beat.
+  overAt(top('b'), 82, 138);
+  await settle(200);
+  expect(peeks().at(-1)).toEqual({ type: 'peek', sessionId: 'b', host: 'this-mac' });
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
+test('a redraw already on its way when the preview was asked for keeps the height held', async () => {
+  draw({ overview: 'top' });
+  leave();
+  delete document.documentElement.dataset.fch;
+  over('c');
+  expect(document.documentElement.dataset.fch).toBe('1');
+  draw({ overview: 'top' });
+  await settle(5);
+  expect(document.documentElement.dataset.fch).toBe('1');
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { ...opts, cards: { ...DEFAULT_CARD_SETTINGS, overview: 'top' }, peek: { sessionId: 'c', host: 'this-mac' } }) });
+  await settle(5);
+  draw({ overview: 'top' });
+  await settle(5);
+  expect(document.documentElement.dataset.fch).toBeUndefined();
+  draw();
+});
+
+test('the list filter matches what a card shows, not its hidden grown lines', () => {
+  draw();
+  const box = document.querySelector('.hfind [data-find]') as unknown as HTMLInputElement;
+  const shown = () => ([...main.querySelectorAll('.card[data-session]')] as unknown as HTMLElement[]).filter((c) => c.style.display !== 'none').map((c) => c.dataset.session);
+  box.value = 'b post 2';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect(shown()).not.toContain('b');
+  box.value = 'b post 1';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect(shown()).toContain('b');
+  box.value = '';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
 });
 
 test('a peeked card says so in the Overview, and Back to the open tab ends the peek', () => {

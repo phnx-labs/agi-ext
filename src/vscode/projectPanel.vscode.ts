@@ -2731,12 +2731,14 @@ ${MADE_SCRIPT}
   }
   // Every word typed must appear in a card (the Sessions tab also reads the full names its chips
   // carry, a PR's title or a page's path), or in an Artifacts tile's name, path and session.
+  // A card's words as you see them: a grown card's hidden lines (Settings › Hover a card) do not match.
+  const seenText = (c) => { const g = c.querySelector(':scope > .gx'); return g ? c.textContent.replace(g.textContent, '') : c.textContent; };
   function applyFind() {
     const words = findBox.value.toLowerCase().split(/\\s+/).filter(Boolean);
     findWords[current] = findBox.value;
     const groups = [...main.querySelectorAll(':scope > .grp, :scope > .pcol > .grp, :scope > .rgrp, :scope > details, :scope > .lead')];
     const rows = (g) => g.querySelectorAll('.items .card, li.prli, li.tli, .lt');
-    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + c.textContent + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi [data-made-key][title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
+    const hit = (c) => words.every((w) => ((c.dataset.title || '') + ' ' + seenText(c) + (BOARD ? ' ' + [...c.querySelectorAll('.chip.mi [data-made-key][title]')].map((t) => t.title).join(' ') : '')).toLowerCase().includes(w));
     let shown = 0;
     for (const grp of groups) {
       let left = 0;
@@ -3047,85 +3049,102 @@ ${MADE_SCRIPT}
   // Hover a card decides: Auto previews in the Overview wherever you can see it (the right sidebar
   // or the top of this panel) and otherwise grows the card in place; Hover speed is Instant or 0.3 s
   // (owner, 2026-12-24: "extremely snappy"; the same option shows the Overview the same way). At the
-  // top of the panel the Overview keeps its height while it previews, so the list never moves.
+  // top of the panel the Overview keeps its height while it previews, so the list never moves, and
+  // a card crossed on the way up to it does not take its place.
   if (BOARD || SIDE) {
-    let peekKey = '', sentKey = '', peekTimer = 0, closeTimer = 0, overviewOn = false, held = false;
-    let openKey = '', moved = true, lx = -1, ly = -1;
+    let peekKey = '', peekTimer = 0, closeTimer = 0, overviewOn = false;
+    // The held height: held while the top Overview keeps its size; shown once the host drew the preview.
+    let held = false, shown = false, frontKey = '';
+    // The grown card, by key and place (a starred card is listed twice), and where the pointer was when it grew.
+    let open = null, gx = -1, gy = -1;
+    // Where the pointer was when it asked for the preview shown now: a card above that is on the way up to the Overview.
+    let peekY = -1;
     const root = document.documentElement;
     const bar = () => main.querySelector('.lbar');
     const mode = () => (BOARD ? 'overview' : (bar() && bar().dataset.hover) || 'auto');
     const wait = () => (BOARD ? 150 : Number(bar() && bar().dataset.hoverWait) || 0);
     const topPin = () => main.querySelector('.front-pin.top');
-    const canSee = () => !!topPin() || overviewOn;
+    const canSee = () => (topPin() ? onScreen(topPin()) : overviewOn);
     const doPeek = () => mode() === 'overview' || (mode() === 'auto' && canSee());
     const doGrow = () => SIDE && (mode() === 'grow' || (mode() === 'auto' && !canSee()));
-    const hold = () => {
-      const c = topPin() && topPin().querySelector('.card.front');
-      if (!c || root.dataset.fch) return;
+    const hold = (card) => {
+      const pin = topPin(), c = pin && pin.querySelector('.card.front');
+      if (!c) return;
+      // The front tab's own card is no preview: the host draws the pin as it is.
+      if (card.dataset.key === frontKey) { shown = true; return; }
+      shown = false;
+      if (root.dataset.fch) return;
       root.style.setProperty('--fc-h', c.getBoundingClientRect().height + 'px'); root.dataset.fch = '1'; held = true;
     };
     const release = () => { if (held) { held = false; applyFrontHeight(); } };
-    const send = (card) => {
-      sentKey = card ? card.dataset.key : '';
-      if (card && SIDE) hold();
+    const send = (card, y) => {
+      peekY = card ? y : -1;
+      if (card && SIDE) hold(card);
       vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' });
     };
-    const cardOf = (key) => (key ? [...main.querySelectorAll('.card[data-key]')].find((c) => c.dataset.key === key && !c.closest('.front-pin')) : null);
-    const grow = (card) => {
-      const key = card ? card.dataset.key : '';
-      if (key === openKey) return;
+    const find = (o) => (o ? [...main.querySelectorAll('.card[data-key]')].find((c) => c.dataset.key === o.key && !c.closest('.front-pin') && placeOf(c) === o.place) : null);
+    const grow = (card, x, y) => {
+      if (card ? open && open.key === card.dataset.key && open.place === placeOf(card) : !open) return;
       const before = card ? card.getBoundingClientRect().top : 0;
-      const was = cardOf(openKey); if (was) was.classList.remove('gopen');
-      openKey = key; moved = false;
+      const was = find(open); if (was) was.classList.remove('gopen');
+      open = card ? { key: card.dataset.key, place: placeOf(card) } : null;
+      gx = x; gy = y;
       if (!card) return;
       card.classList.add('gopen');
       const shift = card.getBoundingClientRect().top - before;
       if (shift) main.scrollTop += shift;
     };
-    const rest = (card) => {
-      const key = card ? card.dataset.key : '';
+    const rest = (card, x, y) => {
+      const up = peekY >= 0 && y < peekY;
+      const key = card ? card.dataset.key + '|' + placeOf(card) : '';
       if (key === peekKey) return;
       peekKey = key; clearTimeout(peekTimer);
       const go = () => {
-        if (doGrow()) grow(card); else grow(null);
-        if (card && doPeek()) send(card);
-        else if (!card && BOARD) send(null);
+        if (doGrow()) grow(card, x, y); else grow(null, x, y);
+        if (card && doPeek()) send(card, y);
+        else if (!card && BOARD) send(null, -1);
       };
-      const w = card ? wait() : 0;
+      // Moving up toward the Overview above the list crosses other cards: each waits a beat, so the one you left stays shown.
+      const w = card ? Math.max(wait(), up && topPin() ? 160 : 0) : 0;
       if (w) peekTimer = setTimeout(go, w); else go();
     };
     const listCard = (el) => el && el.closest && !el.closest('.front-pin') ? el.closest('.card[data-session]') : null;
-    document.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly) > 2) moved = true; lx = e.clientX; ly = e.clientY; }, true);
     main.addEventListener('mouseover', (e) => {
       const c = listCard(e.target); if (!c) return;
       clearTimeout(closeTimer);
-      // A card that slid under a still pointer, because the one above it shrank, does not grow.
-      if (openKey && !moved) return;
-      rest(c);
+      // A card that slid under a still pointer, because the one grown above it shrank, does not grow.
+      if (open && Math.abs(e.clientX - gx) + Math.abs(e.clientY - gy) <= 2) return;
+      rest(c, e.clientX, e.clientY);
     });
     // Passing over a card on the way out of the sidebar does not peek it; a grown card shrinks back at once.
     if (SIDE) main.addEventListener('mouseout', (e) => {
       if (!listCard(e.target) || listCard(e.relatedTarget)) return;
       clearTimeout(peekTimer); peekKey = '';
       clearTimeout(closeTimer);
-      closeTimer = setTimeout(() => { const c = cardOf(openKey); if (!(c && c.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) grow(null); }, 40);
+      closeTimer = setTimeout(() => { const c = find(open); if (!(c && c.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) grow(null, -1, -1); }, 40);
     });
-    if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openKey) grow(null); });
-    if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null));
+    if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) grow(null, -1, -1); });
+    if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null, -1, -1));
     // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
-    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; sentKey = ''; });
+    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
     window.addEventListener('message', (e) => {
       const m = e.data || {};
-      if (m.type === 'unpeeked') { forget(); sentKey = ''; release(); }
+      if (m.type === 'unpeeked') { forget(); release(); peekY = -1; }
       else if (m.type === 'overviewShown') overviewOn = !!m.on;
-      // After a redraw: the grown card stays grown, and the top Overview lets go of its height once it previews nothing.
+      // After a redraw: the grown card stays grown, and the top Overview lets go of its height once the
+      // host has drawn the preview and then drawn the front tab again (a redraw already on its way when
+      // the pointer asked for the preview changes nothing).
       else if (m.type === 'html' && SIDE) setTimeout(() => {
-        const c = cardOf(openKey); if (c) c.classList.add('gopen'); else if (openKey) openKey = '';
-        if (held && !main.querySelector('.front-pin.top .ov-peek')) { sentKey = ''; release(); }
+        const c = find(open); if (c) c.classList.add('gopen'); else open = null;
+        const pin = topPin(), previewing = !!(pin && pin.querySelector('.ov-peek'));
+        if (pin && !previewing) { const f = pin.querySelector('.card.front'); frontKey = f ? f.dataset.key : ''; }
+        if (previewing) shown = true;
+        else if (held && shown) release();
+        if (!pin) release();
       }, 0);
     });
   }
