@@ -4,6 +4,20 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.532] - Unreleased
+
+- Hovering a card in the AGI panel's list responds at once, and works the same wherever the
+  Overview is. With the Overview at the top of the AGI panel, the card under the pointer now shows
+  there with "Previewing" and "Back to the open tab", as it does in the right sidebar; before, the
+  list did not preview at all. The top Overview keeps its height while it previews, so the list never
+  moves under the pointer.
+- When you cannot see the Overview (the right sidebar is closed), the card under the pointer grows
+  in place instead: its newest three posts (★ for an important one) and, if the row shows none, the
+  chips for what it made, one row that scrolls sideways. It pushes the cards below down and shrinks
+  back the moment the pointer leaves. No question or answer buttons: the Overview has them.
+- Two new settings under Settings › Cards: Hover a card (Auto, Overview, Grow the card, Nothing) and
+  Hover speed (Instant, the default, or Slower, which waits 0.3 s). Before, the preview waited 0.15 s.
+
 ## [0.9.531] - Unreleased
 
 - When you ask the Lead what your agents are doing, its answer is a sentence and then one row per

@@ -7,7 +7,7 @@ import { DEFAULT_CARD_SETTINGS, cardSettings } from './settings'
 import { DEFAULT_SESSION_PREFS, readSessionPrefs, renderOverview, renderSessions, type SessionHere, type SessionLike } from './projectPanel'
 import { applyPanelSetting, renderPanelSettings } from './panelSettings'
 import { getDefaultSettings } from './settings'
-import { bothPanels } from '../testing/panelPages'
+import { atRest, bothPanels } from '../testing/panelPages'
 
 const NOW = Date.parse('2026-10-19T02:00:00Z')
 const HERE: SessionHere = { device: 'zion', localHost: 'this-mac', workspace: 'agents', editor: 'vscodium', editorName: 'VSCodium', icons: {} }
@@ -147,7 +147,7 @@ test('⇅ > View > Default draws listed cards as the title row, the latest line 
   const posted = bothPanels([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'default' }, cards: DEFAULT_CARD_SETTINGS })
   expect(posted).toContain('Shipped 1.2')
   // Compact is the title row and what it made: no update line.
-  const bare = bothPanels([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS })
+  const bare = atRest(bothPanels([{ ...ROWS[1]!, updates: [{ title: 'Shipped 1.2', detail: '', atMs: NOW - 60_000, level: 'milestone' }] } as never], NOW, { selectedId: null, here: HERE, prefs: { ...DEFAULT_SESSION_PREFS, view: 'compact' }, cards: DEFAULT_CARD_SETTINGS }))
   expect(bare).not.toContain('Shipped 1.2')
   expect(posted).not.toContain('class="line said"')
   // The pinned card is never compact and keeps its answers.

@@ -269,6 +269,7 @@ class ProjectView implements vscode.WebviewViewProvider {
     });
     const onVisible = view.onDidChangeVisibility(() => {
       this.syncDemand();
+      if (this.kind === 'overview') this.controller.view.overviewShown();
       if (view.visible) {
         // Shown any other way than ⌘S: ⌘S hides it again rather than restoring a stale bar.
         if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
@@ -278,6 +279,7 @@ class ProjectView implements vscode.WebviewViewProvider {
     });
     this.syncDemand();
     void this.load(this.active, false);
+    if (this.kind === 'overview') this.controller.view.overviewShown();
     return {
       dispose: () => {
         onMessage.dispose();
@@ -285,6 +287,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         this.leadSub?.dispose();
         this.leadSub = undefined;
         this.view = undefined;
+        if (this.kind === 'overview') this.controller.view.overviewShown();
         this.controller.unpeek(this.kind);
         this.paletteOpen = false;
         for (const t of this.tabs.values()) { t.loadedFor = undefined; t.generation++; }
@@ -318,6 +321,7 @@ class ProjectView implements vscode.WebviewViewProvider {
    *  draw can be lost; the script says when it is ready and gets the tab again. */
   private onReady(): void {
     void this.view?.webview.postMessage({ type: 'tab', tab: this.active });
+    if (this.side) this.overviewShown();
     this.beside(pageBeside());
     this.syncTabContext();
     this.postTabs();
@@ -513,6 +517,9 @@ class ProjectView implements vscode.WebviewViewProvider {
 
   /** The host ended this page's card peek: the card under the pointer may peek again. */
   unpeeked(): void { void this.view?.webview.postMessage({ type: 'unpeeked' }); }
+
+  /** Settings › Hover a card › Auto previews in the Overview while the right sidebar shows it, else grows the card. */
+  overviewShown(): void { void this.view?.webview.postMessage({ type: 'overviewShown', on: !!this.controller.overview.view?.visible }); }
 
   /** A ticket tile, here or in the session panel: its row peeks in Issues and its Linear
    *  page opens as a tab. */
@@ -1392,7 +1399,7 @@ class ProjectPanelController {
       issues: p.linearId && this.ticketsRead === p.name ? this.ticketsSeen : null,
     } : {});
     const count = sessionCount(rows, opts.here, opts.prefs, opts.frontId);
-    return { html: renderSessions(rows, Date.now(), opts), count: { shown: count.shown, asks: count.asks } };
+    return { html: renderSessions(rows, Date.now(), { ...opts, peek: extra.board ? undefined : this.peeked }), count: { shown: count.shown, asks: count.asks } };
   }
 
   /** Settings' card preview: the project's own sessions drawn as the list draws them. */
@@ -1543,7 +1550,7 @@ class ProjectPanelController {
     this.peekedFrom = target ? from : undefined;
     if (target?.sessionId === this.peeked?.sessionId && target?.host === this.peeked?.host) return;
     this.peeked = target;
-    void this.overview.redrawSessions();
+    void (overviewOnTop(this.context) ? this.view.redrawSessions() : this.overview.redrawSessions());
   }
 
   /** Ends the peek `from` set (its page hid, or a tab came forward over a sidebar peek) and tells that page. */
@@ -2015,6 +2022,10 @@ ${RUSH_THEME_CSS}  :root { --slot-star: 22px; --slot-age: 24px; --slot-dot: 11px
   .fc-goal .next { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fc-goal .left { flex: none; } .fc-goal .gm { color: var(--r-ok); }
   .card.front .ask, .card.front .line.said { margin-top: 6px; }
   .fc-made, .fc-act { margin-top: 7px; }
+  /* Settings › Hover a card › Grow: a listed card's newest lines and chips, shown in place at once
+     while the pointer rests on it, pushing the cards below down; no animation either way. */
+  main .card > .gx { display: none; } main .card.gopen > .gx { display: block; }
+  .card > .gx > .fc-act { margin-top: 5px; } .card > .gx > .cstrip { margin-top: 6px; }
   .fc-made.fc-strip { display: flex; align-items: center; gap: 8px; min-width: 0; } .fc-made.fc-strip:empty { display: none; }
   .card .fc-strip > .cstrip { flex: 1; min-width: 0; margin-top: 0; }
   .card .fc-made .cstrip, .card .fc-made .thumbs { margin-top: 0; } .fc-made .thumbs { margin-top: 4px; }
@@ -3032,34 +3043,91 @@ ${MADE_SCRIPT}
   });
   // Home and the sidebar list: the card the pointer rests on shows in the Overview, and no tab comes
   // forward. Off Home the Overview follows the front tab again; off the sidebar it keeps the card, so
-  // the pointer can cross to the Overview and reply (owner, 2026-12-19). With the Overview at the top
-  // of this panel the list moves under the pointer when the card changes, so the sidebar does not peek.
+  // the pointer can cross to the Overview and reply (owner, 2026-12-19). In the sidebar, Settings ›
+  // Hover a card decides: Auto previews in the Overview wherever you can see it (the right sidebar
+  // or the top of this panel) and otherwise grows the card in place; Hover speed is Instant or 0.3 s
+  // (owner, 2026-12-24: "extremely snappy"; the same option shows the Overview the same way). At the
+  // top of the panel the Overview keeps its height while it previews, so the list never moves.
   if (BOARD || SIDE) {
-    let peekKey = '', sentKey = '', peekTimer = 0;
-    const send = (card) => { sentKey = card ? card.dataset.key : ''; vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' }); };
-    const peekAt = (card) => {
+    let peekKey = '', sentKey = '', peekTimer = 0, closeTimer = 0, overviewOn = false, held = false;
+    let openKey = '', moved = true, lx = -1, ly = -1;
+    const root = document.documentElement;
+    const bar = () => main.querySelector('.lbar');
+    const mode = () => (BOARD ? 'overview' : (bar() && bar().dataset.hover) || 'auto');
+    const wait = () => (BOARD ? 150 : Number(bar() && bar().dataset.hoverWait) || 0);
+    const topPin = () => main.querySelector('.front-pin.top');
+    const canSee = () => !!topPin() || overviewOn;
+    const doPeek = () => mode() === 'overview' || (mode() === 'auto' && canSee());
+    const doGrow = () => SIDE && (mode() === 'grow' || (mode() === 'auto' && !canSee()));
+    const hold = () => {
+      const c = topPin() && topPin().querySelector('.card.front');
+      if (!c || root.dataset.fch) return;
+      root.style.setProperty('--fc-h', c.getBoundingClientRect().height + 'px'); root.dataset.fch = '1'; held = true;
+    };
+    const release = () => { if (held) { held = false; applyFrontHeight(); } };
+    const send = (card) => {
+      sentKey = card ? card.dataset.key : '';
+      if (card && SIDE) hold();
+      vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' });
+    };
+    const cardOf = (key) => (key ? [...main.querySelectorAll('.card[data-key]')].find((c) => c.dataset.key === key && !c.closest('.front-pin')) : null);
+    const grow = (card) => {
+      const key = card ? card.dataset.key : '';
+      if (key === openKey) return;
+      const before = card ? card.getBoundingClientRect().top : 0;
+      const was = cardOf(openKey); if (was) was.classList.remove('gopen');
+      openKey = key; moved = false;
+      if (!card) return;
+      card.classList.add('gopen');
+      const shift = card.getBoundingClientRect().top - before;
+      if (shift) main.scrollTop += shift;
+    };
+    const rest = (card) => {
       const key = card ? card.dataset.key : '';
       if (key === peekKey) return;
       peekKey = key; clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => send(card), card ? 150 : 0);
+      const go = () => {
+        if (doGrow()) grow(card); else grow(null);
+        if (card && doPeek()) send(card);
+        else if (!card && BOARD) send(null);
+      };
+      const w = card ? wait() : 0;
+      if (w) peekTimer = setTimeout(go, w); else go();
     };
     const listCard = (el) => el && el.closest && !el.closest('.front-pin') ? el.closest('.card[data-session]') : null;
+    document.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly) > 2) moved = true; lx = e.clientX; ly = e.clientY; }, true);
     main.addEventListener('mouseover', (e) => {
-      if (SIDE && main.querySelector('.front-pin')) return;
-      const c = listCard(e.target); if (c) peekAt(c);
+      const c = listCard(e.target); if (!c) return;
+      clearTimeout(closeTimer);
+      // A card that slid under a still pointer, because the one above it shrank, does not grow.
+      if (openKey && !moved) return;
+      rest(c);
     });
-    // Passing over a card on the way out of the sidebar does not peek it.
+    // Passing over a card on the way out of the sidebar does not peek it; a grown card shrinks back at once.
     if (SIDE) main.addEventListener('mouseout', (e) => {
-      if (listCard(e.target) && !listCard(e.relatedTarget)) { clearTimeout(peekTimer); peekKey = sentKey; }
+      if (!listCard(e.target) || listCard(e.relatedTarget)) return;
+      clearTimeout(peekTimer); peekKey = '';
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => { const c = cardOf(openKey); if (!(c && c.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) grow(null); }, 40);
     });
-    if (BOARD) document.documentElement.addEventListener('mouseleave', () => peekAt(null));
+    if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openKey) grow(null); });
+    if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null));
     // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
     else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; sentKey = ''; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
-    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'unpeeked') { forget(); sentKey = ''; } });
+    window.addEventListener('message', (e) => {
+      const m = e.data || {};
+      if (m.type === 'unpeeked') { forget(); sentKey = ''; release(); }
+      else if (m.type === 'overviewShown') overviewOn = !!m.on;
+      // After a redraw: the grown card stays grown, and the top Overview lets go of its height once it previews nothing.
+      else if (m.type === 'html' && SIDE) setTimeout(() => {
+        const c = cardOf(openKey); if (c) c.classList.add('gopen'); else if (openKey) openKey = '';
+        if (held && !main.querySelector('.front-pin.top .ov-peek')) { sentKey = ''; release(); }
+      }, 0);
+    });
   }
   // Home's own page state, kept in the webview's state across reloads: Grid or Columns, Needs you folded.
   let boardLayout = 'grid';
