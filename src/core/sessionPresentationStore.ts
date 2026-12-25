@@ -355,19 +355,22 @@ export class SessionPresentationStore {
 
   /** True when a tab opened here should join this session's running agent (`agents ps focus`) rather than resume it:
    *  you sent it to the background (`presence` background or parked), or agents-cli reports this machine's tab onto it
-   *  gone (`observerTerminals[].connection.state === 'dropped'`) while the agent still runs. */
+   *  gone (`observerTerminals[].connection.state === 'dropped'`) while the agent still runs. A background agent
+   *  that has since exited is rejoinable too when the CLI's `recovery` for it is `agents ps focus <id>`, which
+   *  recovers it on the machine it ran on and needs no folder (`agents run --resume` does). */
   rejoinable(sessionId: string, device: string): boolean {
     const wanted = sessionId.trim();
-    for (const value of this.sessions()) {
-      if (!value || typeof value !== 'object') continue;
-      const row = value as { sessionId?: unknown; pidAlive?: unknown; previous?: unknown; presence?: unknown; observerTerminals?: unknown };
-      if (row.sessionId !== wanted || row.previous === true || row.pidAlive === false) continue;
-      if (row.presence === 'background' || row.presence === 'parked') return true;
-      if (Array.isArray(row.observerTerminals) && row.observerTerminals.some((o) => !!o && typeof o === 'object'
+    type Row = { sessionId?: unknown; pidAlive?: unknown; previous?: unknown; presence?: unknown; observerTerminals?: unknown; recovery?: { command?: unknown; args?: unknown } | null };
+    const rows = this.sessions().filter((v): v is Row => !!v && typeof v === 'object' && (v as Row).sessionId === wanted);
+    const sentAway = (row: Row) => row.presence === 'background' || row.presence === 'parked';
+    const running = rows.filter((row) => row.previous !== true && row.pidAlive !== false);
+    if (running.length) {
+      return running.some((row) => sentAway(row) || (Array.isArray(row.observerTerminals) && row.observerTerminals.some((o) => !!o && typeof o === 'object'
         && normalizeHost(String((o as { device?: unknown }).device ?? '')) === normalizeHost(device)
-        && (o as { connection?: { state?: unknown } }).connection?.state === 'dropped')) return true;
+        && (o as { connection?: { state?: unknown } }).connection?.state === 'dropped')));
     }
-    return false;
+    return rows.some((row) => sentAway(row) && row.recovery?.command === 'agents'
+      && Array.isArray(row.recovery.args) && row.recovery.args.join(' ') === `ps focus ${wanted}`);
   }
 
   private rowKeyOf(value: unknown): string | undefined {

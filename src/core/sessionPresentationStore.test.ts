@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SessionPresentationStore } from './sessionPresentationStore';
+import { rejoinSpawnRequest, resumeSessionTab } from './spawn';
 
 describe('SessionPresentationStore', () => {
   test('joins projected attention by session id and drops it (to a receipt) on resolution', () => {
@@ -397,4 +398,35 @@ test('rejoinable: a tab agents-cli reports gone on this machine, or an agent you
   expect(store.rejoinable('9a1e2f30', 'zion')).toBe(false);
   expect(store.runningUnshown('c8c8391f', 'zion')).toBe('yosemite-s1');
   expect(store.runningUnshown('f8a54f0b', 'zion')).toBeNull();
+});
+
+// testdata/session-rows.stopped-background.json: yosemite-s0's stream rows (2026-12-25, `agents feed watch --json`)
+// for two agents sent to the background that then exited. Clicking either card said "Could not resume": one row
+// names no folder, so `agents run --resume` was refused before it ran, and the other ran it on the clicking machine.
+test('rejoinable: a background agent that exited reopens through the CLI recovery, agents ps focus, from any machine', async () => {
+  const fixture = JSON.parse(readFileSync(resolve(import.meta.dir, 'testdata/session-rows.stopped-background.json'), 'utf8')) as { scope: string; agents: Array<Record<string, unknown>> };
+  const store = new SessionPresentationStore();
+  store.apply({ v: 1, type: 'reset', streamId: 's', sequence: 1, capturedAt: 1, scope: fixture.scope, attention: [], agents: fixture.agents });
+  for (const id of ['c7c3e7e5-37c9-4c98-8274-97ecdc256969', '21cd94a2-9819-4de3-8c27-324c31ed5736']) {
+    expect(store.rejoinable(id, 'mac-mini')).toBe(true);
+    expect(store.runningUnshown(id, 'mac-mini')).toBeNull();
+    const live = store.liveSession(id)!;
+    const answer = await resumeSessionTab(id, {
+      liveTab: async () => undefined,
+      runningUnshown: (s) => store.runningUnshown(s, 'mac-mini'),
+      rejoinable: (s) => store.rejoinable(s, 'mac-mini'),
+      rejoin: async () => {
+        const req = rejoinSpawnRequest({ id, agent: live.agent, cwd: live.cwd, title: live.title }, 'agents', ['/Users/me/src/github.com/me/agents']);
+        if ('error' in req) return { status: 'failed', terminalId: null, reason: req.error };
+        return { status: 'opened', terminalId: null, reason: `${req.command} in ${req.cwd}` };
+      },
+      runResume: async () => { throw new Error('agents run --resume must not run for a background agent'); },
+    });
+    expect(answer).toEqual({ status: 'opened', terminalId: null, reason: `'agents' 'ps' 'focus' '${id}' in /Users/me/src/github.com/me/agents` });
+  }
+  // The same session running again, attached, beside its old row: a click resumes it, never a second ps focus.
+  store.apply({ v: 1, type: 'reset', streamId: 's', sequence: 2, capturedAt: 2, scope: fixture.scope, attention: [], agents: [
+    ...fixture.agents, { rowKey: 'live', sessionId: 'c7c3e7e5-37c9-4c98-8274-97ecdc256969', pidAlive: true, presence: 'attached', observerTerminals: [] },
+  ] });
+  expect(store.rejoinable('c7c3e7e5-37c9-4c98-8274-97ecdc256969', 'mac-mini')).toBe(false);
 });

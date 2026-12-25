@@ -6,6 +6,11 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.532] - Unreleased
 
+- A card for an agent you sent to the background resumes it after that agent has exited. Before,
+  clicking the card or Resume said "Could not resume …": the extension tried `agents run --resume`,
+  which needs the session's folder (missing from some of these rows) and ran on the machine you
+  clicked from. It now opens a tab running the CLI's own recovery for the session,
+  `agents ps focus <id>`, which reopens it on the machine it ran on.
 - Hovering a card in the AGI panel's list responds at once, and works the same wherever the
   Overview is. With the Overview at the top of the AGI panel, the card under the pointer now shows
   there with "Previewing" and "Back to the open tab", as it does in the right sidebar; before, the
