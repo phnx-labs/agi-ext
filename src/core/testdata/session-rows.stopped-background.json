@@ -1,0 +1,53 @@
+{
+  "scope": "yosemite-s0",
+  "agents": [
+    {
+      "rowKey": "Sk8qbS6G2XT72y9bu7IHXK",
+      "sessionId": "21cd94a2-9819-4de3-8c27-324c31ed5736",
+      "kind": "claude",
+      "label": "Account transfer to getrush.ai",
+      "sourceDevice": "yosemite-s0",
+      "cwd": "/home/me/src/github.com/me/agents",
+      "context": "recent",
+      "status": "closed",
+      "phase": "done",
+      "presence": "parked",
+      "pidAlive": false,
+      "previous": true,
+      "resumable": true,
+      "viewingIn": null,
+      "recovery": {
+        "command": "agents",
+        "args": [
+          "ps",
+          "focus",
+          "21cd94a2-9819-4de3-8c27-324c31ed5736"
+        ],
+        "cwd": "/home/me/src/github.com/me/agents"
+      }
+    },
+    {
+      "rowKey": "_AyP_Jixz9KShyQs64hZg9",
+      "sessionId": "c7c3e7e5-37c9-4c98-8274-97ecdc256969",
+      "kind": "claude",
+      "label": "Agi-ext compact view prototype",
+      "sourceDevice": "yosemite-s0",
+      "context": "recent",
+      "status": "closed",
+      "phase": "done",
+      "presence": "parked",
+      "pidAlive": false,
+      "previous": true,
+      "resumable": true,
+      "viewingIn": null,
+      "recovery": {
+        "command": "agents",
+        "args": [
+          "ps",
+          "focus",
+          "c7c3e7e5-37c9-4c98-8274-97ecdc256969"
+        ]
+      }
+    }
+  ]
+}
