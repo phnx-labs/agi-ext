@@ -183,7 +183,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   peeks wherever the overview can be seen (the right sidebar, as the host's `overviewShown` says, or
   the pin atop the list) and otherwise grows the card in place (`.gx`, `.gopen`); the pin atop the
   list draws the peek through the same `overviewCard` as the right sidebar and holds its height
-  (`--fc-h`) while it previews, and the list itself never follows a peek. Hover speed
+  (`--fc-h`) until the host has drawn the preview and then the front tab again, and the list itself
+  never follows a peek; a card crossed on the way up to that pin waits 160 ms; a pin scrolled out of
+  sight counts as unseen (`onScreen`). A grown card is tracked by key and place, since a starred
+  card is listed twice, and the filter ignores its hidden lines (`seenText`). Hover speed
   (`cards.hoverSpeed`, `data-hover-wait`) is Instant or 0.3 s (owner, 2026-12-24). The Lead's
   open of a session with no tab here peeks the same way (`show`, from `lead`) and a front-tab change ends
   it; with the overview pinned at the top it opens Home (⌘⇧K) and selects the card there, since the sidebar lists only this window's agents. Its
