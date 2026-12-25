@@ -10,7 +10,7 @@ import {
   type SessionHere, type SessionLike, type SessionListPrefs, type CardThumb,
 } from './projectPanel'
 import type { MadeItem } from './madeRow'
-import { bothPanels } from '../testing/panelPages'
+import { atRest, bothPanels } from '../testing/panelPages'
 
 // Shapes captured from agents-cli 1.22.123 / linear-cli on 2026-10-08.
 
@@ -1132,7 +1132,7 @@ test('a ticket matches its whole id, never a longer one that starts the same', (
 
 test('a card never shows your own message as the agent\'s words', () => {
   const steps = [{ text: 'Fixed the save error.', source: 'narration' }, { text: 'now ship it', source: 'user' }]
-  const html = bothPanels([row({ sessionId: 'a', timeline: { steps } })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: prefs() })
+  const html = atRest(bothPanels([row({ sessionId: 'a', timeline: { steps } })], NOW, { selectedId: null, frontId: null, here: HERE, prefs: prefs() }))
   expect(html).toContain('Fixed the save error.')
   expect(html).not.toContain('now ship it')
 })
@@ -1263,15 +1263,19 @@ test("what the agent made leads its Made row; the ticket follows its PRs, or com
 
 test("Default keeps the agent's update line; Compact and Minimal drop it; Extended keeps the latest words; the quick switches set the same prefs as ⇅ (owner, 2026-12-09; owner video, 2026-12-10 8:32 PM)", () => {
   const s = row({ sessionId: 'u', phase: 'idle', liveStatus: 'idle', tabHere: true, lastResponse: 'Want me to backfill last month too?', updates: [{ title: 'Views are counted once per channel now', detail: '', atMs: NOW - 60_000, level: 'important' }] })
-  const draw = (o: Partial<SessionListPrefs>) => bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs(o) })
+  const draw = (o: Partial<SessionListPrefs>) => atRest(bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs(o) }))
   const list = (h: string) => h.slice(h.indexOf('<section'))
   expect(list(draw({}))).toContain('<b>Views are counted once per channel now</b>')
   expect(list(draw({ view: 'compact' }))).not.toContain('line upd')
   // Compact keeps what it made; Minimal drops it.
   const made = () => ({ prs: [], ticket: null, folders: [], items: [{ kind: 'page' as const, key: '/a/p.html', path: '/a/p.html', label: 'Churn report', tip: 'x', mention: false, created: true, atMs: NOW - 60_000, read: 'changed' as const }] })
-  const withMade = (view: SessionListPrefs['view']) => list(bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs({ view }), madeFor: made }))
+  const withMade = (view: SessionListPrefs['view']) => list(atRest(bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs({ view }), madeFor: made })))
   expect(withMade('compact')).toContain('class="cstrip"')
   expect(withMade('minimal')).not.toContain('class="cstrip"')
+  // A grown card (Settings › Hover a card) adds the chip strip only where the row has none: Minimal, never Compact twice.
+  const grownOf = (view: SessionListPrefs['view']) => { const h = list(bothPanels([s], NOW, { selectedId: null, here: HERE, prefs: prefs({ view }), madeFor: made })); return h.slice(h.indexOf('<div class="gx">')) }
+  expect(grownOf('minimal')).toContain('class="cstrip"')
+  expect(grownOf('compact').match(/class="cstrip"/g)?.length ?? 0).toBe(0)
   expect(list(draw({ view: 'extended' }))).toContain('>Want me to backfill')
   const minimal = list(draw({ view: 'minimal' }))
   expect(minimal).toContain('class="card st-idle compact"')

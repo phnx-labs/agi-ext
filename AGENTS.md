@@ -177,9 +177,14 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   pointer rests on is the overview's card in place of the front tab's
   (`ProjectPanelController.peek`, `SessionListOptions.peek`), and no tab comes forward until a
   click; leaving the page or hiding the tab gives the overview back to the front tab. The
-  Project panel's list peeks the same way after 150 ms (owner, 2026-12-19), but keeps the peek when
+  Project panel's list peeks the same way (owner, 2026-12-19), but keeps the peek when
   the pointer leaves so it can reach the overview; a front-tab change, `data-unpeek` or hiding the
-  sidebar ends it, and it never peeks while the overview is pinned at the top of that panel. The Lead's
+  sidebar ends it. Settings › Hover a card (`cards.hover`, on `.lbar` as `data-hover`) decides: Auto
+  peeks wherever the overview can be seen (the right sidebar, as the host's `overviewShown` says, or
+  the pin atop the list) and otherwise grows the card in place (`.gx`, `.gopen`); the pin atop the
+  list draws the peek through the same `overviewCard` as the right sidebar and holds its height
+  (`--fc-h`) while it previews, and the list itself never follows a peek. Hover speed
+  (`cards.hoverSpeed`, `data-hover-wait`) is Instant or 0.3 s (owner, 2026-12-24). The Lead's
   open of a session with no tab here peeks the same way (`show`, from `lead`) and a front-tab change ends
   it; with the overview pinned at the top it opens Home (⌘⇧K) and selects the card there, since the sidebar lists only this window's agents. Its
   Needs you lane (`needsYouLane`) holds your move and every idle row whose `turnVerdict` stopped
@@ -384,7 +389,10 @@ in the same PR. Never loosen a guarding test to get a change through.
    `projectPanel.design.test.ts` (rule 1).
 2. **Hover reveals; it never moves anything.** Hover icons keep their slot at rest and only turn
    visible, so a title keeps its width and a card its height. Never toggle `display` on hover.
-   Guard: `projectPanel.design.test.ts` (rule 2).
+   Guard: `projectPanel.design.test.ts` (rule 2). The one exception is a setting the owner asked
+   for: Settings › Hover a card › Grow grows the card under the pointer in place, pushing the
+   cards below down (owner, 2026-12-24: "we should expand in place"), from the page's script, never
+   a `:hover` rule.
 3. **Say each thing once, in the fewest words.** One star, one state, one age (three
    characters at most). No labels such as "Made", "recap", "IMPORTANT" or "started:". A
    listed card has no ⋯ menu: its actions are icons (⧉ copies a handoff that already carries

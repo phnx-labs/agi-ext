@@ -190,6 +190,11 @@ export interface CardSettings {
   history: 'posts' | 'all';
   /** Where the overview draws: its own view in the right sidebar, or on top of the session list. */
   overview: 'right' | 'top';
+  /** What resting the pointer on a listed card does: preview it in the Overview, grow the card in place,
+   *  nothing, or auto (the Overview when it can be seen, else the card grows). A grown card follows History. */
+  hover: 'auto' | 'overview' | 'grow' | 'off';
+  /** Hover responds at once; slower waits 0.3 s so passing the pointer over the list changes nothing. */
+  hoverSpeed: 'instant' | 'slower';
   description: boolean;
   chips: boolean;
   /** Images you attached and images the agent made, three at most. */
@@ -228,7 +233,7 @@ export const CARD_PARTS = ['update', 'description', 'command', 'chips', 'preview
 export const LIST_PARTS = ['favorites', 'background', 'finishedGroups'] as const;
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
-  asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips', history: 'posts', overview: 'right',
+  asks: 'question', options: 'titles', question: 'two', click: 'front', answerUndo: 'off', made: 'chips', history: 'posts', overview: 'right', hover: 'auto', hoverSpeed: 'instant',
   description: true, chips: true, previews: true, hoverPreview: false, machine: true, age: true, state: true, verdict: true, update: true, firstMessage: false,
   command: false, activity: true, activityBar: false, favorites: true, background: false, finishedGroups: false,
 };
@@ -246,6 +251,8 @@ export function cardSettings(v: Partial<CardSettings> | undefined): CardSettings
     made: v?.made === 'previews' ? 'previews' : d.made,
     history: v?.history === 'all' ? 'all' : d.history,
     overview: v?.overview === 'top' ? 'top' : d.overview,
+    hover: v?.hover === 'overview' || v?.hover === 'grow' || v?.hover === 'off' ? v.hover : d.hover,
+    hoverSpeed: v?.hoverSpeed === 'slower' ? 'slower' : d.hoverSpeed,
     description: part('description'), chips: part('chips'), previews: part('previews'), hoverPreview: part('hoverPreview'), machine: part('machine'), age: part('age'), state: part('state'), verdict: part('verdict'), update: part('update'), firstMessage: part('firstMessage'),
     command: part('command'), activity: part('activity'), activityBar: part('activityBar'),
     favorites: part('favorites'), background: part('background'), finishedGroups: part('finishedGroups'),

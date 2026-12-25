@@ -1252,12 +1252,14 @@ function timelineItem(cls: string, at: number, now: number, mark: string, body: 
  *  History is Its posts by default (owner, 2026-12-11 6:34 PM: "the only feed updates are shown
  *  by the agent; if there's no feed updates, then the normal updates are shown"): then only its
  *  `agents feed post`s and asks show, and `hidden` counts the steps left out. `skip` is the step
- *  the doing-now line already shows; `asking` leaves out the open ask the card already shows. */
-function activityTimeline(s: SessionLike, now: number, o: { skip?: Step; asking: boolean; postsOnly: boolean; pasted?: (path: string) => CardThumb | undefined }): { html: string; hidden: number; posts: number } {
+ *  the doing-now line already shows; `asking` leaves out the open ask the card already shows.
+ *  `brief` is a grown listed card's: its newest lines only, with no asks (owner, 2026-12-24). */
+function activityTimeline(s: SessionLike, now: number, o: { skip?: Step; asking: boolean; postsOnly: boolean; pasted?: (path: string) => CardThumb | undefined; brief?: number }): { html: string; hidden: number; posts: number } {
   const lastUser = s.userTurns?.length ? s.userTurns[s.userTurns.length - 1]!.atMs : 0;
   const posts = (s.updates ?? []).flatMap((u) => {
     const tip = `${UPDATE_WORD[u.level]} from the agent\n${u.title}${u.detail ? `\n\n${u.detail}` : ''}`;
     if (u.level === 'blocked') {
+      if (o.brief) return [];
       if (lastUser > u.atMs) return [{ at: u.atMs, html: timelineItem('asked', u.atMs, now, '?', `<s>${escapeHtml(u.title)}</s> you replied`, tip) }];
       return o.asking ? [] : [{ at: u.atMs, html: timelineItem('ask', u.atMs, now, '?', escapeHtml(u.title), tip) }];
     }
@@ -1273,8 +1275,9 @@ function activityTimeline(s: SessionLike, now: number, o: { skip?: Step; asking:
     const words = you && o.pasted ? withPastedImages(st.text, o.pasted) : escapeHtml(plain(st.text).replace(/^recap:\s*/i, ''));
     return { at, html: timelineItem(you ? 'you' : '', at, now, you ? '›' : '·', words) };
   });
-  const items = [...steps, ...posts].sort((a, b) => b.at - a.at).map((r) => r.html).join('')
-    + (!postsOnly && earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '');
+  const newest = [...steps, ...posts].sort((a, b) => b.at - a.at);
+  const items = (o.brief ? newest.slice(0, o.brief) : newest).map((r) => r.html).join('')
+    + (!o.brief && !postsOnly && earlier ? `<li class="fc-earlier">${earlier} earlier step${earlier === 1 ? '' : 's'}</li>` : '');
   return { html: `<div class="fc-act"><ol${items ? '' : ' hidden'}>${items}</ol></div>`, hidden: postsOnly ? said.length + earlier : 0, posts: posts.length };
 }
 
@@ -1289,7 +1292,7 @@ function goalLine(g: TurnGoal | null | undefined): string {
   return `<div class="fc-goal" title="${escapeHtml(chip.why)}">${body}</div>`;
 }
 
-export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; reorder?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; avatar?: string | null; pasted?: (path: string) => CardThumb | undefined }): string {
+export function renderSessionCard(s: SessionLike, place: SessionPlace, now: number, opts: { selected: boolean; front?: boolean; pinned: boolean; thumbs: CardThumb[]; made: SessionMade | null; here: SessionHere; today?: boolean; blocked?: boolean; project?: string; linearName?: string; cards?: CardSettings; shelf?: object | null; favorite?: boolean; compact?: boolean; answeredElsewhere?: boolean; drag?: boolean; reorder?: boolean; mergeWith?: string; steps?: boolean; inline?: boolean; grow?: boolean; avatar?: string | null; pasted?: (path: string) => CardThumb | undefined }): string {
   const state = sessionStateOf(s);
   const title = cardTitle(s);
   const cards = opts.cards ?? DEFAULT_CARD_SETTINGS;
@@ -1497,10 +1500,18 @@ export function renderSessionCard(s: SessionLike, place: SessionPlace, now: numb
     const head = `<div class="top">${logo}${fork}${ttl}${fx ? `<span class="fx">${fx}</span>` : ''}${opts.today ? '<span class="tday" title="On today\'s goal">☀</span>' : ''}<span class="sr">${escapeHtml(word)}</span><span class="cpw">${copy}${go}</span>${slots(frontAge, cardMenu(place, !!opts.here.mac))}</div>`;
     return `${head}<div class="fc-body">${detail}</div>${reply}`;
   }
+  // Settings › Hover a card › Grow: what the card adds while the pointer rests on it, hidden until
+  // then: the Overview timeline's newest three lines and, when the row has none, its chip strip.
+  // No question or answers: they cost the most room and the Overview has them (owner, 2026-12-24).
+  function grownPart(): string {
+    const act = activityTimeline(s, now, { asking: true, postsOnly: cards.history === 'posts', brief: 3 });
+    const more = (act.posts || (s.timeline?.steps ?? []).length ? act.html : '') + (strip ? '' : chips ? `<div class="cstrip">${chips}</div>` : '');
+    return more ? `<div class="gx">${more}</div>` : '';
+  }
   const body = opts.front ? frontBody() : `
     ${top}
     ${text}
-    ${cards.previews && thumbs.length ? `<div class="thumbs">${thumbs.join('')}</div>` : ''}${bottom}${endedRow}
+    ${cards.previews && thumbs.length ? `<div class="thumbs">${thumbs.join('')}</div>` : ''}${bottom}${endedRow}${opts.grow ? grownPart() : ''}
   `;
   const rank = state === 'asks' && s.attention?.state === 'open' ? urgencyOf(s.attention) : 'normal';
   const urgency = rank === 'high' || rank === 'urgent' ? ` u-${rank}` : '';
@@ -1565,11 +1576,12 @@ const SORT_WORDS: Record<SessionSort, string> = { tab: 'Tab order', last: 'Last 
 /** The card list's first row, in both Overview places (owner, 2026-12-21: "I need them shown here at
  *  the top so I can quickly switch views, including Compact"): the view in one click, the sort in
  *  two. Show and Sections stay in ⇅; grouping stays in Settings (owner, 2026-12-19). */
-function listBar(p: SessionListPrefs): string {
+/** The list's bar; it carries Settings › Hover a card and Hover speed to the page's hover script. */
+function listBar(p: SessionListPrefs, cards: CardSettings = DEFAULT_CARD_SETTINGS): string {
   const tips: Record<SessionView, string> = { minimal: 'Minimal: each card is its title row', compact: 'Compact: its title row and what it made', default: 'Default: its title row, latest update and what it made', extended: 'Extended: everything Settings turns on' };
   const views = SESSION_VIEWS.map((v) => `<button data-pref="view" data-value="${v}" aria-pressed="${p.view === v}" title="${tips[v]}" aria-label="${tips[v]}">${switchIcon(VIEW_ICONS[v])}</button>`).join('');
   const sorts = (Object.keys(SORT_WORDS) as SessionSort[]).map((k) => `<button role="menuitemcheckbox" aria-checked="${p.sort === k}" data-pref="sort" data-value="${k}"><span class="ck">${p.sort === k ? '✓' : ''}</span>${SORT_WORDS[k]}</button>`).join('');
-  return `<div class="lbar"><div class="vq" role="group" aria-label="View">${views}</div><span class="vw">${VIEW_WORDS[p.view]}</span>`
+  return `<div class="lbar" data-hover="${cards.hover}" data-hover-wait="${cards.hoverSpeed === 'slower' ? 300 : 0}"><div class="vq" role="group" aria-label="View">${views}</div><span class="vw">${VIEW_WORDS[p.view]}</span>`
     + `<span class="lsort"><button class="lsb" data-menu aria-haspopup="menu" aria-expanded="false" title="Sort the list">${SORT_WORDS[p.sort]}<span class="car">▾</span></button><div class="menu" role="menu" hidden>${sorts}</div></span></div>`;
 }
 
@@ -1662,6 +1674,7 @@ function cardDrawer(rows: SessionLike[], now: number, opts: SessionListOptions) 
     drag: !pinned && !copy && !inline && prefs.group === 'topic' && sessionStateOf(row) !== 'ended', mergeWith: opts.mergeWith, steps: opts.board,
     reorder: !pinned && !inline && !opts.board && cards.favorites && !!opts.favorites?.has(row.sessionId) && (copy || prefs.group === 'off'),
     inline, avatar: opts.board && row.owner ? opts.youAvatar?.(row.owner) : undefined,
+    grow: !pinned && !inline && !opts.board && (cards.hover === 'auto' || cards.hover === 'grow'),
     pasted: pinned && opts.pastedImage ? once(opts.pastedImage) : undefined,
   });
   return { all, front, blocked, tabHere, cards, today, card, madeOf };
@@ -1708,18 +1721,25 @@ const PEEK_ROW = '<nav class="ov-nav ov-peek" aria-label="Preview"><span class="
 /** The overview in the right sidebar: the front tab's card at the sidebar's full height
  *  (owner, 2026-12-11 4:30 AM: "move it to the right ... have the tabs on the left side"). */
 export function renderOverview(rows: SessionLike[], now: number, opts: SessionListOptions): string {
+  const { nav, pinned } = overviewCard(rows, now, opts);
+  return pinned ? `<div class="front-pin">${nav}${pinned}</div>` : `${nav}<div class="empty">Bring an agent tab to the front and its overview shows here.</div>`;
+}
+
+/** The Overview's nav and card, in the right sidebar or at the top of the AGI panel alike.
+ *  A card the pointer rests on (sidebar list or Home) is a preview, not the front tab: no ‹ or Next,
+ *  and a way back to the tab in front (owner, 2026-12-19: hover a card, see it here; 2026-12-24: the
+ *  same at the top of the panel). A peek at a session no longer listed, or at the front tab's own
+ *  card, shows the front tab with its own ‹ and Next. */
+function overviewCard(rows: SessionLike[], now: number, opts: SessionListOptions): { nav: string; pinned: string } {
   const { front, card } = cardDrawer(rows, now, opts);
-  // A card the pointer rests on (sidebar list or Home) is a preview, not the front tab: no ‹ or Next,
-  // and a way back to the tab in front (owner, 2026-12-19: hover a card, see it here).
-  // A peek at a session no longer listed, or at the front tab's own card, shows the front tab with its own ‹ and Next.
   const peeking = !!opts.peek && opts.peek.sessionId !== opts.frontId && front?.row.sessionId === opts.peek.sessionId && front.row.host === opts.peek.host;
-  const nav = peeking ? PEEK_ROW : overviewNav(rows, opts);
-  return front ? `<div class="front-pin">${nav}${card(front, true)}</div>` : `${nav}<div class="empty">Bring an agent tab to the front and its overview shows here.</div>`;
+  return { nav: peeking ? PEEK_ROW : overviewNav(rows, opts), pinned: front ? card(front, true) : '' };
 }
 
 export function renderSessions(rows: SessionLike[], now: number, opts: SessionListOptions): string {
   const { here, prefs } = opts;
-  const { all, front, blocked, tabHere, cards, today, card, madeOf } = cardDrawer(rows, now, opts);
+  // The list never follows a peek: only the Overview above it shows the card under the pointer, so no listed card changes shape.
+  const { all, front, blocked, tabHere, cards, today, card, madeOf } = cardDrawer(rows, now, { ...opts, peek: undefined });
   const visible = visibleSessions(rows, here, prefs);
   const onToday = visible.filter(({ row }) => today(row)).length;
   const openKind = (r: SessionLike) => (r.attention?.state === 'open' ? r.attention.kind : undefined);
@@ -1785,11 +1805,12 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   // back to the top of the left panel"); it hugs what it shows, its history capped.
   // Its grip sets its height for this window's panel; then the history gives or takes the room
   // (owner, 2026-12-14 4:19 AM: "I should be able to resize it").
-  const pin = cards.overview === 'top' && front && !opts.board ? `<div class="front-pin top">${overviewNav(rows, opts)}${card(front, true)}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Card height" title="Drag to set the card's height; double-click to fit it to what it shows"></div></div>` : '';
+  const top = cards.overview === 'top' && front && !opts.board ? overviewCard(rows, now, opts) : undefined;
+  const pin = top ? `<div class="front-pin top">${top.nav}${top.pinned}<div class="fc-grip" role="separator" aria-orientation="horizontal" aria-label="Card height" title="Drag to set the card's height; double-click to fit it to what it shows"></div></div>` : '';
   if (prefs.group === 'off' && !opts.board) {
     const flatBg = bgItems.filter((x) => !favItems.includes(x));
     const background = flatBg.length ? section(bgGroup(flatBg, false)) : '';
-    return head + pin + listBar(prefs) + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
+    return head + pin + listBar(prefs, cards) + flatList(favItems, others.filter((x) => !favItems.includes(x) && !flatBg.includes(x)), { prefs, ordered, card, searchKey: opts.searchKey, background }) + tail;
   }
   const favs: Group[] = favItems.length ? [{ key: 'favorites', name: 'Favorites', sub: '', icon: '<span class="fav-ic">★</span>', items: favItems, copy: true }] : [];
   const bgs: Group[] = bgItems.length ? [bgGroup(bgItems, true)] : [];
@@ -1835,7 +1856,7 @@ export function renderSessions(rows: SessionLike[], now: number, opts: SessionLi
   const sections = prefs.sections === 'needs'
     ? [...arranged.filter((g) => g.copy), ...arranged.filter((g) => !g.copy && lead(g)).sort((a, b) => yourMove(lead(a)!, lead(b)!)), ...arranged.filter((g) => !g.copy && !lead(g))]
     : arranged;
-  if (!opts.board) return head + pin + listBar(prefs) + sections.map((g) => section(g)).join('') + tail;
+  if (!opts.board) return head + pin + listBar(prefs, cards) + sections.map((g) => section(g)).join('') + tail;
   const tiles = artifactTiles(all, madeOf, now);
   return head + needsYouLane(all.filter(inLane), { yourMove, ball, shortOf, topicOf, here, card }) + renderRail(opts, tiles, all, madeOf, now)
     + sections.map((g) => section(g)).join('') + tail;
