@@ -314,6 +314,18 @@ test('once the preview ends, the next card above previews at once', () => {
   draw();
 });
 
+test('after the pointer leaves the sidebar, the first card above previews at once', () => {
+  draw({ overview: 'top' });
+  leave();
+  overAt(top('c'), 80, 180);
+  leave();
+  sent.length = 0;
+  overAt(top('b'), 80, 140);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
 test('a peeked card says so in the Overview, and Back to the open tab ends the peek', () => {
   const html = renderOverview(rows, NOW, { ...opts, peek: { sessionId: 'c', host: 'this-mac' } });
   expect(html).toContain('Previewing');
