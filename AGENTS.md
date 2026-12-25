@@ -269,8 +269,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   click, ▶, ⌘K's Enter and (for gone tabs) a section's Reopen all open a tab
   running `agents ps focus <id>` (`rejoinSpawnRequest`, `src/core/spawn.ts`), which joins that
   agent. One that had finished is parked: no process, `presence` parked on its history row. Its
-  card keeps the ☁ in its project's group, or under Background when it started outside this window's folders, never in the hidden Ended, and ⌘K does not grey it (`sessionPlace`; owner, 2026-12-14), and its click resumes it the usual
-  way, since `rejoinable` skips history rows. A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
+  card keeps the ☁ in its project's group, or under Background when it started outside this window's folders, never in the hidden Ended, and ⌘K does not grey it (`sessionPlace`; owner, 2026-12-14), and its click opens a tab running the
+  history row's `recovery`, `agents ps focus <id>`, which recovers it on its machine (a hex id only; OpenCode and Kimi ids resume the usual way). A tab reconnecting or gone is a glyph before the machine (`tabConnectionOf`), never a
   row or a button (owner, 2026-12-03). No per-selection fetch. A plain shell in
   front clears the subject, so the sidebar names the shell (`followFrontTerminal`).
 - Launch composition lives in `buildAgentLaunchCommand` (`src/core/agents.ts`),

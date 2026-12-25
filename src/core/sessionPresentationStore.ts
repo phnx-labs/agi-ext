@@ -369,7 +369,9 @@ export class SessionPresentationStore {
         && normalizeHost(String((o as { device?: unknown }).device ?? '')) === normalizeHost(device)
         && (o as { connection?: { state?: unknown } }).connection?.state === 'dropped')));
     }
-    return rows.some((row) => sentAway(row) && row.recovery?.command === 'agents'
+    // `ps focus` reads only a hex id as an id (agents-cli `looksLikeIdSelector`); OpenCode's `ses_…` and Kimi's
+    // `session_…` would land on its picker, so those keep `agents run --resume`.
+    return /^[0-9a-f][0-9a-f-]{5,}$/i.test(wanted) && rows.some((row) => sentAway(row) && row.recovery?.command === 'agents'
       && Array.isArray(row.recovery.args) && row.recovery.args.join(' ') === `ps focus ${wanted}`);
   }
 
