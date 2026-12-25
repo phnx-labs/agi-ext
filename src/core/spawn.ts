@@ -196,9 +196,9 @@ function tabFolder(session: { cwd: string; remote?: boolean }, windowFolders: re
 }
 
 /**
- * The tab that reopens a session whose tab here died while its agent kept running:
- * `agents ps focus <id>` joins that agent's pane on the machine it runs on (and still
- * recovers it if the pane has died since), where `agents run --resume` would start a
+ * The tab that reopens a session whose tab here died while its agent kept running, or
+ * that you sent to the background: `agents ps focus <id>` joins that agent's pane on the
+ * machine it runs on (and recovers it there if the agent has exited since), where `agents run --resume` would start a
  * second agent on the same conversation. Opened in this window like a /spawn.
  */
 export function rejoinSpawnRequest(
@@ -241,7 +241,7 @@ export function cliResumeOutcome(exitOk: boolean, output: string): { status: Spa
  * `agents.resumeSession`: show this session. A tab already showing it in this
  * window is focused; a session you sent to the background, or whose tab agents-cli
  * reports gone while the agent kept running, opens a tab running `agents ps focus`,
- * which joins that agent; otherwise
+ * which joins that agent, or recovers a background one that has exited; otherwise
  * `projectWindowResume` opens it in the window that owns its project, which runs
  * decideSpawn there. Any other session whose agent is still running and that no
  * tab on this machine shows is left alone: `agents run --resume` would start a
@@ -253,9 +253,9 @@ export async function resumeSessionTab(
     liveTab(sessionId: string): Promise<{ terminalId: string; focus(): void } | undefined>;
     /** The machine its agent is running on, when no tab on this machine shows it. */
     runningUnshown(sessionId: string): string | null;
-    /** You sent it to the background, or its tab here died while its agent still runs. */
+    /** You sent it to the background (running, or exited with the CLI's `ps focus` recovery), or its tab here died while its agent still runs. */
     rejoinable(sessionId: string): boolean;
-    /** Opens a tab here running `agents ps focus <id>`, which joins the running agent. */
+    /** Opens a tab here running `agents ps focus <id>`, which joins the agent, or recovers it if it exited. */
     rejoin(sessionId: string): Promise<{ status: SpawnAckStatus; terminalId: string | null; reason: string | null }>;
     runResume(sessionId: string): Promise<{ ok: boolean; output: string }>;
   },

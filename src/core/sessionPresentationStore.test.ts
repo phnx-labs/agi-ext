@@ -429,4 +429,13 @@ test('rejoinable: a background agent that exited reopens through the CLI recover
     ...fixture.agents, { rowKey: 'live', sessionId: 'c7c3e7e5-37c9-4c98-8274-97ecdc256969', pidAlive: true, presence: 'attached', observerTerminals: [] },
   ] });
   expect(store.rejoinable('c7c3e7e5-37c9-4c98-8274-97ecdc256969', 'mac-mini')).toBe(false);
+  // An ended session never sent to the background resumes as before, and so does an id `ps focus`
+  // would not read as an id (OpenCode's ses_…), which would land on its picker.
+  const recovery = (id: string) => ({ command: 'agents', args: ['ps', 'focus', id] });
+  store.apply({ v: 1, type: 'reset', streamId: 's', sequence: 3, capturedAt: 3, scope: fixture.scope, attention: [], agents: [
+    { rowKey: 'ended', sessionId: '5e1d0a7b-1111-4222-8333-944455556666', pidAlive: false, previous: true, resumable: true, recovery: recovery('5e1d0a7b-1111-4222-8333-944455556666') },
+    { rowKey: 'oc', sessionId: 'ses_2f8a1b', kind: 'opencode', pidAlive: false, previous: true, resumable: true, presence: 'parked', recovery: recovery('ses_2f8a1b') },
+  ] });
+  expect(store.rejoinable('5e1d0a7b-1111-4222-8333-944455556666', 'mac-mini')).toBe(false);
+  expect(store.rejoinable('ses_2f8a1b', 'mac-mini')).toBe(false);
 });
