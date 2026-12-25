@@ -10,7 +10,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   Overview is. With the Overview at the top of the AGI panel, the card under the pointer now shows
   there with "Previewing" and "Back to the open tab", as it does in the right sidebar; before, the
   list did not preview at all. The top Overview keeps its height while it previews, so the list never
-  moves under the pointer.
+  moves under the pointer. Scrolled out of sight, it counts as unseen and Auto grows the card; on the
+  way up to it, each card the pointer crosses waits 0.16 s, so the card you left stays shown.
 - When you cannot see the Overview (the right sidebar is closed), the card under the pointer grows
   in place instead: its newest three posts (★ for an important one) and, if the row shows none, the
   chips for what it made, one row that scrolls sideways. It pushes the cards below down and shrinks
