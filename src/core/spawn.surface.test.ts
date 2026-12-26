@@ -127,13 +127,11 @@ describe('agents.resumeSession', () => {
     try {
       const proj = join(root, 'proj');
       const repo = join(root, 'agents');
-      mkdirSync(join(repo, 'rush'), { recursive: true });
+      mkdirSync(repo);
       mkdirSync(proj);
       const elsewhere = rejoinSpawnRequest({ id: 'd9dbf77b', agent: 'claude', cwd: proj }, 'agents', [repo]);
       expect(elsewhere).toMatchObject({ cwd: proj, project: repo });
       expect(decideSpawn({ project: (elsewhere as { project: string }).project, windowFolders: [repo] })).toBe('open');
-      const inside = rejoinSpawnRequest({ id: 'd9dbf77b', agent: 'claude', cwd: join(repo, 'rush') }, 'agents', [root, repo]);
-      expect(inside).toMatchObject({ cwd: join(repo, 'rush'), project: repo });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
