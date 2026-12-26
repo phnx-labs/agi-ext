@@ -4,13 +4,16 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.532] - Unreleased
+## [0.9.533] - Unreleased
 
 - A card for an agent you sent to the background resumes it after that agent has exited. Before,
   clicking the card or Resume could say "Could not resume …": the extension tried `agents run --resume`,
   which needs the session's folder, and some of these sessions arrive without one. It now opens a tab
   running the CLI's own recovery for the session, `agents ps focus <id>`, which reopens it on the
   machine it ran on. OpenCode and Kimi sessions still resume the old way.
+
+## [0.9.532] - Unreleased
+
 - Hovering a card in the AGI panel's list responds at once, and works the same wherever the
   Overview is. With the Overview at the top of the AGI panel, the card under the pointer now shows
   there with "Previewing" and "Back to the open tab", as it does in the right sidebar; before, the
