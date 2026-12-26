@@ -189,9 +189,17 @@ export function projectWindowResume(
 // another machine records that machine's path; the tab opens here, in the open folder named like
 // its project, else this window's first folder.
 function tabFolder(session: { cwd: string; remote?: boolean }, windowFolders: readonly string[]): string | null {
-  if (fs.statSync(session.cwd, { throwIfNoEntry: false })?.isDirectory()) return session.cwd;
+  if (isLocalFolder(session.cwd)) return session.cwd;
   if (!session.remote) return null;
-  const name = path.basename(session.cwd);
+  return namedFolder(session.cwd, windowFolders);
+}
+
+function isLocalFolder(cwd: string): boolean {
+  return !!cwd && !!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory();
+}
+
+function namedFolder(cwd: string, windowFolders: readonly string[]): string | null {
+  const name = path.basename(cwd);
   return windowFolders.find((folder) => path.basename(folder) === name) ?? windowFolders[0] ?? null;
 }
 
@@ -206,12 +214,16 @@ export function rejoinSpawnRequest(
   agentsBin: string,
   windowFolders: readonly string[],
 ): SpawnRequest | { error: string } {
-  const folder = tabFolder({ cwd: session.cwd, remote: true }, windowFolders);
-  if (!folder) return { error: 'this window has no folder to open the tab in' };
+  // The tab opens in the window that was clicked, so its project is one of that window's folders even
+  // when the session's own folder is on this machine but open in no window here.
+  const local = isLocalFolder(session.cwd) ? session.cwd : null;
+  const holder = local ? [...windowFolders].sort((a, b) => b.length - a.length).find((folder) => deepestMatch([folder], local) >= 0) : undefined;
+  const project = holder ?? namedFolder(session.cwd, windowFolders);
+  if (!project) return { error: 'this window has no folder to open the tab in' };
   return {
     command: [agentsBin, 'ps', 'focus', session.id].map(shellQuote).join(' '),
-    cwd: folder,
-    project: folder,
+    cwd: local ?? project,
+    project,
     sessionId: session.id,
     ...(session.agent ? { agent: session.agent } : {}),
     ...(session.title ? { title: session.title } : {}),

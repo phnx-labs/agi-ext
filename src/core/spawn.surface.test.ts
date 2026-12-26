@@ -119,6 +119,25 @@ describe('agents.resumeSession', () => {
       .toEqual({ command: "'/opt/bin/agents' 'ps' 'focus' 'c8c8391f'", cwd: '/Users/me/src/github.com/muqsitnawaz', project: '/Users/me/src/github.com/muqsitnawaz', sessionId: 'c8c8391f', agent: 'claude', title: 'Secrets CLI as macOS app' });
     expect(rejoinSpawnRequest({ id: 'x', agent: '', cwd: '/nowhere' }, 'agents', [])).toEqual({ error: 'this window has no folder to open the tab in' });
   });
+
+  // 0.9.533 on mac-mini: a parked session from /private/tmp/agi-verify/proj, picked in ⌘K from a window on
+  // the agents repo, said "the request reached a window that does not hold its project".
+  test('a session whose folder is on this machine but open in no window here rejoins in the clicked window, from its own folder', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rejoin-'));
+    try {
+      const proj = join(root, 'proj');
+      const repo = join(root, 'agents');
+      mkdirSync(join(repo, 'rush'), { recursive: true });
+      mkdirSync(proj);
+      const elsewhere = rejoinSpawnRequest({ id: 'd9dbf77b', agent: 'claude', cwd: proj }, 'agents', [repo]);
+      expect(elsewhere).toMatchObject({ cwd: proj, project: repo });
+      expect(decideSpawn({ project: (elsewhere as { project: string }).project, windowFolders: [repo] })).toBe('open');
+      const inside = rejoinSpawnRequest({ id: 'd9dbf77b', agent: 'claude', cwd: join(repo, 'rush') }, 'agents', [root, repo]);
+      expect(inside).toMatchObject({ cwd: join(repo, 'rush'), project: repo });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('projectWindowResume', () => {
