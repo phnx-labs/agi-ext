@@ -217,8 +217,7 @@ export function rejoinSpawnRequest(
   // The tab opens in the window that was clicked, so its project is one of that window's folders even
   // when the session's own folder is on this machine but open in no window here.
   const local = isLocalFolder(session.cwd) ? session.cwd : null;
-  const holder = local ? [...windowFolders].sort((a, b) => b.length - a.length).find((folder) => deepestMatch([folder], local) >= 0) : undefined;
-  const project = holder ?? namedFolder(session.cwd, windowFolders);
+  const project = namedFolder(session.cwd, windowFolders);
   if (!project) return { error: 'this window has no folder to open the tab in' };
   return {
     command: [agentsBin, 'ps', 'focus', session.id].map(shellQuote).join(' '),
