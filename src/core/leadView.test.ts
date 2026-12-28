@@ -158,6 +158,12 @@ describe('mergeTurns', () => {
     expect(renderLeadTab({ ...base, turns: [t] })).toContain('data-lead-confirm="c_7">Send</button>');
   });
 
+  test('a live turn of another project stays out, so its Ask again never reaches this Lead', () => {
+    const mine = { ...newTurn('here', 1), project: 'rush', error: 'stopped', finished: true };
+    const theirs = { ...newTurn('there', 2), project: 'agi', error: 'stopped', finished: true };
+    expect(mergeTurns([], [mine, theirs], 'rush').map((t) => t.ask)).toEqual(['here']);
+  });
+
   test('a Confirm turn that failed, or that holds another action, still draws', () => {
     const failed = { ...newTurn('', 1), error: 'confirm token c_1 expired', finished: true };
     const holding = newTurn('', 2);

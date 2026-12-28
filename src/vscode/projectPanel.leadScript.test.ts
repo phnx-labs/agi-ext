@@ -116,3 +116,10 @@ test('a failed turn offers Ask again, which asks its own words once; a busy Lead
   again.click();
   expect(sent.filter((m) => m.type === 'leadAsk').slice(before)).toEqual([{ type: 'leadAsk', text: 'what needs me?' }]);
 });
+
+test('a failed turn a Confirm started has no words to ask again, so it offers no button', () => {
+  const confirmed: TabTurn = { key: 't_10', ask: '', segments: [], confirms: [], refs: [], error: 'agents send refused', live: false };
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [confirmed] })) });
+  expect(document.querySelector('.lt-err')).not.toBeNull();
+  expect(document.querySelector('[data-lead-again]')).toBeNull();
+});

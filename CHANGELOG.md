@@ -7,8 +7,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 ## [0.9.534] - Unreleased
 
 - A Lead turn that failed shows Ask again under its error, which asks the same words once more.
-  Before, the only way to retry was to retype the question. With agents-cli 1.23.126 a Lead whose
-  account can no longer sign in starts a fresh session on its own, so Ask again answers.
+  Before, the only way to retry was to retype the question.
 - Reopening a background session, or a tab reported gone, whose folder is on this machine but not open in the window you
   clicked from (for example one started in another project, picked from ⌘K) works. 0.9.533 said
   "Could not resume …: the request reached a window that does not hold its project". The tab now
