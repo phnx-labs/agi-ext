@@ -3845,6 +3845,8 @@ ${MADE_SCRIPT}
         if (tokens.length) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: tokens.join(' ') }); }
         return;
       }
+      const again = e.target.closest('[data-lead-again]');
+      if (again && !again.disabled) { again.disabled = true; vscode.postMessage({ type: 'leadAsk', text: again.dataset.leadAgain }); return; }
       if (e.target.closest('#lead-mic')) { vscode.postMessage({ type: 'leadTalk' }); return; }
     }
     // A card's ⋯ menu: its summary toggles it; a click anywhere else closes it.
