@@ -210,7 +210,8 @@ function turnHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
   const text = t.segments.length ? sayHtml(t.segments, m) : '';
   const linked = new Set(t.segments.flatMap((s) => s.kind === 'ref' ? [JSON.stringify(s.ref)] : []));
   const refs = t.live ? '' : t.refs.filter((r) => !linked.has(JSON.stringify(r))).map(refRow).join('');
-  const err = t.error ? `<div class="lt-err">${escapeHtml(t.error)}</div>` : '';
+  const again = t.ask && !t.live ? `<div class="row"><button class="alt" data-lead-again="${escapeHtml(t.ask)}"${busy ? ' disabled' : ''}>Ask again</button></div>` : '';
+  const err = t.error ? `<div class="lt-err">${escapeHtml(t.error)}${again}</div>` : '';
   const cap = t.trigger === 'asks'
     ? `✳ Lead<span class="why" title="Nobody asked: agents stopped to ask, so the Lead drafted replies for their cards">· for new asks</span>${t.at ? `<span class="tm">${escapeHtml(clock(t.at))}</span>` : ''}`
     : '✳ Lead';
@@ -310,6 +311,10 @@ export const LEAD_TAB_CSS = `
   .lt-acts .go { font: 600 11px var(--r-sans); background: var(--r-gold); color: var(--r-on-gold); border: 0; border-radius: 5px; padding: 4px 10px; cursor: pointer; }
   .lt-acts button[disabled] { opacity: .5; cursor: default; }
   .lt-err { font-size: 11px; color: var(--r-bad); overflow-wrap: anywhere; }
+  .lt-err .row { margin-top: 5px; }
+  .lt-err .alt { font: 500 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+  .lt-err .alt:hover { background: var(--r-glass-hover); }
+  .lt-err .alt[disabled] { opacity: .5; cursor: default; }
   .lead-ask { position: sticky; bottom: 0; padding-top: 6px; background: var(--vscode-sideBar-background); }
   .lead-ask .hint { font-size: 10px; color: var(--r-faint); margin-top: 4px; display: flex; gap: 8px; }
   .lead-ask .hint kbd { font: 10px var(--r-mono); border: 1px solid var(--r-edge); border-radius: 3px; padding: 0 3px; }

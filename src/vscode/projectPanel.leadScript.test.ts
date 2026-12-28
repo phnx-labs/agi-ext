@@ -104,3 +104,15 @@ test('a new turn keeps the newest words in view when the viewer was at the end, 
   deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [held, ask, { ...ask, key: 't_5' }], busy: true })) });
   expect(main.scrollTop).toBe(200);
 });
+
+test('a failed turn offers Ask again, which asks its own words once; a busy Lead greys it', () => {
+  const failed: TabTurn = { key: 't_9', ask: 'what needs me?', segments: [], confirms: [], refs: [], error: 'Failed to authenticate: OAuth session expired', live: false };
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [failed], busy: true })) });
+  expect((el('[data-lead-again]') as unknown as HTMLButtonElement).disabled).toBe(true);
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [failed] })) });
+  const before = sent.filter((m) => m.type === 'leadAsk').length;
+  const again = el('[data-lead-again]');
+  again.click();
+  again.click();
+  expect(sent.filter((m) => m.type === 'leadAsk').slice(before)).toEqual([{ type: 'leadAsk', text: 'what needs me?' }]);
+});
