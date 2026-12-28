@@ -250,7 +250,7 @@ class LeadController implements LeadPanelBridge {
     const snap = this.client.snapshot();
     const sameProject = !!project && this.historyFor === project;
     const live = (snap.project === undefined || snap.project === project) ? [...snap.turns, ...(snap.current ? [snap.current] : [])] : [];
-    const turns = mergeTurns(sameProject ? this.history : [], live);
+    const turns = mergeTurns(sameProject ? this.history : [], live, project);
     this.shownRefs = new Map(turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : []), ...t.confirms.flatMap((c) => cardRef(c) ?? [])]).map((r) => [refKey(r), r]));
     const st = sameProject ? this.leadStatus : null;
     return {

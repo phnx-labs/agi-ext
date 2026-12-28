@@ -37,10 +37,10 @@ const fromLive = (t: LeadTurn, i: number): TabTurn => ({
   refs: uniqueRefs(t.refs), ...(t.error ? { error: t.error } : {}), live: !t.finished, ...(t.phase ? { phase: t.phase } : {}),
 });
 
-/** History first, then this window's turns that history does not already hold. A turn a
+/** History first, then this window's turns of `project` that history does not already hold. A turn a
  *  Confirm started (no words of yours) folds into the row it confirmed, which turns done or
  *  failed; it draws only when it failed or holds another action that needs its own ✓. */
-export function mergeTurns(history: LeadHistoryTurn[], live: LeadTurn[]): TabTurn[] {
+export function mergeTurns(history: LeadHistoryTurn[], live: LeadTurn[], project?: string): TabTurn[] {
   // History has no held actions; a turn this window saw keeps the ones it held.
   const held = new Map(live.flatMap((t, i) => (t.turn && t.confirms.length ? [[t.turn, fromLive(t, i).confirms] as const] : [])));
   const out = history.map((h, i) => {
@@ -51,6 +51,8 @@ export function mergeTurns(history: LeadHistoryTurn[], live: LeadTurn[]): TabTur
   const seen = new Set(history.map((h) => h.turn).filter(Boolean));
   live.forEach((t, i) => {
     if (!t.ask && !t.error && !t.confirms.length) return;
+    // Another project's turn would offer its words to this project's Lead (Ask again).
+    if (project !== undefined && t.project !== undefined && t.project !== project) return;
     if (!t.turn || !seen.has(t.turn)) out.push(fromLive(t, i));
   });
   return out;
@@ -286,7 +288,7 @@ export const LEAD_TAB_CSS = `
   .lt-card .row { display: flex; gap: 6px; margin-top: 2px; }
   .lt-card .go { font: 600 11px var(--r-sans); background: var(--r-gold); color: var(--r-on-gold); border: 0; border-radius: 5px; padding: 4px 12px; cursor: pointer; }
   .lt-card .go[disabled] { opacity: .5; cursor: default; }
-  .lt-card .alt { font: 500 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+  .lt-card .alt, .lt-err .alt { font: 500 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
   .lt-card .ed[data-busy="true"] button { opacity: .5; pointer-events: none; }
   .lt-card .ed .e, .lt-card .ed .sw.editing .v { display: none; }
   .lt-card .ed .sw.editing .e { display: block; }
@@ -312,7 +314,6 @@ export const LEAD_TAB_CSS = `
   .lt-acts button[disabled] { opacity: .5; cursor: default; }
   .lt-err { font-size: 11px; color: var(--r-bad); overflow-wrap: anywhere; }
   .lt-err .row { margin-top: 5px; }
-  .lt-err .alt { font: 500 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
   .lt-err .alt:hover { background: var(--r-glass-hover); }
   .lt-err .alt[disabled] { opacity: .5; cursor: default; }
   .lead-ask { position: sticky; bottom: 0; padding-top: 6px; background: var(--vscode-sideBar-background); }
