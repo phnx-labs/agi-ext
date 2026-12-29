@@ -9,7 +9,8 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 - The Lead tab opens with Your move: every open ask in the project, ranked by its ticket's Linear
   priority, then urgency, then wait, each row numbered. The Lead's draft is shown as each row's
   answer, and one Send N drafts answers all of them; × leaves a row out and ✎ changes its words.
-  Asks the Lead did not draft (your own calls) sit above with their choices, one click each.
+  Asks the Lead did not draft (your own calls) sit above with every choice, one click each, and a
+  box for any other answer. With Settings > Undo, every send waits in one queue under one Undo.
   Repeated spend or stall alerts are one line. Before, the tab was a chat transcript and each ask
   had to be answered from its own card.
 - Moved without you, under Your move, lists what agents finished or changed since you last left the

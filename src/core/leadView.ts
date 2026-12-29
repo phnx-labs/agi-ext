@@ -120,6 +120,24 @@ export interface LeadMove {
 }
 
 const MOVED_SHOWN = 12;
+/** With no visit recorded for a project, Moved without you looks back this far. */
+const LEAD_FIRST_LOOK_MS = 12 * 3600_000;
+
+/** When the owner last left each project's Lead tab (globalState `agents.lead.seenAt`, by project). */
+export type LeadSeen = Record<string, number>;
+
+const seenOf = (v: unknown): LeadSeen => (v && typeof v === 'object' && !Array.isArray(v) ? v as LeadSeen : {});
+
+/** Where Moved without you starts for a project: its last visit, else twelve hours ago. */
+export function leadSeenSince(seen: unknown, project: string, now: number): number {
+  const at = seenOf(seen)[project];
+  return typeof at === 'number' && Number.isFinite(at) ? at : now - LEAD_FIRST_LOOK_MS;
+}
+
+/** The record after leaving a project's Lead tab at `now`; other projects keep theirs. */
+export function leadSeenLeft(seen: unknown, project: string, now: number): LeadSeen {
+  return { ...seenOf(seen), [project]: now };
+}
 const priorityRank = (p: number) => (p >= 1 && p <= 4 ? p : 5);
 // Spend and stall alerts differ only in their numbers; the same words are one line.
 const alertWords = (t: string) => t.replace(/[\d.,$%]+/g, '#').trim();
@@ -140,7 +158,8 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
     const a = r.attention?.state === 'open' ? r.attention : undefined;
     if (ballOf(state) === 'move') {
       const question = plain((a?.question ?? r.question)?.text ?? '') || (state === 'stuck' ? 'Blocked' : 'Asks');
-      if (a?.source === 'system') {
+      // An alert the owner cannot answer here folds by its words; one with a key or choices stays a row.
+      if (a?.source === 'system' && !a.key && !askChoices(r).length) {
         const k = alertWords(question);
         const g = alerts.get(k) ?? { text: question, sessions: [] };
         g.sessions.push({ sessionId: r.sessionId, host: r.host, title });
@@ -185,12 +204,12 @@ function askRow(a: MoveAsk): string {
   let body = '';
   if (a.draft && a.key) {
     const sends = a.draft.choiceId ? `data-choice="${escapeHtml(a.draft.choiceId)}"` : `data-text="${escapeHtml(a.draft.text!)}"`;
-    body = `<div class="dr" data-keep ${sends} data-edit-from="${escapeHtml(a.draft.text ?? a.draft.label)}"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.draft.label)}</span>` +
+    body = `<div class="dr" ${sends} data-edit-from="${escapeHtml(a.draft.text ?? a.draft.label)}"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.draft.label)}</span>` +
       `<button class="ic" data-lm-edit title="Change the answer" aria-label="Change answer ${a.n}">✎</button><button class="ic" data-lm-skip title="Leave it out of Send" aria-label="Leave out answer ${a.n}">×</button></div>`;
-  } else if (a.key && a.choices.length) {
-    body = `<div class="acts">${a.choices.slice(0, 6).map((c) => `<button class="lm-opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-text="${escapeHtml(c.label)}"`}>${escapeHtml(c.label)}</button>`).join('')}</div>`;
   } else if (a.key) {
-    body = `<div class="rp" data-keep><input data-lm-reply aria-label="Your answer to ${a.n}" placeholder="Your answer (Enter sends)"></div>`;
+    // Every choice, then a box for any other answer (the card's Other…).
+    const acts = a.choices.length ? `<div class="acts">${a.choices.map((c) => `<button class="lm-opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-text="${escapeHtml(c.label)}"`}>${escapeHtml(c.label)}</button>`).join('')}</div>` : '';
+    body = `${acts}<div class="rp" data-keep><input data-lm-reply aria-label="Your answer to ${a.n}" placeholder="${a.choices.length ? 'Other answer' : 'Your answer'} (Enter sends)"></div>`;
   }
   return `<div class="lm-row${a.draft ? ' drafted' : ''}" data-key="${key || `s:${escapeHtml(a.sessionId)}`}"${key ? ` data-ask="${key}"` : ''} data-n="${a.n}">${head}${q}${body}<div class="st" aria-live="polite"></div></div>`;
 }
@@ -198,7 +217,7 @@ function askRow(a: MoveAsk): string {
 function alertLine(g: MoveAlert): string {
   const shown = g.sessions.slice(0, 3).map((s) => sessionLink(s, 'lt-link')).join(', ');
   const more = g.sessions.length > 3 ? ` and ${g.sessions.length - 3} more` : '';
-  return `<div class="lm-alert"><span class="d"></span><span><b>${escapeHtml(g.text)}</b> · ${shown}${more}</span></div>`;
+  return `<div class="lm-alert"><b>${escapeHtml(g.text)}</b> · ${shown}${more}</div>`;
 }
 
 function movedHtml(m: LeadMove, now: number): string {
@@ -513,8 +532,7 @@ export const LEAD_TAB_CSS = `
   .lm-row.sent { opacity: .55; }
   .lm-row.sent .st { color: var(--r-ok); }
   .lm-row.failed .st { color: var(--r-bad); }
-  .lm-alert { display: flex; gap: 7px; align-items: baseline; font-size: 11.5px; line-height: 1.45; color: var(--r-caption); padding: 2px 2px; }
-  .lm-alert .d { width: 7px; height: 7px; border-radius: 50%; background: var(--r-warn); flex: none; transform: translateY(-1px); }
+  .lm-alert { font-size: 11.5px; line-height: 1.45; color: var(--r-caption); padding: 2px 2px; }
   .lm-alert b { color: var(--r-text); font-weight: 600; }
   .lm-none { font-size: 12px; color: var(--r-caption); padding: 2px; }
   .lm-moved, .lt-earlier { display: flex; flex-direction: column; }

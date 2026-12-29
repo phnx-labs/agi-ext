@@ -328,7 +328,10 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   urgency, then wait; the Lead's `draft` on each is its answer, and Send N drafts posts one
   `answer` per drafted row (the card's own `agents feed answer` path), × and ✎ living in the page
   only. An undrafted ask is the owner's own call, with its choices. Moved without you is what moved
-  after `agents.lead.seenAt` (globalState, written when the tab is left). The conversation folds
+  after `agents.lead.seenAt` (globalState, one time per project, written when the tab is left;
+  `leadSeenSince`, `leadSeenLeft`). With Settings > Undo, every send waits in one queue under one
+  timer and one Undo; × or ✎ takes a row out of it, a drafted row goes with what it says when the
+  wait ends, and leaving the tab cancels the queue. The conversation folds
   all but its latest turn (owner, 2026-12-29).
   The Lead tab reads `agents lead history|status --json` when it shows and when agents-cli
   writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer
@@ -345,7 +348,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
 - Your move is only an open ask, stall or failure (`sessionStateOf`, `ballOf` in
   `src/shared/sessionState.ts`); a finished turn that asked nothing is Idle. Asks order by
   the CLI's attention `urgency` (`urgencyOf`; absent reads normal), then longest wait, then
-  `ATTENTION_KIND_RANK`; the extension never computes urgency. A stall is a CLI signal,
+  `ATTENTION_KIND_RANK`; the Lead tab's Your move puts the ticket's Linear priority first
+  (`leadMove`: priority, then urgency, then wait). The extension never computes urgency. A stall is a CLI signal,
   `FloorPhase` has no `stalled` member. Idle plus a non-empty feed `pending` is Waiting (the
   agent's ball, never Your move); `subAgentCount` is cumulative and never decides liveness.
 - A card answers an ask with one `agents feed answer <attention.key> --choice|--text … --json`
