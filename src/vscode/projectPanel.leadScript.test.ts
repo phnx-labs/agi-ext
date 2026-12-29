@@ -183,15 +183,102 @@ test('an owner\'s own call is one click on its choice', () => {
   expect((el('.lm-row[data-ask="zion/own/1"] .lm-opt[data-choice="a"]') as unknown as HTMLButtonElement).disabled).toBe(true);
 });
 
-test('with Settings > Undo the batch waits 5 s, and Undo at the panel\'s foot sends nothing', () => {
-  const fresh = yourMove(true);
-  const keys = (m: LeadMove) => ({ ...m, yours: [], drafted: m.drafted.map((a) => ({ ...a, key: a.key!.replace('/1', '/2') })) });
-  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [], move: keys(fresh) })) });
-  const before = answers().length;
-  el('[data-lm-send-all]').click();
-  expect(answers().length).toBe(before);
-  expect(el('.lm-row[data-ask="zion/d1/2"] .st').textContent).toBe('Sending in 5 s…');
-  (document.querySelector('[data-undo]') as unknown as HTMLElement).click();
-  expect(el('.lm-row[data-ask="zion/d1/2"] .st').textContent).toBe('');
-  expect(answers().length).toBe(before);
+// Review of #349 (2026-12-29): each of these was reproduced against the real page script.
+const one = (key: string, draft: { label: string; text?: string; choiceId?: string }, undo = false, extra: Partial<LeadMove> = {}): LeadMove => ({
+  undo, alerts: [], moved: [], yours: [], drafted: [{ n: 1, key, sessionId: key, host: 'zion', title: 'Deploy', question: 'Where to?', priority: 1, waitedMs: 1, draft, choices: [] }], ...extra,
 });
+const draw = (m: LeadMove) => deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [], move: m })) });
+const row = (key: string) => el(`.lm-row[data-ask="${key}"]`);
+const sentFor = (key: string) => answers().filter((a) => a.key === key);
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const noteEl = () => el('.hnote');
+
+test('a draft the Lead rewrites under the same ask shows and sends the new words', () => {
+  draw(one('rev/1', { label: 'Deploy to STAGING', choiceId: '1' }));
+  draw(one('rev/1', { label: 'Deploy to PROD', choiceId: '2' }));
+  expect(row('rev/1').querySelector('.dt')!.textContent).toBe('Deploy to PROD');
+  el('[data-lm-send-all]').click();
+  expect(sentFor('rev/1')).toEqual([{ type: 'answer', key: 'rev/1', choice: '2', text: undefined }]);
+});
+
+test('✎ on a choice draft left as it was still answers with the choice', () => {
+  draw(one('ch/1', { label: 'Ship with the release', choiceId: 'ship' }));
+  row('ch/1').querySelector<HTMLElement>('[data-lm-edit]')!.click();
+  const ta = row('ch/1').querySelector('textarea') as unknown as HTMLTextAreaElement;
+  ta.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  el('[data-lm-send-all]').click();
+  expect(sentFor('ch/1')).toEqual([{ type: 'answer', key: 'ch/1', choice: 'ship', text: undefined }]);
+});
+
+test('an open question and words half typed into ✎ survive a redraw', () => {
+  draw(one('keep/1', { label: 'x', text: 'x' }));
+  row('keep/1').querySelector<HTMLElement>('.q')!.click();
+  draw(one('keep/1', { label: 'x', text: 'x' }));
+  expect(row('keep/1').classList.contains('open')).toBe(true);
+  row('keep/1').querySelector<HTMLElement>('[data-lm-edit]')!.click();
+  const ta = row('keep/1').querySelector('textarea') as unknown as HTMLTextAreaElement;
+  ta.value = 'half typed';
+  ta.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  const own = { n: 1, key: 'keep-own/1', sessionId: 'o', host: 'zion', title: 'N', question: 'q', priority: 1, waitedMs: 1, choices: [] };
+  draw({ ...one('keep/1', { label: 'x', text: 'x' }), yours: [own] });
+  expect((row('keep/1').querySelector('textarea') as unknown as HTMLTextAreaElement).value).toBe('half typed');
+  expect((row('keep/1').querySelector('.dt') as unknown as HTMLElement).hidden).toBe(true);
+});
+
+test('with Settings > Undo the batch goes when the wait ends, with what the row says then', async () => {
+  draw(one('go/1', { label: 'Rerun it', text: 'Rerun it' }, true));
+  el('[data-lm-send-all]').click();
+  expect(sentFor('go/1')).toEqual([]);
+  expect(row('go/1').querySelector('.st')!.textContent).toBe('Sending in 5 s…');
+  draw(one('go/1', { label: 'Rerun it twice', text: 'Rerun it twice' }, true));
+  await wait(5300);
+  expect(sentFor('go/1')).toEqual([{ type: 'answer', key: 'go/1', choice: undefined, text: 'Rerun it twice' }]);
+}, 12_000);
+
+test('× during the wait takes the row out, and nothing goes', async () => {
+  draw(one('skip/1', { label: 'Delete the branch', text: 'Delete the branch' }, true));
+  el('[data-lm-send-all]').click();
+  row('skip/1').querySelector<HTMLElement>('[data-lm-skip]')!.click();
+  expect(row('skip/1').querySelector('.st')!.textContent).toBe('');
+  expect(noteEl().hidden).toBe(true);
+  await wait(5300);
+  expect(sentFor('skip/1')).toEqual([]);
+}, 12_000);
+
+test('a second send inside the wait joins the first under one Undo, which takes back both', async () => {
+  const own = { n: 1, key: 'two-own/1', sessionId: 'p', host: 'zion', title: 'P', question: 'Publish?', priority: 1, waitedMs: 1, choices: [{ id: 'a', label: 'Publish' }] };
+  draw(one('two-d/1', { label: 'ok', text: 'ok' }, true, { yours: [own] }));
+  row('two-own/1').querySelector<HTMLElement>('.lm-opt')!.click();
+  await wait(2000);
+  el('[data-lm-send-all]').click();
+  expect(noteEl().querySelector('span')!.textContent).toBe('Sending 2 answers in 5 s');
+  await wait(3300);
+  expect(noteEl().hidden).toBe(false);
+  expect([...sentFor('two-own/1'), ...sentFor('two-d/1')]).toEqual([]);
+  noteEl().querySelector<HTMLElement>('[data-undo]')!.click();
+  await wait(2500);
+  expect([...sentFor('two-own/1'), ...sentFor('two-d/1')]).toEqual([]);
+  expect(row('two-d/1').querySelector('.st')!.textContent).toBe('');
+}, 15_000);
+
+test('after Undo, a new send waits its own full 5 s: the old wait never fires it early', async () => {
+  draw(one('again/1', { label: 'ok', text: 'ok' }, true));
+  el('[data-lm-send-all]').click();
+  await wait(2000);
+  noteEl().querySelector<HTMLElement>('[data-undo]')!.click();
+  el('[data-lm-send-all]').click();
+  await wait(3500);
+  expect(sentFor('again/1')).toEqual([]);
+  await wait(2000);
+  expect(sentFor('again/1')).toEqual([{ type: 'answer', key: 'again/1', choice: undefined, text: 'ok' }]);
+}, 12_000);
+
+test('leaving the Lead tab cancels what is still waiting', async () => {
+  draw(one('leave/1', { label: 'ok', text: 'ok' }, true));
+  el('[data-lm-send-all]').click();
+  deliver({ type: 'choose', tab: 'sessions' });
+  expect(noteEl().querySelector('span')!.textContent).toBe('Answers not sent: you left the Lead before they went.');
+  deliver({ type: 'tab', tab: 'lead' });
+  await wait(5300);
+  expect(sentFor('leave/1')).toEqual([]);
+}, 12_000);

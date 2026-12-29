@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cardRef, leadMove, mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
+import { cardRef, leadMove, leadSeenLeft, leadSeenSince, mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
 import type { SessionLike } from './projectPanel';
 import { linkify, newTurn, parseLeadHistory, type LeadHistoryTurn } from './lead';
 import { escapeHtml } from '../shared/sessionCards';
@@ -180,10 +180,10 @@ const row = (o: Partial<SessionLike>): SessionLike => ({
   sessionId: 's', host: 'zion', title: 'T', label: '', topic: '', phase: 'idle', liveStatus: 'idle',
   lastResponse: '', activity: '', ticket: null, lastActivityMs: NOW - 60 * min, confirmedProject: 'rush', ...o,
 });
-const ask = (id: string, o: { ticket?: string; urgency?: string; waited?: number; draft?: { label: string; text?: string; choiceId?: string }; source?: string; text?: string; choices?: { id: string; label: string }[] } = {}): SessionLike => row({
+const ask = (id: string, o: { ticket?: string; urgency?: string; waited?: number; draft?: { label: string; text?: string; choiceId?: string }; source?: string; text?: string; choices?: { id: string; label: string }[]; noKey?: boolean } = {}): SessionLike => row({
   sessionId: id, title: `Agent ${id}`, ticket: o.ticket ?? null,
   attention: {
-    key: `zion/${id}/1`, kind: o.source === 'system' ? 'stall' : 'question', state: 'open', openedAt: new Date(NOW - (o.waited ?? 1) * min).toISOString(),
+    ...(o.noKey ? {} : { key: `zion/${id}/1` }), kind: o.source === 'system' ? 'stall' : 'question', state: 'open', openedAt: new Date(NOW - (o.waited ?? 1) * min).toISOString(),
     ...(o.urgency ? { urgency: o.urgency } : {}), ...(o.source ? { source: o.source } : {}), ...(o.draft ? { draft: o.draft } : {}),
     question: { text: o.text ?? `Question from ${id}?`, reason: 'question', options: [] } as never, ...(o.choices ? { choices: o.choices } : {}),
   },
@@ -214,13 +214,15 @@ describe('leadMove', () => {
     expect(m.drafted.map((a) => [a.n, a.sessionId, a.draft?.label])).toEqual([[2, 'a', 'Use staging']]);
   });
 
-  test('one row per session, and alerts agents-cli raised itself fold into one line whatever their numbers', () => {
+  test('one row per session; alerts agents-cli raised itself fold into one line whatever their numbers, unless they can be answered', () => {
     const m = move([
       ask('a', { draft: { label: 'y', text: 'y' } }), ask('a', { draft: { label: 'y', text: 'y' } }),
-      ask('x', { source: 'system', text: 'Spent $12.40 in 10 minutes' }),
-      ask('y', { source: 'system', text: 'Spent $31.00 in 10 minutes' }),
+      ask('x', { source: 'system', text: 'Spent $12.40 in 10 minutes', noKey: true }),
+      ask('y', { source: 'system', text: 'Spent $31.00 in 10 minutes', noKey: true }),
+      ask('z', { source: 'system', text: 'Spent $9.00 in 10 minutes', choices: [{ id: 'stop', label: 'Stop it' }, { id: 'go', label: 'Keep going' }] }),
     ]);
     expect(m.drafted.length).toBe(1);
+    expect(m.yours.map((a) => [a.sessionId, a.key, a.choices.map((c) => c.id)])).toEqual([['z', 'zion/z/1', ['stop', 'go']]]);
     expect(m.alerts).toEqual([{ text: 'Spent $12.40 in 10 minutes', sessions: [{ sessionId: 'x', host: 'zion', title: 'Agent x' }, { sessionId: 'y', host: 'zion', title: 'Agent y' }] }]);
   });
 
@@ -246,7 +248,7 @@ describe('renderLeadTab: Your move', () => {
 
   test('one Send N drafts at the top; each drafted row shows its ★ draft as the answer with ✎ and ×, and no per-row Lead or voice button', () => {
     expect(html).toContain('<div class="lm-h"><span class="lm-cap">Your move</span><span class="c">4</span><button class="go" data-lm-send-all>Send 2 drafts</button></div>');
-    expect(html).toContain('<div class="dr" data-keep data-choice="1" data-edit-from="Yes, use staging"><span class="rs" aria-hidden="true">★</span><span class="dt">Yes, use staging</span>');
+    expect(html).toContain('<div class="dr" data-choice="1" data-edit-from="Yes, use staging"><span class="rs" aria-hidden="true">★</span><span class="dt">Yes, use staging</span>');
     expect(html).toContain('data-text="Rebase on main and push"');
     expect((html.match(/data-lm-edit/g) ?? []).length).toBe(2);
     expect((html.match(/data-lm-skip/g) ?? []).length).toBe(2);
@@ -259,7 +261,8 @@ describe('renderLeadTab: Your move', () => {
     expect(yours).toBeGreaterThan(-1);
     expect(yours).toBeLessThan(html.indexOf('lm-g drafts'));
     expect(html).toContain('<div class="acts"><button class="lm-opt" data-choice="a">Publish</button><button class="lm-opt" data-choice="b">Hold</button></div>');
-    expect(html).toContain('<input data-lm-reply aria-label="Your answer to 2"');
+    expect(html).toContain('<input data-lm-reply aria-label="Your answer to 2" placeholder="Your answer (Enter sends)">');
+    expect(html).toContain('<input data-lm-reply aria-label="Your answer to 1" placeholder="Other answer (Enter sends)">');
     expect([...html.matchAll(/data-n="(\d)"/g)].map((x) => x[1])).toEqual(['1', '2', '3', '4']);
     expect(html).toContain('data-ask="zion/d1/1" data-n="3"');
   });
@@ -267,6 +270,14 @@ describe('renderLeadTab: Your move', () => {
   test('a row names its agent (a click goes to it), its ticket and the priority bars the Issues tab draws', () => {
     expect(html).toContain('<span class="n">3</span><span class="pri p1" role="img" aria-label="Urgent"');
     expect(html).toContain('<button class="t" data-open-session="d1" data-host="zion" title="Go to this agent">Agent d1</button><span class="tk">PHNX-1</span>');
+  });
+
+  test('every choice shows, however many, with a box for another answer', () => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, label: `Choice ${i}` }));
+    const many = renderLeadTab({ ...base, now: NOW, move: move([ask('m', { choices: eight })]) });
+    expect((many.match(/class="lm-opt"/g) ?? []).length).toBe(8);
+    expect(many).toContain('data-choice="c7">Choice 7</button>');
+    expect(many).toContain('placeholder="Other answer (Enter sends)"');
   });
 
   test('with nothing open it says so, and the batch button is gone', () => {
@@ -303,5 +314,17 @@ describe('renderLeadTab: the talk box', () => {
   test('a failed latest turn still offers Ask again', () => {
     const html = renderLeadTab({ ...base, turns: [turn({ key: 'a' }), turn({ key: 'b', ask: 'which are stuck?', error: 'Failed to authenticate' })] });
     expect(html).toContain('<div class="lt-err">Failed to authenticate<div class="row"><button class="alt" data-lead-again="which are stuck?">Ask again</button></div></div>');
+  });
+});
+
+describe('agents.lead.seenAt', () => {
+  test('each project keeps its own last visit; a project never visited looks back twelve hours', () => {
+    const seen = leadSeenLeft(leadSeenLeft(undefined, 'rush', 1000), 'agi', 2000);
+    expect(seen).toEqual({ rush: 1000, agi: 2000 });
+    expect(leadSeenSince(seen, 'rush', NOW)).toBe(1000);
+    expect(leadSeenSince(seen, 'other', NOW)).toBe(NOW - 12 * 3600_000);
+    // A value from before it was kept per project reads as no visit.
+    expect(leadSeenSince(5000, 'rush', NOW)).toBe(NOW - 12 * 3600_000);
+    expect(leadSeenLeft(seen, 'rush', 3000)).toEqual({ rush: 3000, agi: 2000 });
   });
 });
