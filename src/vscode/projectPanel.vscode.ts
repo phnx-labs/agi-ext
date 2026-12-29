@@ -78,7 +78,7 @@ import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
-import { LEAD_TAB_CSS, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
+import { LEAD_TAB_CSS, leadMove, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
 import { leadPanel } from './lead.vscode';
 import { getNonce } from './htmlReader';
 import { parseTicketView, renderTicketPeek, ticketPrompt } from '../core/ticketPeek';
@@ -88,7 +88,7 @@ import { cardSettings, PANEL_HEADER, panelHeader, validMergeMethod } from '../co
 import { FrontHistory } from '../core/frontNav';
 import { getSettings, maybeUpdateTerminalTitles, saveSettings } from './agentSettings.vscode';
 import { harnessLogoCss } from './theme.vscode';
-import { rememberTicket, rememberTicketGroups } from '../core/ticketFaces';
+import { rememberTicket, rememberTicketGroups, ticketFace } from '../core/ticketFaces';
 import { PanelDock, tabHost, type PanelHost } from './panelDock.vscode';
 import { madeGroups, madeItems } from '../core/madeRow';
 
@@ -106,6 +106,10 @@ import { madeGroups, madeItems } from '../core/madeRow';
 
 const PICKED_PROJECT_KEY = 'agents.projectPanel.project';
 const TAB_KEY = 'agents.projectPanel.tab';
+/** When the owner last left the Lead tab: Moved without you lists what changed after it. */
+const LEAD_SEEN_KEY = 'agents.lead.seenAt';
+/** With no visit recorded, Moved without you looks back this far. */
+const LEAD_FIRST_LOOK_MS = 12 * 3600_000;
 const MILESTONE_KEY = 'agents.projectPanel.milestone';
 const SESSION_PREFS_KEY = 'agents.projectPanel.sessionPrefs';
 const REVIEW_PREFS_KEY = 'agents.projectPanel.reviewPrefs';
@@ -152,6 +156,9 @@ class ProjectView implements vscode.WebviewViewProvider {
   private active: TabId;
   private paletteOpen = false;
   private leadProject: string | undefined;
+  private leadRef: ProjectRef | undefined;
+  /** The last visit's end while the Lead tab shows; undefined while it does not. */
+  private leadSince: number | undefined;
   private leadSub: vscode.Disposable | undefined;
   private readonly tabs = new Map<TabId, TabState>(TABS.map((t) => [t, { html: undefined, loadedFor: undefined, loadedAt: 0, generation: 0 }]));
 
@@ -275,7 +282,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
         void this.load(this.active, false); void this.loadGoals(false);
       }
-      else this.controller.unpeek(this.kind);
+      else { this.controller.unpeek(this.kind); this.leaveLead(); }
     });
     this.syncDemand();
     void this.load(this.active, false);
@@ -286,6 +293,7 @@ class ProjectView implements vscode.WebviewViewProvider {
         onVisible.dispose();
         this.leadSub?.dispose();
         this.leadSub = undefined;
+        this.leaveLead();
         this.view = undefined;
         if (this.kind === 'overview') this.controller.view.overviewShown();
         this.controller.unpeek(this.kind);
@@ -300,7 +308,19 @@ class ProjectView implements vscode.WebviewViewProvider {
   private drawLead(): void {
     const lead = leadPanel();
     if (!lead || this.active !== 'lead' || !this.view?.visible) return;
-    this.post('lead', renderLeadTab({ ...lead.model(this.leadProject), sessions: this.leadSessionFacts() }));
+    const now = Date.now();
+    const move = this.leadRef ? leadMove(this.controller.projectRows(this.leadRef), {
+      now, since: this.leadSince ?? now, priorityOf: (id) => ticketFace(id).priority,
+      undo: cardSettings(getSettings(this.context).cards).answerUndo === 'five',
+    }) : undefined;
+    this.post('lead', renderLeadTab({ ...lead.model(this.leadProject), sessions: this.leadSessionFacts(), ...(move ? { move } : {}) }));
+  }
+
+  /** Leaving the Lead tab (another tab, the panel hidden or closed) is the owner's last look. */
+  private leaveLead(): void {
+    if (this.leadSince === undefined) return;
+    this.leadSince = undefined;
+    void this.context.globalState.update(LEAD_SEEN_KEY, Date.now());
   }
 
   /** Each live session's state, last move and open question, for the Lead tab's rows and reply cards. */
@@ -352,6 +372,7 @@ class ProjectView implements vscode.WebviewViewProvider {
 
   private async show(tab: TabId): Promise<void> {
     if (tab === this.active || !this.side) return;
+    if (this.active === 'lead') this.leaveLead();
     this.active = tab;
     void this.context.workspaceState.update(TAB_KEY, tab);
     this.syncTabContext();
@@ -408,6 +429,10 @@ class ProjectView implements vscode.WebviewViewProvider {
       const lead = leadPanel();
       if (!lead) { this.post(tab, '<div class="err">The Lead is not loaded in this window.</div>'); return; }
       this.leadProject = project.name;
+      this.leadRef = project;
+      this.leadSince ??= this.context.globalState.get<number>(LEAD_SEEN_KEY) ?? Date.now() - LEAD_FIRST_LOOK_MS;
+      // Your move ranks by each ticket's Linear priority: the Issues read Sessions shares, once per FRESH_MS.
+      if (!this.controller.ticketsOnly(project)) this.controller.warmTicketFaces(project);
       if (!this.leadSub) this.leadSub = lead.onChange(() => this.drawLead());
       this.drawLead();
       void lead.load(project.name, force);
@@ -1163,7 +1188,7 @@ class ProjectPanelController {
    *  project's old names) a session whose checkout is one of its repositories, plus
    *  every session with a tab in this window, or sent to the background from one and not yet back, whatever its project.
    *  `window` (the sidebar's list, its count, Settings' preview, Next That Needs You) keeps only the last. */
-  private projectRows(p: ProjectRef | null, scope: 'project' | 'window' = 'project'): SessionLike[] {
+  projectRows(p: ProjectRef | null, scope: 'project' | 'window' = 'project'): SessionLike[] {
     const ours = this.heldByThisWindow();
     // No project for this folder: the overview still shows the front tab, from the rows with a tab here.
     if (!p || scope === 'window') return projectSessions(preferLive(this.presented()) as unknown as SessionLike[], p?.name ?? '', undefined, ours, 'window');
@@ -3604,6 +3629,49 @@ ${MADE_SCRIPT}
     if (!text) { ta && ta.focus(); return; }
     vscode.postMessage({ type: 'leadConfirm', key: card.dataset.token, text });
   }
+  // Your move lives in the page between redraws: what the owner took out of Send N drafts (×),
+  // the words they put in place of a draft (✎), and each answer's progress, by attention key.
+  const lmSkip = new Set(); const lmEdit = new Map(); const lmSent = new Map();
+  const lmRow = (key) => main.querySelector('.lm-row[data-ask="' + CSS.escape(key) + '"]');
+  const lmBatch = () => [...main.querySelectorAll('.lm-row.drafted[data-ask]')].filter((r) => !lmSkip.has(r.dataset.ask) && (lmSent.get(r.dataset.ask)?.state ?? 'error') === 'error');
+  function syncLeadMove() {
+    for (const r of main.querySelectorAll('.lm-row[data-ask]')) {
+      const key = r.dataset.ask; const sent = lmSent.get(key); const edit = lmEdit.get(key);
+      r.classList.toggle('skip', lmSkip.has(key)); r.classList.toggle('edited', edit !== undefined);
+      r.classList.toggle('sent', !!sent && sent.state === 'sent'); r.classList.toggle('failed', !!sent && sent.state === 'error');
+      const st = r.querySelector('.st');
+      if (st) st.textContent = !sent ? '' : sent.state === 'wait' ? 'Sending in 5 s…' : sent.state === 'sending' ? 'Sending…' : sent.state === 'sent' ? 'Sent' : 'Not sent: ' + sent.error;
+      const dt = r.querySelector('.dr .dt'); if (dt && edit !== undefined) dt.textContent = edit;
+      for (const b of r.querySelectorAll('.lm-opt, [data-lm-reply]')) b.disabled = !!sent && sent.state !== 'error';
+    }
+    const all = main.querySelector('[data-lm-send-all]');
+    if (all) { const n = lmBatch().length; all.textContent = 'Send ' + n + ' draft' + (n === 1 ? '' : 's'); all.disabled = !n; }
+  }
+  // Each answer is the one \`agents feed answer\` a card's ★ or choice sends; with Settings > Undo they wait 5 s.
+  function lmSend(list) {
+    if (!list.length) return;
+    const go = () => { for (const a of list) { lmSent.set(a.key, { state: 'sending' }); vscode.postMessage({ type: 'answer', key: a.key, choice: a.choice, text: a.text }); } syncLeadMove(); };
+    const wait = Number(main.querySelector('.lm')?.dataset.undo) || 0;
+    if (!wait) { go(); return; }
+    for (const a of list) lmSent.set(a.key, { state: 'wait' });
+    syncLeadMove();
+    const timer = setTimeout(() => { hideNote(); go(); }, wait * 1000);
+    note('Sending ' + list.length + (list.length === 1 ? ' answer' : ' answers') + ' in ' + wait + ' s', () => { clearTimeout(timer); for (const a of list) lmSent.delete(a.key); syncLeadMove(); hideNote(); });
+  }
+  function lmDraftOf(r) {
+    const key = r.dataset.ask; const dr = r.querySelector('.dr');
+    const edit = lmEdit.get(key);
+    if (edit !== undefined) return { key, text: edit };
+    return dr.dataset.choice ? { key, choice: dr.dataset.choice } : { key, text: dr.dataset.text };
+  }
+  function lmEditing(r, on) {
+    const dr = r.querySelector('.dr'); if (!dr) return;
+    const dt = dr.querySelector('.dt'); let ta = dr.querySelector('textarea');
+    if (!on) { if (ta) ta.remove(); dt.hidden = false; return; }
+    if (!ta) { ta = document.createElement('textarea'); ta.rows = 2; ta.setAttribute('aria-label', 'Your answer to ' + r.dataset.n); dt.after(ta); }
+    ta.value = lmEdit.get(r.dataset.ask) ?? dr.dataset.editFrom ?? dt.textContent; dt.hidden = true;
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
   const scroll = {};
   const TAB_NAMES = { lead: 'Lead', sessions: 'Sessions', prs: 'Review', tickets: 'Issues', settings: 'Settings' };
   let current = 'sessions';
@@ -3674,7 +3742,8 @@ ${MADE_SCRIPT}
       boardRestore(boardHeld);
       holdAnchor();
       if (focused) { const el = cardsOf('key', focused.key).find((c) => placeOf(c) === focused.place); if (el) el.focus({ preventScroll: true }); }
-      if (m.tab === 'lead') { syncLeadBox(); if (!same || leadEnd) main.scrollTop = main.scrollHeight; }
+      // Your move leads the tab, so it opens at the top; a viewer reading the newest reply stays with it.
+      if (m.tab === 'lead') { syncLeadBox(); syncLeadMove(); if (same && leadEnd) main.scrollTop = main.scrollHeight; }
       if (m.tab === 'sessions') {
         syncBulk(); syncFrontReply(typing); drawFrontMade(); markBeside(); syncTitles(); slideIn();
         // A patch mid-drag rewrites the card's classes; keep it dimmed, or end the drag if the card is gone.
@@ -3715,6 +3784,7 @@ ${MADE_SCRIPT}
     else if (m.type === 'answered') {
       const kAsk = klist.querySelector('.kask[data-ask="' + CSS.escape(m.key) + '"]');
       if (kAsk) { const send = kAsk.querySelector('.asend'); send.textContent = m.error ? 'Not sent: ' + m.error : 'Sent. The agent picks it up in its terminal.'; if (m.error) for (const b of kAsk.querySelectorAll('.opt, [data-ask-input]')) b.disabled = false; }
+      if (lmSent.has(m.key)) { lmSent.set(m.key, m.error ? { state: 'error', error: m.error } : { state: 'sent' }); syncLeadMove(); }
       const p = pendingAnswer.get(m.key); if (!p) return;
       if (m.error) { p.state = 'error'; p.error = m.error; } else p.state = 'sent';
       drawAsk(m.key);
@@ -3843,6 +3913,22 @@ ${MADE_SCRIPT}
         const editing = new Set([...main.querySelectorAll('.lt-card .sw.editing')].map((s) => s.closest('.lt-card').dataset.token));
         const tokens = all.dataset.leadConfirmAll.split(' ').filter((t) => t && !editing.has(t));
         if (tokens.length) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: tokens.join(' ') }); }
+        return;
+      }
+      const lm = e.target.closest('.lm-row');
+      if (lm && lm.dataset.ask) {
+        const key = lm.dataset.ask;
+        if (e.target.closest('[data-lm-skip]')) { if (lmSkip.has(key)) lmSkip.delete(key); else lmSkip.add(key); syncLeadMove(); return; }
+        if (e.target.closest('[data-lm-edit]')) { lmSkip.delete(key); lmEditing(lm, true); syncLeadMove(); return; }
+        const opt = e.target.closest('.lm-opt');
+        if (opt && !opt.disabled) { lmSend([{ key, choice: opt.dataset.choice, text: opt.dataset.text }]); return; }
+      }
+      if (lm && e.target.closest('[data-lm-expand]')) { lm.classList.toggle('open'); return; }
+      const sendAll = e.target.closest('[data-lm-send-all]');
+      if (sendAll && !sendAll.disabled) {
+        // A draft still being changed goes as the words in its box.
+        for (const r of lmBatch()) { const ta = r.querySelector('.dr textarea'); if (ta && ta.value.trim()) { lmEdit.set(r.dataset.ask, ta.value.trim()); lmEditing(r, false); } }
+        lmSend(lmBatch().map(lmDraftOf));
         return;
       }
       const again = e.target.closest('[data-lead-again]');
@@ -4225,6 +4311,17 @@ ${MADE_SCRIPT}
     // Esc closes a Made chip's open list before anything else.
     const madeOpen = e.key === 'Escape' ? main.querySelector('.mmore[open]') : null;
     if (madeOpen) { madeOpen.open = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.target && e.target.closest && e.target.closest('.lm-row') && (e.target.matches('[data-lm-reply]') || e.target.matches('.dr textarea'))) {
+      const r = e.target.closest('.lm-row');
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        const text = e.target.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim();
+        if (!text) return;
+        if (e.target.matches('[data-lm-reply]')) lmSend([{ key: r.dataset.ask, text }]);
+        else { lmEdit.set(r.dataset.ask, text); lmEditing(r, false); syncLeadMove(); }
+      } else if (e.key === 'Escape') { e.preventDefault(); if (e.target.matches('.dr textarea')) lmEditing(r, false); else e.target.value = ''; }
+      return;
+    }
     if (e.target && e.target.classList && e.target.classList.contains('lt-edit-input')) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); leadSendEdit(e.target); }
       else if (e.key === 'Escape') { e.preventDefault(); leadEditing(e.target, false); }

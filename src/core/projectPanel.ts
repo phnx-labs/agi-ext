@@ -300,6 +300,8 @@ export interface SessionLike {
    *  and its reason come from agents-cli (absent on an older CLI: normal). */
   attention?: {
     key?: string; kind: string; state: string; openedAt?: string; urgency?: string; urgencyReason?: string;
+    /** `system`: an alert agents-cli raised itself (spend, a stall), not a question from the agent. */
+    source?: string;
     question?: AskQuestion; choices?: { id: string; label: string; description?: string }[];
     /** The project Lead's suggested answer (agents-cli `draft`): a choice id or words, with what to show. */
     draft?: { text?: string; choiceId?: string; label: string };
@@ -514,7 +516,7 @@ export function activityLine(activity: string): string {
 }
 
 /** Markdown links read as their words; the rest is flattened to one line. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text.replace(/\[([^\]]+)\]\([^)]*(?:\)|$)/g, '$1').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
 }
 
@@ -590,7 +592,7 @@ export function sessionBrief(s: SessionLike, device: string, localDevice: string
 }
 
 /** What the agent last said in its own words: the newest step that is not your own message, else its reply. */
-function agentLine(s: SessionLike): string {
+export function agentLine(s: SessionLike): string {
   const step = s.timeline?.steps.filter((st) => st.source !== 'user').at(-1);
   return plain(step ? step.text : s.lastResponse || '');
 }
@@ -1012,7 +1014,7 @@ export function answerFailure(stdout: string): string | null {
 }
 
 /** An ask's answers: the attention item's own choices, else its question's options. */
-function askChoices(s: SessionLike): { id?: string; label: string; description?: string }[] {
+export function askChoices(s: SessionLike): { id?: string; label: string; description?: string }[] {
   const a = s.attention;
   if (a?.choices?.length) return a.choices.filter((c) => c.label);
   const q = a?.question ?? s.question;
@@ -2063,7 +2065,7 @@ export function sessionCount(rows: SessionLike[], here?: SessionHere, prefs: Ses
 const PRIORITY_TITLE: Record<number, string> = { 0: 'No priority', 1: 'Urgent', 2: 'High', 3: 'Medium', 4: 'Low' };
 
 /** Signal bars: urgent and high are three bars, medium two, low one. */
-function priorityBars(p: number): string {
+export function priorityBars(p: number): string {
   const lit = p === 1 || p === 2 ? 3 : p === 3 ? 2 : p === 4 ? 1 : 0;
   return `<span class="pri p${p}" role="img" aria-label="${PRIORITY_TITLE[p] ?? 'No priority'}" title="${PRIORITY_TITLE[p] ?? 'No priority'}">${[1, 2, 3].map((i) => `<i class="${i <= lit ? 'on' : ''}" style="height:${2 + i * 3}px"></i>`).join('')}</span>`;
 }

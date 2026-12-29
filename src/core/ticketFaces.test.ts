@@ -6,7 +6,8 @@ test('a ticket nobody read shows its id alone; an Issues read or a detail read f
   const groups = [{ state: 'In Progress', tickets: [{ identifier: 'PHNX-9001', title: 'Ship round 13', priority: 2, milestone: null, assignee: null, delegate: null }] }];
   expect(rememberTicketGroups(groups)).toBe(true);
   expect(rememberTicketGroups(groups)).toBe(false);
-  expect(ticketFace('PHNX-9001')).toEqual({ id: 'PHNX-9001', title: 'Ship round 13', state: 'In Progress' });
+  expect(ticketFace('PHNX-9001')).toEqual({ id: 'PHNX-9001', title: 'Ship round 13', state: 'In Progress', priority: 2 });
   expect(rememberTicket({ identifier: 'PHNX-9001', title: 'Ship round 13', state: 'Done' })).toBe(true);
-  expect(ticketFace('PHNX-9001').state).toBe('Done');
+  // A detail read carries no priority, so the Issues read's stays.
+  expect(ticketFace('PHNX-9001')).toEqual({ id: 'PHNX-9001', title: 'Ship round 13', state: 'Done', priority: 2 });
 });

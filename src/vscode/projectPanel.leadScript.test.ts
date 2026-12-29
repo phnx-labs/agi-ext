@@ -5,7 +5,7 @@
 import { afterAll, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { vscodeDouble } from '../testing/vscodeDouble';
-import type { LeadTabModel, TabTurn } from '../core/leadView';
+import type { LeadMove, LeadTabModel, TabTurn } from '../core/leadView';
 
 mock.module('vscode', () => vscodeDouble());
 const { shell } = await import('./projectPanel.vscode');
@@ -122,4 +122,76 @@ test('a failed turn a Confirm started has no words to ask again, so it offers no
   deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [confirmed] })) });
   expect(document.querySelector('.lt-err')).not.toBeNull();
   expect(document.querySelector('[data-lead-again]')).toBeNull();
+});
+
+// Your move: one Send answers every drafted row through the same `answer` a card's ★ sends;
+// × leaves a row out, ✎ changes its words first, and an owner's own call is one click.
+const yourMove = (undo = false): LeadMove => ({
+  undo,
+  yours: [{ n: 1, key: 'zion/own/1', sessionId: 'own', host: 'zion', title: 'Pricing page', question: 'Publish the new prices?', priority: 2, waitedMs: 60_000, choices: [{ id: 'a', label: 'Publish' }, { id: 'b', label: 'Hold' }] }],
+  drafted: [
+    { n: 2, key: 'zion/d1/1', sessionId: 'd1', host: 'zion', title: 'Deploy API', question: 'Staging or prod?', priority: 1, waitedMs: 1, draft: { label: 'Staging', choiceId: '1' }, choices: [] },
+    { n: 3, key: 'zion/d2/1', sessionId: 'd2', host: 'zion', title: 'Fix flaky test', question: 'Rebase first?', priority: 3, waitedMs: 1, draft: { label: 'Yes, rebase on main', text: 'Yes, rebase on main' }, choices: [] },
+    { n: 4, key: 'zion/d3/1', sessionId: 'd3', host: 'zion', title: 'Docs', question: 'Ship the draft?', priority: 0, waitedMs: 1, draft: { label: 'Ship it', text: 'Ship it' }, choices: [] },
+  ],
+  alerts: [], moved: [],
+});
+const answers = () => sent.filter((m) => m.type === 'answer');
+
+test('Send N drafts answers every drafted row once; × leaves one out and ✎ sends the owner\'s words in its place', () => {
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [], move: yourMove() })) });
+  const send = el('[data-lm-send-all]') as unknown as HTMLButtonElement;
+  expect(send.textContent).toBe('Send 3 drafts');
+  el('.lm-row[data-ask="zion/d3/1"] [data-lm-skip]').click();
+  expect(send.textContent).toBe('Send 2 drafts');
+  expect(el('.lm-row[data-ask="zion/d3/1"]').classList.contains('skip')).toBe(true);
+  el('.lm-row[data-ask="zion/d2/1"] [data-lm-edit]').click();
+  const ta = el('.lm-row[data-ask="zion/d2/1"] .dr textarea') as unknown as HTMLTextAreaElement;
+  expect(ta.value).toBe('Yes, rebase on main');
+  ta.value = 'No, just rerun it';
+  ta.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  expect(el('.lm-row[data-ask="zion/d2/1"] .dt').textContent).toBe('No, just rerun it');
+  // A stream tick redraws the rows; what the owner chose stays.
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [], move: yourMove() })) });
+  expect(el('.lm-row[data-ask="zion/d2/1"] .dt').textContent).toBe('No, just rerun it');
+  expect((el('[data-lm-send-all]') as unknown as HTMLButtonElement).textContent).toBe('Send 2 drafts');
+  const before = answers().length;
+  el('[data-lm-send-all]').click();
+  expect(answers().slice(before)).toEqual([
+    { type: 'answer', key: 'zion/d1/1', choice: '1', text: undefined },
+    { type: 'answer', key: 'zion/d2/1', choice: undefined, text: 'No, just rerun it' },
+  ]);
+  expect((el('[data-lm-send-all]') as unknown as HTMLButtonElement).disabled).toBe(true);
+  el('[data-lm-send-all]').click();
+  expect(answers().length).toBe(before + 2);
+});
+
+test('the CLI\'s receipt marks each row Sent or says why not', () => {
+  deliver({ type: 'answered', key: 'zion/d1/1' });
+  deliver({ type: 'answered', key: 'zion/d2/1', error: 'Not delivered: tab closed' });
+  expect(el('.lm-row[data-ask="zion/d1/1"]').classList.contains('sent')).toBe(true);
+  expect(el('.lm-row[data-ask="zion/d1/1"] .st').textContent).toBe('Sent');
+  expect(el('.lm-row[data-ask="zion/d2/1"] .st').textContent).toBe('Not sent: Not delivered: tab closed');
+  // A failed one goes back into the batch.
+  expect((el('[data-lm-send-all]') as unknown as HTMLButtonElement).textContent).toBe('Send 1 draft');
+});
+
+test('an owner\'s own call is one click on its choice', () => {
+  const before = answers().length;
+  el('.lm-row[data-ask="zion/own/1"] .lm-opt[data-choice="b"]').click();
+  expect(answers().slice(before)).toEqual([{ type: 'answer', key: 'zion/own/1', choice: 'b', text: undefined }]);
+  expect((el('.lm-row[data-ask="zion/own/1"] .lm-opt[data-choice="a"]') as unknown as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('with Settings > Undo the batch waits 5 s, and Undo at the panel\'s foot sends nothing', () => {
+  const fresh = yourMove(true);
+  const keys = (m: LeadMove) => ({ ...m, yours: [], drafted: m.drafted.map((a) => ({ ...a, key: a.key!.replace('/1', '/2') })) });
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ turns: [], move: keys(fresh) })) });
+  const before = answers().length;
+  el('[data-lm-send-all]').click();
+  expect(answers().length).toBe(before);
+  expect(el('.lm-row[data-ask="zion/d1/2"] .st').textContent).toBe('Sending in 5 s…');
+  (document.querySelector('[data-undo]') as unknown as HTMLElement).click();
+  expect(el('.lm-row[data-ask="zion/d1/2"] .st').textContent).toBe('');
+  expect(answers().length).toBe(before);
 });
