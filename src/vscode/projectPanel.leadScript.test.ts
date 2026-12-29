@@ -310,7 +310,32 @@ test('words typed into an owner call\'s box become the ✎ words when the Lead t
   box.value = 'my own words';
   box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
   draw(one('typ/1', { label: 'ok', text: 'ok' }));
-  expect((row('typ/1').querySelector('.dr textarea') as unknown as HTMLTextAreaElement).value).toBe('my own words');
+  const ta = row('typ/1').querySelector('.dr textarea') as unknown as HTMLTextAreaElement;
+  expect(ta.value).toBe('my own words');
+  // Carried-over words are not committed: the row stays out of Send until Enter.
+  expect(el('[data-lm-send-all]').textContent).toBe('Send 0 drafts');
+  expect(el('.lm-ed').textContent).toBe('1 being edited');
+  el('[data-lm-send-all]').click();
+  expect(sentFor('typ/1')).toEqual([]);
+  ta.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  expect(el('.lm-ed').textContent).toBe('');
+  el('[data-lm-send-all]').click();
+  expect(sentFor('typ/1')).toEqual([{ type: 'answer', key: 'typ/1', choice: undefined, text: 'my own words' }]);
+});
+
+test('words discarded with Esc in an owner call\'s box never come back, so Send posts the Lead\'s draft', () => {
+  const owner = { n: 1, key: 'esc/1', sessionId: 'esc', host: 'zion', title: 'E', question: 'Delete the branch?', priority: 1, waitedMs: 1, choices: [] };
+  draw({ undo: false, alerts: [], moved: [], yours: [owner], drafted: [] });
+  const box = row('esc/1').querySelector('[data-lm-reply]') as unknown as HTMLInputElement;
+  box.value = 'yes, delete the branch';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
+  draw({ undo: false, alerts: [], moved: [], yours: [owner], drafted: [] });
+  expect((row('esc/1').querySelector('[data-lm-reply]') as unknown as HTMLInputElement).value).toBe('');
+  draw(one('esc/1', { label: 'Keep the branch', text: 'Keep the branch' }));
+  expect(row('esc/1').querySelector('.dr textarea')).toBeNull();
+  el('[data-lm-send-all]').click();
+  expect(sentFor('esc/1')).toEqual([{ type: 'answer', key: 'esc/1', choice: undefined, text: 'Keep the branch' }]);
 });
 
 test('the host moving the tab, a project change and the panel hiding each cancel the wait and say so', async () => {

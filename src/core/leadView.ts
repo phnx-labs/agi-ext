@@ -193,7 +193,9 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
 /** A short FNV-1a hash of an ask's key and its draft, as the draft line's id. */
 function draftId(key: string, draft: NonNullable<MoveAsk['draft']>): string {
   let h = 0x811c9dc5;
-  for (const ch of `${key}\u0000${draft.label}\u0000${draft.text ?? ''}\u0000${draft.choiceId ?? ''}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  // Every UTF-16 unit, so two emoji that share a high surrogate still differ.
+  const s = `${key}\u0000${draft.label}\u0000${draft.text ?? ''}\u0000${draft.choiceId ?? ''}`;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   return `lmd-${h.toString(36)}`;
 }
 
@@ -243,7 +245,7 @@ function moveHtml(m: LeadMove, now: number): string {
   const count = m.yours.length + m.drafted.length;
   const send = m.drafted.length
     ? `<button class="go" data-lm-send-all>Send ${m.drafted.length} draft${m.drafted.length === 1 ? '' : 's'}</button>` : '';
-  const head = `<div class="lm-h"><span class="lm-cap">Your move</span>${count ? `<span class="c">${count}</span>` : ''}${send}</div>`;
+  const head = `<div class="lm-h"><span class="lm-cap">Your move</span>${count ? `<span class="c">${count}</span>` : ''}${send ? `<span class="lm-ed" aria-live="polite"></span>${send}` : ''}</div>`;
   const yours = m.yours.length ? `<div class="lm-g yours">${m.yours.map(askRow).join('')}</div>` : '';
   const drafted = m.drafted.length ? `<div class="lm-g drafts">${m.drafted.map(askRow).join('')}</div>` : '';
   const empty = !count && !m.alerts.length ? '<div class="lm-none">Nothing needs you.</div>' : '';
@@ -503,7 +505,8 @@ export const LEAD_TAB_CSS = `
   .lm-cap, .lm-moved summary, .lt-earlier summary { font: 500 10px var(--r-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--r-faint); }
   .lm-h .c { font: 10px var(--r-mono); color: var(--r-caption); }
   .lm-h .go, .lm-row .lm-opt { font: 600 11px var(--r-sans); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
-  .lm-h .go { margin-left: auto; background: var(--r-gold); color: var(--r-on-gold); border: 0; }
+  .lm-h .go { margin-left: 6px; background: var(--r-gold); color: var(--r-on-gold); border: 0; }
+  .lm-h .lm-ed { margin-left: auto; font-size: 10.5px; color: var(--r-caption); }
   .lm-h .go:hover { background: var(--r-gold-hover); }
   .lm-h .go[disabled] { opacity: .5; cursor: default; }
   .lm-g { display: flex; flex-direction: column; gap: 6px; }

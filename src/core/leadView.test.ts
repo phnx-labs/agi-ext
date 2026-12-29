@@ -247,7 +247,7 @@ describe('renderLeadTab: Your move', () => {
   const html = renderLeadTab({ ...base, now: NOW, move: move(rows) });
 
   test('one Send N drafts at the top; each drafted row shows its ★ draft as the answer with ✎ and ×, and no per-row Lead or voice button', () => {
-    expect(html).toContain('<div class="lm-h"><span class="lm-cap">Your move</span><span class="c">4</span><button class="go" data-lm-send-all>Send 2 drafts</button></div>');
+    expect(html).toContain('<div class="lm-h"><span class="lm-cap">Your move</span><span class="c">4</span><span class="lm-ed" aria-live="polite"></span><button class="go" data-lm-send-all>Send 2 drafts</button></div>');
     expect(html).toMatch(/<div class="dr" data-keep id="lmd-[0-9a-z]+" data-choice="1" data-label="Yes, use staging" data-edit-from="Yes, use staging"><span class="rs" aria-hidden="true">★<\/span><span class="dt">Yes, use staging<\/span>/);
     expect(html).toContain('data-text="Rebase on main and push"');
     expect((html.match(/data-lm-edit/g) ?? []).length).toBe(2);
@@ -276,6 +276,8 @@ describe('renderLeadTab: Your move', () => {
     const id = (label: string) => /id="(lmd-[0-9a-z]+)"/.exec(renderLeadTab({ ...base, now: NOW, move: move([ask('d', { draft: { label, text: label } })]) }))![1];
     expect(id('Rerun it')).toBe(id('Rerun it'));
     expect(id('Rerun it')).not.toBe(id('Rerun it twice'));
+    // Two emoji sharing a high surrogate (U+D83D) differ only in their low half.
+    expect(id('Approve 👍')).not.toBe(id('Approve 👎'));
   });
 
   test('every choice shows, however many, with a box for another answer', () => {

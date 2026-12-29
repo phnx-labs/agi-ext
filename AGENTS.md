@@ -334,7 +334,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   out of it, a row whose draft changed (its line's id hashes the key and draft) or whose ask closed
   is dropped and named at the panel's foot, never sent, and leaving the tab, a tab the host moves to,
   a project change or the panel hiding cancels the queue and says so. The draft line is `data-keep`,
-  so an open ✎ box and its caret survive an unchanged redraw. The conversation folds
+  so an open ✎ box and its caret survive an unchanged redraw; a row with an open ✎ box stays out of
+  Send until Enter ("N being edited"). The conversation folds
   all but its latest turn (owner, 2026-12-29).
   The Lead tab reads `agents lead history|status --json` when it shows and when agents-cli
   writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer
