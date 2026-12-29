@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { cardRef, mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
+import { cardRef, leadMove, mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
+import type { SessionLike } from './projectPanel';
 import { linkify, newTurn, parseLeadHistory, type LeadHistoryTurn } from './lead';
 import { escapeHtml } from '../shared/sessionCards';
 
@@ -170,5 +171,137 @@ describe('mergeTurns', () => {
     holding.confirms.push({ token: 'c_2', action: 'send', label: 'Message “x”', state: 'open' });
     const turns = mergeTurns([], [failed, holding]);
     expect(turns.map((t) => [t.error ?? '', t.confirms.length])).toEqual([['confirm token c_1 expired', 0], ['', 1]]);
+  });
+});
+
+const NOW = Date.parse('2026-12-29T12:00:00Z');
+const min = 60_000;
+const row = (o: Partial<SessionLike>): SessionLike => ({
+  sessionId: 's', host: 'zion', title: 'T', label: '', topic: '', phase: 'idle', liveStatus: 'idle',
+  lastResponse: '', activity: '', ticket: null, lastActivityMs: NOW - 60 * min, confirmedProject: 'rush', ...o,
+});
+const ask = (id: string, o: { ticket?: string; urgency?: string; waited?: number; draft?: { label: string; text?: string; choiceId?: string }; source?: string; text?: string; choices?: { id: string; label: string }[] } = {}): SessionLike => row({
+  sessionId: id, title: `Agent ${id}`, ticket: o.ticket ?? null,
+  attention: {
+    key: `zion/${id}/1`, kind: o.source === 'system' ? 'stall' : 'question', state: 'open', openedAt: new Date(NOW - (o.waited ?? 1) * min).toISOString(),
+    ...(o.urgency ? { urgency: o.urgency } : {}), ...(o.source ? { source: o.source } : {}), ...(o.draft ? { draft: o.draft } : {}),
+    question: { text: o.text ?? `Question from ${id}?`, reason: 'question', options: [] } as never, ...(o.choices ? { choices: o.choices } : {}),
+  },
+});
+const PRIO: Record<string, number> = { 'PHNX-1': 1, 'PHNX-2': 2, 'PHNX-4': 4 };
+const move = (rows: SessionLike[], since = NOW - 30 * min) => leadMove(rows, { now: NOW, since, priorityOf: (t) => PRIO[t] });
+
+describe('leadMove', () => {
+  test('asks rank by the ticket\'s Linear priority, then the CLI\'s urgency, then the longest wait; no priority sorts last', () => {
+    const m = move([
+      ask('none', { waited: 90, draft: { label: 'ok', text: 'ok' } }),
+      ask('low', { ticket: 'PHNX-4', draft: { label: 'ok', text: 'ok' } }),
+      ask('urgent-new', { ticket: 'PHNX-1', waited: 1, draft: { label: 'ok', text: 'ok' } }),
+      ask('urgent-old', { ticket: 'PHNX-1', waited: 50, draft: { label: 'ok', text: 'ok' } }),
+      ask('urgent-hot', { ticket: 'PHNX-1', waited: 1, urgency: 'urgent', draft: { label: 'ok', text: 'ok' } }),
+      ask('high', { ticket: 'PHNX-2', draft: { label: 'ok', text: 'ok' } }),
+    ]);
+    expect(m.drafted.map((a) => a.sessionId)).toEqual(['urgent-hot', 'urgent-old', 'urgent-new', 'high', 'low', 'none']);
+    expect(m.drafted.map((a) => a.n)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  test('an ask the Lead left undrafted is the owner\'s own call: its group comes first and the numbers run on', () => {
+    const m = move([
+      ask('a', { ticket: 'PHNX-1', draft: { label: 'Use staging', text: 'Use staging' } }),
+      ask('money', { ticket: 'PHNX-4', choices: [{ id: '1', label: 'Pay' }, { id: '2', label: 'Wait' }] }),
+    ]);
+    expect(m.yours.map((a) => [a.n, a.sessionId, a.choices.map((c) => c.label)])).toEqual([[1, 'money', ['Pay', 'Wait']]]);
+    expect(m.drafted.map((a) => [a.n, a.sessionId, a.draft?.label])).toEqual([[2, 'a', 'Use staging']]);
+  });
+
+  test('one row per session, and alerts agents-cli raised itself fold into one line whatever their numbers', () => {
+    const m = move([
+      ask('a', { draft: { label: 'y', text: 'y' } }), ask('a', { draft: { label: 'y', text: 'y' } }),
+      ask('x', { source: 'system', text: 'Spent $12.40 in 10 minutes' }),
+      ask('y', { source: 'system', text: 'Spent $31.00 in 10 minutes' }),
+    ]);
+    expect(m.drafted.length).toBe(1);
+    expect(m.alerts).toEqual([{ text: 'Spent $12.40 in 10 minutes', sessions: [{ sessionId: 'x', host: 'zion', title: 'Agent x' }, { sessionId: 'y', host: 'zion', title: 'Agent y' }] }]);
+  });
+
+  test('Moved without you lists what moved since the last look, newest first, with its newest post when that is newer', () => {
+    const m = move([
+      row({ sessionId: 'old', title: 'Old', lastActivityMs: NOW - 45 * min }),
+      row({ sessionId: 'done', title: 'Done one', phase: 'done', liveStatus: 'closed', lastActivityMs: NOW - 5 * min, updates: [{ title: 'PR #12 merged', detail: '', atMs: NOW - 6 * min, level: 'milestone' }] }),
+      row({ sessionId: 'run', title: 'Running', phase: 'running', liveStatus: 'running', lastActivityMs: NOW - 1 * min, lastResponse: 'Running the tests' }),
+      ask('a', { draft: { label: 'y', text: 'y' } }),
+    ]);
+    expect(m.moved.map((r) => [r.sessionId, r.state, r.line])).toEqual([['run', 'working', 'Running the tests'], ['done', 'ended', 'PR #12 merged']]);
+  });
+});
+
+describe('renderLeadTab: Your move', () => {
+  const rows = [
+    ask('d1', { ticket: 'PHNX-1', draft: { label: 'Yes, use staging', choiceId: '1' } }),
+    ask('d2', { ticket: 'PHNX-2', draft: { label: 'Rebase on main and push', text: 'Rebase on main and push' } }),
+    ask('own', { choices: [{ id: 'a', label: 'Publish' }, { id: 'b', label: 'Hold' }] }),
+    ask('free'),
+  ];
+  const html = renderLeadTab({ ...base, now: NOW, move: move(rows) });
+
+  test('one Send N drafts at the top; each drafted row shows its ★ draft as the answer with ✎ and ×, and no per-row Lead or voice button', () => {
+    expect(html).toContain('<div class="lm-h"><span class="lm-cap">Your move</span><span class="c">4</span><button class="go" data-lm-send-all>Send 2 drafts</button></div>');
+    expect(html).toContain('<div class="dr" data-keep data-choice="1" data-edit-from="Yes, use staging"><span class="rs" aria-hidden="true">★</span><span class="dt">Yes, use staging</span>');
+    expect(html).toContain('data-text="Rebase on main and push"');
+    expect((html.match(/data-lm-edit/g) ?? []).length).toBe(2);
+    expect((html.match(/data-lm-skip/g) ?? []).length).toBe(2);
+    expect(html).not.toContain('Let the Lead handle it');
+    expect(html).not.toContain('Reply by voice');
+  });
+
+  test('the owner\'s own calls sit above the drafts, numbered first, each choice one button; one with no choices takes words', () => {
+    const yours = html.indexOf('lm-g yours');
+    expect(yours).toBeGreaterThan(-1);
+    expect(yours).toBeLessThan(html.indexOf('lm-g drafts'));
+    expect(html).toContain('<div class="acts"><button class="lm-opt" data-choice="a">Publish</button><button class="lm-opt" data-choice="b">Hold</button></div>');
+    expect(html).toContain('<input data-lm-reply aria-label="Your answer to 2"');
+    expect([...html.matchAll(/data-n="(\d)"/g)].map((x) => x[1])).toEqual(['1', '2', '3', '4']);
+    expect(html).toContain('data-ask="zion/d1/1" data-n="3"');
+  });
+
+  test('a row names its agent (a click goes to it), its ticket and the priority bars the Issues tab draws', () => {
+    expect(html).toContain('<span class="n">3</span><span class="pri p1" role="img" aria-label="Urgent"');
+    expect(html).toContain('<button class="t" data-open-session="d1" data-host="zion" title="Go to this agent">Agent d1</button><span class="tk">PHNX-1</span>');
+  });
+
+  test('with nothing open it says so, and the batch button is gone', () => {
+    const none = renderLeadTab({ ...base, now: NOW, move: move([]) });
+    expect(none).toContain('Nothing needs you.');
+    expect(none).not.toContain('data-lm-send-all');
+  });
+
+  test('every agent string goes in escaped', () => {
+    const bad = renderLeadTab({ ...base, now: NOW, move: move([ask('<x>', { text: '<img src=x>', draft: { label: '<b>', text: '"&' } })]) });
+    expect(bad).not.toContain('<img src=x>');
+    expect(bad).not.toContain('<b>');
+    expect(bad).toContain('data-text="&quot;&amp;"');
+  });
+});
+
+describe('renderLeadTab: the talk box', () => {
+  test('the latest turn sits over the box and older ones fold away; a turn still holding an action stays out', () => {
+    const turns = [
+      turn({ key: 'a', ask: 'first', segments: [{ kind: 'text', text: 'Old answer.' }] }),
+      turn({ key: 'b', ask: 'second', confirms: [{ token: 'c_1', action: 'stop', label: 'Stop x', state: 'open' }] }),
+      turn({ key: 'c', ask: 'third', segments: [{ kind: 'text', text: 'Newest answer.' }] }),
+    ];
+    const html = renderLeadTab({ ...base, turns });
+    const fold = html.slice(html.indexOf('<details class="lt-earlier">'), html.indexOf('</details>'));
+    expect(fold).toContain('<summary data-n="1">Earlier</summary>');
+    expect(fold).toContain('Old answer.');
+    expect(fold).not.toContain('Newest answer.');
+    expect(html.indexOf('Newest answer.')).toBeGreaterThan(html.indexOf('</details>'));
+    expect(html.indexOf('data-lead-confirm="c_1"')).toBeGreaterThan(html.indexOf('</details>'));
+    expect(html.indexOf('Newest answer.')).toBeLessThan(html.indexOf('class="lead-ask"'));
+  });
+
+  test('a failed latest turn still offers Ask again', () => {
+    const html = renderLeadTab({ ...base, turns: [turn({ key: 'a' }), turn({ key: 'b', ask: 'which are stuck?', error: 'Failed to authenticate' })] });
+    expect(html).toContain('<div class="lt-err">Failed to authenticate<div class="row"><button class="alt" data-lead-again="which are stuck?">Ask again</button></div></div>');
   });
 });

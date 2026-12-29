@@ -322,6 +322,14 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   child, one turn at a time per window, killed after 120 s of silence or 15 min, or when the
   window closes; nothing stops a turn. Whatever the Lead would change arrives held, as a row
   with its own ✓ (✓ Confirm all runs them in turn); nothing in the tab acts without one, except an `open` event (`agents lead tool open`), which changes nothing and opens the session, PR or ticket at once (owner, 2026-12-19).
+  The Lead tab leads with Your move (`leadMove`, `src/core/leadView.ts`): the project's open asks
+  from the store, ranked by the ticket's Linear priority (`ticketFace(id).priority`, from the
+  Issues read, which also runs when the Lead shows under the same once-a-minute cache), then
+  urgency, then wait; the Lead's `draft` on each is its answer, and Send N drafts posts one
+  `answer` per drafted row (the card's own `agents feed answer` path), × and ✎ living in the page
+  only. An undrafted ask is the owner's own call, with its choices. Moved without you is what moved
+  after `agents.lead.seenAt` (globalState, written when the tab is left). The conversation folds
+  all but its latest turn (owner, 2026-12-29).
   The Lead tab reads `agents lead history|status --json` when it shows and when agents-cli
   writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer
   and with no ⟳; a turn agents-cli took on its own (`trigger: 'asks'`) is the Lead's, never "You". A failed turn of yours offers Ask again (`data-lead-again`), the same `leadAsk` with its words. An ask carries `--context` (front tab, agent tabs) and, with `agents.lead.speak`

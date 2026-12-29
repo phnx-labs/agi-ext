@@ -1,13 +1,17 @@
-// The Project panel's ✳ Lead tab: the project Lead's conversation as the panel draws
-// it. History (`agents lead history --json`, read when the tab shows and when agents-cli writes it)
-// first, then this window's live turns. A turn shows what you said and what the Lead
-// answered; what it ran stays out of sight while it works. An action the Lead held
-// (stop, answer, send, start, dispatch, a PR) is a row with its own ✓, and a turn
-// holding more than one offers ✓ Confirm all. Every string from the Lead goes in escaped.
+// The Project panel's ✳ Lead tab, in three parts (owner, 2026-12-29: help many agents at
+// once without clutter). Your move: every open ask in the project, ranked by its ticket's
+// Linear priority, then the CLI's urgency, then the wait; the Lead's background draft on each
+// is the selected answer, and one Send N drafts answers them all, while the asks it left
+// undrafted (the owner's own calls) sit above with their choices. Moved without you: what
+// changed since the owner last looked. Then the talk box: the Lead's latest reply over the
+// input, older turns folded. A held action (stop, answer, send, start, dispatch, a PR) is a
+// row with its own ✓. Every string from the Lead or an agent goes in escaped.
 
 import { SEND_LABEL, ageText, linkify, uniqueRefs, type LeadConfirmRow, type LeadHistoryTurn, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
-import type { SessionStateKey } from '../shared/sessionState';
+import { ballOf, sessionStateOf, urgencyOf, urgencyRank, type SessionStateKey } from '../shared/sessionState';
 import { escapeHtml } from '../shared/sessionCards';
+import { agentLine, askChoices, plain, priorityBars, streamTitle, type SessionLike } from './projectPanel';
+import { cardUpdateOf } from './sessionUpdates';
 
 /** One turn as the tab draws it; text is pre-split into text and links. */
 export interface TabTurn {
@@ -74,9 +78,149 @@ export interface LeadTabModel {
    *  the question it has open. A session row and a reply card read their dot, age and
    *  question from here; a session the panel does not hold draws without them. */
   sessions?: Record<string, LeadSessionFacts>;
+  /** Your move and Moved without you, from the project's stream rows (`leadMove`). */
+  move?: LeadMove;
 }
 
 export interface LeadSessionFacts { state: SessionStateKey; lastActivityMs?: number; question?: string }
+
+// ── Your move and Moved without you ──
+
+/** One open ask as a Your move row. `n` is its number on screen, so the owner can name it. */
+interface MoveAsk {
+  n: number;
+  /** The attention key `agents feed answer` takes; absent on a stall or failure the feed cannot answer. */
+  key?: string;
+  sessionId: string;
+  host: string;
+  title: string;
+  question: string;
+  ticket?: string;
+  priority: number;
+  waitedMs: number;
+  /** The Lead's background draft (agents-cli `draft`): a choice id or words, and what to show. */
+  draft?: { label: string; text?: string; choiceId?: string };
+  choices: { id?: string; label: string }[];
+}
+
+/** Alerts agents-cli raised itself (`source: system`) with the same words, as one line. */
+interface MoveAlert { text: string; sessions: { sessionId: string; host: string; title: string }[] }
+
+interface MovedRow { sessionId: string; host: string; title: string; state: SessionStateKey; line: string; atMs: number }
+
+export interface LeadMove {
+  /** Asks the Lead left undrafted: the owner's own call, each answered by one of its choices. */
+  yours: MoveAsk[];
+  /** Asks with a draft, sent together by Send N drafts. */
+  drafted: MoveAsk[];
+  alerts: MoveAlert[];
+  moved: MovedRow[];
+  /** Settings > Undo: answers wait 5 s with an Undo before they go. */
+  undo: boolean;
+}
+
+const MOVED_SHOWN = 12;
+const priorityRank = (p: number) => (p >= 1 && p <= 4 ? p : 5);
+// Spend and stall alerts differ only in their numbers; the same words are one line.
+const alertWords = (t: string) => t.replace(/[\d.,$%]+/g, '#').trim();
+
+/** The project's rows as the Lead tab draws them: each session's open ask once, ranked by
+ *  its ticket's Linear priority, then agents-cli's urgency, then the longest wait; alerts
+ *  folded by their words; and what moved since `since` that does not need you. */
+export function leadMove(rows: SessionLike[], o: { now: number; since: number; priorityOf: (ticket: string) => number | undefined; undo?: boolean }): LeadMove {
+  const seen = new Set<string>();
+  const asks: (Omit<MoveAsk, 'n'> & { urgency: number })[] = [];
+  const alerts = new Map<string, MoveAlert>();
+  const moved: MovedRow[] = [];
+  for (const r of rows) {
+    if (seen.has(r.sessionId)) continue;
+    seen.add(r.sessionId);
+    const state = sessionStateOf(r);
+    const title = streamTitle(r);
+    const a = r.attention?.state === 'open' ? r.attention : undefined;
+    if (ballOf(state) === 'move') {
+      const question = plain((a?.question ?? r.question)?.text ?? '') || (state === 'stuck' ? 'Blocked' : 'Asks');
+      if (a?.source === 'system') {
+        const k = alertWords(question);
+        const g = alerts.get(k) ?? { text: question, sessions: [] };
+        g.sessions.push({ sessionId: r.sessionId, host: r.host, title });
+        alerts.set(k, g);
+        continue;
+      }
+      const opened = a?.openedAt ? Date.parse(a.openedAt) : NaN;
+      const d = a?.draft;
+      asks.push({
+        ...(a?.key ? { key: a.key } : {}), sessionId: r.sessionId, host: r.host, title, question,
+        ...(r.ticket ? { ticket: r.ticket } : {}), priority: r.ticket ? o.priorityOf(r.ticket) ?? 0 : 0,
+        waitedMs: Number.isFinite(opened) ? Math.max(0, o.now - opened) : Math.max(0, o.now - r.lastActivityMs),
+        ...(a?.key && d?.label && (d.text || d.choiceId) ? { draft: { label: d.label, ...(d.text ? { text: d.text } : {}), ...(d.choiceId ? { choiceId: d.choiceId } : {}) } } : {}),
+        choices: a?.key ? askChoices(r).map((c) => ({ ...(c.id ? { id: c.id } : {}), label: c.label })) : [],
+        urgency: urgencyRank(urgencyOf(a)),
+      });
+      continue;
+    }
+    if (r.lastActivityMs <= o.since) continue;
+    const update = cardUpdateOf(r);
+    moved.push({ sessionId: r.sessionId, host: r.host, title, state, line: update && update.atMs > o.since ? update.title : agentLine(r), atMs: r.lastActivityMs });
+  }
+  asks.sort((x, y) => priorityRank(x.priority) - priorityRank(y.priority) || x.urgency - y.urgency || y.waitedMs - x.waitedMs);
+  const yours = asks.filter((x) => !x.draft);
+  const drafted = asks.filter((x) => x.draft);
+  let n = 0;
+  const number = (x: (typeof asks)[number]): MoveAsk => { const { urgency: _u, ...rest } = x; return { n: ++n, ...rest }; };
+  return { yours: yours.map(number), drafted: drafted.map(number), alerts: [...alerts.values()], moved: moved.sort((x, y) => y.atMs - x.atMs), undo: !!o.undo };
+}
+
+const sessionLink = (s: { sessionId: string; host: string; title: string }, cls = 't') =>
+  `<button class="${cls}" data-open-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" title="Go to this agent">${escapeHtml(s.title)}</button>`;
+
+/** One ask: its number, the ticket's priority bars, the agent, the wait; the question in two
+ *  lines (a click opens it all); then the Lead's draft as the selected answer (✎ edits it, ×
+ *  takes it out of Send N drafts), or, undrafted, the ask's own choices, each one click. */
+function askRow(a: MoveAsk): string {
+  const head = `<div class="h"><span class="n">${a.n}</span>${priorityBars(a.priority)}${sessionLink(a)}` +
+    `${a.ticket ? `<span class="tk">${escapeHtml(a.ticket)}</span>` : ''}<span class="m" title="Waiting on you">${escapeHtml(ageText(a.waitedMs))}</span></div>`;
+  const q = `<div class="q" data-lm-expand title="${escapeHtml(a.question)}">${escapeHtml(a.question)}</div>`;
+  const key = a.key ? escapeHtml(a.key) : '';
+  let body = '';
+  if (a.draft && a.key) {
+    const sends = a.draft.choiceId ? `data-choice="${escapeHtml(a.draft.choiceId)}"` : `data-text="${escapeHtml(a.draft.text!)}"`;
+    body = `<div class="dr" data-keep ${sends} data-edit-from="${escapeHtml(a.draft.text ?? a.draft.label)}"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.draft.label)}</span>` +
+      `<button class="ic" data-lm-edit title="Change the answer" aria-label="Change answer ${a.n}">✎</button><button class="ic" data-lm-skip title="Leave it out of Send" aria-label="Leave out answer ${a.n}">×</button></div>`;
+  } else if (a.key && a.choices.length) {
+    body = `<div class="acts">${a.choices.slice(0, 6).map((c) => `<button class="lm-opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-text="${escapeHtml(c.label)}"`}>${escapeHtml(c.label)}</button>`).join('')}</div>`;
+  } else if (a.key) {
+    body = `<div class="rp" data-keep><input data-lm-reply aria-label="Your answer to ${a.n}" placeholder="Your answer (Enter sends)"></div>`;
+  }
+  return `<div class="lm-row${a.draft ? ' drafted' : ''}" data-key="${key || `s:${escapeHtml(a.sessionId)}`}"${key ? ` data-ask="${key}"` : ''} data-n="${a.n}">${head}${q}${body}<div class="st" aria-live="polite"></div></div>`;
+}
+
+function alertLine(g: MoveAlert): string {
+  const shown = g.sessions.slice(0, 3).map((s) => sessionLink(s, 'lt-link')).join(', ');
+  const more = g.sessions.length > 3 ? ` and ${g.sessions.length - 3} more` : '';
+  return `<div class="lm-alert"><span class="d"></span><span><b>${escapeHtml(g.text)}</b> · ${shown}${more}</span></div>`;
+}
+
+function movedHtml(m: LeadMove, now: number): string {
+  if (!m.moved.length) return '';
+  const rows = m.moved.slice(0, MOVED_SHOWN).map((r) =>
+    `<button class="lt-row s-${r.state}" data-open-session="${escapeHtml(r.sessionId)}" data-host="${escapeHtml(r.host)}"><span class="d"></span><span class="t">${escapeHtml(r.title)}</span><span class="m">${escapeHtml(ageText(now - r.atMs))}</span>${r.line ? `<span class="l">${escapeHtml(r.line)}</span>` : ''}</button>`).join('');
+  const more = m.moved.length > MOVED_SHOWN ? `<div class="lm-more">and ${m.moved.length - MOVED_SHOWN} more on Sessions</div>` : '';
+  // The count rides on an attribute: the page keeps a fold open by its summary's words.
+  return `<details class="lm-moved"><summary data-n="${m.moved.length}">Moved without you</summary>${rows}${more}</details>`;
+}
+
+/** Your move: the batch button, the owner's own calls first, then the drafted asks, then alerts. */
+function moveHtml(m: LeadMove, now: number): string {
+  const count = m.yours.length + m.drafted.length;
+  const send = m.drafted.length
+    ? `<button class="go" data-lm-send-all>Send ${m.drafted.length} draft${m.drafted.length === 1 ? '' : 's'}</button>` : '';
+  const head = `<div class="lm-h"><span class="lm-cap">Your move</span>${count ? `<span class="c">${count}</span>` : ''}${send}</div>`;
+  const yours = m.yours.length ? `<div class="lm-g yours">${m.yours.map(askRow).join('')}</div>` : '';
+  const drafted = m.drafted.length ? `<div class="lm-g drafts">${m.drafted.map(askRow).join('')}</div>` : '';
+  const empty = !count && !m.alerts.length ? '<div class="lm-none">Nothing needs you.</div>' : '';
+  return `<div class="lm" role="region" aria-label="Your move" data-undo="${m.undo ? 5 : 0}">${head}${yours}${drafted}${m.alerts.map(alertLine).join('')}${empty}</div>${movedHtml(m, now)}`;
+}
 
 const ACTION_MARK: Record<string, string> = { stop: '■', answer: '↩', send: '✉', start: '＋', dispatch: '＋', pr: '⑂' };
 
@@ -238,11 +382,18 @@ function askBox(m: LeadTabModel): string {
  *  answers aloud is a setting (owner, 2026-10-27 4:51 AM). */
 export function renderLeadTab(m: LeadTabModel): string {
   const id = `<div class="lead-id" title="One Claude session for this project, kept across every question"><span class="live${m.state === 'warm' || m.busy ? ' on' : ''}"></span><span class="who">Lead · ${escapeHtml(m.project || 'no project')}</span><span class="st">${escapeHtml([m.model, m.busy ? 'working' : m.state].filter(Boolean).join(' · '))}</span>${m.host ? `<span class="sid">${escapeHtml(m.host)}</span>` : ''}</div>`;
+  // The latest turn sits over the box; older ones fold away, except one still holding an action for your ✓.
+  const last = m.turns.length - 1;
+  const holds = (t: TabTurn) => t.confirms.some((c) => c.state === 'open' || c.state === 'running');
+  const folded = m.turns.filter((t, i) => i < last && !holds(t));
+  const shown = m.turns.filter((t, i) => i === last || holds(t));
+  const earlier = folded.length ? `<details class="lt-earlier"><summary data-n="${folded.length}">Earlier</summary>${folded.map((t) => turnHtml(t, m, m.busy)).join('')}</details>` : '';
   const body = m.turns.length
-    ? m.turns.map((t) => turnHtml(t, m, m.busy)).join('')
+    ? earlier + shown.map((t) => turnHtml(t, m, m.busy)).join('')
     : `<div class="empty">${m.loading ? 'Reading the Lead’s history…' : m.error ? '' : 'Ask about this project, or tell the Lead what to do: answer an agent, message a tab, start an agent, act on a PR. Anything that changes something waits for your ✓.'}</div>`;
   const err = m.error ? `<div class="lt-err">${escapeHtml(m.error)}</div>` : '';
-  return `<div class="lead">${id}${err}${body}${askBox(m)}</div>`;
+  const move = m.move ? moveHtml(m.move, m.now) : '';
+  return `<div class="lead">${id}${move}<div class="lt-talk">${err}${body}</div>${askBox(m)}</div>`;
 }
 
 export const LEAD_TAB_CSS = `
@@ -319,5 +470,62 @@ export const LEAD_TAB_CSS = `
   .lead-ask { position: sticky; bottom: 0; padding-top: 6px; background: var(--vscode-sideBar-background); }
   .lead-ask .hint { font-size: 10px; color: var(--r-faint); margin-top: 4px; display: flex; gap: 8px; }
   .lead-ask .hint kbd { font: 10px var(--r-mono); border: 1px solid var(--r-edge); border-radius: 3px; padding: 0 3px; }
+  .lm { display: flex; flex-direction: column; gap: 6px; }
+  .lm-h { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+  .lm-cap, .lm-moved summary, .lt-earlier summary { font: 500 10px var(--r-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--r-faint); }
+  .lm-h .c { font: 10px var(--r-mono); color: var(--r-caption); }
+  .lm-h .go, .lm-row .lm-opt { font: 600 11px var(--r-sans); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+  .lm-h .go { margin-left: auto; background: var(--r-gold); color: var(--r-on-gold); border: 0; }
+  .lm-h .go:hover { background: var(--r-gold-hover); }
+  .lm-h .go[disabled] { opacity: .5; cursor: default; }
+  .lm-g { display: flex; flex-direction: column; gap: 6px; }
+  .lm-g.yours + .lm-g.drafts { border-top: 1px solid var(--r-edge); padding-top: 6px; }
+  .lm-row { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--r-edge); border-radius: 8px; padding: 6px 8px; background: var(--r-glass); }
+  .lm-row .h { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
+  .lm-row .n { font: 600 10.5px var(--r-mono); color: var(--r-caption); min-width: 10px; text-align: right; }
+  .lm-row .h .pri { margin-top: 0; }
+  .lm-row .h .t { font: inherit; font-weight: 600; color: var(--r-text); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lm-row .h .t:hover { text-decoration: underline; text-decoration-color: var(--r-edge-hi); }
+  .lm-row .tk { font: 10px var(--r-mono); color: var(--r-faint); white-space: nowrap; }
+  .lm-row .m { margin-left: auto; font: 10px var(--r-mono); color: var(--r-faint); white-space: nowrap; }
+  .lm-row .q { font-size: 12px; line-height: 1.45; color: var(--r-text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .lm-row.open .q { -webkit-line-clamp: unset; }
+  .lm-row .dr { display: flex; align-items: flex-start; gap: 5px; padding: 4px 4px 4px 7px; border-radius: 6px; background: var(--r-well); font-size: 12px; line-height: 1.45; color: var(--r-text); }
+  .lm-row .dr .rs { color: var(--r-gold-line); flex: none; }
+  .lm-row .dr .dt { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lm-row.open .dr .dt { -webkit-line-clamp: unset; }
+  .lm-row .dr .dt[hidden] { display: none; }
+  .lm-row .dr textarea:focus, .lm-row .rp input:focus { outline: none; border-color: var(--r-focus); }
+  .lm-row .dr textarea { flex: 1; min-width: 0; resize: vertical; font: 12px/1.45 var(--r-sans); color: var(--r-text); background: transparent; border: 1px solid var(--r-gold-line); border-radius: 5px; padding: 3px 6px; }
+  .lm-row .ic { flex: none; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--r-faint); cursor: pointer; font: 12px var(--r-sans); line-height: 20px; padding: 0; }
+  .lm-row .ic:hover { background: var(--r-glass-hover); color: var(--r-text); }
+  .lm-row.edited .dr .rs { color: var(--r-info); }
+  .lm-row.skip { opacity: .55; }
+  .lm-row.skip .dr .dt { text-decoration: line-through; }
+  .lm-row.skip [data-lm-skip] { color: var(--r-text); }
+  .lm-row .acts { display: flex; flex-wrap: wrap; gap: 5px; }
+  .lm-row .lm-opt { background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); text-align: left; line-height: 1.35; }
+  .lm-row .lm-opt:hover { background: var(--r-glass-hover); }
+  .lm-row .lm-opt[disabled] { opacity: .5; cursor: default; }
+  .lm-row .rp input { width: 100%; box-sizing: border-box; font: 12px var(--r-sans); color: var(--r-text); background: var(--r-well); border: 1px solid var(--r-edge); border-radius: 5px; padding: 4px 7px; }
+  .lm-row .st { font-size: 11px; color: var(--r-caption); }
+  .lm-row .st:empty { display: none; }
+  .lm-row.sent { opacity: .55; }
+  .lm-row.sent .st { color: var(--r-ok); }
+  .lm-row.failed .st { color: var(--r-bad); }
+  .lm-alert { display: flex; gap: 7px; align-items: baseline; font-size: 11.5px; line-height: 1.45; color: var(--r-caption); padding: 2px 2px; }
+  .lm-alert .d { width: 7px; height: 7px; border-radius: 50%; background: var(--r-warn); flex: none; transform: translateY(-1px); }
+  .lm-alert b { color: var(--r-text); font-weight: 600; }
+  .lm-none { font-size: 12px; color: var(--r-caption); padding: 2px; }
+  .lm-moved, .lt-earlier { display: flex; flex-direction: column; }
+  .lm-moved summary, .lt-earlier summary { cursor: pointer; list-style: none; padding: 3px 0; }
+  .lm-moved summary::-webkit-details-marker, .lt-earlier summary::-webkit-details-marker { display: none; }
+  .lm-moved summary::after, .lt-earlier summary::after { content: ' · ' attr(data-n) ' ▸'; }
+  .lm-moved[open] summary::after, .lt-earlier[open] summary::after { content: ' · ' attr(data-n) ' ▾'; }
+  .lm-moved[open] summary, .lt-earlier[open] summary { margin-bottom: 2px; }
+  .lt-earlier[open] { gap: 8px; }
+  .lm-moved > .lt-row { width: calc(100% + 12px); }
+  .lm-more { font-size: 11px; color: var(--r-faint); padding: 2px 0; }
+  .lt-talk { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--r-edge); padding-top: 8px; margin-top: 2px; }
   @media (prefers-reduced-motion: reduce) { .lt-work .spin { animation: none; } }
 `;

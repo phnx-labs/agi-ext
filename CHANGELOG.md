@@ -6,6 +6,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 ## [0.9.534] - Unreleased
 
+- The Lead tab opens with Your move: every open ask in the project, ranked by its ticket's Linear
+  priority, then urgency, then wait, each row numbered. The Lead's draft is shown as each row's
+  answer, and one Send N drafts answers all of them; × leaves a row out and ✎ changes its words.
+  Asks the Lead did not draft (your own calls) sit above with their choices, one click each.
+  Repeated spend or stall alerts are one line. Before, the tab was a chat transcript and each ask
+  had to be answered from its own card.
+- Moved without you, under Your move, lists what agents finished or changed since you last left the
+  Lead tab. The Lead's conversation now shows its latest reply over the box, older turns folded
+  under Earlier.
 - A Lead turn that failed shows Ask again under its error, which asks the same words once more.
   Before, the only way to retry was to retype the question.
 - Reopening a background session, or a tab reported gone, whose folder is on this machine but not open in the window you
