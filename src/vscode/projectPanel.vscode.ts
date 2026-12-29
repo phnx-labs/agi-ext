@@ -3641,9 +3641,10 @@ ${MADE_SCRIPT}
   const lmQueue = new Map(); let lmTimer = null; let lmFocus = null; const lmDropped = { left: 0, changed: 0 };
   const lmRow = (key) => main.querySelector('.lm-row[data-ask="' + CSS.escape(key) + '"]');
   const lmBusy = (key) => lmQueue.has(key) || ((lmSent.get(key)?.state ?? 'error') !== 'error');
-  // A ✎ box emptied by the owner leaves its row out: the Lead's words never stand in for theirs.
-  const lmCleared = (key) => lmTyping.has(key) && !lmTyping.get(key).trim();
-  const lmBatch = () => [...main.querySelectorAll('.lm-row.drafted[data-ask]')].filter((r) => !lmSkip.has(r.dataset.ask) && !lmBusy(r.dataset.ask) && !lmCleared(r.dataset.ask));
+  // A row whose ✎ box is open (emptied included) waits for Enter: Send never sends words the
+  // owner has not committed, nor the Lead's words in place of theirs.
+  const lmDrafts = () => [...main.querySelectorAll('.lm-row.drafted[data-ask]')].filter((r) => !lmSkip.has(r.dataset.ask) && !lmBusy(r.dataset.ask));
+  const lmBatch = () => lmDrafts().filter((r) => !lmTyping.has(r.dataset.ask));
   const lmDraftSig = (r) => r?.querySelector('.dr')?.id ?? '';
   // Why a queued answer can no longer go as the owner saw it: its ask closed, or its draft changed.
   function lmStale(key, entry) {
@@ -3675,7 +3676,7 @@ ${MADE_SCRIPT}
     if (current === 'lead') lmPrune();
     for (const r of main.querySelectorAll('.lm-row[data-ask]')) {
       const key = r.dataset.ask; const sent = lmSent.get(key); const edit = lmEdit.get(key);
-      r.classList.toggle('skip', lmSkip.has(key) || lmCleared(key)); r.classList.toggle('edited', edit !== undefined); r.classList.toggle('open', lmOpen.has(key));
+      r.classList.toggle('skip', lmSkip.has(key)); r.classList.toggle('edited', edit !== undefined); r.classList.toggle('open', lmOpen.has(key));
       r.classList.toggle('sent', !!sent && sent.state === 'sent'); r.classList.toggle('failed', !!sent && sent.state === 'error');
       const st = r.querySelector('.st');
       if (st) st.textContent = lmQueue.has(key) ? 'Sending in 5 s…' : !sent ? '' : sent.state === 'sending' ? 'Sending…' : sent.state === 'sent' ? 'Sent' : 'Not sent: ' + sent.error;
@@ -3700,6 +3701,8 @@ ${MADE_SCRIPT}
     }
     const all = main.querySelector('[data-lm-send-all]');
     if (all) { const n = lmBatch().length; all.textContent = 'Send ' + n + ' draft' + (n === 1 ? '' : 's'); all.disabled = !n; }
+    const editing = main.querySelector('.lm-ed');
+    if (editing) { const n = lmDrafts().length - lmBatch().length; editing.textContent = n ? n + ' being edited' : ''; }
   }
   // What a drafted row says now: the owner's words, else the Lead's choice or words.
   function lmDraftOf(r) {
@@ -4026,7 +4029,7 @@ ${MADE_SCRIPT}
       const sendAll = e.target.closest('[data-lm-send-all]');
       if (sendAll && !sendAll.disabled) {
         // A draft still being changed goes as the words in its box.
-        for (const r of lmBatch()) { const ta = r.querySelector('.dr textarea'); if (ta) lmCommit(r, ta.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim()); }
+        // An open ✎ box is not in the batch until Enter commits it.
         lmSend(lmBatch().map(lmDrafted));
         return;
       }
@@ -4418,7 +4421,7 @@ ${MADE_SCRIPT}
         if (!text && e.target.matches('[data-lm-reply]')) return;
         if (e.target.matches('[data-lm-reply]')) lmSend([[r.dataset.ask, { payload: { text }, sig: '' }]]);
         else lmCommit(r, text);
-      } else if (e.key === 'Escape') { e.preventDefault(); if (e.target.matches('.dr textarea')) lmEditing(r, false); else e.target.value = ''; }
+      } else if (e.key === 'Escape') { e.preventDefault(); if (e.target.matches('.dr textarea')) lmEditing(r, false); else { e.target.value = ''; lmReply.delete(r.dataset.ask); } }
       return;
     }
     if (e.target && e.target.classList && e.target.classList.contains('lt-edit-input')) {
