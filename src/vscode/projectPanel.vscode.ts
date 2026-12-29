@@ -280,7 +280,8 @@ class ProjectView implements vscode.WebviewViewProvider {
         if (this.side) void vscode.commands.executeCommand('setContext', HIDDEN_FOR_KEY, undefined);
         void this.load(this.active, false); void this.loadGoals(false);
       }
-      else { this.controller.unpeek(this.kind); this.leaveLead(); }
+      // A Lead answer still waiting out its Undo is cancelled: its Undo is off screen (the page keeps running hidden).
+      else { this.controller.unpeek(this.kind); this.leaveLead(); void view.webview.postMessage({ type: 'hidden' }); }
     });
     this.syncDemand();
     void this.load(this.active, false);
@@ -3631,27 +3632,63 @@ ${MADE_SCRIPT}
   }
   // Your move lives in the page between redraws, by attention key: what the owner took out of
   // Send N drafts (×), the words they put in place of a draft (✎, kept once Enter commits them,
-  // and while still being typed), which questions are open, and each answer's progress.
-  const lmSkip = new Set(); const lmEdit = new Map(); const lmTyping = new Map(); const lmOpen = new Set(); const lmSent = new Map();
-  // Answers waiting out Settings > Undo: one queue, one timer and one Undo for all of them. A
-  // drafted row's entry is null, so it goes with whatever the row says when the wait ends.
-  const lmQueue = new Map(); let lmTimer = null; let lmFocus = null;
+  // and while still being typed), words typed into an owner call's box, which questions are
+  // open, and each answer's progress.
+  const lmSkip = new Set(); const lmEdit = new Map(); const lmTyping = new Map(); const lmReply = new Map(); const lmOpen = new Set(); const lmSent = new Map();
+  // Answers waiting out Settings > Undo: one queue, one timer and one Undo for all of them. Each
+  // entry is the exact answer the owner saw when they clicked, with the draft line's id then; a
+  // row whose draft changed or whose ask closed is dropped and named, never sent.
+  const lmQueue = new Map(); let lmTimer = null; let lmFocus = null; const lmDropped = { left: 0, changed: 0 };
   const lmRow = (key) => main.querySelector('.lm-row[data-ask="' + CSS.escape(key) + '"]');
   const lmBusy = (key) => lmQueue.has(key) || ((lmSent.get(key)?.state ?? 'error') !== 'error');
-  const lmBatch = () => [...main.querySelectorAll('.lm-row.drafted[data-ask]')].filter((r) => !lmSkip.has(r.dataset.ask) && !lmBusy(r.dataset.ask));
+  // A ✎ box emptied by the owner leaves its row out: the Lead's words never stand in for theirs.
+  const lmCleared = (key) => lmTyping.has(key) && !lmTyping.get(key).trim();
+  const lmBatch = () => [...main.querySelectorAll('.lm-row.drafted[data-ask]')].filter((r) => !lmSkip.has(r.dataset.ask) && !lmBusy(r.dataset.ask) && !lmCleared(r.dataset.ask));
+  const lmDraftSig = (r) => r?.querySelector('.dr')?.id ?? '';
+  // Why a queued answer can no longer go as the owner saw it: its ask closed, or its draft changed.
+  function lmStale(key, entry) {
+    const r = lmRow(key);
+    if (!r) return 'left';
+    return entry.sig && entry.sig !== lmDraftSig(r) ? 'changed' : '';
+  }
+  const lmDropWords = (left, changed) => [changed ? changed + ' changed, not sent' : '', left ? left + (left === 1 ? ' answer' : ' answers') + ' not sent: its ask left the list' : ''].filter(Boolean).join('. ');
+  function lmNote(extra) {
+    const n = lmQueue.size;
+    if (n) note('Sending ' + n + (n === 1 ? ' answer' : ' answers') + ' in 5 s' + (extra ? '. ' + extra : ''), lmUndo);
+    else if (extra) note(extra.charAt(0).toUpperCase() + extra.slice(1) + '.');
+    else hideNote();
+  }
+  // Each redraw checks the queue: a row that closed or whose draft changed leaves it at once, said at the foot.
+  function lmPrune() {
+    let left = 0, changed = 0;
+    for (const [key, entry] of lmQueue) {
+      const why = lmStale(key, entry);
+      if (!why) continue;
+      lmQueue.delete(key); if (why === 'left') left++; else changed++;
+    }
+    if (!left && !changed) return;
+    lmDropped.left += left; lmDropped.changed += changed;
+    if (!lmQueue.size) { clearTimeout(lmTimer); lmTimer = null; lmDropped.left = lmDropped.changed = 0; }
+    lmNote(lmDropWords(left, changed));
+  }
   function syncLeadMove() {
+    if (current === 'lead') lmPrune();
     for (const r of main.querySelectorAll('.lm-row[data-ask]')) {
       const key = r.dataset.ask; const sent = lmSent.get(key); const edit = lmEdit.get(key);
-      r.classList.toggle('skip', lmSkip.has(key)); r.classList.toggle('edited', edit !== undefined); r.classList.toggle('open', lmOpen.has(key));
+      r.classList.toggle('skip', lmSkip.has(key) || lmCleared(key)); r.classList.toggle('edited', edit !== undefined); r.classList.toggle('open', lmOpen.has(key));
       r.classList.toggle('sent', !!sent && sent.state === 'sent'); r.classList.toggle('failed', !!sent && sent.state === 'error');
       const st = r.querySelector('.st');
       if (st) st.textContent = lmQueue.has(key) ? 'Sending in 5 s…' : !sent ? '' : sent.state === 'sending' ? 'Sending…' : sent.state === 'sent' ? 'Sent' : 'Not sent: ' + sent.error;
       const dr = r.querySelector('.dr');
+      // Words typed into an owner call's box become the edit of the draft the Lead then writes for it.
+      if (dr && lmReply.get(key)?.trim() && !lmTyping.has(key) && edit === undefined) { lmTyping.set(key, lmReply.get(key)); lmReply.delete(key); }
+      const box = r.querySelector('[data-lm-reply]');
+      if (box && !box.value && lmReply.has(key)) box.value = lmReply.get(key);
       if (dr) {
         const dt = dr.querySelector('.dt'); let ta = dr.querySelector('textarea');
-        if (edit !== undefined) dt.textContent = edit;
+        dt.textContent = edit ?? dr.dataset.label;
         if (lmTyping.has(key)) {
-          // A redraw rewrites the row; the box being typed in comes back with its words.
+          // The line is kept across redraws, so its box and caret stay; only a rewritten draft draws it anew.
           if (!ta) {
             ta = document.createElement('textarea'); ta.rows = 2; ta.setAttribute('aria-label', 'Your answer to ' + r.dataset.n); ta.value = lmTyping.get(key); dt.after(ta);
             if (lmFocus === key && (!document.activeElement || document.activeElement === document.body)) ta.focus();
@@ -3664,48 +3701,57 @@ ${MADE_SCRIPT}
     const all = main.querySelector('[data-lm-send-all]');
     if (all) { const n = lmBatch().length; all.textContent = 'Send ' + n + ' draft' + (n === 1 ? '' : 's'); all.disabled = !n; }
   }
-  // What a drafted row sends: the owner's words, else the Lead's choice or words as the row shows them now.
+  // What a drafted row says now: the owner's words, else the Lead's choice or words.
   function lmDraftOf(r) {
     const key = r.dataset.ask; const dr = r.querySelector('.dr');
     const edit = lmEdit.get(key);
-    if (edit !== undefined) return { key, text: edit };
-    return dr.dataset.choice ? { key, choice: dr.dataset.choice } : { key, text: dr.dataset.text };
+    if (edit !== undefined) return { text: edit };
+    return dr.dataset.choice ? { choice: dr.dataset.choice } : { text: dr.dataset.text };
   }
   function lmPost(key, payload) {
-    lmSent.set(key, { state: 'sending' });
+    lmSent.set(key, { state: 'sending' }); lmReply.delete(key);
     vscode.postMessage({ type: 'answer', key, choice: payload.choice, text: payload.text });
-  }
-  function lmNote() {
-    const n = lmQueue.size;
-    note('Sending ' + n + (n === 1 ? ' answer' : ' answers') + ' in 5 s', lmUndo);
   }
   function lmFire() {
     lmTimer = null;
-    for (const [key, payload] of lmQueue) {
-      const r = lmRow(key);
-      if (!r || lmSkip.has(key)) continue;
-      lmPost(key, payload || lmDraftOf(r));
+    // What was dropped during the wait is said again with what went, so the count stays honest.
+    let { left, changed } = lmDropped; let went = 0;
+    for (const [key, entry] of lmQueue) {
+      const why = lmSkip.has(key) ? 'skip' : lmStale(key, entry);
+      if (!why) { lmPost(key, entry.payload); went++; }
+      else if (why === 'left') left++;
+      else if (why === 'changed') changed++;
     }
-    lmQueue.clear(); hideNote(); syncLeadMove();
+    lmQueue.clear(); lmDropped.left = lmDropped.changed = 0;
+    const dropped = lmDropWords(left, changed);
+    lmNote(dropped ? 'sent ' + went + '. ' + dropped : '');
+    syncLeadMove();
   }
-  function lmUndo() { clearTimeout(lmTimer); lmTimer = null; lmQueue.clear(); hideNote(); syncLeadMove(); }
+  function lmUndo() { clearTimeout(lmTimer); lmTimer = null; lmQueue.clear(); lmDropped.left = lmDropped.changed = 0; hideNote(); syncLeadMove(); }
   // Each answer is the one \`agents feed answer\` a card's ★ or choice sends. With Settings > Undo,
   // a send joins the queue and the wait starts again, so one Undo always takes back all of it.
   function lmSend(entries) {
+    entries = entries.filter(([key]) => lmRow(key));
     if (!entries.length) return;
     const wait = Number(main.querySelector('.lm')?.dataset.undo) || 0;
-    if (!wait) { for (const [key, payload] of entries) { const r = lmRow(key); if (r) lmPost(key, payload || lmDraftOf(r)); } syncLeadMove(); return; }
-    for (const [key, payload] of entries) lmQueue.set(key, payload);
+    if (!wait) { for (const [key, entry] of entries) lmPost(key, entry.payload); syncLeadMove(); return; }
+    for (const [key, entry] of entries) lmQueue.set(key, entry);
     clearTimeout(lmTimer); lmTimer = setTimeout(lmFire, wait * 1000);
     lmNote(); syncLeadMove();
   }
+  // What the owner sees on a drafted row, fixed at the click, with the line it came from.
+  const lmDrafted = (r) => [r.dataset.ask, { payload: lmDraftOf(r), sig: lmDraftSig(r) }];
   // × or ✎ on a row waiting to go takes it out of the wait.
   function lmUnqueue(key) {
     if (!lmQueue.delete(key)) return;
     if (lmQueue.size) lmNote(); else lmUndo();
   }
-  // Leaving the tab cancels what is still waiting: its Undo would be off screen.
-  function cancelLeadAnswers() { const n = lmQueue.size; if (n) lmUndo(); return n; }
+  // Leaving the tab, a project change or the panel hiding cancels what is still waiting: its Undo would be off screen.
+  function cancelLeadAnswers(why) {
+    const n = lmQueue.size; if (!n) return 0;
+    lmUndo(); note((n === 1 ? 'Answer' : n + ' answers') + ' not sent: ' + why + ' before ' + (n === 1 ? 'it' : 'they') + ' went.');
+    return n;
+  }
   function lmEditing(r, on) {
     const key = r.dataset.ask; const dr = r.querySelector('.dr'); if (!dr) return;
     if (on) { lmUnqueue(key); lmTyping.set(key, lmEdit.get(key) ?? dr.dataset.editFrom ?? ''); lmFocus = key; }
@@ -3715,9 +3761,11 @@ ${MADE_SCRIPT}
     if (on && ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   }
   // Words left as the Lead wrote them are no edit: a choice draft still answers with its choice.
+  // An emptied box takes the row out of the batch.
   function lmCommit(r, text) {
     const key = r.dataset.ask; const from = r.querySelector('.dr')?.dataset.editFrom;
-    if (text === from) lmEdit.delete(key); else lmEdit.set(key, text);
+    if (!text) { lmSkip.add(key); lmEdit.delete(key); }
+    else if (text === from) lmEdit.delete(key); else lmEdit.set(key, text);
     lmEditing(r, false);
   }
   const scroll = {};
@@ -3740,7 +3788,7 @@ ${MADE_SCRIPT}
     if (tab === current) return;
     if (current === 'prs' && cancelMerges()) note('Merge cancelled: you left Review before it started.');
     if (current === 'sessions' && cancelAnswers()) note('Answer not sent: you left Sessions before it went.');
-    if (current === 'lead' && cancelLeadAnswers()) note('Answers not sent: you left the Lead before they went.');
+    if (current === 'lead') cancelLeadAnswers('you left the Lead');
     scroll[current] = main.scrollTop;
     current = tab;
     select(tab);
@@ -3748,7 +3796,8 @@ ${MADE_SCRIPT}
   }
   window.addEventListener('message', (e) => {
     const m = e.data;
-    if (m.type === 'tab') { current = m.tab; select(m.tab); }
+    if (m.type === 'tab') { if (current === 'lead' && m.tab !== 'lead') cancelLeadAnswers('the tab changed'); current = m.tab; select(m.tab); }
+    else if (m.type === 'hidden') cancelLeadAnswers('the panel was hidden');
     else if (m.type === 'choose') choose(m.tab);
     else if (m.type === 'find') find();
     else if (m.type === 'menu') { const b = ctl.querySelector('[data-menu]'); if (b) b.click(); else note('Nothing to sort on this tab.'); }
@@ -3810,7 +3859,7 @@ ${MADE_SCRIPT}
     else if (m.type === 'project') {
       // Only a different project cancels a merge still counting down; every load re-sends the name.
       if (shownProject !== undefined && m.name !== shownProject && cancelMerges()) note('Merge cancelled: the project changed before it started.');
-      if (shownProject !== undefined && m.name !== shownProject) peeked = null;
+      if (shownProject !== undefined && m.name !== shownProject) { peeked = null; cancelLeadAnswers('the project changed'); }
       shownProject = m.name;
     }
     else if (m.type === 'beside') { besideUrl = typeof m.url === 'string' ? m.url : ''; markBeside(); }
@@ -3970,15 +4019,15 @@ ${MADE_SCRIPT}
         if (e.target.closest('[data-lm-skip]')) { if (lmSkip.has(key)) lmSkip.delete(key); else { lmSkip.add(key); lmUnqueue(key); } syncLeadMove(); return; }
         if (e.target.closest('[data-lm-edit]')) { lmSkip.delete(key); lmEditing(lm, true); return; }
         const opt = e.target.closest('.lm-opt');
-        if (opt && !opt.disabled) { lmSend([[key, { choice: opt.dataset.choice, text: opt.dataset.text }]]); return; }
+        if (opt && !opt.disabled) { lmSend([[key, { payload: { choice: opt.dataset.choice, text: opt.dataset.text }, sig: '' }]]); return; }
         if (e.target.closest('[data-lm-expand]')) { if (lmOpen.has(key)) lmOpen.delete(key); else lmOpen.add(key); syncLeadMove(); return; }
       }
       if (lm && e.target.closest('[data-lm-expand]')) { lm.classList.toggle('open'); return; }
       const sendAll = e.target.closest('[data-lm-send-all]');
       if (sendAll && !sendAll.disabled) {
         // A draft still being changed goes as the words in its box.
-        for (const r of lmBatch()) { const ta = r.querySelector('.dr textarea'); if (ta && ta.value.trim()) lmCommit(r, ta.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim()); }
-        lmSend(lmBatch().map((r) => [r.dataset.ask, null]));
+        for (const r of lmBatch()) { const ta = r.querySelector('.dr textarea'); if (ta) lmCommit(r, ta.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim()); }
+        lmSend(lmBatch().map(lmDrafted));
         return;
       }
       const again = e.target.closest('[data-lead-again]');
@@ -4366,8 +4415,8 @@ ${MADE_SCRIPT}
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         const text = e.target.value.replace(/\\s*[\\r\\n]+\\s*/g, ' ').trim();
-        if (!text) return;
-        if (e.target.matches('[data-lm-reply]')) lmSend([[r.dataset.ask, { text }]]);
+        if (!text && e.target.matches('[data-lm-reply]')) return;
+        if (e.target.matches('[data-lm-reply]')) lmSend([[r.dataset.ask, { payload: { text }, sig: '' }]]);
         else lmCommit(r, text);
       } else if (e.key === 'Escape') { e.preventDefault(); if (e.target.matches('.dr textarea')) lmEditing(r, false); else e.target.value = ''; }
       return;
@@ -4636,7 +4685,9 @@ ${MADE_SCRIPT}
   // A draft being changed keeps its words through a redraw, and its focus.
   document.addEventListener('input', (e) => {
     const ta = e.target && e.target.closest && e.target.closest('.lm-row .dr textarea');
-    if (ta) lmTyping.set(ta.closest('.lm-row').dataset.ask, ta.value);
+    if (ta) { lmTyping.set(ta.closest('.lm-row').dataset.ask, ta.value); syncLeadMove(); }
+    const box = e.target && e.target.closest && e.target.closest('.lm-row [data-lm-reply]');
+    if (box) lmReply.set(box.closest('.lm-row').dataset.ask, box.value);
   });
   document.addEventListener('focusin', (e) => {
     const ta = e.target && e.target.closest && e.target.closest('.lm-row .dr textarea');

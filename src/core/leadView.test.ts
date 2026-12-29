@@ -248,7 +248,7 @@ describe('renderLeadTab: Your move', () => {
 
   test('one Send N drafts at the top; each drafted row shows its ★ draft as the answer with ✎ and ×, and no per-row Lead or voice button', () => {
     expect(html).toContain('<div class="lm-h"><span class="lm-cap">Your move</span><span class="c">4</span><button class="go" data-lm-send-all>Send 2 drafts</button></div>');
-    expect(html).toContain('<div class="dr" data-choice="1" data-edit-from="Yes, use staging"><span class="rs" aria-hidden="true">★</span><span class="dt">Yes, use staging</span>');
+    expect(html).toMatch(/<div class="dr" data-keep id="lmd-[0-9a-z]+" data-choice="1" data-label="Yes, use staging" data-edit-from="Yes, use staging"><span class="rs" aria-hidden="true">★<\/span><span class="dt">Yes, use staging<\/span>/);
     expect(html).toContain('data-text="Rebase on main and push"');
     expect((html.match(/data-lm-edit/g) ?? []).length).toBe(2);
     expect((html.match(/data-lm-skip/g) ?? []).length).toBe(2);
@@ -270,6 +270,12 @@ describe('renderLeadTab: Your move', () => {
   test('a row names its agent (a click goes to it), its ticket and the priority bars the Issues tab draws', () => {
     expect(html).toContain('<span class="n">3</span><span class="pri p1" role="img" aria-label="Urgent"');
     expect(html).toContain('<button class="t" data-open-session="d1" data-host="zion" title="Go to this agent">Agent d1</button><span class="tk">PHNX-1</span>');
+  });
+
+  test('the draft line\'s id follows the draft, so a rewritten draft is drawn anew and an unchanged one is kept', () => {
+    const id = (label: string) => /id="(lmd-[0-9a-z]+)"/.exec(renderLeadTab({ ...base, now: NOW, move: move([ask('d', { draft: { label, text: label } })]) }))![1];
+    expect(id('Rerun it')).toBe(id('Rerun it'));
+    expect(id('Rerun it')).not.toBe(id('Rerun it twice'));
   });
 
   test('every choice shows, however many, with a box for another answer', () => {
