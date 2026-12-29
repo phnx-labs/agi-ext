@@ -330,8 +330,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   only. An undrafted ask is the owner's own call, with its choices. Moved without you is what moved
   after `agents.lead.seenAt` (globalState, one time per project, written when the tab is left;
   `leadSeenSince`, `leadSeenLeft`). With Settings > Undo, every send waits in one queue under one
-  timer and one Undo; × or ✎ takes a row out of it, a drafted row goes with what it says when the
-  wait ends, and leaving the tab cancels the queue. The conversation folds
+  timer and one Undo, each entry the exact answer the owner saw at the click; × or ✎ takes a row
+  out of it, a row whose draft changed (its line's id hashes the key and draft) or whose ask closed
+  is dropped and named at the panel's foot, never sent, and leaving the tab, a tab the host moves to,
+  a project change or the panel hiding cancels the queue and says so. The draft line is `data-keep`,
+  so an open ✎ box and its caret survive an unchanged redraw. The conversation folds
   all but its latest turn (owner, 2026-12-29).
   The Lead tab reads `agents lead history|status --json` when it shows and when agents-cli
   writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer

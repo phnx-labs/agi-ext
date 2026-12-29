@@ -225,14 +225,110 @@ test('an open question and words half typed into ✎ survive a redraw', () => {
   expect((row('keep/1').querySelector('.dt') as unknown as HTMLElement).hidden).toBe(true);
 });
 
-test('with Settings > Undo the batch goes when the wait ends, with what the row says then', async () => {
+test('with Settings > Undo the batch goes when the wait ends, exactly as the owner saw it', async () => {
   draw(one('go/1', { label: 'Rerun it', text: 'Rerun it' }, true));
   el('[data-lm-send-all]').click();
   expect(sentFor('go/1')).toEqual([]);
   expect(row('go/1').querySelector('.st')!.textContent).toBe('Sending in 5 s…');
-  draw(one('go/1', { label: 'Rerun it twice', text: 'Rerun it twice' }, true));
+  draw(one('go/1', { label: 'Rerun it', text: 'Rerun it' }, true));
   await wait(5300);
-  expect(sentFor('go/1')).toEqual([{ type: 'answer', key: 'go/1', choice: undefined, text: 'Rerun it twice' }]);
+  expect(sentFor('go/1')).toEqual([{ type: 'answer', key: 'go/1', choice: undefined, text: 'Rerun it' }]);
+}, 12_000);
+
+test('a draft rewritten or removed during the wait is dropped and named; the rest still goes', async () => {
+  const two = (a: { label: string; text?: string; choiceId?: string }, b: boolean): LeadMove => ({
+    undo: true, alerts: [], moved: [], yours: b ? [] : [{ n: 1, key: 'rm/1', sessionId: 'rm', host: 'zion', title: 'R', question: 'q?', priority: 1, waitedMs: 1, choices: [] }],
+    drafted: [
+      { n: 2, key: 'rw/1', sessionId: 'rw', host: 'zion', title: 'W', question: 'Where?', priority: 1, waitedMs: 1, draft: a, choices: [] },
+      ...(b ? [{ n: 3, key: 'rm/1', sessionId: 'rm', host: 'zion', title: 'R', question: 'q?', priority: 1, waitedMs: 1, draft: { label: 'ok', text: 'ok' }, choices: [] }] : []),
+      { n: 4, key: 'ok/1', sessionId: 'okk', host: 'zion', title: 'K', question: 'q?', priority: 1, waitedMs: 1, draft: { label: 'fine', text: 'fine' }, choices: [] },
+    ],
+  });
+  draw(two({ label: 'Deploy to STAGING', choiceId: '1' }, true));
+  el('[data-lm-send-all]').click();
+  // The Lead rewrites one draft and the owner's skip on its held row removes another.
+  draw(two({ label: 'Deploy to PROD', choiceId: '2' }, false));
+  expect(noteEl().querySelector('span')!.textContent).toBe('Sending 1 answer in 5 s. 2 changed, not sent');
+  await wait(5300);
+  expect([...sentFor('rw/1'), ...sentFor('rm/1')]).toEqual([]);
+  expect(sentFor('ok/1')).toEqual([{ type: 'answer', key: 'ok/1', choice: undefined, text: 'fine' }]);
+  expect(noteEl().querySelector('span')!.textContent).toBe('Sent 1. 2 changed, not sent.');
+}, 12_000);
+
+test('an ask that closes during the wait is named, and the rest still goes', async () => {
+  const m = (both: boolean): LeadMove => ({ undo: true, alerts: [], moved: [], yours: [], drafted: [
+    ...(both ? [{ n: 1, key: 'gone/1', sessionId: 'g1', host: 'zion', title: 'G', question: 'q?', priority: 1, waitedMs: 1, draft: { label: 'ok', text: 'ok' }, choices: [] }] : []),
+    { n: 2, key: 'stay/1', sessionId: 'g2', host: 'zion', title: 'S', question: 'q?', priority: 1, waitedMs: 1, draft: { label: 'ok', text: 'ok' }, choices: [] },
+  ] });
+  draw(m(true));
+  el('[data-lm-send-all]').click();
+  draw(m(false));
+  expect(noteEl().querySelector('span')!.textContent).toBe('Sending 1 answer in 5 s. 1 answer not sent: its ask left the list');
+  await wait(5300);
+  expect(sentFor('gone/1')).toEqual([]);
+  expect(sentFor('stay/1').length).toBe(1);
+}, 12_000);
+
+test('✎ during the wait takes the row out of it', async () => {
+  draw(one('ed/1', { label: 'ok', text: 'ok' }, true));
+  el('[data-lm-send-all]').click();
+  row('ed/1').querySelector<HTMLElement>('[data-lm-edit]')!.click();
+  expect(row('ed/1').querySelector('.st')!.textContent).toBe('');
+  await wait(5300);
+  expect(sentFor('ed/1')).toEqual([]);
+}, 12_000);
+
+test('a ✎ box the owner empties leaves its row out of Send, never falling back to the Lead\'s words', () => {
+  draw({ ...one('clr/1', { label: 'Delete it', text: 'Delete it' }), drafted: [...one('clr/1', { label: 'Delete it', text: 'Delete it' }).drafted, { n: 2, key: 'clr2/1', sessionId: 'c2', host: 'zion', title: 'C', question: 'q?', priority: 1, waitedMs: 1, draft: { label: 'ok', text: 'ok' }, choices: [] }] });
+  row('clr/1').querySelector<HTMLElement>('[data-lm-edit]')!.click();
+  const ta = row('clr/1').querySelector('textarea') as unknown as HTMLTextAreaElement;
+  ta.value = '';
+  ta.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  expect(el('[data-lm-send-all]').textContent).toBe('Send 1 draft');
+  el('[data-lm-send-all]').click();
+  expect(sentFor('clr/1')).toEqual([]);
+  expect(sentFor('clr2/1').length).toBe(1);
+});
+
+test('a redraw keeps the ✎ box itself, so the caret stays where the owner left it', () => {
+  const m = one('car/1', { label: 'Rerun the test once', text: 'Rerun the test once' });
+  draw(m);
+  row('car/1').querySelector<HTMLElement>('[data-lm-edit]')!.click();
+  const ta = row('car/1').querySelector('textarea') as unknown as HTMLTextAreaElement;
+  ta.setSelectionRange(5, 5);
+  draw(m);
+  const after = row('car/1').querySelector('textarea') as unknown as HTMLTextAreaElement;
+  expect(after).toBe(ta);
+  expect(after.selectionStart).toBe(5);
+  expect(document.activeElement).toBe(after as unknown as Element);
+});
+
+test('words typed into an owner call\'s box become the ✎ words when the Lead then drafts it', () => {
+  const owner = { n: 1, key: 'typ/1', sessionId: 'typ', host: 'zion', title: 'T', question: 'q?', priority: 1, waitedMs: 1, choices: [] };
+  draw({ undo: false, alerts: [], moved: [], yours: [owner], drafted: [] });
+  const box = row('typ/1').querySelector('[data-lm-reply]') as unknown as HTMLInputElement;
+  box.value = 'my own words';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+  draw(one('typ/1', { label: 'ok', text: 'ok' }));
+  expect((row('typ/1').querySelector('.dr textarea') as unknown as HTMLTextAreaElement).value).toBe('my own words');
+});
+
+test('the host moving the tab, a project change and the panel hiding each cancel the wait and say so', async () => {
+  draw(one('host/1', { label: 'ok', text: 'ok' }, true));
+  el('[data-lm-send-all]').click();
+  deliver({ type: 'tab', tab: 'tickets' });
+  expect(noteEl().querySelector('span')!.textContent).toBe('Answer not sent: the tab changed before it went.');
+  deliver({ type: 'tab', tab: 'lead' });
+  draw(one('host/1', { label: 'ok', text: 'ok' }, true));
+  el('[data-lm-send-all]').click();
+  deliver({ type: 'hidden' });
+  expect(noteEl().querySelector('span')!.textContent).toBe('Answer not sent: the panel was hidden before it went.');
+  el('[data-lm-send-all]').click();
+  deliver({ type: 'project', name: 'first' });
+  deliver({ type: 'project', name: 'second' });
+  expect(noteEl().querySelector('span')!.textContent).toBe('Answer not sent: the project changed before it went.');
+  await wait(5300);
+  expect(sentFor('host/1')).toEqual([]);
 }, 12_000);
 
 test('× during the wait takes the row out, and nothing goes', async () => {
@@ -277,7 +373,7 @@ test('leaving the Lead tab cancels what is still waiting', async () => {
   draw(one('leave/1', { label: 'ok', text: 'ok' }, true));
   el('[data-lm-send-all]').click();
   deliver({ type: 'choose', tab: 'sessions' });
-  expect(noteEl().querySelector('span')!.textContent).toBe('Answers not sent: you left the Lead before they went.');
+  expect(noteEl().querySelector('span')!.textContent).toBe('Answer not sent: you left the Lead before it went.');
   deliver({ type: 'tab', tab: 'lead' });
   await wait(5300);
   expect(sentFor('leave/1')).toEqual([]);

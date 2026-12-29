@@ -190,6 +190,13 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
   return { yours: yours.map(number), drafted: drafted.map(number), alerts: [...alerts.values()], moved: moved.sort((x, y) => y.atMs - x.atMs), undo: !!o.undo };
 }
 
+/** A short FNV-1a hash of an ask's key and its draft, as the draft line's id. */
+function draftId(key: string, draft: NonNullable<MoveAsk['draft']>): string {
+  let h = 0x811c9dc5;
+  for (const ch of `${key}\u0000${draft.label}\u0000${draft.text ?? ''}\u0000${draft.choiceId ?? ''}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return `lmd-${h.toString(36)}`;
+}
+
 const sessionLink = (s: { sessionId: string; host: string; title: string }, cls = 't') =>
   `<button class="${cls}" data-open-session="${escapeHtml(s.sessionId)}" data-host="${escapeHtml(s.host)}" title="Go to this agent">${escapeHtml(s.title)}</button>`;
 
@@ -204,7 +211,9 @@ function askRow(a: MoveAsk): string {
   let body = '';
   if (a.draft && a.key) {
     const sends = a.draft.choiceId ? `data-choice="${escapeHtml(a.draft.choiceId)}"` : `data-text="${escapeHtml(a.draft.text!)}"`;
-    body = `<div class="dr" ${sends} data-edit-from="${escapeHtml(a.draft.text ?? a.draft.label)}"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.draft.label)}</span>` +
+    // Kept across redraws (an open ✎ box keeps its caret) under an id that changes with the draft,
+    // so a draft the Lead rewrites is drawn fresh, and a queued answer can tell it changed.
+    body = `<div class="dr" data-keep id="${draftId(a.key, a.draft)}" ${sends} data-label="${escapeHtml(a.draft.label)}" data-edit-from="${escapeHtml(a.draft.text ?? a.draft.label)}"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.draft.label)}</span>` +
       `<button class="ic" data-lm-edit title="Change the answer" aria-label="Change answer ${a.n}">✎</button><button class="ic" data-lm-skip title="Leave it out of Send" aria-label="Leave out answer ${a.n}">×</button></div>`;
   } else if (a.key) {
     // Every choice, then a box for any other answer (the card's Other…).
