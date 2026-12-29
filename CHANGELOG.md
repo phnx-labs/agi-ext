@@ -4,7 +4,7 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.534] - Unreleased
+## [0.9.535] - Unreleased
 
 - The Lead tab opens with Your move: every open ask in the project, ranked by its ticket's Linear
   priority, then urgency, then wait, each row numbered. The Lead's draft is shown as each row's
@@ -18,6 +18,9 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
   under Earlier.
 - A Lead turn that failed shows Ask again under its error, which asks the same words once more.
   Before, the only way to retry was to retype the question.
+
+## [0.9.534] - 2026-12-26
+
 - Reopening a background session, or a tab reported gone, whose folder is on this machine but not open in the window you
   clicked from (for example one started in another project, picked from ⌘K) works. 0.9.533 said
   "Could not resume …: the request reached a window that does not hold its project". The tab now
