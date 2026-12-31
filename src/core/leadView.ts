@@ -107,6 +107,8 @@ interface MoveAsk {
   choices: { id?: string; label: string }[];
   /** The agent asked for a review (attention `review`): Start reviewer is its answer. */
   review?: true;
+  /** The owner undid Auto's action on it (an answer or a reviewer): it is theirs, and never told as new. */
+  undone?: true;
   /** A Lead draft the owner must send by hand, never in Send N drafts: agents-cli held it for the
    *  owner (`draft.hold`), or Auto's answer was undone or failed. `atMs`: when it became the owner's. */
   held?: { why: 'owner' | 'undone' | 'failed' | 'handed'; label: string; text?: string; choiceId?: string; error?: string; atMs?: number };
@@ -198,6 +200,7 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
         ...(r.ticket ? { ticket: r.ticket } : {}), priority: r.ticket ? o.priorityOf(r.ticket) ?? 0 : 0,
         waitedMs: Number.isFinite(opened) ? Math.max(0, o.now - opened) : Math.max(0, o.now - r.lastActivityMs),
         ...(words && !held ? { draft: words } : {}), ...(held ? { held } : {}),
+        ...(done?.state === 'cancelled' && !done.handedBack ? { undone: true as const } : {}),
         choices: a?.key && !review ? askChoices(r).map((c) => ({ ...(c.id ? { id: c.id } : {}), label: c.label })) : [],
         ...(review ? { review: true as const } : {}),
         urgency: urgencyRank(urgencyOf(a)),
@@ -356,7 +359,7 @@ function autoHtml(m: LeadTabModel): { handling: string; handled: string } {
 export function ownerAsks(move: LeadMove, turns: readonly TabTurn[], now: number): { ask: MoveAsk; atMs: number }[] {
   const looks = turns.filter((t) => t.trigger === 'asks' && t.at !== undefined && !t.live).map((t) => t.at!).sort((x, y) => x - y);
   return move.yours.flatMap((ask) => {
-    if (!ask.key || ask.held?.why === 'undone') return [];
+    if (!ask.key || ask.undone) return [];
     const opened = now - ask.waitedMs;
     if (ask.held) return [{ ask, atMs: Math.max(opened, ask.held.atMs ?? 0) }];
     const looked = looks.find((t) => t >= opened);
@@ -634,7 +637,8 @@ export function renderLeadTab(m: LeadTabModel): string {
   const id = `<div class="lead-id"><span class="live${m.state === 'warm' || m.busy ? ' on' : ''}"></span><span class="who" title="One Claude session for this project, kept across every question">Lead · ${escapeHtml(m.project || 'no project')}</span><span class="st">${escapeHtml([m.model, m.busy ? 'working' : m.state].filter(Boolean).join(' · '))}</span>${m.host ? `<span class="sid">${escapeHtml(m.host)}</span>` : ''}${mode}</div>`;
   // The latest turn sits over the box; older ones fold away, except one still holding an action for your ✓.
   const last = m.turns.length - 1;
-  const holds = (t: TabTurn) => t.confirms.some((c) => c.state === 'open' || c.state === 'running');
+  // As Auto's record says it stands: a turn whose action Auto sent folds like a confirmed one.
+  const holds = (t: TabTurn) => t.confirms.some((c) => { const x = asAuto(c, m); return x.state === 'open' || x.state === 'running'; });
   const folded = m.turns.filter((t, i) => i < last && !holds(t));
   const shown = m.turns.filter((t, i) => i === last || holds(t));
   const earlier = folded.length ? `<details class="lt-earlier"><summary data-n="${folded.length}">Earlier</summary>${folded.map((t) => turnHtml(t, m, m.busy)).join('')}</details>` : '';

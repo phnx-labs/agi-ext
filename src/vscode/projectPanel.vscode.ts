@@ -1625,7 +1625,8 @@ class ProjectPanelController {
       this.context.subscriptions.push(this.leadNoticeSub);
     }
     const p = await this.project().catch(() => null);
-    if (!p || this.ticketsOnly(p) || !leadRan(p.name)) return;
+    // No Lead to be in Auto here (another project, or one whose Lead never ran): stop demanding the stream for it.
+    if (!p || this.ticketsOnly(p) || !leadRan(p.name)) { sessionStreamDemand.setLeadAuto(false); return; }
     void lead.load(p.name, false);
     const m = lead.model(p.name);
     const now = Date.now();
@@ -3956,7 +3957,12 @@ ${MADE_SCRIPT}
       if (m.error) showReplyError(box, m.error);
     }
     else if (m.type === 'leadReviewed' && typeof m.key === 'string') { lmReview.set(m.key, m.error ? { state: 'error', error: m.error } : { state: m.running ? 'running' : 'started' }); syncLeadMove(); }
-    else if (m.type === 'leadActed') { laUndoing.clear(); laMode = false; }
+    else if (m.type === 'leadActed') {
+      // The host answered (a failed change included): the switch and any Undo still drawn work again.
+      laUndoing.clear(); laMode = false;
+      for (const b of main.querySelectorAll('[data-lead-mode]')) b.disabled = false;
+      for (const b of main.querySelectorAll('[data-lead-undo]')) { b.disabled = false; b.textContent = 'Undo'; }
+    }
     else if (m.type === 'answered') {
       const kAsk = klist.querySelector('.kask[data-ask="' + CSS.escape(m.key) + '"]');
       if (kAsk) { const send = kAsk.querySelector('.asend'); send.textContent = m.error ? 'Not sent: ' + m.error : 'Sent. The agent picks it up in its terminal.'; if (m.error) for (const b of kAsk.querySelectorAll('.opt, [data-ask-input]')) b.disabled = false; }

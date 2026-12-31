@@ -487,6 +487,7 @@ describe('LeadClient against the fake `agents lead`', () => {
       expect(await client.review('rush', 'zion/pr/r')).toBe('started');
       expect(await client.review('rush', 'zion/pr/dup')).toBe('running');
       await expect(client.review('rush', 'zion/other/r')).rejects.toThrow('zion/other/r is not an open review request.');
+      await expect(client.review('rush', 'zion/pr/fail')).rejects.toThrow('gh is not signed in');
       const argv = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]);
       expect(argv.slice(1, 4)).toEqual([
         ['lead', 'mode', 'ask', '--project', 'rush', '--json'],
@@ -494,7 +495,7 @@ describe('LeadClient against the fake `agents lead`', () => {
         ['lead', 'confirm', 'a_done', '--cancel', '--json'],
       ]);
       expect(argv[4]).toEqual(['lead', 'review', '--key', 'zion/pr/r', '--project', 'rush', '--json']);
-      expect(argv.length).toBe(7);
+      expect(argv.length).toBe(8);
     });
   });
 

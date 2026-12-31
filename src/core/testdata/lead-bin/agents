@@ -89,6 +89,8 @@ if (verb === 'ask') {
   out({ project, mode: argv[2] === 'auto' || argv[2] === 'ask' ? argv[2] : 'ask' });
 } else if (verb === 'review') {
   const key = flag('--key');
+  // A reviewer that could not start: agents-cli says why on stdout and exits 1.
+  if (key === 'zion/pr/fail') { out({ started: false, reason: 'failed', error: 'gh is not signed in' }); process.exit(1); }
   if (key === 'zion/pr/dup') { out({ started: false, reason: 'already-running', log: '/tmp/review.log' }); return; }
   if (key !== 'zion/pr/r') { out({ type: 'error', reason: 'unknown', message: `${key} is not an open review request.` }); process.exit(1); }
   out({ started: true, log: '/tmp/review.log', pid: 4242 });

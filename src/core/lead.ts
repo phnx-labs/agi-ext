@@ -717,10 +717,16 @@ async function runLeadJson(args: string[], opts: LeadRunOptions): Promise<string
       clearTimeout(timer);
       if (code === 0) { resolve(stdout); return; }
       // With --json agents-cli prints its refusal on stdout (`{"type":"error","reason","message"}`).
-      const said = stdout.trim().split('\n').map(jsonObject).find((o) => o?.type === 'error' && str(o.message) && o.message);
-      reject(new Error(said ? said.message as string : upgradeHint(stderr.trim().split('\n').filter(Boolean).pop() || `agents lead ${args[0]} exited ${code ?? 'on a signal'}`)));
+      // `lead review` refuses as `{"started":false,"reason":"failed","error"|"message"}`.
+      const said = stdout.trim().split('\n').map(jsonObject).map((o) => (o?.type === 'error' || o?.started === false ? refusalText(o) : undefined)).find(Boolean);
+      reject(new Error(said ?? upgradeHint(stderr.trim().split('\n').filter(Boolean).pop() || `agents lead ${args[0]} exited ${code ?? 'on a signal'}`)));
     });
   });
+}
+
+/** The words of a refusal agents-cli printed as JSON: its `message`, else its `error`. */
+function refusalText(o: Record<string, unknown> | undefined): string | undefined {
+  return str(o?.message) && o.message ? o.message : str(o?.error) && o.error ? o.error : undefined;
 }
 
 function jsonObject(out: string): Record<string, unknown> | undefined {
@@ -866,7 +872,7 @@ export class LeadClient {
     const v = jsonObject(await runLeadJson(['review', '--key', key, '--project', project, '--json'], this.opts));
     if (v?.started === true) return 'started';
     if (v?.started === false && v.reason === 'already-running') return 'running';
-    throw new Error('agents lead review did not start a reviewer.');
+    throw new Error(refusalText(v) ?? 'agents lead review did not start a reviewer.');
   }
 
   /** Window teardown: SIGTERM an unfinished `ask`/`confirm` child. The Lead's own process is agents-cli's and runs on. */
