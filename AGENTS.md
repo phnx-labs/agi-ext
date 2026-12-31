@@ -331,7 +331,8 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   (`agents lead review --key`), though `sessionStateOf` keeps it Ready for review on Sessions. Ask first | Auto in the tab's
   header is agents-cli's per-project `mode` (`agents lead mode`); Auto's actions come from `status --json` `auto`: pending
   ones under Lead is handling with Undo (`confirm <token> --cancel`) and a countdown the page ticks (`autoLeft`, no redraw),
-  settled ones under Lead handled. `==x==` and `!!x!!` in the Lead's words are highlights (`leadMarks`), stripped
+  settled ones under Lead handled. A draft with `hold`, or whose Auto answer was undone or failed, is `held`: the owner's
+  row, never in Send N drafts. `==x==` and `!!x!!` in the Lead's words are highlights (`leadMarks`), stripped
   (`stripLeadMarks`) wherever text is plain. Moved without you is what moved
   after `agents.lead.seenAt` (globalState, one time per project, written when the tab is left;
   `leadSeenSince`, `leadSeenLeft`). With Settings > Undo, every send waits in one queue under one
@@ -368,8 +369,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   without changing the tab in front (owner video, 2026-11-07 0:04). The project Lead's
   `draft` on an ask is one more such button, ★ on the question's line, and ▾ > Edit the draft
   opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's. Two exceptions: ⌘B's
-  plain "Sent to background" (owner, 2026-12-14), and in Lead Auto an ask the Lead read and left for the owner, once per
-  attention key across windows (`OwnerAskNotices`, `agents.lead.toldAsks`; owner, 2026-12-30).
+  plain "Sent to background" (owner, 2026-12-14), and in Lead Auto an ask that became the owner's, once per attention key
+  in one window (`OwnerAskNotices`, `claimOnce` in global storage; owner, 2026-12-30). Lead Auto also demands the session
+  stream (`setLeadAuto`), so the notice comes with the panel closed.
 - Project attribution is the CLI's own `confirmedProject` (`projectSessions`,
   `src/core/projectPanel.ts`); the extension never guesses a project from a cwd. One stopgap
   until agents-cli aliases ship: a row whose checkout is one of the project's own repository

@@ -78,8 +78,8 @@ import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
-import { LEAD_TAB_CSS, OwnerAskNotices, autoLeft, leadHandling, leadMove, leadSeenLeft, leadSeenSince, ownerAskText, ownerAsks, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
-import { leadRan } from '../core/lead';
+import { LEAD_TAB_CSS, OwnerAskNotices, autoLeft, leadMove, leadSeenLeft, leadSeenSince, ownerAskText, ownerAsks, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
+import { claimOnce, leadRan } from '../core/lead';
 import { leadPanel } from './lead.vscode';
 import { getNonce } from './htmlReader';
 import { parseTicketView, renderTicketPeek, ticketPrompt } from '../core/ticketPeek';
@@ -109,8 +109,6 @@ const PICKED_PROJECT_KEY = 'agents.projectPanel.project';
 const TAB_KEY = 'agents.projectPanel.tab';
 /** When the owner last left each project's Lead tab (`LeadSeen`): Moved without you lists what changed after it. */
 const LEAD_SEEN_KEY = 'agents.lead.seenAt';
-/** The attention keys of owner asks already told in a notification, shared by every window (last 200). */
-const LEAD_TOLD_KEY = 'agents.lead.toldAsks';
 const MILESTONE_KEY = 'agents.projectPanel.milestone';
 const SESSION_PREFS_KEY = 'agents.projectPanel.sessionPrefs';
 const REVIEW_PREFS_KEY = 'agents.projectPanel.reviewPrefs';
@@ -317,7 +315,7 @@ class ProjectView implements vscode.WebviewViewProvider {
     const model = lead.model(this.leadProject);
     const move = this.leadRef ? leadMove(this.controller.projectRows(this.leadRef), {
       now, since: this.leadSince ?? now, priorityOf: (id) => ticketFace(id).priority,
-      undo: cardSettings(getSettings(this.context).cards).answerUndo === 'five', handling: leadHandling(model.auto),
+      undo: cardSettings(getSettings(this.context).cards).answerUndo === 'five', ...(model.auto ? { auto: model.auto } : {}),
     }) : undefined;
     this.post('lead', renderLeadTab({ ...model, sessions: this.leadSessionFacts(), ...(move ? { move } : {}) }));
   }
@@ -614,14 +612,15 @@ class ProjectView implements vscode.WebviewViewProvider {
   private async leadAct(done: Promise<string | undefined> | undefined): Promise<void> {
     const error = await done;
     if (error) void this.view?.webview.postMessage({ type: 'notice', text: error });
+    void this.view?.webview.postMessage({ type: 'leadActed' });
   }
 
   /** Start reviewer on a Your move row: only a review ask the stream shows open in this project. */
   private async leadReview(key: string): Promise<void> {
     const lead = leadPanel();
     const open = !!this.leadRef && this.controller.projectRows(this.leadRef).some((r) => r.attention?.state === 'open' && r.attention.kind === 'review' && r.attention.key === key);
-    const error = !lead ? 'The Lead is not loaded in this window.' : !open ? 'That review ask is no longer open.' : await lead.review(key);
-    void this.view?.webview.postMessage({ type: 'leadReviewed', key, ...(error ? { error } : {}) });
+    const r = !lead ? { error: 'The Lead is not loaded in this window.' } : !open ? { error: 'That review ask is no longer open.' } : await lead.review(key);
+    void this.view?.webview.postMessage({ type: 'leadReviewed', key, ...r });
   }
 
   /** An answer from a card (at once, or after the 5 s Undo Settings asks for): one
@@ -1615,9 +1614,10 @@ class ProjectPanelController {
   private readonly askNotices = new OwnerAskNotices();
   private leadNoticeSub: vscode.Disposable | undefined;
 
-  /** In Auto, an ask the Lead read and left for the owner is one notification, never two for the same
-   *  key (owner, 2026-12-30). It reads the project's Lead only once that Lead has run here. */
-  private async noticeOwnerAsks(): Promise<void> {
+  /** In Auto, an ask that became the owner's is one notification, never two for the same key in any
+   *  window (owner, 2026-12-30). It reads the project's Lead only once that Lead has run here, and
+   *  keeps the session stream running while Auto is on, so it tells with the panel closed too. */
+  async noticeOwnerAsks(): Promise<void> {
     const lead = leadPanel();
     if (!lead) return;
     if (!this.leadNoticeSub) {
@@ -1629,11 +1629,11 @@ class ProjectPanelController {
     void lead.load(p.name, false);
     const m = lead.model(p.name);
     const now = Date.now();
-    const move = leadMove(this.projectRows(p), { now, since: now, priorityOf: (id) => ticketFace(id).priority, handling: leadHandling(m.auto) });
-    const told = new Set(this.context.globalState.get<string[]>(LEAD_TOLD_KEY) ?? []);
-    const next = this.askNotices.next(m.mode, ownerAsks(move, m.turns, m.auto, now), told);
-    if (next.told.length) void this.context.globalState.update(LEAD_TOLD_KEY, [...told, ...next.told].slice(-200));
-    for (const a of next.tell) {
+    if (m.mode !== undefined) sessionStreamDemand.setLeadAuto(m.mode === 'auto');
+    const move = leadMove(this.projectRows(p), { now, since: now, priorityOf: (id) => ticketFace(id).priority, ...(m.auto ? { auto: m.auto } : {}) });
+    const told = path.join(this.context.globalStorageUri.fsPath, 'lead-told');
+    const tell = this.askNotices.next(m.mode, ownerAsks(move, m.turns, now), now, (key) => claimOnce(told, key));
+    for (const a of tell) {
       void vscode.window.showInformationMessage(ownerAskText(a), 'Open').then((c) => { if (c) void vscode.commands.executeCommand('agents.lead.open'); });
     }
   }
@@ -1770,6 +1770,8 @@ export function registerProjectPanel(context: vscode.ExtensionContext): void {
     webviewOptions: { retainContextWhenHidden: true },
   }));
   controller.overview.dock.register(context);
+  // Auto's notifications need the Lead's mode before any panel shows; the Lead registers after this.
+  setTimeout(() => { void controller.noticeOwnerAsks(); }, 0);
   const atStart = frontTerminal();
   controller.history.front(atStart ? terminals.getByTerminal(atStart)?.sessionId || undefined : undefined, Date.now());
   context.subscriptions.push(
@@ -3679,8 +3681,13 @@ ${MADE_SCRIPT}
     if (!text) { ta && ta.focus(); return; }
     vscode.postMessage({ type: 'leadConfirm', key: card.dataset.token, text });
   }
-  // Start reviewer's progress on a review ask, by attention key, until the ask closes.
-  const lmReview = new Map();
+  // Start reviewer's progress on a review ask, by attention key, until the ask closes; and the
+  // Undo or mode change still in flight, so a redraw before the host answers never arms them again.
+  const lmReview = new Map(); const laUndoing = new Set(); let laMode = false;
+  function laSync() {
+    for (const b of main.querySelectorAll('[data-lead-undo]')) if (laUndoing.has(b.dataset.leadUndo)) { b.disabled = true; b.textContent = 'Undoing…'; }
+    if (laMode) for (const b of main.querySelectorAll('[data-lead-mode]')) b.disabled = true;
+  }
   // Lead is handling: each countdown and bar ticks here once a second, so the host never redraws for it.
   let laTimer = null;
   function laTick() {
@@ -3761,10 +3768,10 @@ ${MADE_SCRIPT}
     }
     for (const r of main.querySelectorAll('.lm-row.review[data-ask]')) {
       const rv = lmReview.get(r.dataset.ask); const st = r.querySelector('.st'); const b = r.querySelector('[data-lead-review]');
-      if (st) st.textContent = !rv ? '' : rv.state === 'starting' ? 'Starting a reviewer…' : rv.state === 'started' ? 'Reviewer started' : 'Not started: ' + rv.error;
+      if (st) st.textContent = !rv ? '' : rv.state === 'starting' ? 'Starting a reviewer…' : rv.state === 'started' ? 'Reviewer started' : rv.state === 'running' ? 'A reviewer is already running' : 'Not started: ' + rv.error;
       if (b) b.disabled = !!rv && rv.state !== 'error';
     }
-    laTick();
+    laTick(); laSync();
     const all = main.querySelector('[data-lm-send-all]');
     if (all) { const n = lmBatch().length; all.textContent = 'Send ' + n + ' draft' + (n === 1 ? '' : 's'); all.disabled = !n; }
     const editing = main.querySelector('.lm-ed');
@@ -3948,7 +3955,8 @@ ${MADE_SCRIPT}
       setDictation(box, m.state, m.text);
       if (m.error) showReplyError(box, m.error);
     }
-    else if (m.type === 'leadReviewed' && typeof m.key === 'string') { lmReview.set(m.key, m.error ? { state: 'error', error: m.error } : { state: 'started' }); syncLeadMove(); }
+    else if (m.type === 'leadReviewed' && typeof m.key === 'string') { lmReview.set(m.key, m.error ? { state: 'error', error: m.error } : { state: m.running ? 'running' : 'started' }); syncLeadMove(); }
+    else if (m.type === 'leadActed') { laUndoing.clear(); laMode = false; }
     else if (m.type === 'answered') {
       const kAsk = klist.querySelector('.kask[data-ask="' + CSS.escape(m.key) + '"]');
       if (kAsk) { const send = kAsk.querySelector('.asend'); send.textContent = m.error ? 'Not sent: ' + m.error : 'Sent. The agent picks it up in its terminal.'; if (m.error) for (const b of kAsk.querySelectorAll('.opt, [data-ask-input]')) b.disabled = false; }
@@ -4086,12 +4094,12 @@ ${MADE_SCRIPT}
       const mode = e.target.closest('[data-lead-mode]');
       if (mode) {
         if (mode.getAttribute('aria-pressed') === 'true' || mode.disabled) return;
-        for (const b of mode.parentElement.querySelectorAll('button')) b.disabled = true;
+        laMode = true; laSync();
         vscode.postMessage({ type: 'leadMode', value: mode.dataset.leadMode });
         return;
       }
       const undo = e.target.closest('[data-lead-undo]');
-      if (undo) { if (!undo.disabled) { undo.disabled = true; undo.textContent = 'Undoing…'; vscode.postMessage({ type: 'leadUndo', key: undo.dataset.leadUndo }); } return; }
+      if (undo) { if (!undo.disabled) { laUndoing.add(undo.dataset.leadUndo); laSync(); vscode.postMessage({ type: 'leadUndo', key: undo.dataset.leadUndo }); } return; }
       const lm = e.target.closest('.lm-row');
       if (lm && lm.dataset.ask && e.target.closest('[data-lead-review]')) {
         const b = e.target.closest('[data-lead-review]');
