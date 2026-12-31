@@ -357,19 +357,84 @@ test('with the Overview at the top, resting off the cards for 400 ms ends the pr
   deliver({ type: 'unpeeked' });
 });
 
-test('with the Overview at the top, typing in the preview keeps it when the pointer leaves', () => {
+test('with the Overview at the top, resting on the card itself keeps its preview, and it peeks again after one ends', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  const bar = main.querySelector('.lbar') as unknown as Element;
+  sent.length = 0;
+  over('c');
+  await settle(450);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+  overAt(bar, 60, 90);
+  await settle(450);
+  over('c');
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }, { type: 'peek' }, { type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+  deliver({ type: 'unpeeked' });
+});
+
+test('with the Overview at the top, resting on the header above the panel ends the preview too', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  const head = document.createElement('div');
+  document.body.insertBefore(head as unknown as Node, document.body.firstChild);
+  sent.length = 0;
+  over('c');
+  overAt(main.querySelector('.front-pin.top') as unknown as Element, 60, 40);
+  overAt(head as unknown as Element, 60, 10);
+  await settle(450);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }, { type: 'peek' }]);
+  (head as unknown as { remove(): void }).remove();
+  deliver({ type: 'unpeeked' });
+});
+
+test('when the host ends the peek, a rest already counting down sends nothing more', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('c');
+  overAt(main.querySelector('.lbar') as unknown as Element, 60, 90);
+  deliver({ type: 'unpeeked' });
+  await settle(450);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+});
+
+test('with the Overview at the top, dictating into the preview keeps it when the pointer leaves', () => {
   draw({ overview: 'top' });
   leave();
   deliver({ type: 'unpeeked' });
   sent.length = 0;
   over('b');
   const pinned = main.querySelector('.front-pin.top') as unknown as HTMLElement;
-  const box = document.createElement('textarea');
-  pinned.appendChild(box as unknown as Node);
-  (box as unknown as HTMLElement).focus();
+  const mic = document.createElement('div');
+  mic.className = 'listening';
+  pinned.appendChild(mic as unknown as Node);
   leave();
   expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
-  (box as unknown as HTMLElement).blur();
+  (mic as unknown as { remove(): void }).remove();
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
+test('with the Overview at the top, a reply being written keeps the preview until focus leaves it', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('b');
+  const pinned = main.querySelector('.front-pin.top') as unknown as HTMLElement;
+  const box = document.createElement('textarea') as unknown as HTMLTextAreaElement;
+  pinned.appendChild(box as unknown as Node);
+  box.value = 'try the second option';
+  box.focus();
+  leave();
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  box.blur();
+  await settle(5);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }, { type: 'peek' }]);
+  (box as unknown as { remove(): void }).remove();
   deliver({ type: 'unpeeked' });
   draw();
 });

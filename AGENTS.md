@@ -180,7 +180,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   Project panel's list peeks the same way (owner, 2026-12-19). With the overview in the right
   sidebar it keeps the peek when the pointer leaves so it can reach it; with the overview atop the
   list, leaving the panel or resting on neither a card nor the overview for 400 ms gives the overview
-  back to the front tab (owner, 2026-12-30), unless its reply box has focus. A front-tab change,
+  back to the front tab (owner, 2026-12-30), unless it is in use: dictating into it, a reply with
+  text in it focused, or a control in it reached by keyboard; once that ends with the pointer
+  outside, the peek ends. A front-tab change,
   `data-unpeek` or hiding the sidebar ends it either way. Settings › Hover a card (`cards.hover`, on `.lbar` as `data-hover`) decides: Auto
   peeks wherever the overview can be seen (the right sidebar, as the host's `overviewShown` says, or
   the pin atop the list) and otherwise grows the card in place (`.gx`, `.gopen`); the pin atop the

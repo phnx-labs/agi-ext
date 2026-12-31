@@ -3147,7 +3147,7 @@ ${MADE_SCRIPT}
     // Where the pointer was when it asked for the preview shown now: a card above that is on the way up to the Overview.
     let peekY = -1;
     // A preview this panel asked for is showing, and the timer that hands the top Overview back to the open tab.
-    let peeking = false, backTimer = 0;
+    let peeking = false, backTimer = 0, outside = false;
     const root = document.documentElement;
     const bar = () => main.querySelector('.lbar');
     const mode = () => (BOARD ? 'overview' : (bar() && bar().dataset.hover) || 'auto');
@@ -3215,20 +3215,37 @@ ${MADE_SCRIPT}
     });
     if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) grow(null, -1, -1); });
     // With the Overview atop this list, a preview ends when the pointer leaves the panel or rests on neither a card nor
-    // the Overview for 400 ms (owner, 2026-12-30: "it should get in sync with the actual tab"), unless you are typing in
-    // it. Crossing from a card up to the Overview takes less. With the Overview in the right sidebar it is kept, since
-    // the pointer must leave this panel to reach it.
-    const typingInPin = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.front-pin') && a.matches('input, textarea')); };
-    const back = () => { clearTimeout(backTimer); if (peeking && topPin() && !typingInPin()) { peekKey = ''; send(null, -1); } };
-    if (SIDE) main.addEventListener('mouseover', (e) => {
+    // the Overview for 400 ms (owner, 2026-12-30: "it should get in sync with the actual tab"). Crossing from a card up to
+    // the Overview takes less. It is kept while you use it: dictating into it, a reply with text in it focused, or a
+    // control in it reached by keyboard; once that ends with the pointer outside, it ends too. With the Overview in the
+    // right sidebar it is kept, since the pointer must leave this panel to reach it.
+    const inUse = () => {
+      const pin = topPin();
+      if (!pin) return false;
+      if (pin.querySelector('.listening, .transcribing')) return true;
+      const a = document.activeElement;
+      if (!document.hasFocus() || !a || !a.closest || !a.closest('.front-pin')) return false;
+      return a.matches('input, textarea') ? a.value.trim() !== '' : a.matches(':focus-visible');
+    };
+    const back = () => {
+      clearTimeout(backTimer);
+      if (!peeking || !topPin() || inUse()) return;
+      // A preview the host never drew leaves no redraw to let go of the height held for it.
+      if (!shown) release();
+      peekKey = ''; send(null, -1);
+    };
+    if (SIDE) document.addEventListener('mouseover', (e) => {
+      outside = false;
       clearTimeout(backTimer);
       const t = e.target;
       if (!peeking || !topPin() || listCard(t) || (t && t.closest && t.closest('.front-pin'))) return;
       backTimer = setTimeout(back, 400);
     });
+    if (SIDE) document.addEventListener('focusout', (e) => { if (outside && e.target && e.target.closest && e.target.closest('.front-pin')) setTimeout(back, 0); });
+    if (SIDE) window.addEventListener('blur', () => { if (outside) back(); });
     if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null, -1, -1));
     // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
-    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; back(); peekY = -1; });
+    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; outside = true; back(); peekY = -1; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
