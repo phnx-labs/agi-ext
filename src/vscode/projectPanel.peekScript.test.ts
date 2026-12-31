@@ -1,7 +1,8 @@
 // The AGI sidebar's list in happy-dom with the panel's real script (owner, 2026-12-19: "hovering on
 // the cards on the left panel ... I'll be able to see the updates on the right side"): the card under
-// the pointer shows in the Overview at once, and no tab comes forward. Leaving the sidebar keeps it,
-// so the pointer can cross to the Overview; passing over a card does not peek it. Settings › Hover a
+// the pointer shows in the Overview at once, and no tab comes forward. With the Overview on the right,
+// leaving the sidebar keeps it so the pointer can cross there; with it atop the list, leaving or resting
+// off the cards gives it back to the open tab (owner, 2026-12-30). Passing over a card does not peek it. Settings › Hover a
 // card (owner, 2026-12-24): Auto previews wherever the Overview can be seen, the right sidebar or the
 // top of the panel, else grows the card in place; Hover speed Slower waits 0.3 s.
 import { afterAll, expect, mock, test } from 'bun:test';
@@ -322,6 +323,53 @@ test('after the pointer leaves the sidebar, the first card above previews at onc
   sent.length = 0;
   overAt(top('b'), 80, 140);
   expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
+test('with the Overview at the top, leaving the panel gives it back to the open tab', () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('c');
+  leave();
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }, { type: 'peek' }]);
+  deliver({ type: 'unpeeked' });
+});
+
+test('with the Overview at the top, resting off the cards for 400 ms ends the preview; reaching the Overview sooner keeps it', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  const bar = main.querySelector('.lbar') as unknown as Element;
+  const pinned = main.querySelector('.front-pin.top') as unknown as Element;
+  sent.length = 0;
+  over('c');
+  overAt(bar, 60, 90);
+  await settle(200);
+  overAt(pinned, 60, 40);
+  await settle(450);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }]);
+  overAt(bar, 60, 90);
+  await settle(450);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'c', host: 'this-mac' }, { type: 'peek' }]);
+  deliver({ type: 'unpeeked' });
+});
+
+test('with the Overview at the top, typing in the preview keeps it when the pointer leaves', () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('b');
+  const pinned = main.querySelector('.front-pin.top') as unknown as HTMLElement;
+  const box = document.createElement('textarea');
+  pinned.appendChild(box as unknown as Node);
+  (box as unknown as HTMLElement).focus();
+  leave();
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  (box as unknown as HTMLElement).blur();
   deliver({ type: 'unpeeked' });
   draw();
 });

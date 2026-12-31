@@ -3146,6 +3146,8 @@ ${MADE_SCRIPT}
     let open = null, gx = -1, gy = -1;
     // Where the pointer was when it asked for the preview shown now: a card above that is on the way up to the Overview.
     let peekY = -1;
+    // A preview this panel asked for is showing, and the timer that hands the top Overview back to the open tab.
+    let peeking = false, backTimer = 0;
     const root = document.documentElement;
     const bar = () => main.querySelector('.lbar');
     const mode = () => (BOARD ? 'overview' : (bar() && bar().dataset.hover) || 'auto');
@@ -3166,6 +3168,7 @@ ${MADE_SCRIPT}
     const release = () => { if (held) { held = false; applyFrontHeight(); } };
     const send = (card, y) => {
       peekY = card ? y : -1;
+      peeking = !!card;
       if (card && SIDE) hold(card);
       vscode.postMessage(card ? { type: 'peek', sessionId: card.dataset.session, host: card.dataset.host } : { type: 'peek' });
     };
@@ -3211,16 +3214,28 @@ ${MADE_SCRIPT}
       closeTimer = setTimeout(() => { const c = find(open); if (!(c && c.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) grow(null, -1, -1); }, 40);
     });
     if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) grow(null, -1, -1); });
+    // With the Overview atop this list, a preview ends when the pointer leaves the panel or rests on neither a card nor
+    // the Overview for 400 ms (owner, 2026-12-30: "it should get in sync with the actual tab"), unless you are typing in
+    // it. Crossing from a card up to the Overview takes less. With the Overview in the right sidebar it is kept, since
+    // the pointer must leave this panel to reach it.
+    const typingInPin = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.front-pin') && a.matches('input, textarea')); };
+    const back = () => { clearTimeout(backTimer); if (peeking && topPin() && !typingInPin()) { peekKey = ''; send(null, -1); } };
+    if (SIDE) main.addEventListener('mouseover', (e) => {
+      clearTimeout(backTimer);
+      const t = e.target;
+      if (!peeking || !topPin() || listCard(t) || (t && t.closest && t.closest('.front-pin'))) return;
+      backTimer = setTimeout(back, 400);
+    });
     if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null, -1, -1));
     // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
-    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; peekY = -1; });
+    else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; back(); peekY = -1; });
     // The host forgets the peek when the tab hides (a click went to the session), so the same card peeks again on return.
     const forget = () => { peekKey = ''; clearTimeout(peekTimer); };
     window.addEventListener('blur', forget);
     document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
     window.addEventListener('message', (e) => {
       const m = e.data || {};
-      if (m.type === 'unpeeked') { forget(); release(); peekY = -1; }
+      if (m.type === 'unpeeked') { forget(); release(); peekY = -1; peeking = false; clearTimeout(backTimer); }
       else if (m.type === 'overviewShown') overviewOn = !!m.on;
       // After a redraw: the grown card stays grown, and the top Overview lets go of its height once the
       // host has drawn the preview and then drawn the front tab again (a redraw already on its way when
