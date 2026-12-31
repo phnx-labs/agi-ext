@@ -318,15 +318,15 @@ describe('the surface switch', () => {
     }
   });
 
-  // The poll is the fallback; with it out of the way (one minute) the watchers alone must follow
-  // the folder being removed and recreated. On macOS a watcher on a deleted folder goes deaf, so
-  // this is what the ~/.agents watcher is for.
-  test('without the poll, the watchers follow the folder being removed and recreated', async () => {
+  // On a Mac whose file events are busy, FSEvents drops the folder's removal outright (mac-mini,
+  // bun 1.5.0, 2026-12-31: 4 of 6 runs saw nothing in 15 s), so the stat is what the switch rests
+  // on. With it at a quarter second, each step is followed well inside the wait.
+  test('the switch follows the folder being removed and recreated, file events or not', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-surface-'));
     try {
       writeSurface('bubble', home);
       const seen: string[] = [];
-      const w = watchSurface((s) => seen.push(s), home, { pollMs: 60_000 });
+      const w = watchSurface((s) => seen.push(s), home, { pollMs: 250 });
       const lead = path.join(home, '.agents', 'lead');
       for (const [step, want] of [['rm', 'docked'], ['bubble', 'bubble'], ['rm', 'docked'], ['bubble', 'bubble'], ['docked', 'docked']] as const) {
         await Bun.sleep(150);
