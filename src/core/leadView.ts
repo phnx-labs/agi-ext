@@ -7,7 +7,7 @@
 // input, older turns folded. A held action (stop, answer, send, start, dispatch, a PR) is a
 // row with its own ✓. Every string from the Lead or an agent goes in escaped.
 
-import { SEND_LABEL, ageText, leadMarks, linkify, stripLeadMarks, uniqueRefs, type LeadAutoAction, type LeadConfirmRow, type LeadHistoryTurn, type LeadMode, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
+import { SEND_LABEL, type LeadTrigger, ageText, leadMarks, linkify, stripLeadMarks, uniqueRefs, type LeadAutoAction, type LeadConfirmRow, type LeadHistoryTurn, type LeadMode, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
 import { ballOf, sessionStateOf, urgencyOf, urgencyRank, type SessionStateKey } from '../shared/sessionState';
 import { escapeHtml } from '../shared/sessionCards';
 import { agentLine, askChoices, plain, priorityBars, streamTitle, type SessionLike } from './projectPanel';
@@ -17,8 +17,8 @@ import { cardUpdateOf } from './sessionUpdates';
 export interface TabTurn {
   key: string;
   ask: string;
-  /** `asks`: nobody asked; the Lead drafted replies for agents that stopped to ask. */
-  trigger?: 'asks';
+  /** Nobody typed it: the Lead drafted replies (`asks`), or the host ran (`auto`), confirmed or skipped a held action. */
+  trigger?: LeadTrigger;
   voiceSecs?: number;
   at?: number;
   segments: LeadSegment[];
@@ -359,7 +359,8 @@ function autoHtml(m: LeadTabModel): { handling: string; handled: string } {
 export function ownerAsks(move: LeadMove, turns: readonly TabTurn[], now: number): { ask: MoveAsk; atMs: number }[] {
   const looks = turns.filter((t) => t.trigger === 'asks' && t.at !== undefined && !t.live).map((t) => t.at!).sort((x, y) => x - y);
   return move.yours.flatMap((ask) => {
-    if (!ask.key || ask.undone) return [];
+    // Undone by its Auto record, or by the draft's own hold once that record has left the newest 20.
+    if (!ask.key || ask.undone || ask.held?.why === 'undone') return [];
     const opened = now - ask.waitedMs;
     if (ask.held) return [{ ask, atMs: Math.max(opened, ask.held.atMs ?? 0) }];
     const looked = looks.find((t) => t >= opened);
@@ -596,6 +597,18 @@ function otherActionsHtml(confirms: Confirm[], allOpen: Confirm[], busy: boolean
   return `<div class="lt-acts">${rows}${all ? `<div class="row">${all}</div>` : ''}</div>`;
 }
 
+/** The caption of a turn nobody typed, and its hover. */
+const TRIGGER_WHY: Record<LeadTrigger, [string, string]> = {
+  asks: ['for new asks', 'Nobody asked: agents stopped to ask, so the Lead drafted replies for their cards'],
+  auto: ['sent on its own', 'Auto ran this held action after its 5 s Undo window'],
+  confirm: ['you confirmed', 'The Lead ran the action you confirmed'],
+  skip: ['you skipped', 'You skipped this held action; nothing was sent'],
+  undo: ['you undid it', 'You undid what Auto was about to do; nothing was sent'],
+};
+
+/** A turn the host ran for a held action (Auto, a Confirm, a Skip, an Undo): it folds like a confirmed one. */
+const hostTurn = (t: TabTurn) => !!t.trigger && t.trigger !== 'asks';
+
 function turnHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
   const you = t.ask
     ? `<div class="lt lt-you"><div class="lt-cap">${t.voiceSecs !== undefined ? `<span title="Spoken, transcribed on this machine">🎙 ${Math.round(t.voiceSecs)} s</span>` : 'You'}${t.at ? `<span class="tm">${escapeHtml(clock(t.at))}</span>` : ''}</div><div class="q">${escapeHtml(t.ask)}</div></div>`
@@ -607,8 +620,9 @@ function turnHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
   const refs = t.live ? '' : t.refs.filter((r) => !linked.has(JSON.stringify(r))).map(refRow).join('');
   const again = t.ask && !t.live ? `<div class="row"><button class="alt" data-lead-again="${escapeHtml(t.ask)}"${busy ? ' disabled' : ''}>Ask again</button></div>` : '';
   const err = t.error ? `<div class="lt-err">${escapeHtml(t.error)}${again}</div>` : '';
-  const cap = t.trigger === 'asks'
-    ? `✳ Lead<span class="why" title="Nobody asked: agents stopped to ask, so the Lead drafted replies for their cards">· for new asks</span>${t.at ? `<span class="tm">${escapeHtml(clock(t.at))}</span>` : ''}`
+  const why = t.trigger ? TRIGGER_WHY[t.trigger] : undefined;
+  const cap = why
+    ? `✳ Lead<span class="why" title="${escapeHtml(why[1])}">· ${why[0]}</span>${t.at ? `<span class="tm">${escapeHtml(clock(t.at))}</span>` : ''}`
     : '✳ Lead';
   return `${you}<div class="lt lt-lead${t.trigger ? ' own' : ''}" data-key="${escapeHtml(t.key)}"><div class="lt-cap">${cap}</div>${working}${text}${refs}${actionsHtml(t, m, busy)}${err}</div>`;
 }
@@ -636,10 +650,12 @@ export function renderLeadTab(m: LeadTabModel): string {
     `<button data-lead-mode="auto" aria-pressed="${m.mode === 'auto'}" title="The Lead sends routine answers and starts reviewers itself, each after 5 s with Undo; what only you can decide stays in Your move">Auto</button></span>` : '';
   const id = `<div class="lead-id"><span class="live${m.state === 'warm' || m.busy ? ' on' : ''}"></span><span class="who" title="One Claude session for this project, kept across every question">Lead · ${escapeHtml(m.project || 'no project')}</span><span class="st">${escapeHtml([m.model, m.busy ? 'working' : m.state].filter(Boolean).join(' · '))}</span>${m.host ? `<span class="sid">${escapeHtml(m.host)}</span>` : ''}${mode}</div>`;
   // The latest turn sits over the box; older ones fold away, except one still holding an action for your ✓.
-  const last = m.turns.length - 1;
+  // The latest turn is the latest anyone talked in; a host turn folds unless it failed.
+  let last = m.turns.length - 1;
+  while (last >= 0 && hostTurn(m.turns[last]) && !m.turns[last].error) last--;
   // As Auto's record says it stands: a turn whose action Auto sent folds like a confirmed one.
   const holds = (t: TabTurn) => t.confirms.some((c) => { const x = asAuto(c, m); return x.state === 'open' || x.state === 'running'; });
-  const folded = m.turns.filter((t, i) => i < last && !holds(t));
+  const folded = m.turns.filter((t, i) => i !== last && !holds(t));
   const shown = m.turns.filter((t, i) => i === last || holds(t));
   const earlier = folded.length ? `<details class="lt-earlier"><summary data-n="${folded.length}">Earlier</summary>${folded.map((t) => turnHtml(t, m, m.busy)).join('')}</details>` : '';
   const body = m.turns.length

@@ -277,8 +277,9 @@ export interface LeadHistoryTurn {
   turn: string;
   at?: number;
   ask: string;
-  /** `asks`: a turn the Lead ran on its own to draft replies (agents-cli 1.23.45); `ask` is empty. */
-  trigger?: 'asks';
+  /** Nobody typed it, so `ask` is empty: `asks`, the Lead drafting replies (agents-cli 1.23.45);
+   *  `auto`, `confirm`, `skip`, `undo`, the host running, confirming, skipping or undoing a held action. */
+  trigger?: LeadTrigger;
   voiceSecs?: number;
   text: string;
   summary: string;
@@ -286,6 +287,9 @@ export interface LeadHistoryTurn {
   tools: LeadToolRow[];
   timing?: LeadTiming;
 }
+
+export type LeadTrigger = 'asks' | 'auto' | 'confirm' | 'skip' | 'undo';
+const TRIGGERS = new Set<string>(['asks', 'auto', 'confirm', 'skip', 'undo']);
 
 function parseAt(v: unknown): number | undefined {
   if (num(v)) return v < 1e12 ? v * 1000 : v;
@@ -296,8 +300,11 @@ function parseAt(v: unknown): number | undefined {
 function parseHistoryTurn(v: unknown): LeadHistoryTurn | null {
   if (!obj(v)) return null;
   const text = str(v.text) ? v.text : '';
-  const ask = str(v.ask) ? v.ask : str(v.prompt) ? v.prompt : str(v.input) ? v.input : '';
-  if (!text && !ask) return null;
+  const said = str(v.ask) ? v.ask : str(v.prompt) ? v.prompt : str(v.input) ? v.input : '';
+  if (!text && !said) return null;
+  const trigger = str(v.trigger) && TRIGGERS.has(v.trigger) ? v.trigger as LeadTrigger : undefined;
+  // A turn nobody typed has no words of the owner's to show, whatever an older line carried.
+  const ask = trigger ? '' : said;
   const tools = Array.isArray(v.tools) ? v.tools.filter(obj).map((x, i) => ({
     id: str(x.id) ? x.id : String(i), label: str(x.label) ? x.label : str(x.cmd) ? x.cmd : 'tool',
     state: (x.state === 'fail' ? 'fail' : x.state === 'run' ? 'run' : 'ok') as LeadToolRow['state'],
@@ -305,7 +312,7 @@ function parseHistoryTurn(v: unknown): LeadHistoryTurn | null {
   })) : [];
   const at = parseAt(v.at ?? v.ts ?? v.endedAt);
   return {
-    turn: str(v.turn) ? v.turn : '', ...(at !== undefined ? { at } : {}), ask, ...(v.trigger === 'asks' ? { trigger: 'asks' as const } : {}),
+    turn: str(v.turn) ? v.turn : '', ...(at !== undefined ? { at } : {}), ask, ...(trigger ? { trigger } : {}),
     ...(num(v.voice) ? { voiceSecs: v.voice } : num(v.voiceSecs) ? { voiceSecs: v.voiceSecs } : {}),
     text, summary: str(v.summary) && v.summary ? v.summary : summaryOf(text), refs: parseRefs(v.refs), tools,
     ...(parseTiming(v.timing) ? { timing: parseTiming(v.timing) } : {}),
@@ -557,7 +564,7 @@ export function watchSurface(onChange: (s: LeadSurface) => void, home: string = 
 /** agents-cli's own writes that change what the Lead tab shows: a finished turn (one it ran on
  *  its own included), its host starting or stopping, the project's mode and what it did in Auto.
  *  Every JSON or NDJSON file of the project, so a new record needs no release here; never the
- *  host's log, socket or lock, which change on every turn. */
+ *  host's log, socket or lock, which change on every turn, nor a temp file mid-write. */
 const LEAD_TAB_FILE = /^[\w.-]+\.(?:nd)?json(?:\.\d+)?$/;
 
 /** True for exactly one caller per key, across every window of this machine: an exclusive create of the
@@ -585,34 +592,66 @@ export function leadRan(project: string, home: string = os.homedir()): boolean {
   return fs.existsSync(path.join(leadDir(home), project));
 }
 
-/** Calls `onChange` (at most once per `settleMs`) when agents-cli writes the project's Lead
- *  history or host file, so the tab reads `history|status` again without a ⟳ or a timer. A
- *  project whose Lead never ran has no folder yet; `~/.agents/lead` is watched for it. */
-export function watchLeadHistory(project: string, onChange: () => void, home: string = os.homedir(), settleMs = 300): { dispose(): void } {
+/** What the tab's files of `dir` are now (name, size, mtime), so a change is a different string. */
+function leadFilesSig(dir: string): string {
+  let names: string[];
+  let ino: number;
+  try { ino = fs.statSync(dir).ino; names = fs.readdirSync(dir); } catch { return ''; }
+  // The folder's own inode leads, so its appearing (empty) or being recreated is a change too.
+  return `${ino}#` + names.filter((n) => LEAD_TAB_FILE.test(n)).sort().map((n) => {
+    try { const st = fs.statSync(path.join(dir, n)); return `${n}:${st.size}:${st.mtimeMs}`; } catch { return n; }
+  }).join('|');
+}
+
+/**
+ * Calls `onChange` (at most once per `settleMs`) when agents-cli writes the project's Lead
+ * history, host, mode or Auto record, so the tab reads `history|status` again without a ⟳.
+ * Like `watchSurface`, three sources feed one `sync` that compares the files themselves, since
+ * no event alone is reliable: on macOS FSEvents delays and coalesces, a watcher on a folder that
+ * did not exist yet never fires, and an event may come with no file name.
+ * - a watcher on the nearest of the project's folder, ~/.agents/lead and ~/.agents that exists, so
+ *   a Lead that first runs after the window opened is seen, moved inward as folders appear;
+ * - an unref'd stat of the folder's few JSON files every `pollMs` (default 2 s). It reads nothing
+ *   and fires only when a file changed, so the tab still reads only when agents-cli wrote.
+ * Nothing here creates a folder.
+ */
+export function watchLeadHistory(project: string, onChange: () => void, home: string = os.homedir(), settleMs = 300, opts: { pollMs?: number } = {}): { dispose(): void } {
   const root = leadDir(home);
   const dir = path.join(root, project);
-  let dirWatcher: fs.FSWatcher | undefined;
-  let rootWatcher: fs.FSWatcher | undefined;
+  const watchers = new Map<string, { w: fs.FSWatcher; ino: number }>();
   let settle: NodeJS.Timeout | undefined;
-  const fire = () => { if (settle) clearTimeout(settle); settle = setTimeout(onChange, settleMs); };
-  const watch = (target: string, on: (name: string) => void): fs.FSWatcher | undefined => {
-    try {
-      const w = fs.watch(target, (_e, name) => on(String(name ?? '')));
-      w.on('error', () => { w.close(); if (dirWatcher === w) dirWatcher = undefined; if (rootWatcher === w) rootWatcher = undefined; });
-      return w;
-    } catch { return undefined; }
-  };
-  const arm = () => {
-    if (!dirWatcher) dirWatcher = watch(dir, (name) => { if (LEAD_TAB_FILE.test(name)) fire(); });
-  };
-  arm();
-  if (!dirWatcher && fs.existsSync(root)) rootWatcher = watch(root, (name) => { if (name === project && !dirWatcher) { arm(); fire(); } });
+  let disposed = false;
+  let last = leadFilesSig(dir);
+  const ino = (p: string): number | undefined => { try { return fs.statSync(p).ino; } catch { return undefined; } };
+  function sync(): void {
+    if (disposed) return;
+    // Watch only the nearest folder that exists: the project's, else the Lead root, else ~/.agents.
+    const want = [dir, root, path.dirname(root)].find((t) => ino(t) !== undefined);
+    for (const [t, had] of watchers) if (t !== want || had.ino !== ino(t)) { had.w.close(); watchers.delete(t); }
+    const at = want ? ino(want) : undefined;
+    if (want && at !== undefined && !watchers.has(want)) {
+      try {
+        const w = fs.watch(want, () => sync());
+        w.on('error', () => { w.close(); if (watchers.get(want)?.w === w) watchers.delete(want); });
+        watchers.set(want, { w, ino: at });
+      } catch { /* the poll covers a folder that cannot be watched */ }
+    }
+    const sig = leadFilesSig(dir);
+    if (sig === last) return;
+    last = sig;
+    if (settle) clearTimeout(settle);
+    settle = setTimeout(onChange, settleMs);
+  }
+  const timer = setInterval(sync, opts.pollMs ?? 2_000);
+  timer.unref?.();
+  sync();
   return {
     dispose: () => {
+      disposed = true;
+      clearInterval(timer);
       if (settle) clearTimeout(settle);
-      dirWatcher?.close();
-      rootWatcher?.close();
-      dirWatcher = rootWatcher = undefined;
+      for (const { w } of watchers.values()) w.close();
+      watchers.clear();
     },
   };
 }
