@@ -3217,8 +3217,8 @@ ${MADE_SCRIPT}
     if (SIDE) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) grow(null, -1, -1); });
     // With the Overview atop this list, a preview ends when the pointer leaves the panel or rests on neither a card nor
     // the Overview for 400 ms (owner, 2026-12-30: "it should get in sync with the actual tab"). Crossing from a card up to
-    // the Overview takes less. It is kept while you use it: dictating into it, a reply with text in it focused, or a
-    // control in it reached by keyboard; once that ends with the pointer outside (focus leaves it, a reply is sent,
+    // the Overview takes less. It is kept while you use it: dictating into it, its reply box focused (until a reply from
+    // it is sent), or a control in it reached by keyboard; once that ends with the pointer outside (focus leaves it, a reply is sent,
     // dictation stops), it ends too. With the Overview in the right sidebar it is kept, since the pointer must leave
     // this panel to reach it.
     const inUse = () => {
@@ -3227,7 +3227,7 @@ ${MADE_SCRIPT}
       if (pin.querySelector('.listening, .transcribing')) return true;
       const a = document.activeElement;
       if (!document.hasFocus() || !a || !a.closest || !a.closest('.front-pin')) return false;
-      return a.matches('input, textarea') ? !(sentIdle && a.value.trim() === '') : a.matches(':focus-visible');
+      return a.matches('input, textarea') ? !sentIdle : a.matches(':focus-visible');
     };
     const back = () => {
       clearTimeout(backTimer);
@@ -3250,11 +3250,12 @@ ${MADE_SCRIPT}
     const inPinBox = (t) => !!(t && t.closest && t.closest('.front-pin') && t.matches && t.matches('input, textarea'));
     if (SIDE) document.addEventListener('input', (e) => { if (inPinBox(e.target)) sentIdle = false; });
     if (SIDE) document.addEventListener('focusin', (e) => { if (inPinBox(e.target)) sentIdle = false; });
-    if (SIDE) document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.shiftKey || !inPinBox(e.target)) return;
-      setTimeout(() => { if (inPinBox(document.activeElement) && document.activeElement.value.trim() === '') { sentIdle = true; backIfOutside(); } }, 0);
+    // A reply the host confirms sent frees the box; a failed one keeps the preview, so its error shows on its card.
+    if (SIDE) window.addEventListener('message', (e) => {
+      const m = e.data || {};
+      if (m.type === 'replyResult' && m.ok) { sentIdle = true; setTimeout(backIfOutside, 0); }
+      else if (m.type === 'dictation' && m.state === 'idle' && outside) setTimeout(backIfOutside, 0);
     });
-    if (SIDE) window.addEventListener('message', (e) => { const m = e.data || {}; if (m.type === 'dictation' && m.state === 'idle' && outside) setTimeout(backIfOutside, 0); });
     if (BOARD) document.documentElement.addEventListener('mouseleave', () => rest(null, -1, -1));
     // The host drops a sidebar peek when a tab comes forward, so a card peeks again once the pointer returns.
     else document.documentElement.addEventListener('mouseleave', () => { clearTimeout(peekTimer); peekKey = ''; outside = true; back(); peekY = -1; });

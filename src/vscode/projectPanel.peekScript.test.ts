@@ -456,7 +456,7 @@ test('with the Overview at the top, a reply box you clicked into holds the previ
   draw();
 });
 
-test('with the Overview at the top, sending a reply with the pointer outside ends the preview', async () => {
+test('with the Overview at the top, a sent reply with the pointer outside ends the preview; a failed one keeps it', async () => {
   draw({ overview: 'top' });
   leave();
   deliver({ type: 'unpeeked' });
@@ -468,8 +468,14 @@ test('with the Overview at the top, sending a reply with the pointer outside end
   box.value = 'ship it';
   leave();
   expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  // The host refuses it: the preview stays, so the error shows on b's card.
+  deliver({ type: 'replyResult', sessionId: 'b', ok: false, error: 'This session has no terminal here' });
+  await settle(5);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  // Typing again, then the host confirms the send: the preview ends.
+  box.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
   box.value = '';
-  box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  deliver({ type: 'replyResult', sessionId: 'b', ok: true });
   await settle(5);
   expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }, { type: 'peek' }]);
   box.blur();
