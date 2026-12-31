@@ -109,6 +109,8 @@ const PICKED_PROJECT_KEY = 'agents.projectPanel.project';
 const TAB_KEY = 'agents.projectPanel.tab';
 /** When the owner last left each project's Lead tab (`LeadSeen`): Moved without you lists what changed after it. */
 const LEAD_SEEN_KEY = 'agents.lead.seenAt';
+/** After a project read fails, the owner-ask notifier looks again this soon. */
+const NOTICE_RETRY_MS = 30_000;
 const MILESTONE_KEY = 'agents.projectPanel.milestone';
 const SESSION_PREFS_KEY = 'agents.projectPanel.sessionPrefs';
 const REVIEW_PREFS_KEY = 'agents.projectPanel.reviewPrefs';
@@ -1612,6 +1614,7 @@ class ProjectPanelController {
   }
 
   private readonly askNotices = new OwnerAskNotices();
+  private noticeRetry: NodeJS.Timeout | undefined;
   private leadNoticeSub: vscode.Disposable | undefined;
 
   /** In Auto, an ask that became the owner's is one notification, never two for the same key in any
@@ -1624,8 +1627,14 @@ class ProjectPanelController {
       this.leadNoticeSub = lead.onChange(() => { void this.noticeOwnerAsks(); });
       this.context.subscriptions.push(this.leadNoticeSub);
     }
-    const p = await this.project().catch(() => null);
-    // No Lead to be in Auto here (another project, or one whose Lead never ran): stop demanding the stream for it.
+    let p: ProjectRef | null;
+    try { p = await this.project(); } catch {
+      // A read that failed says nothing about Auto: keep the demand as it is and look again shortly,
+      // since with the panel closed no redraw would bring this back.
+      if (!this.noticeRetry) { this.noticeRetry = setTimeout(() => { this.noticeRetry = undefined; void this.noticeOwnerAsks(); }, NOTICE_RETRY_MS); this.noticeRetry.unref?.(); }
+      return;
+    }
+    // No Lead to be in Auto here (no project, Linear-only, or a Lead that never ran): stop demanding the stream for it.
     if (!p || this.ticketsOnly(p) || !leadRan(p.name)) { sessionStreamDemand.setLeadAuto(false); return; }
     void lead.load(p.name, false);
     const m = lead.model(p.name);

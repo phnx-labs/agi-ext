@@ -240,27 +240,56 @@ describe('the surface switch', () => {
     try {
       fs.mkdirSync(path.join(home, '.agents', 'lead'), { recursive: true });
       let calls = 0;
+      // Each wait (4 s) outlasts the 2 s stat: on a loaded Mac FSEvents comes late or not at all.
       const w = watchLeadHistory('rush', () => calls++, home, 20);
       const dir = path.join(home, '.agents', 'lead', 'rush');
       fs.mkdirSync(dir);
-      for (let i = 0; i < 50 && !calls; i++) await Bun.sleep(20);
+      for (let i = 0; i < 200 && !calls; i++) await Bun.sleep(20);
       expect(calls).toBe(1);
       fs.appendFileSync(path.join(dir, 'host.log'), 'turn started\n');
       await Bun.sleep(150);
       expect(calls).toBe(1);
       fs.appendFileSync(path.join(dir, 'history.ndjson'), '{"turn":"t_1","ask":"","trigger":"asks","text":"a"}\n');
-      for (let i = 0; i < 50 && calls < 2; i++) await Bun.sleep(20);
+      for (let i = 0; i < 200 && calls < 2; i++) await Bun.sleep(20);
       expect(calls).toBe(2);
       fs.writeFileSync(path.join(dir, 'host.json'), '{}');
-      for (let i = 0; i < 50 && calls < 3; i++) await Bun.sleep(20);
+      for (let i = 0; i < 200 && calls < 3; i++) await Bun.sleep(20);
       expect(calls).toBe(3);
       // Auto's record and the project's mode are agents-cli JSON files too; a half-written temp file is not.
       fs.writeFileSync(path.join(dir, 'auto.json.123.tmp'), '{');
       await Bun.sleep(150);
       expect(calls).toBe(3);
       fs.appendFileSync(path.join(dir, 'auto.ndjson'), '{"token":"a_1","state":"pending"}\n');
-      for (let i = 0; i < 50 && calls < 4; i++) await Bun.sleep(20);
+      for (let i = 0; i < 200 && calls < 4; i++) await Bun.sleep(20);
       expect(calls).toBe(4);
+      w.dispose();
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('a Lead that first runs after the window opened is seen, with no ~/.agents/lead yet and with only the stat to go on', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-history-'));
+    try {
+      let calls = 0;
+      // No ~/.agents at all: 0.9.536 armed no watcher then and never noticed the Lead starting.
+      const w = watchLeadHistory('rush', () => calls++, home, 20, { pollMs: 50 });
+      await Bun.sleep(150);
+      expect(fs.existsSync(path.join(home, '.agents'))).toBe(false);
+      fs.mkdirSync(path.join(home, '.agents', 'lead', 'rush'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.agents', 'lead', 'rush', 'history.ndjson'), '{"turn":"t_1","ask":"hi","text":"a"}\n');
+      for (let i = 0; i < 200 && !calls; i++) await Bun.sleep(20);
+      expect(calls).toBe(1);
+      // Removed and recreated, as a Lead reset does: seen again.
+      fs.rmSync(path.join(home, '.agents', 'lead'), { recursive: true, force: true });
+      for (let i = 0; i < 200 && calls < 2; i++) await Bun.sleep(20);
+      fs.mkdirSync(path.join(home, '.agents', 'lead', 'rush'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.agents', 'lead', 'rush', 'host.json'), '{}');
+      for (let i = 0; i < 200 && calls < 3; i++) await Bun.sleep(20);
+      expect(calls).toBe(3);
+      // A stat that finds nothing new fires nothing.
+      await Bun.sleep(300);
+      expect(calls).toBe(3);
       w.dispose();
     } finally {
       fs.rmSync(home, { recursive: true, force: true });

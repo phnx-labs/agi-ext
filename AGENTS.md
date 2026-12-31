@@ -344,8 +344,11 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   Send until Enter ("N being edited"). The conversation folds
   all but its latest turn (owner, 2026-12-29).
   The Lead tab reads `agents lead history|status --json` when it shows and when agents-cli
-  writes the project's history (`watchLeadHistory`, `src/core/lead.ts`), never on a timer
-  and with no ⟳; a turn agents-cli took on its own (`trigger: 'asks'`) is the Lead's, never "You". A failed turn of yours offers Ask again (`data-lead-again`), the same `leadAsk` with its words. An ask carries `--context` (front tab, agent tabs) and, with `agents.lead.speak`
+  writes the project's files (`watchLeadHistory`, `src/core/lead.ts`: a watcher on the nearest existing
+  folder plus a 2 s stat of those files, since FSEvents on a loaded Mac comes late or not at all; it reads
+  only when a file changed), never on a timer and with no ⟳; a turn agents-cli took on its own
+  (`trigger: 'asks'`) is the Lead's, and one the host ran for a held action (`auto`, `confirm`, `skip`,
+  `undo`) folds under Earlier with what happened; neither is ever "You". A failed turn of yours offers Ask again (`data-lead-again`), the same `leadAsk` with its words. An ask carries `--context` (front tab, agent tabs) and, with `agents.lead.speak`
   (Settings > Lead), `--speak`; agents-cli does the speaking. `~/.agents/lead/surface.json` is shared with
   FastWispr (`agents.lead.bubble` picks Dock or Float); the extension
   never creates `~/.agents/lead` just to watch it. `agents.lead.talk` has no default key: ⌥Space

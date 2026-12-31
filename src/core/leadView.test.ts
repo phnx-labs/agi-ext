@@ -562,6 +562,12 @@ describe('owner asks in Auto', () => {
     expect(ownerAsks(m, lookedAt(NOW - 10 * min), NOW).map((x) => x.ask.sessionId)).toEqual(['owner', 'failed']);
   });
 
+  test('an answer the owner undid is never told, even once its Auto record left the newest 20', () => {
+    const m = leadMove([ask('old', { draft: { label: 'y', text: 'y', hold: 'undone' } })], { now: NOW, since: NOW, priorityOf: () => undefined, auto: [] });
+    expect(m.yours.map((a) => [a.sessionId, a.held?.why, a.undone])).toEqual([['old', 'undone', undefined]]);
+    expect(ownerAsks(m, [turn({ ask: '', trigger: 'asks', at: NOW })], NOW)).toEqual([]);
+  });
+
   test('a reviewer the owner undid is theirs in Your move, but never told as "needs you"', () => {
     const m = leadMove([review('pr')], { now: NOW, since: NOW, priorityOf: () => undefined, auto: [act({ token: 'r', action: 'review', state: 'cancelled', key: 'zion/pr/r' })] });
     expect(m.yours.map((a) => [a.sessionId, a.undone])).toEqual([['pr', true]]);
@@ -595,5 +601,37 @@ describe('owner asks in Auto', () => {
     expect(text).not.toMatch(/==|!!|\n/);
     expect(text.length).toBeLessThanOrEqual('portfolio needs you: '.length + 80);
     expect(text.endsWith('…')).toBe(true);
+  });
+});
+
+describe('turns the host ran for a held action', () => {
+  const hist = (o: Record<string, unknown>) => parseLeadHistory(JSON.stringify(o));
+
+  test('an Auto, Confirm, Skip or Undo turn draws no "You", says what happened, and folds under Earlier', () => {
+    const turns = mergeTurns([
+      ...hist({ turn: 't1', at: '2026-12-31T04:20:00Z', ask: 'what is waiting?', text: 'Two asks wait on you.' }),
+      ...hist({ turn: 't2', at: '2026-12-31T04:25:35Z', ask: '', trigger: 'auto', token: 'c_d6b2dba149d0a3a5', text: 'Done: Answer “Fix the flaky login test”.' }),
+      ...hist({ turn: 't3', at: '2026-12-31T04:26:00Z', ask: '', trigger: 'undo', token: 'c_0f7e81e658ef3aec', text: 'Undone: Answer “Docs”. Nothing was sent; the draft stays on the card.' }),
+    ], []);
+    expect(turns.map((t) => [t.trigger ?? '', t.ask])).toEqual([['', 'what is waiting?'], ['auto', ''], ['undo', '']]);
+    const html = renderLeadTab({ ...base, turns });
+    expect((html.match(/lt-you/g) ?? []).length).toBe(1);
+    expect(html).toContain('· sent on its own</span>');
+    expect(html).toContain('· you undid it</span>');
+    // The owner's own turn stays over the box; the host's two fold under Earlier.
+    const earlier = html.slice(html.indexOf('lt-earlier'), html.indexOf('</details>'));
+    expect(earlier).toContain('data-key="t2"');
+    expect(earlier).toContain('data-key="t3"');
+    expect(earlier).not.toContain('data-key="t1"');
+    expect(html.indexOf('data-key="t1"')).toBeGreaterThan(html.indexOf('</details>'));
+  });
+
+  test('confirm and skip caption as the owner\'s own act; a trigger agents-cli does not send is no trigger', () => {
+    expect(hist({ turn: 'c', ask: '', trigger: 'confirm', text: 'Done.' })[0].trigger).toBe('confirm');
+    expect(hist({ turn: 's', ask: '', trigger: 'skip', text: 'Skipped.' })[0].trigger).toBe('skip');
+    expect(hist({ turn: 'n', ask: 'hello', trigger: null, text: 'Hi.' })[0]).not.toHaveProperty('trigger');
+    const html = renderLeadTab({ ...base, turns: mergeTurns(hist({ turn: 'c', ask: '', trigger: 'confirm', text: 'Done.' }), []) });
+    expect(html).toContain('· you confirmed</span>');
+    expect(html).not.toContain('lt-you');
   });
 });

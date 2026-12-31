@@ -4,7 +4,18 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.536] - Unreleased
+## [0.9.537] - Unreleased
+
+- The Lead tab no longer shows the Lead's own steps as your words. A held action the Lead sent on its own, or one you
+  confirmed, skipped or undid, shows as the Lead's line with what happened ("sent on its own", "you confirmed") and folds
+  under Earlier. Before, it read "You: auto c_…: Answer …".
+- The Lead tab picks up a Lead that starts after the window opened, and every write it makes, within about 2 seconds on
+  a busy Mac. Before, a Lead started in a window that had no Lead folder yet was never noticed, and on macOS a slow
+  file event could leave the tab stale until you switched away and back.
+- Auto never tells you an answer you undid "needs you", and a failed project read no longer stops Auto's notices while
+  the panel is closed.
+
+## [0.9.536] - 2026-12-31
 
 - The Lead tab has Ask first | Auto in its header, per project. In Auto the Lead sends its routine answers and starts
   reviewers itself, each after 5 seconds: Lead is handling, above Your move, shows what it is about to do with a countdown
