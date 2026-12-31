@@ -3236,7 +3236,7 @@ ${MADE_SCRIPT}
       if (!shown) release();
       peekKey = ''; send(null, -1);
     };
-    if (SIDE) main.addEventListener('mouseover', (e) => {
+    if (SIDE) document.addEventListener('mouseover', (e) => {
       outside = false;
       clearTimeout(backTimer);
       const t = e.target;
