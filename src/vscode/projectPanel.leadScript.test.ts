@@ -403,3 +403,54 @@ test('leaving the Lead tab cancels what is still waiting', async () => {
   await wait(5300);
   expect(sentFor('leave/1')).toEqual([]);
 }, 12_000);
+
+// Auto: the switch, Undo on what the Lead is about to do, Start reviewer on a review ask, and the
+// countdown the page ticks itself.
+const pending = (left: number) => [{ token: 'a_1', action: 'answer' as const, label: 'Answer “Graph API run”', detail: 'Yes, start with the token run.', sessionId: 's-1', key: 'zion/s-1/1', state: 'pending' as const, runAtMs: Date.now() + left, at: Date.now() - 1_000 }];
+const reviewMove = (): LeadMove => ({ undo: false, alerts: [], moved: [], drafted: [], yours: [{ n: 1, key: 'zion/pr/r', sessionId: 'pr', host: 'zion', title: 'Open source fix', question: 'Review PR #77 before merge', priority: 0, waitedMs: 60_000, choices: [], review: true }] });
+
+test('the mode switch posts the other mode once, and never the one already on', () => {
+  deliver({ type: 'tab', tab: 'lead' });
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'ask' })) });
+  el('[data-lead-mode="ask"]').click();
+  expect(sent.filter((m) => m.type === 'leadMode')).toEqual([]);
+  el('[data-lead-mode="auto"]').click();
+  el('[data-lead-mode="auto"]').click();
+  expect(sent.filter((m) => m.type === 'leadMode')).toEqual([{ type: 'leadMode', value: 'auto' }]);
+  // The host's redraw with the new mode takes the switch back.
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto' })) });
+  expect((el('[data-lead-mode="ask"]') as unknown as HTMLButtonElement).disabled).toBe(false);
+  expect(el('[data-lead-mode="auto"]').getAttribute('aria-pressed')).toBe('true');
+});
+
+test('the countdown ticks in the page with no redraw, and Undo posts the token once', async () => {
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto', auto: pending(3_500), move: yourMove() })) });
+  const left = el('.la-left');
+  expect(left.textContent).toBe('Sends in 4 s');
+  await Bun.sleep(1_100);
+  expect(left.textContent).toBe('Sends in 3 s');
+  expect(Number.parseFloat((el('.la-bar i') as unknown as HTMLElement).style.width)).toBeLessThan(60);
+  const undo = el('[data-lead-undo="a_1"]');
+  undo.click();
+  undo.click();
+  expect(sent.filter((m) => m.type === 'leadUndo')).toEqual([{ type: 'leadUndo', key: 'a_1' }]);
+  expect(undo.textContent).toBe('Undoing…');
+});
+
+test('Start reviewer posts the ask\'s key once and shows what the host says', () => {
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'ask', move: reviewMove() })) });
+  const b = el('[data-lead-review]') as unknown as HTMLButtonElement;
+  b.click();
+  b.click();
+  expect(sent.filter((m) => m.type === 'leadReview')).toEqual([{ type: 'leadReview', key: 'zion/pr/r' }]);
+  expect(el('.lm-row.review .st').textContent).toBe('Starting a reviewer…');
+  expect(sent.filter((m) => m.type === 'answer' && m.key === 'zion/pr/r')).toEqual([]);
+  deliver({ type: 'leadReviewed', key: 'zion/pr/r', error: 'no reviewer agent is configured' });
+  expect(el('.lm-row.review .st').textContent).toBe('Not started: no reviewer agent is configured');
+  expect(b.disabled).toBe(false);
+  // A redraw keeps what the host said until the ask closes.
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'ask', move: reviewMove() })) });
+  expect(el('.lm-row.review .st').textContent).toBe('Not started: no reviewer agent is configured');
+  deliver({ type: 'leadReviewed', key: 'zion/pr/r' });
+  expect(el('.lm-row.review .st').textContent).toBe('Reviewer started');
+});

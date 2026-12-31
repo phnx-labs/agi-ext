@@ -4,6 +4,19 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
+## [0.9.536] - Unreleased
+
+- The Lead tab has Ask first | Auto in its header, per project. In Auto the Lead sends its routine answers and starts
+  reviewers itself, each after 5 seconds: Lead is handling, above Your move, shows what it is about to do with a countdown
+  and Undo, and Lead handled lists what it did, what failed and why, and what you undid. An ask it leaves for you is one
+  notification, "<title> needs you: <question>", with Open. Before, a draft waited for you to press Send and was lost if
+  the ask closed first. Needs agents-cli with `agents lead mode`; with an older one the switch does not show.
+- An agent asking for a review is in Your move, counted, with Start reviewer. Before, it was missing from the Lead tab.
+- The Lead highlights what matters in its replies and in Your move's questions: yellow for what to know, red for what is
+  broken or waiting on you, so a glance down the tab tells the story. The status bar shows the words without the marks.
+- A Lead line like "- Title A and Title B: two drafts ready" is a row with both titles as links. Before, it showed as a
+  plain "- …" line.
+
 ## [0.9.535] - Unreleased
 
 - The Lead tab opens with Your move: every open ask in the project, ranked by its ticket's Linear
