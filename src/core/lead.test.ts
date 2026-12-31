@@ -5,7 +5,7 @@ import * as path from 'path';
 import {
   leadAskArgs,
   LeadClient, applyLeadEvent, linkify, newTurn, parseLeadHistory, parseLeadLine,
-  isWebUrl, leadMarks, leadRan, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, stripLeadMarks, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
+  claimOnce, isWebUrl, leadMarks, leadRan, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, stripLeadMarks, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
   type LeadEvent, type LeadRef,
 } from './lead';
 
@@ -148,6 +148,8 @@ test('parseLeadStatus reads Auto: the mode, and each action it took or will take
   const s = parseLeadStatus(JSON.stringify({ project: 'rush', state: 'warm', mode: 'auto', auto: [
     { token: 'a1', action: 'answer', label: 'Answer “X”', detail: 'yes', sessionId: 's', key: 'k', state: 'pending', runAtMs: 1767000005000, at: '2026-12-29T09:46:40.000Z' },
     { token: 'a2', action: 'review', label: 'Review “Y”', state: 'failed', error: 'no reviewer', runAtMs: 1767000000000, at: 1767000001000 },
+    { token: 'a4', action: 'answer', label: 'Answer “Z”', state: 'cancelled', handedBack: true, error: 'Auto mode was turned off', runAtMs: 1767000000000, at: 1767000001000 },
+    { token: 'a5', action: 'answer', label: 'Answer “W”', state: 'done', handedBack: true, runAtMs: 1767000000000, at: 1767000001000 },
     { token: 'a3', action: 'merge', label: 'x', state: 'done', runAtMs: 1 },
     { token: '', action: 'answer', state: 'done', runAtMs: 1 },
   ] }), 'rush');
@@ -155,6 +157,8 @@ test('parseLeadStatus reads Auto: the mode, and each action it took or will take
   expect(s?.auto).toEqual([
     { token: 'a1', action: 'answer', label: 'Answer “X”', detail: 'yes', sessionId: 's', key: 'k', state: 'pending', runAtMs: 1767000005000, at: Date.parse('2026-12-29T09:46:40.000Z') },
     { token: 'a2', action: 'review', label: 'Review “Y”', state: 'failed', error: 'no reviewer', runAtMs: 1767000000000, at: 1767000001000 },
+    { token: 'a4', action: 'answer', label: 'Answer “Z”', state: 'cancelled', handedBack: true, error: 'Auto mode was turned off', runAtMs: 1767000000000, at: 1767000001000 },
+    { token: 'a5', action: 'answer', label: 'Answer “W”', state: 'done', runAtMs: 1767000000000, at: 1767000001000 },
   ]);
   // An older CLI says neither, and the tab hides the switch.
   const old = parseLeadStatus(JSON.stringify({ project: 'rush', state: 'warm', mode: 'sometimes' }), 'rush');
@@ -168,6 +172,28 @@ test('highlight marks pair on one line, never glued to a word, and strip to plai
   expect(leadMarks('==a !!b!! c==')).toEqual([{ open: 0, close: 11, kind: 'y' }]);
   expect(stripLeadMarks('Handled 3. !!1 needs you!!: ==bank sign-ins==.')).toBe('Handled 3. 1 needs you: bank sign-ins.');
   expect(stripLeadMarks('a == b, `x==y==z`, Wow!!')).toBe('a == b, `x==y==z`, Wow!!');
+  // A URL ends before the closing mark, so a mark that ends in one still pairs.
+  expect(stripLeadMarks('!!CI is red: https://github.com/o/r/pull/1!! and ==Merged https://x.com/a==.')).toBe('CI is red: https://github.com/o/r/pull/1 and Merged https://x.com/a.');
+  expect(stripLeadMarks('see https://x.dev/?q==a== now')).toBe('see https://x.dev/?q==a== now');
+});
+
+test('a confirm event carries runAtMs when Auto will run it', () => {
+  const e = parseLeadLine('{"type":"confirm","token":"c_1","action":"answer","label":"Answer “X”","detail":"yes","runAtMs":1767139200000}');
+  const t = applyLeadEvent(newTurn('x', 0), e!, 0);
+  expect(t.confirms[0]).toEqual({ token: 'c_1', action: 'answer', label: 'Answer “X”', detail: 'yes', runAtMs: 1767139200000, state: 'open' });
+});
+
+test('one claim per key across every caller, and the record stays bounded', () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-told-')), 'told');
+  try {
+    expect(claimOnce(dir, 'zion/a/1')).toBe(true);
+    expect(claimOnce(dir, 'zion/a/1')).toBe(false);
+    expect(claimOnce(dir, 'zion/b/1')).toBe(true);
+    for (let i = 0; i < 6; i++) claimOnce(dir, `k${i}`, 4);
+    expect(fs.readdirSync(dir).length).toBe(4);
+  } finally {
+    fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+  }
 });
 
 test('a project whose Lead never ran here has no folder, so nothing reads it', () => {
@@ -456,9 +482,11 @@ describe('LeadClient against the fake `agents lead`', () => {
       expect([s?.mode, s?.auto?.map((a) => [a.token, a.state])]).toEqual(['auto', [['a_pending', 'pending'], ['a_done', 'done']]]);
       expect(await client.setMode('rush', 'ask')).toBe('ask');
       await client.cancelAuto('a_pending');
-      await expect(client.cancelAuto('a_done')).rejects.toThrow('a_done is not pending');
-      await client.review('rush', 'zion/pr/r');
-      await expect(client.review('rush', 'zion/other/r')).rejects.toThrow('no open review ask zion/other/r');
+      // The CLI's own words reach the owner, read from stdout where --json puts them.
+      await expect(client.cancelAuto('a_done')).rejects.toThrow('Too late to undo: Answer “Graph API run”: it already ran at 9:46 AM.');
+      expect(await client.review('rush', 'zion/pr/r')).toBe('started');
+      expect(await client.review('rush', 'zion/pr/dup')).toBe('running');
+      await expect(client.review('rush', 'zion/other/r')).rejects.toThrow('zion/other/r is not an open review request.');
       const argv = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]);
       expect(argv.slice(1, 4)).toEqual([
         ['lead', 'mode', 'ask', '--project', 'rush', '--json'],
@@ -466,6 +494,7 @@ describe('LeadClient against the fake `agents lead`', () => {
         ['lead', 'confirm', 'a_done', '--cancel', '--json'],
       ]);
       expect(argv[4]).toEqual(['lead', 'review', '--key', 'zion/pr/r', '--project', 'rush', '--json']);
+      expect(argv.length).toBe(7);
     });
   });
 

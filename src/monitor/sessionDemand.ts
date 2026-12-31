@@ -3,7 +3,7 @@
 // One window "demands" the canonical `agents feed watch` producer while it is
 // actually showing live session state — its active-session sidebar or its
 // Project Sessions view is visible, or its Resume Session picker is open — or while it holds a tracked agent terminal whose identity
-// isn't resolved yet (the stream is what attributes it). The elected leader gates
+// isn't resolved yet (the stream is what attributes it), or while its project's Lead is in Auto (owner-only asks notify). The elected leader gates
 // the single producer on the UNION of every window's demand (host.ts), so an
 // idle, hidden window contributes nothing and the watcher stays torn down.
 //
@@ -16,6 +16,7 @@ export class SessionStreamDemand {
   private readonly projectSessions = new Set<'panel' | 'board' | 'overview'>();
   private resumePickerOpen = false;
   private unresolvedTuples = false;
+  private leadAuto = false;
   private readonly listeners = new Set<(demand: boolean) => void>();
   private last = false;
   private since: number | undefined;
@@ -29,7 +30,7 @@ export class SessionStreamDemand {
 
   /** True when this window currently needs the producer. */
   get demand(): boolean {
-    return this.projectSessions.size > 0 || this.resumePickerOpen || this.unresolvedTuples;
+    return this.projectSessions.size > 0 || this.resumePickerOpen || this.unresolvedTuples || this.leadAuto;
   }
 
   /** The Project container's Sessions view (PHNX-4289) and the Sessions tab draw stream rows. */
@@ -50,6 +51,13 @@ export class SessionStreamDemand {
   setUnresolvedTuples(unresolved: boolean): void {
     if (this.unresolvedTuples === unresolved) return;
     this.unresolvedTuples = unresolved;
+    this.notify();
+  }
+
+  /** The project's Lead is in Auto: its owner-only asks are told from stream rows, panel shown or not. */
+  setLeadAuto(on: boolean): void {
+    if (this.leadAuto === on) return;
+    this.leadAuto = on;
     this.notify();
   }
 

@@ -8,16 +8,19 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 
 - The Lead tab has Ask first | Auto in its header, per project. In Auto the Lead sends its routine answers and starts
   reviewers itself, each after 5 seconds: Lead is handling, above Your move, shows what it is about to do with a countdown
-  and Undo, and Lead handled lists what it did, what failed and why, and what you undid. An ask it leaves for you is one
-  notification, "<title> needs you: <question>", with Open. Before, a draft waited for you to press Send and was lost if
-  the ask closed first. Needs agents-cli with `agents lead mode`; with an older one the switch does not show.
+  and Undo, and Lead handled lists what it did, what failed and why, and what you undid. An answer you undid, one that
+  failed, or one the Lead held for you (money, publishing, deleting, sign-ins) stays in Your move to send by hand and is
+  never part of Send N drafts. An ask that becomes yours is one notification, "<title> needs you: <question>", with Open,
+  in one window only, even with the panel closed. Before, a draft waited for you to press Send and was lost if the ask
+  closed first. Needs agents-cli with `agents lead mode`; with an older one the switch does not show.
+- A held action in a Lead reply that Auto will run shows its countdown and Undo, then how it ended, instead of Send.
 - An agent asking for a review is in Your move, counted, with Start reviewer. Before, it was missing from the Lead tab.
 - The Lead highlights what matters in its replies and in Your move's questions: yellow for what to know, red for what is
   broken or waiting on you, so a glance down the tab tells the story. The status bar shows the words without the marks.
 - A Lead line like "- Title A and Title B: two drafts ready" is a row with both titles as links. Before, it showed as a
   plain "- …" line.
 
-## [0.9.535] - Unreleased
+## [0.9.535] - 2026-12-29
 
 - The Lead tab opens with Your move: every open ask in the project, ranked by its ticket's Linear
   priority, then urgency, then wait, each row numbered. The Lead's draft is shown as each row's

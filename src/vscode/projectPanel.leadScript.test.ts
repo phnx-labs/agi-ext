@@ -417,7 +417,11 @@ test('the mode switch posts the other mode once, and never the one already on', 
   el('[data-lead-mode="auto"]').click();
   el('[data-lead-mode="auto"]').click();
   expect(sent.filter((m) => m.type === 'leadMode')).toEqual([{ type: 'leadMode', value: 'auto' }]);
-  // The host's redraw with the new mode takes the switch back.
+  // A redraw before the host answers keeps the switch off; its answer gives it back.
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'ask' })) });
+  expect((el('[data-lead-mode="ask"]') as unknown as HTMLButtonElement).disabled).toBe(true);
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto' })) });
+  deliver({ type: 'leadActed' });
   deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto' })) });
   expect((el('[data-lead-mode="ask"]') as unknown as HTMLButtonElement).disabled).toBe(false);
   expect(el('[data-lead-mode="auto"]').getAttribute('aria-pressed')).toBe('true');
@@ -435,6 +439,13 @@ test('the countdown ticks in the page with no redraw, and Undo posts the token o
   undo.click();
   expect(sent.filter((m) => m.type === 'leadUndo')).toEqual([{ type: 'leadUndo', key: 'a_1' }]);
   expect(undo.textContent).toBe('Undoing…');
+  // A redraw while the Undo runs never arms the button again.
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto', auto: pending(2_000), move: yourMove() })) });
+  expect((el('[data-lead-undo="a_1"]') as unknown as HTMLButtonElement).disabled).toBe(true);
+  expect(el('[data-lead-undo="a_1"]').textContent).toBe('Undoing…');
+  deliver({ type: 'leadActed' });
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto', auto: pending(2_000), move: yourMove() })) });
+  expect((el('[data-lead-undo="a_1"]') as unknown as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('Start reviewer posts the ask\'s key once and shows what the host says', () => {
@@ -451,6 +462,18 @@ test('Start reviewer posts the ask\'s key once and shows what the host says', ()
   // A redraw keeps what the host said until the ask closes.
   deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'ask', move: reviewMove() })) });
   expect(el('.lm-row.review .st').textContent).toBe('Not started: no reviewer agent is configured');
+  deliver({ type: 'leadReviewed', key: 'zion/pr/r', running: true });
+  expect(el('.lm-row.review .st').textContent).toBe('A reviewer is already running');
   deliver({ type: 'leadReviewed', key: 'zion/pr/r' });
   expect(el('.lm-row.review .st').textContent).toBe('Reviewer started');
+});
+
+test('a held draft is the owner\'s one click, never in Send N drafts', () => {
+  const m: LeadMove = { ...yourMove(), yours: [{ n: 1, key: 'zion/h/1', sessionId: 'h', host: 'zion', title: 'Docs', question: 'Delete the old page?', priority: 0, waitedMs: 1, choices: [], held: { why: 'undone', label: 'Yes, delete it', text: 'Yes, delete it' } }] };
+  deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ move: m })) });
+  const before = answers().length;
+  el('[data-lm-send-all]').click();
+  expect(answers().slice(before).some((a) => a.key === 'zion/h/1')).toBe(false);
+  el('.lm-row.held .lm-opt.lead').click();
+  expect(answers().slice(before).filter((a) => a.key === 'zion/h/1')).toEqual([{ type: 'answer', key: 'zion/h/1', choice: undefined, text: 'Yes, delete it' }]);
 });

@@ -14,6 +14,8 @@ describe('SessionStreamDemand', () => {
       (v: boolean) => d.setProjectSessionsVisible(v),
       (v: boolean) => d.setResumePickerOpen(v),
       (v: boolean) => d.setUnresolvedTuples(v),
+      // Lead Auto tells owner-only asks from stream rows with the panel closed.
+      (v: boolean) => d.setLeadAuto(v),
     ]) {
       set(true);
       expect(d.demand).toBe(true);

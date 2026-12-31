@@ -28,7 +28,7 @@ export type LeadEvent =
   | { type: 'status'; state: LeadPhase }
   | { type: 'tool'; id: string; label: string; cmd?: string; state: 'run' | 'ok' | 'fail'; secs?: number }
   | { type: 'text'; delta: string }
-  | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean }
+  | { type: 'confirm'; token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; runAtMs?: number }
   | { type: 'open'; ref: LeadRef }
   | { type: 'done'; turn: string; text: string; summary: string; refs: LeadRef[]; timing?: LeadTiming }
   | { type: 'error'; message: string };
@@ -86,7 +86,7 @@ export function parseLeadLine(line: string): LeadEvent | null {
       return str(v.delta) ? { type: 'text', delta: v.delta } : null;
     case 'confirm':
       if (!str(v.token) || !v.token) return null;
-      return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}), ...(v.editable === true ? { editable: true } : {}) };
+      return { type: 'confirm', token: v.token, action: str(v.action) ? v.action : '', label: str(v.label) ? v.label : 'Confirm', ...(str(v.sessionId) ? { sessionId: v.sessionId } : {}), ...(str(v.detail) && v.detail ? { detail: v.detail } : {}), ...(v.editable === true ? { editable: true } : {}), ...(num(v.runAtMs) ? { runAtMs: v.runAtMs } : {}) };
     case 'open': {
       const ref = parseLeadRef(v.ref);
       return ref ? { type: 'open', ref } : null;
@@ -138,7 +138,8 @@ interface LeadToolRow { id: string; label: string; cmd?: string; state: 'run' | 
 /** What `agents send` puts before a message the Lead holds for a session. */
 export const SEND_LABEL = '[Lead] ';
 
-export interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; state: 'open' | 'running' | 'done' | 'skipped' | 'failed'; message?: string; refusedEdit?: string }
+/** `runAtMs`: Auto runs it then unless Undo comes first, so the row shows a countdown, not Send. */
+export interface LeadConfirmRow { token: string; action: string; sessionId?: string; label: string; detail?: string; editable?: boolean; runAtMs?: number; state: 'open' | 'running' | 'done' | 'skipped' | 'failed'; message?: string; refusedEdit?: string }
 
 /** How the owner settles a held action: as held, in their own words, or not at all. */
 export type ConfirmChoice = { text?: string; skip?: boolean };
@@ -181,7 +182,7 @@ export function applyLeadEvent(t: LeadTurn, e: LeadEvent, now: number): LeadTurn
     }
     case 'text': t.text += e.delta; break;
     case 'confirm':
-      if (!t.confirms.some((c) => c.token === e.token)) t.confirms.push({ token: e.token, action: e.action, label: e.label, state: 'open', ...(e.sessionId ? { sessionId: e.sessionId } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(e.editable ? { editable: true } : {}) });
+      if (!t.confirms.some((c) => c.token === e.token)) t.confirms.push({ token: e.token, action: e.action, label: e.label, state: 'open', ...(e.sessionId ? { sessionId: e.sessionId } : {}), ...(e.detail ? { detail: e.detail } : {}), ...(e.editable ? { editable: true } : {}), ...(e.runAtMs !== undefined ? { runAtMs: e.runAtMs } : {}) });
       break;
     case 'done':
       if (e.turn) t.turn = e.turn;
@@ -358,6 +359,9 @@ export interface LeadAutoAction {
   /** When it was decided (pending) or settled (otherwise). */
   at: number;
   error?: string;
+  /** Cancelled or failed by agents-cli, not the owner (Auto turned off, a refused edit, the host stopped):
+   *  its token is still held, so the owner's Confirm still sends it. */
+  handedBack?: true;
 }
 
 const AUTO_ACTIONS = new Set(['answer', 'send', 'review']);
@@ -372,6 +376,7 @@ function parseAutoAction(v: unknown): LeadAutoAction | null {
     token: v.token, action: v.action as LeadAutoAction['action'], label: str(v.label) && v.label ? v.label : v.action, state: v.state as LeadAutoAction['state'], runAtMs, at,
     ...(str(v.detail) && v.detail ? { detail: v.detail } : {}), ...(str(v.sessionId) && v.sessionId ? { sessionId: v.sessionId } : {}),
     ...(str(v.key) && v.key ? { key: v.key } : {}), ...(str(v.error) && v.error ? { error: v.error } : {}),
+    ...(v.handedBack === true && (v.state === 'cancelled' || v.state === 'failed') ? { handedBack: true as const } : {}),
   };
 }
 
@@ -407,7 +412,8 @@ export interface LeadMark { open: number; close: number; kind: 'y' | 'r' }
 
 // Letters, digits and the mark characters themselves: a mark touching one is not a mark (`a==b`, `===`, `Wow!!`).
 const MARK_WORD = /[\p{L}\p{N}=!]/u;
-const MARK_LITERAL = /`[^`\n]*`|\bhttps?:\/\/\S+/g;
+// A URL ends before a closing mark, so `!!CI is red: https://x/pull/1!!` still pairs.
+const MARK_LITERAL = /`[^`\n]*`|\bhttps?:\/\/(?:(?!==|!!)\S)+/g;
 
 /**
  * The highlights in `s`, paired left to right on one line. An opener is `==` or `!!` not glued to a word
@@ -554,6 +560,26 @@ export function watchSurface(onChange: (s: LeadSurface) => void, home: string = 
  *  host's log, socket or lock, which change on every turn. */
 const LEAD_TAB_FILE = /^[\w.-]+\.(?:nd)?json(?:\.\d+)?$/;
 
+/** True for exactly one caller per key, across every window of this machine: an exclusive create of the
+ *  key's file in `dir` (the extension's global storage), so two windows never both tell one ask. Keeps the
+ *  newest `keep` keys. */
+export function claimOnce(dir: string, key: string, keep = 500): boolean {
+  fs.mkdirSync(dir, { recursive: true });
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+  const file = path.join(dir, `${h.toString(36)}-${key.length}`);
+  try { fs.closeSync(fs.openSync(file, 'wx')); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw e;
+  }
+  const names = fs.readdirSync(dir);
+  if (names.length > keep) {
+    const byAge = names.map((n) => { try { return { n, t: fs.statSync(path.join(dir, n)).mtimeMs }; } catch { return { n, t: 0 }; } }).sort((a, b) => a.t - b.t);
+    for (const { n } of byAge.slice(0, names.length - keep)) fs.rmSync(path.join(dir, n), { force: true });
+  }
+  return true;
+}
+
 /** Whether the Lead ever ran for `project` here: its folder exists. Nothing reads a Lead that never ran. */
 export function leadRan(project: string, home: string = os.homedir()): boolean {
   return fs.existsSync(path.join(leadDir(home), project));
@@ -689,8 +715,10 @@ async function runLeadJson(args: string[], opts: LeadRunOptions): Promise<string
     child.on('error', (err) => { clearTimeout(timer); reject(err); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve(stdout);
-      else reject(new Error(upgradeHint(stderr.trim().split('\n').filter(Boolean).pop() || `agents lead ${args[0]} exited ${code ?? 'on a signal'}`)));
+      if (code === 0) { resolve(stdout); return; }
+      // With --json agents-cli prints its refusal on stdout (`{"type":"error","reason","message"}`).
+      const said = stdout.trim().split('\n').map(jsonObject).find((o) => o?.type === 'error' && str(o.message) && o.message);
+      reject(new Error(said ? said.message as string : upgradeHint(stderr.trim().split('\n').filter(Boolean).pop() || `agents lead ${args[0]} exited ${code ?? 'on a signal'}`)));
     });
   });
 }
@@ -832,10 +860,13 @@ export class LeadClient {
     await runLeadJson(['confirm', token, '--cancel', '--json'], this.opts);
   }
 
-  /** `agents lead review --key <attention key> --project <p> --json`: start a reviewer on a review ask. */
-  async review(project: string, key: string): Promise<void> {
+  /** `agents lead review --key <attention key> --project <p> --json`: start a reviewer on a review ask.
+   *  `running` when agents-cli already has one running for it, so a second click never starts two. */
+  async review(project: string, key: string): Promise<'started' | 'running'> {
     const v = jsonObject(await runLeadJson(['review', '--key', key, '--project', project, '--json'], this.opts));
-    if (v?.started !== true) throw new Error(str(v?.error) && v.error ? v.error : 'agents lead review did not start a reviewer.');
+    if (v?.started === true) return 'started';
+    if (v?.started === false && v.reason === 'already-running') return 'running';
+    throw new Error('agents lead review did not start a reviewer.');
   }
 
   /** Window teardown: SIGTERM an unfinished `ask`/`confirm` child. The Lead's own process is agents-cli's and runs on. */

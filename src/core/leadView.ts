@@ -107,6 +107,9 @@ interface MoveAsk {
   choices: { id?: string; label: string }[];
   /** The agent asked for a review (attention `review`): Start reviewer is its answer. */
   review?: true;
+  /** A Lead draft the owner must send by hand, never in Send N drafts: agents-cli held it for the
+   *  owner (`draft.hold`), or Auto's answer was undone or failed. `atMs`: when it became the owner's. */
+  held?: { why: 'owner' | 'undone' | 'failed' | 'handed'; label: string; text?: string; choiceId?: string; error?: string; atMs?: number };
 }
 
 /** Alerts agents-cli raised itself (`source: system`) with the same words, as one line. */
@@ -151,8 +154,11 @@ const alertWords = (t: string) => t.replace(/[\d.,$%]+/g, '#').trim();
 /** The project's rows as the Lead tab draws them: each session's open ask once, ranked by
  *  its ticket's Linear priority, then agents-cli's urgency, then the longest wait; alerts
  *  folded by their words; and what moved since `since` that does not need you. */
-export function leadMove(rows: SessionLike[], o: { now: number; since: number; priorityOf: (ticket: string) => number | undefined; undo?: boolean; handling?: ReadonlySet<string> }): LeadMove {
+export function leadMove(rows: SessionLike[], o: { now: number; since: number; priorityOf: (ticket: string) => number | undefined; undo?: boolean; auto?: readonly LeadAutoAction[] }): LeadMove {
   const seen = new Set<string>();
+  // The newest Auto action per ask (agents-cli lists them newest first).
+  const lastAuto = new Map<string, LeadAutoAction>();
+  for (const x of o.auto ?? []) if (x.key && !lastAuto.has(x.key)) lastAuto.set(x.key, x);
   const asks: (Omit<MoveAsk, 'n'> & { urgency: number })[] = [];
   const alerts = new Map<string, MoveAlert>();
   const moved: MovedRow[] = [];
@@ -163,7 +169,8 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
     const title = streamTitle(r);
     const a = r.attention?.state === 'open' ? r.attention : undefined;
     // An ask the Lead is answering or reviewing itself (Auto) is under Lead is handling, not here.
-    if (a?.key && o.handling?.has(a.key)) continue;
+    const done = a?.key ? lastAuto.get(a.key) : undefined;
+    if (done && (done.state === 'pending' || done.state === 'done')) continue;
     // A finished agent asking for a review waits on the owner here, though Sessions files it under Ready for review.
     const review = state === 'review' && a?.kind === 'review';
     if (ballOf(state) === 'move' || review) {
@@ -178,11 +185,19 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
       }
       const opened = a?.openedAt ? Date.parse(a.openedAt) : NaN;
       const d = a?.draft;
+      const words = !review && a?.key && d?.label && (d.text || d.choiceId) ? { label: d.label, ...(d.text ? { text: d.text } : {}), ...(d.choiceId ? { choiceId: d.choiceId } : {}) } : undefined;
+      // An Auto answer the owner undid, one that failed, or a draft agents-cli held for the owner is sent by hand only.
+      // Any cancel or failure keeps it out of the batch: agents-cli handing it back says why (Auto turned off, the host stopped).
+      const why: NonNullable<MoveAsk['held']>['why'] | undefined = done?.handedBack ? 'handed' : done?.state === 'failed' ? 'failed' : done?.state === 'cancelled' ? 'undone' : d?.hold;
+      const held = words && why ? {
+        why, ...words, ...((why === 'failed' || why === 'handed') && done?.error ? { error: done.error } : {}),
+        ...(why !== 'owner' && done ? { atMs: done.at } : d?.at && Number.isFinite(Date.parse(d.at)) ? { atMs: Date.parse(d.at) } : {}),
+      } : undefined;
       asks.push({
         ...(a?.key ? { key: a.key } : {}), sessionId: r.sessionId, host: r.host, title, question,
         ...(r.ticket ? { ticket: r.ticket } : {}), priority: r.ticket ? o.priorityOf(r.ticket) ?? 0 : 0,
         waitedMs: Number.isFinite(opened) ? Math.max(0, o.now - opened) : Math.max(0, o.now - r.lastActivityMs),
-        ...(!review && a?.key && d?.label && (d.text || d.choiceId) ? { draft: { label: d.label, ...(d.text ? { text: d.text } : {}), ...(d.choiceId ? { choiceId: d.choiceId } : {}) } } : {}),
+        ...(words && !held ? { draft: words } : {}), ...(held ? { held } : {}),
         choices: a?.key && !review ? askChoices(r).map((c) => ({ ...(c.id ? { id: c.id } : {}), label: c.label })) : [],
         ...(review ? { review: true as const } : {}),
         urgency: urgencyRank(urgencyOf(a)),
@@ -232,11 +247,15 @@ function askRow(a: MoveAsk, canReview: boolean): string {
     // `agents lead review --key`; a CLI without it (no mode in its status) leaves the row to open its session.
     body = a.key && canReview ? '<div class="acts"><button class="lm-rev" data-lead-review title="Start a reviewer agent on what it asks to have reviewed">Start reviewer</button></div>' : '';
   } else if (a.key) {
-    // Every choice, then a box for any other answer (the card's Other…).
-    const acts = a.choices.length ? `<div class="acts">${a.choices.map((c) => `<button class="lm-opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-text="${escapeHtml(c.label)}"`}>${escapeHtml(c.label)}</button>`).join('')}</div>` : '';
-    body = `${acts}<div class="rp" data-keep><input data-lm-reply aria-label="Your answer to ${a.n}" placeholder="${a.choices.length ? 'Other answer' : 'Your answer'} (Enter sends)"></div>`;
+    // A held draft is one more answer to click, never part of Send N drafts; then every choice, then a box for any other answer.
+    const h = a.held;
+    const why = h ? `<div class="why">${h.why === 'owner' ? 'Held for you: the Lead does not send this kind on its own' : h.why === 'undone' ? 'You undid the Lead’s answer' : h.why === 'handed' ? `Handed back to you${h.error ? `: ${escapeHtml(h.error)}` : ''}` : `The Lead’s answer failed${h.error ? `: ${escapeHtml(h.error)}` : ''}`}</div>` : '';
+    const lead = h ? `<button class="lm-opt lead" ${h.choiceId ? `data-choice="${escapeHtml(h.choiceId)}"` : `data-text="${escapeHtml(h.text!)}"`} title="Send the Lead’s answer">★ ${escapeHtml(h.label)}</button>` : '';
+    const choices = a.choices.map((c) => `<button class="lm-opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-text="${escapeHtml(c.label)}"`}>${escapeHtml(c.label)}</button>`).join('');
+    const acts = lead || choices ? `${why}<div class="acts">${lead}${choices}</div>` : why;
+    body = `${acts}<div class="rp" data-keep><input data-lm-reply aria-label="Your answer to ${a.n}" placeholder="${a.choices.length || a.held ? 'Other answer' : 'Your answer'} (Enter sends)"></div>`;
   }
-  return `<div class="lm-row${a.draft ? ' drafted' : ''}${a.review ? ' review' : ''}" data-key="${key || `s:${escapeHtml(a.sessionId)}`}"${key ? ` data-ask="${key}"` : ''} data-n="${a.n}">${head}${q}${body}<div class="st" aria-live="polite"></div></div>`;
+  return `<div class="lm-row${a.draft ? ' drafted' : ''}${a.review ? ' review' : ''}${a.held ? ' held' : ''}" data-key="${key || `s:${escapeHtml(a.sessionId)}`}"${key ? ` data-ask="${key}"` : ''} data-n="${a.n}">${head}${q}${body}<div class="st" aria-live="polite"></div></div>`;
 }
 
 function alertLine(g: MoveAlert): string {
@@ -280,9 +299,14 @@ export function autoLeft(action: string, ms: number): string {
   return s > 0 ? 'Sends in ' + s + ' s' : 'Sending…';
 }
 
-function autoSession(a: LeadAutoAction, m: LeadTabModel): string {
+/** The session an Auto action acts on, as a ref the tab may open (the host adds these to what it opens). */
+export function autoRef(a: Pick<LeadAutoAction, 'sessionId' | 'label'>): LeadRef | undefined {
   const title = a.sessionId ? /“(.+)”/.exec(a.label)?.[1] : undefined;
-  const ref: LeadRef | undefined = a.sessionId ? { kind: 'session', id: a.sessionId, ...(title ? { title } : {}) } : undefined;
+  return a.sessionId ? { kind: 'session', id: a.sessionId, ...(title ? { title } : {}) } : undefined;
+}
+
+function autoSession(a: LeadAutoAction, m: LeadTabModel): string {
+  const ref = autoRef(a);
   const facts = a.sessionId ? m.sessions?.[a.sessionId] : undefined;
   const dot = `<span class="d s-${facts?.state ?? 'unknown'}"></span>`;
   return ref
@@ -297,15 +321,18 @@ function pendingRow(a: LeadAutoAction, m: LeadTabModel): string {
   const tok = escapeHtml(a.token);
   return `<div class="la-row" data-auto="${tok}"><div class="h"><span class="k" aria-hidden="true">${AUTO_MARK[a.action]}</span>${autoSession(a, m)}` +
     `<span class="m la-left" data-run-at="${a.runAtMs}" data-action="${a.action}" aria-live="off">${escapeHtml(autoLeft(a.action, left))}</span></div>` +
-    (a.detail ? `<div class="dr"><span class="rs" aria-hidden="true">★</span><span class="dt">${marksHtml(a.detail)}</span></div>` : '') +
+    // Exactly the words that will go, marks included: the preview never hides what is sent.
+    (a.detail ? `<div class="dr"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.detail)}</span></div>` : '') +
     `<div class="acts"><button class="alt" data-lead-undo="${tok}" title="Stop the Lead doing this; the ask stays in Your move">Undo</button></div>` +
     `<div class="la-bar" aria-hidden="true"><i data-run-at="${a.runAtMs}" data-span="${span}" style="width:${Math.round((left / span) * 1000) / 10}%"></i></div></div>`;
 }
 
 function handledRow(a: LeadAutoAction, m: LeadTabModel): string {
   const k = a.state === 'done' ? '✓' : a.state === 'failed' ? '✕' : '↶';
-  const what = a.state === 'failed' ? `Failed${a.error ? `: ${escapeHtml(a.error)}` : ''}`
-    : a.state === 'cancelled' ? 'You undid it' : a.detail ? marksHtml(a.detail) : '';
+  // Handed back is agents-cli's doing (Auto turned off, the host stopped), never the owner's Undo.
+  const what = a.handedBack ? `Handed back to you${a.error ? `: ${escapeHtml(a.error)}` : ''}`
+    : a.state === 'failed' ? `Failed${a.error ? `: ${escapeHtml(a.error)}` : ''}`
+      : a.state === 'cancelled' ? 'You undid it' : a.detail ? escapeHtml(a.detail) : '';
   return `<div class="la-done s-${a.state}"><span class="h"><span class="k">${k}</span>${autoSession(a, m)}<span class="m">${escapeHtml(clock(a.at))}</span></span>${what ? `<span class="w">${what}</span>` : ''}</div>`;
 }
 
@@ -321,34 +348,40 @@ function autoHtml(m: LeadTabModel): { handling: string; handled: string } {
   };
 }
 
-/** The asks Auto keeps out of Your move: one the Lead is about to act on, or has. */
-export function leadHandling(auto: readonly LeadAutoAction[] | undefined): Set<string> {
-  return new Set((auto ?? []).flatMap((a) => (a.key && (a.state === 'pending' || a.state === 'done') ? [a.key] : [])));
-}
-
 // ── Auto: the owner's own asks, told once ──
 
-/** Asks only the owner can answer, in Auto: undrafted, not handled, and looked at by a Lead turn of its
- *  own (`trigger: asks`) that ended after the ask opened, so an ask the Lead has yet to read waits. */
-export function ownerAsks(move: LeadMove, turns: readonly TabTurn[], auto: readonly LeadAutoAction[] | undefined, now: number): MoveAsk[] {
-  const handled = new Set((auto ?? []).flatMap((a) => (a.key ? [a.key] : [])));
-  const looked = Math.max(0, ...turns.filter((t) => t.trigger === 'asks' && t.at !== undefined && !t.live).map((t) => t.at!));
-  return move.yours.filter((a) => a.key && !handled.has(a.key) && looked >= now - a.waitedMs);
+/** Asks only the owner can answer, in Auto, each with when it became theirs: a draft agents-cli held
+ *  for the owner, an Auto answer that failed, or an ask a Lead turn of its own (`trigger: asks`) read
+ *  after it opened and left undrafted. An ask the Lead has yet to read, or one the owner undid, waits. */
+export function ownerAsks(move: LeadMove, turns: readonly TabTurn[], now: number): { ask: MoveAsk; atMs: number }[] {
+  const looks = turns.filter((t) => t.trigger === 'asks' && t.at !== undefined && !t.live).map((t) => t.at!).sort((x, y) => x - y);
+  return move.yours.flatMap((ask) => {
+    if (!ask.key || ask.held?.why === 'undone') return [];
+    const opened = now - ask.waitedMs;
+    if (ask.held) return [{ ask, atMs: Math.max(opened, ask.held.atMs ?? 0) }];
+    const looked = looks.find((t) => t >= opened);
+    return looked === undefined ? [] : [{ ask, atMs: looked }];
+  });
 }
 
-/** One notification per owner ask, from the first time this window sees Auto on: what was already
- *  there then is taken as seen. `told` is shared by the windows (globalState), so none repeats one. */
+/** One notification per owner ask that became the owner's after this window first read Auto on, so
+ *  asks already waiting (a remote device's included, however late its rows arrive) stay quiet. An
+ *  unknown mode (a failed read) changes nothing. `claim` is the cross-window check: it answers true
+ *  for exactly one window per key. */
 export class OwnerAskNotices {
-  private primed = false;
+  private autoSince: number | undefined;
   private readonly seen = new Set<string>();
-  /** The asks to tell now, and every key to add to `told`. */
-  next(mode: LeadMode | undefined, asks: readonly MoveAsk[], told: ReadonlySet<string>): { tell: MoveAsk[]; told: string[] } {
-    if (mode !== 'auto') { this.primed = false; return { tell: [], told: [] }; }
-    const fresh = asks.filter((a) => a.key && !told.has(a.key) && !this.seen.has(a.key));
-    for (const a of fresh) this.seen.add(a.key!);
-    const tell = this.primed ? fresh : [];
-    this.primed = true;
-    return { tell, told: fresh.map((a) => a.key!) };
+  next(mode: LeadMode | undefined, asks: readonly { ask: MoveAsk; atMs: number }[], now: number, claim: (key: string) => boolean): MoveAsk[] {
+    if (mode === undefined) return [];
+    if (mode === 'ask') { this.autoSince = undefined; return []; }
+    this.autoSince ??= now;
+    const tell: MoveAsk[] = [];
+    for (const { ask, atMs } of asks) {
+      if (!ask.key || this.seen.has(ask.key) || atMs < this.autoSince) continue;
+      this.seen.add(ask.key);
+      if (claim(ask.key)) tell.push(ask);
+    }
+    return tell;
   }
 }
 
@@ -484,7 +517,28 @@ export function cardRef(c: TabTurn['confirms'][number]): LeadRef | undefined {
   return { kind: 'session', id: c.sessionId, title: /“(.+)”/.exec(c.label)?.[1] ?? c.label };
 }
 
-function replyCard(c: TabTurn['confirms'][number], m: LeadTabModel, busy: boolean): string {
+type Confirm = TabTurn['confirms'][number] & { autoAt?: number };
+
+/** A held action Auto runs on its own (`runAtMs`) as Auto's record says it stands: counting down
+ *  (`autoAt`, with Undo), sent, failed or undone. One Auto turned off mid-countdown is held again. */
+function asAuto(c: TabTurn['confirms'][number], m: LeadTabModel): Confirm {
+  const a = m.auto?.find((x) => x.token === c.token);
+  if (!a) {
+    if (c.runAtMs === undefined || c.state !== 'open') return c;
+    return c.runAtMs > m.now ? { ...c, autoAt: c.runAtMs } : { ...c, state: 'running' };
+  }
+  if (a.state === 'pending') return { ...c, state: 'open', autoAt: a.runAtMs };
+  // Handed back to the owner (Auto turned off, the host stopped): the token is held, so Confirm sends it.
+  if (a.handedBack) return { ...c, state: 'open', ...(a.error ? { message: a.error } : {}) };
+  if (a.state === 'done') return { ...c, state: 'done' };
+  if (a.state === 'failed') return { ...c, state: 'failed', ...(a.error ? { message: a.error } : {}) };
+  return { ...c, state: 'skipped', message: 'You undid it, nothing sent' };
+}
+
+const autoCount = (c: Confirm, now: number) => `<span class="m la-left" data-run-at="${c.autoAt}" data-action="${c.action === 'review' ? 'review' : 'answer'}" aria-live="off">${escapeHtml(autoLeft(c.action === 'review' ? 'review' : 'answer', (c.autoAt ?? now) - now))}</span>` +
+  `<button class="alt" data-lead-undo="${escapeHtml(c.token)}" title="Stop the Lead doing this">Undo</button>`;
+
+function replyCard(c: Confirm, m: LeadTabModel, busy: boolean): string {
   const ref = cardRef(c);
   const title = ref?.kind === 'session' ? ref.title ?? c.label : c.label;
   const facts = c.sessionId ? m.sessions?.[c.sessionId] : undefined;
@@ -496,26 +550,30 @@ function replyCard(c: TabTurn['confirms'][number], m: LeadTabModel, busy: boolea
   const cap = c.action === 'answer' ? 'Lead’s answer' : 'Lead’s message';
   const tok = escapeHtml(c.token);
   const reply = `<div class="reply">${escapeHtml(c.detail ?? '')}</div>`;
-  const body = c.state === 'open'
+  const body = c.autoAt !== undefined ? `${reply}<div class="row">${autoCount(c, m.now)}</div>`
+    : c.state === 'open'
     ? `<div class="ed" data-keep data-busy="${busy}"><div class="sw${c.refusedEdit !== undefined ? ' editing' : ''}"><div class="v">${reply}<div class="row">` +
       `<button class="go" data-lead-confirm="${tok}">Send</button>${c.editable ? `<button class="alt" data-lead-edit="${tok}">Edit</button>` : ''}<button class="alt" data-lead-skip="${tok}">Skip</button></div></div>` +
       (c.editable ? `<div class="e"><textarea class="lt-edit-input" rows="3" aria-label="Your reply">${escapeHtml(c.refusedEdit ?? (c.action === 'send' && c.detail?.startsWith(SEND_LABEL) ? c.detail.slice(SEND_LABEL.length) : c.detail ?? ''))}</textarea>` +
         (c.refusedEdit !== undefined && c.message ? `<div class="err">Not sent: ${escapeHtml(c.message)}</div>` : '') +
         `<div class="row"><button class="go" data-lead-send-edit="${tok}">Send</button><button class="alt" data-lead-edit-cancel="${tok}">Cancel</button><span class="hint">Enter sends · Esc cancels</span></div></div>` : '') +
       `</div></div>`
-    : `${reply}<div class="row"><span class="st">${c.state === 'done' ? '✓ Sent' : c.state === 'skipped' ? 'Skipped, nothing sent' : c.state === 'failed' ? `✕ Not sent${c.message ? `: ${escapeHtml(c.message)}` : ''}` : '… Sending'}</span></div>`;
+    : `${reply}<div class="row"><span class="st">${c.state === 'done' ? '✓ Sent' : c.state === 'skipped' ? escapeHtml(c.message ?? 'Skipped, nothing sent') : c.state === 'failed' ? `✕ Not sent${c.message ? `: ${escapeHtml(c.message)}` : ''}` : '… Sending'}</span></div>`;
   return `<div class="lt-card s-${escapeHtml(c.state)}" data-token="${tok}"><div class="h"><span class="d s-${facts?.state ?? 'unknown'}"></span>${head}${age}</div>${asked}` +
     `<div class="cap">${cap}</div>${body}</div>`;
 }
 
 function actionsHtml(t: TabTurn, m: LeadTabModel, busy: boolean): string {
   if (!t.confirms.length) return '';
-  const cards = t.confirms.filter((c) => REPLIES.has(c.action) && c.detail).map((c) => replyCard(c, m, busy)).join('');
-  const others = t.confirms.filter((c) => !(REPLIES.has(c.action) && c.detail));
-  return cards + otherActionsHtml({ ...t, confirms: others }, t.confirms.filter((c) => c.state === 'open'), busy);
+  const all = t.confirms.map((c) => asAuto(c, m));
+  const cards = all.filter((c) => REPLIES.has(c.action) && c.detail).map((c) => replyCard(c, m, busy)).join('');
+  const others = all.filter((c) => !(REPLIES.has(c.action) && c.detail));
+  // What Auto is about to run is Undo's, never part of Confirm all.
+  return cards + otherActionsHtml(others, all.filter((c) => c.state === 'open' && c.autoAt === undefined), busy, m.now);
 }
 
-function otherActionsHtml(t: TabTurn, allOpen: TabTurn['confirms'], busy: boolean): string {
+function otherActionsHtml(confirms: Confirm[], allOpen: Confirm[], busy: boolean, now: number): string {
+  const t = { confirms };
   if (!t.confirms.length) return allOpen.length > 1 ? `<div class="lt-acts"><div class="row"><button class="go" data-lead-confirm-all="${escapeHtml(allOpen.map((c) => c.token).join(' '))}"${busy ? ' disabled' : ''}>Send all ${allOpen.length}</button></div></div>` : '';
   const open = allOpen;
   const one = t.confirms.length === 1 && allOpen.length <= 1;
@@ -525,12 +583,13 @@ function otherActionsHtml(t: TabTurn, allOpen: TabTurn['confirms'], busy: boolea
     const mark = done ? '✓' : failed ? '✕' : c.state === 'running' ? '…' : (ACTION_MARK[c.action] ?? '•');
     const label = done ? `Done: ${c.label}` : failed ? `Failed: ${c.label}` : c.label;
     const sub = failed && c.message ? c.message : c.detail ?? '';
-    const button = c.state === 'open' && !one ? `<button class="one" data-lead-confirm="${escapeHtml(c.token)}" title="Do this one"${busy ? ' disabled' : ''}>✓</button>` : '';
+    const button = c.autoAt !== undefined ? `<div class="row">${autoCount(c, now)}</div>`
+      : c.state === 'open' && !one ? `<button class="one" data-lead-confirm="${escapeHtml(c.token)}" title="Do this one"${busy ? ' disabled' : ''}>✓</button>` : '';
     return `<div class="lt-act s-${escapeHtml(c.state)}"><span class="k">${mark}</span><div class="w"><b>${escapeHtml(label)}</b>${sub ? `<span>${escapeHtml(sub)}</span>` : ''}</div>${button}</div>`;
   }).join('');
   const all = open.length > 1
     ? `<button class="go" data-lead-confirm-all="${escapeHtml(open.map((c) => c.token).join(' '))}"${busy ? ' disabled' : ''}>✓ Confirm all ${open.length}</button>`
-    : one && t.confirms[0].state === 'open' ? `<button class="go" data-lead-confirm="${escapeHtml(t.confirms[0].token)}"${busy ? ' disabled' : ''}>✓ Confirm</button>` : '';
+    : one && t.confirms[0].state === 'open' && t.confirms[0].autoAt === undefined ? `<button class="go" data-lead-confirm="${escapeHtml(t.confirms[0].token)}"${busy ? ' disabled' : ''}>✓ Confirm</button>` : '';
   return `<div class="lt-acts">${rows}${all ? `<div class="row">${all}</div>` : ''}</div>`;
 }
 
@@ -752,6 +811,8 @@ export const LEAD_TAB_CSS = `
   .la-done.s-failed .k, .la-done.s-failed .w { color: var(--r-bad); }
   .la-done.s-cancelled .k { color: var(--r-faint); }
   .la-done .w { padding-left: 33px; font-size: 11.5px; line-height: 1.45; color: var(--r-caption); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lm-row .why { font-size: 10.5px; line-height: 1.4; color: var(--r-need); }
+  .lm-row .lm-opt.lead { border-color: var(--r-gold-line); }
   .lm-row .lm-rev { font: 600 11px var(--r-sans); border-radius: 5px; padding: 4px 10px; cursor: pointer; background: var(--r-gold); color: var(--r-on-gold); border: 0; }
   .lm-row .lm-rev:hover { background: var(--r-gold-hover); }
   .lm-row .lm-rev[disabled] { opacity: .5; cursor: default; }

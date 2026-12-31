@@ -304,7 +304,7 @@ export interface SessionLike {
     source?: string;
     question?: AskQuestion; choices?: { id: string; label: string; description?: string }[];
     /** The project Lead's suggested answer (agents-cli `draft`): a choice id or words, with what to show. */
-    draft?: { text?: string; choiceId?: string; label: string };
+    draft?: { text?: string; choiceId?: string; label: string; at?: string; hold?: 'owner' | 'undone' | 'failed' };
   };
   question?: AskQuestion | null;
   request?: { text?: string; headline?: string; attachments?: { kind: string; name: string }[] };

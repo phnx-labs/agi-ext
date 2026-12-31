@@ -57,8 +57,9 @@ if (verb === 'ask') {
     timing: { boot: 0, model: 1.45, tools: 1.24 },
   });
 } else if (verb === 'confirm' && argv.includes('--cancel')) {
-  // Auto's Undo: a pending token is cancelled; anything else already ran.
-  if (argv[2] !== 'a_pending') { process.stderr.write(`error: ${argv[2]} is not pending\n`); process.exit(1); }
+  // Auto's Undo: a pending token is cancelled; anything else already ran. With --json agents-cli
+  // prints a refusal on stdout, not stderr (agi-cli#4356).
+  if (argv[2] !== 'a_pending') { out({ type: 'error', reason: 'already-ran', message: `Too late to undo: Answer “Graph API run”: it already ran at 9:46 AM.` }); process.exit(1); }
   out({ token: argv[2], state: 'cancelled' });
 } else if (verb === 'confirm') {
   const token = argv[2];
@@ -88,7 +89,8 @@ if (verb === 'ask') {
   out({ project, mode: argv[2] === 'auto' || argv[2] === 'ask' ? argv[2] : 'ask' });
 } else if (verb === 'review') {
   const key = flag('--key');
-  if (key !== 'zion/pr/r') { process.stderr.write(`error: no open review ask ${key}\n`); process.exit(1); }
+  if (key === 'zion/pr/dup') { out({ started: false, reason: 'already-running', log: '/tmp/review.log' }); return; }
+  if (key !== 'zion/pr/r') { out({ type: 'error', reason: 'unknown', message: `${key} is not an open review request.` }); process.exit(1); }
   out({ started: true, log: '/tmp/review.log', pid: 4242 });
 } else if (verb === 'stop') {
   out({ project, stopped: true });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { OwnerAskNotices, autoLeft, cardRef, leadHandling, leadMove, leadSeenLeft, leadSeenSince, mergeTurns, ownerAskText, ownerAsks, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
+import { OwnerAskNotices, autoLeft, autoRef, cardRef, leadMove, leadSeenLeft, leadSeenSince, mergeTurns, ownerAskText, ownerAsks, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
 import type { SessionLike } from './projectPanel';
 import { linkify, newTurn, parseLeadHistory, type LeadAutoAction, type LeadHistoryTurn } from './lead';
 import { ballOf, sessionStateOf } from '../shared/sessionState';
@@ -181,7 +181,7 @@ const row = (o: Partial<SessionLike>): SessionLike => ({
   sessionId: 's', host: 'zion', title: 'T', label: '', topic: '', phase: 'idle', liveStatus: 'idle',
   lastResponse: '', activity: '', ticket: null, lastActivityMs: NOW - 60 * min, confirmedProject: 'rush', ...o,
 });
-const ask = (id: string, o: { ticket?: string; urgency?: string; waited?: number; draft?: { label: string; text?: string; choiceId?: string }; source?: string; text?: string; choices?: { id: string; label: string }[]; noKey?: boolean } = {}): SessionLike => row({
+const ask = (id: string, o: { ticket?: string; urgency?: string; waited?: number; draft?: { label: string; text?: string; choiceId?: string; hold?: 'owner' | 'undone' | 'failed'; at?: string }; source?: string; text?: string; choices?: { id: string; label: string }[]; noKey?: boolean } = {}): SessionLike => row({
   sessionId: id, title: `Agent ${id}`, ticket: o.ticket ?? null,
   attention: {
     ...(o.noKey ? {} : { key: `zion/${id}/1` }), kind: o.source === 'system' ? 'stall' : 'question', state: 'open', openedAt: new Date(NOW - (o.waited ?? 1) * min).toISOString(),
@@ -435,7 +435,8 @@ describe('Auto', () => {
     const html = renderLeadTab({ ...base, now: NOW, mode: 'auto', auto, move: move([ask('b')]) });
     expect(html.indexOf('aria-label="Lead is handling"')).toBeLessThan(html.indexOf('aria-label="Your move"'));
     expect(html).toContain('<span class="m la-left" data-run-at="' + (NOW + 4_000) + '" data-action="answer" aria-live="off">Sends in 4 s</span>');
-    expect(html).toContain('<mark class="hl y">start with the token run</mark>');
+    // The words exactly as they will be sent, marks and all.
+    expect(html).toContain('<span class="dt">Yes, ==start with the token run==.</span>');
     expect(html).toContain('data-lead-undo="p1"');
     expect(html).toContain('<i data-run-at="' + (NOW + 4_000) + '" data-span="5000" style="width:80%"></i>');
   });
@@ -465,39 +466,116 @@ describe('Auto', () => {
 
   test('an ask the Lead is handling or handled leaves Your move; one you undid comes back', () => {
     const auto = [act({ token: 'p', state: 'pending', key: 'zion/a/1' }), act({ token: 'd', state: 'done', key: 'zion/b/1' }), act({ token: 'c', state: 'cancelled', key: 'zion/c/1' })];
-    const m = leadMove([ask('a', { draft: { label: 'y', text: 'y' } }), ask('b'), ask('c')], { now: NOW, since: NOW, priorityOf: () => undefined, handling: leadHandling(auto) });
+    const m = leadMove([ask('a', { draft: { label: 'y', text: 'y' } }), ask('b'), ask('c')], { now: NOW, since: NOW, priorityOf: () => undefined, auto });
     expect([...m.yours, ...m.drafted].map((a) => a.sessionId)).toEqual(['c']);
+  });
+
+  test('a draft undone, failed or held for the owner is never in Send N drafts: it is the owner\'s row, with the draft one click', () => {
+    const auto = [
+      act({ token: 'u', state: 'cancelled', key: 'zion/undone/1' }),
+      act({ token: 'f', state: 'failed', key: 'zion/failed/1', error: 'the ask closed' }),
+      // Auto turned off mid-countdown: agents-cli hands it back with its reason; still never in the batch.
+      act({ token: 'o', state: 'cancelled', key: 'zion/off/1', handedBack: true, error: 'Auto mode was turned off; it waits for the owner\'s Confirm.' }),
+    ];
+    const draft = { label: 'Yes, go ahead', text: 'Yes, go ahead' };
+    const m = leadMove([
+      ask('undone', { draft }), ask('failed', { draft }), ask('owner', { draft: { ...draft, hold: 'owner' } }), ask('off', { draft }), ask('fresh', { draft }),
+    ], { now: NOW, since: NOW, priorityOf: () => undefined, auto });
+    expect(m.drafted.map((a) => a.sessionId)).toEqual(['fresh']);
+    expect(m.yours.map((a) => [a.sessionId, a.held?.why])).toEqual([['undone', 'undone'], ['failed', 'failed'], ['owner', 'owner'], ['off', 'handed']]);
+    const html = renderLeadTab({ ...base, now: NOW, mode: 'auto', auto, move: m });
+    expect(html).toContain('Send 1 draft');
+    expect(html).toContain('Handed back to you: Auto mode was turned off');
+    expect(html).toContain('<div class="why">You undid the Lead’s answer</div>');
+    expect(html).toContain('<div class="why">The Lead’s answer failed: the ask closed</div>');
+    expect(html).toContain('Held for you');
+    expect(html).toContain('<button class="lm-opt lead" data-text="Yes, go ahead" title="Send the Lead’s answer">');
+    expect((html.match(/class="lm-row held"/g) ?? []).length).toBe(4);
+  });
+
+  test('a turn\'s held action Auto will run counts down with Undo, then shows how it ended, and Confirm all leaves it out', () => {
+    const confirms = [
+      { token: 'c_auto', action: 'answer', sessionId: 'a', label: 'Answer “Agent a”', detail: 'yes', runAtMs: NOW + 3_000, state: 'open' as const },
+      { token: 'c_x', action: 'stop', label: 'Stop “x”', state: 'open' as const },
+      { token: 'c_y', action: 'start', label: 'Start codex', state: 'open' as const },
+    ];
+    const counting = renderLeadTab({ ...base, now: NOW, turns: [turn({ confirms })] });
+    expect(counting).toContain('data-lead-undo="c_auto"');
+    expect(counting).toContain('>Sends in 3 s</span>');
+    expect(counting).not.toContain('data-lead-confirm="c_auto"');
+    expect(counting).toContain('data-lead-confirm-all="c_x c_y"');
+    const sent = renderLeadTab({ ...base, now: NOW, auto: [act({ token: 'c_auto', state: 'done' })], turns: [turn({ confirms })] });
+    expect(sent).toContain('✓ Sent');
+    expect(sent).not.toContain('data-lead-undo="c_auto"');
+    const undone = renderLeadTab({ ...base, now: NOW, auto: [act({ token: 'c_auto', state: 'cancelled' })], turns: [turn({ confirms })] });
+    expect(undone).toContain('You undid it, nothing sent');
+    // Auto turned off: held again for the owner's Send.
+    const off = renderLeadTab({ ...base, now: NOW, auto: [act({ token: 'c_auto', state: 'cancelled', handedBack: true, error: 'Auto mode was turned off' })], turns: [turn({ confirms })] });
+    expect(off).toContain('data-lead-confirm="c_auto">Send</button>');
+    // The host stopped mid-countdown: failed but handed back, so Send still sends it.
+    const stopped = renderLeadTab({ ...base, now: NOW, auto: [act({ token: 'c_auto', state: 'failed', handedBack: true, error: 'the Lead host stopped' })], turns: [turn({ confirms })] });
+    expect(stopped).toContain('data-lead-confirm="c_auto">Send</button>');
+    const failed = renderLeadTab({ ...base, now: NOW, auto: [act({ token: 'c_auto', state: 'failed', error: 'the ask closed' })], turns: [turn({ confirms })] });
+    expect(failed).toContain('✕ Not sent: the ask closed');
+  });
+
+  test('an action agents-cli handed back (Auto turned off) says so with its reason, not "You undid it"; the preview shows marks as they will be sent', () => {
+    const html = renderLeadTab({ ...base, now: NOW, mode: 'ask', auto: [
+      act({ token: 'off', state: 'cancelled', handedBack: true, error: 'Auto mode was turned off; it waits for the owner\'s Confirm.' }),
+      act({ token: 'p', state: 'pending', detail: 'Use ==staging== first' }),
+    ] });
+    expect(html).toContain(escapeHtml('Handed back to you: Auto mode was turned off; it waits for the owner\'s Confirm.'));
+    expect(html).not.toContain('You undid it');
+    expect(html).toContain('<span class="dt">Use ==staging== first</span>');
+  });
+
+  test('every Auto action\'s session is a ref the tab may open', () => {
+    expect(autoRef({ sessionId: 's-1', label: 'Answer “Graph API run”' })).toEqual({ kind: 'session', id: 's-1', title: 'Graph API run' });
+    expect(autoRef({ label: 'Review “x”' })).toBeUndefined();
   });
 });
 
 describe('owner asks in Auto', () => {
   const lookedAt = (at: number): TabTurn[] => [turn({ ask: '', trigger: 'asks', at })];
+  const draft = { label: 'Delete it', text: 'Delete it' };
 
-  test('an undrafted, unhandled ask the Lead has read since it opened is the owner\'s; one it has yet to read is not', () => {
-    const m = move([ask('mine', { waited: 5 }), ask('drafted', { waited: 5, draft: { label: 'y', text: 'y' } }), ask('handled', { waited: 5 })]);
-    const auto = [act({ token: 'h', state: 'failed', key: 'zion/handled/1' })];
-    expect(ownerAsks(m, lookedAt(NOW - 1 * min), auto, NOW).map((a) => a.sessionId)).toEqual(['mine']);
-    expect(ownerAsks(m, lookedAt(NOW - 10 * min), auto, NOW)).toEqual([]);
+  test('the owner\'s asks: held for the owner, failed, or undrafted and read by the Lead since it opened; never one undone or not yet read', () => {
+    const auto = [act({ token: 'f', state: 'failed', key: 'zion/failed/1', at: NOW - 30_000 }), act({ token: 'u', state: 'cancelled', key: 'zion/undone/1' })];
+    const m = leadMove([
+      ask('mine', { waited: 5 }), ask('drafted', { waited: 5, draft: { label: 'y', text: 'y' } }),
+      ask('owner', { waited: 5, draft: { ...draft, hold: 'owner', at: new Date(NOW - 4 * min).toISOString() } }),
+      ask('failed', { waited: 5, draft }), ask('undone', { waited: 5, draft }),
+    ], { now: NOW, since: NOW, priorityOf: () => undefined, auto });
+    expect(ownerAsks(m, lookedAt(NOW - 1 * min), NOW).map((x) => [x.ask.sessionId, x.atMs])).toEqual([
+      ['mine', NOW - 1 * min], ['owner', NOW - 4 * min], ['failed', NOW - 30_000],
+    ]);
+    expect(ownerAsks(m, lookedAt(NOW - 10 * min), NOW).map((x) => x.ask.sessionId)).toEqual(['owner', 'failed']);
   });
 
-  test('one notification per ask key: nothing for what was there when Auto was first seen, never twice, and none in Ask first', () => {
+  test('one notification per ask key, for what became the owner\'s after Auto was first read; a late-arriving old ask, an unknown mode and Ask first stay quiet', () => {
     const n = new OwnerAskNotices();
-    const told = new Set<string>();
-    const asks = (ids: string[]) => move(ids.map((id) => ask(id))).yours;
-    const step = (mode: 'ask' | 'auto' | undefined, ids: string[]) => { const r = n.next(mode, asks(ids), told); r.told.forEach((k) => told.add(k)); return r.tell.map((a) => a.sessionId); };
-    expect(step('auto', ['old'])).toEqual([]);
-    expect(step('auto', ['old', 'new'])).toEqual(['new']);
-    expect(step('auto', ['old', 'new'])).toEqual([]);
-    expect(step('ask', ['old', 'new', 'later'])).toEqual([]);
-    // Another window told it already: the shared record keeps this one quiet too.
-    told.add('zion/shared/1');
-    expect(step('auto', ['shared'])).toEqual([]);
-    expect(step('auto', ['shared', 'next'])).toEqual(['next']);
+    const claimed = new Set<string>();
+    const claim = (k: string) => { if (claimed.has(k)) return false; claimed.add(k); return true; };
+    const at = (id: string, atMs: number) => ({ ask: move([ask(id)]).yours[0], atMs });
+    const step = (mode: 'ask' | 'auto' | undefined, xs: { ask: ReturnType<typeof at>['ask']; atMs: number }[], now = NOW) => n.next(mode, xs, now, claim).map((a) => a.sessionId);
+    expect(step(undefined, [at('early', NOW)])).toEqual([]);
+    expect(step('auto', [])).toEqual([]);
+    // A remote device's rows arrive after the first read: older than Auto here, so quiet.
+    expect(step('auto', [at('old1', NOW - 5 * min), at('old2', NOW - 1)])).toEqual([]);
+    expect(step('auto', [at('new', NOW + 1_000)], NOW + 2_000)).toEqual(['new']);
+    expect(step('auto', [at('new', NOW + 1_000)], NOW + 3_000)).toEqual([]);
+    // A failed status read (no mode) neither tells nor swallows: the next read still tells it.
+    expect(step(undefined, [at('later', NOW + 4_000)], NOW + 5_000)).toEqual([]);
+    expect(step('auto', [at('later', NOW + 4_000)], NOW + 6_000)).toEqual(['later']);
+    // Another window claimed it first.
+    claimed.add('zion/other/1');
+    expect(step('auto', [at('other', NOW + 7_000)], NOW + 8_000)).toEqual([]);
+    expect(step('ask', [at('quiet', NOW + 9_000)], NOW + 9_000)).toEqual([]);
   });
 
   test('the notification is plain: no marks, one line, about 80 characters of the question', () => {
-    const text = ownerAskText({ title: 'portfolio', question: '!!Sign in!! to Apple Card,\n Amex and BofA in Dia, then re-run the import so the ==three accounts== show up in the report' });
-    expect(text.startsWith('portfolio needs you: Sign in to Apple Card, Amex and BofA in Dia')).toBe(true);
+    const text = ownerAskText({ title: 'portfolio', question: '!!Sign in!! to the bank portal,\n the card site and the broker in the browser, then re-run the import so the ==three accounts== show up' });
+    expect(text.startsWith('portfolio needs you: Sign in to the bank portal, the card site and the broker')).toBe(true);
     expect(text).not.toMatch(/==|!!|\n/);
     expect(text.length).toBeLessThanOrEqual('portfolio needs you: '.length + 80);
     expect(text.endsWith('…')).toBe(true);

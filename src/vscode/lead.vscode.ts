@@ -14,7 +14,7 @@ import {
   type ConfirmChoice, type LeadContext, type LeadHistoryTurn, type LeadMode, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
 } from '../core/lead';
 import { MIC_IDLE, PressGate, nextMic, type MicEvent, type MicMachine, type MicUpdate } from '../core/leadInput';
-import { cardRef, mergeTurns, type LeadTabModel } from '../core/leadView';
+import { autoRef, cardRef, mergeTurns, type LeadTabModel } from '../core/leadView';
 import { dictation } from './dictation.vscode';
 import { frontTerminal, terminalTabNumbers } from './frontTab.vscode';
 import * as terminals from './terminals.vscode';
@@ -69,8 +69,8 @@ export interface LeadPanelBridge {
   setMode(mode: LeadMode): Promise<string | undefined>;
   /** Undo on an action Auto is about to take (`confirm <token> --cancel`); only a token it listed as pending. */
   undo(token: string): Promise<string | undefined>;
-  /** Start a reviewer on a review ask (`lead review --key`). */
-  review(key: string): Promise<string | undefined>;
+  /** Start a reviewer on a review ask (`lead review --key`): `running` when agents-cli already runs one for it. */
+  review(key: string): Promise<{ error?: string; running?: boolean }>;
 }
 
 let bridge: LeadPanelBridge | undefined;
@@ -222,21 +222,29 @@ class LeadController implements LeadPanelBridge {
   private async act(run: (project: string) => Promise<unknown>): Promise<string | undefined> {
     const project = this.historyFor;
     if (!project) return 'The Lead tab has not loaded a project yet.';
-    try { await run(project); } catch (e) { return e instanceof Error ? e.message : String(e); } finally { void this.load(project, true); }
-    return undefined;
+    let error: string | undefined;
+    try { await run(project); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    // Resolves once the tab shows what agents-cli now holds, so the page arms its button only then.
+    await this.load(project, true);
+    return error;
   }
 
   setMode(mode: LeadMode): Promise<string | undefined> {
     return this.act((p) => this.client.setMode(p, mode));
   }
 
+  /** Only a token Auto listed as pending, or a held action this window saw with a countdown; agents-cli says if it already ran. */
   undo(token: string): Promise<string | undefined> {
-    if (!this.leadStatus?.auto?.some((a) => a.token === token && a.state === 'pending')) return Promise.resolve('That action already ran or was undone.');
+    const snap = this.client.snapshot();
+    const counting = [...snap.turns, ...(snap.current ? [snap.current] : [])].some((t) => t.confirms.some((c) => c.token === token && c.runAtMs !== undefined));
+    if (!counting && !this.leadStatus?.auto?.some((a) => a.token === token && a.state === 'pending')) return Promise.resolve('That action already ran or was undone.');
     return this.act(() => this.client.cancelAuto(token));
   }
 
-  review(key: string): Promise<string | undefined> {
-    return this.act((p) => this.client.review(p, key));
+  async review(key: string): Promise<{ error?: string; running?: boolean }> {
+    let running = false;
+    const error = await this.act(async (p) => { running = await this.client.review(p, key) === 'running'; });
+    return error ? { error } : running ? { running } : {};
   }
 
   async openRef(ref: unknown, external: boolean): Promise<void> {
@@ -278,8 +286,10 @@ class LeadController implements LeadPanelBridge {
     const sameProject = !!project && this.historyFor === project;
     const live = (snap.project === undefined || snap.project === project) ? [...snap.turns, ...(snap.current ? [snap.current] : [])] : [];
     const turns = mergeTurns(sameProject ? this.history : [], live, project);
-    this.shownRefs = new Map(turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : []), ...t.confirms.flatMap((c) => cardRef(c) ?? [])]).map((r) => [refKey(r), r]));
     const st = sameProject ? this.leadStatus : null;
+    // The sessions Lead is handling and Lead handled name open too.
+    const autoRefs = (st?.auto ?? []).flatMap((a) => autoRef(a) ?? []);
+    this.shownRefs = new Map([...autoRefs, ...turns.flatMap((t) => [...t.refs, ...t.segments.flatMap((x) => x.kind === 'ref' ? [x.ref] : []), ...t.confirms.flatMap((c) => cardRef(c) ?? [])])].map((r) => [refKey(r), r]));
     return {
       project: project ?? '',
       turns,

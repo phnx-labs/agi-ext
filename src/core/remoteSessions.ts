@@ -53,7 +53,8 @@ interface RemoteAttention {
   urgency?: 'urgent' | 'high' | 'normal' | 'low';
   urgencyReason?: string;
   /** The project Lead's suggested answer, attached by agents-cli on the machine the Lead runs on. */
-  draft?: { text?: string; choiceId?: string; label: string; at: string };
+  /** `hold`: agents-cli keeps it for the owner's own send (an owner-only ask, an Auto answer undone or failed). */
+  draft?: { text?: string; choiceId?: string; label: string; at: string; hold?: 'owner' | 'undone' | 'failed' };
 }
 
 interface RemotePullRequest {
