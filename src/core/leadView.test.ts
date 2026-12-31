@@ -529,6 +529,16 @@ describe('Auto', () => {
     expect(html).toContain('<span class="dt">Use ==staging== first</span>');
   });
 
+  test('a turn whose action Auto sent folds under Earlier like a confirmed one; one still counting stays out', () => {
+    const c = { token: 'c_auto', action: 'answer', sessionId: 'a', label: 'Answer “Agent a”', detail: 'yes', runAtMs: NOW + 3_000, state: 'open' as const };
+    const turns = [turn({ key: 'old', confirms: [c] }), turn({ key: 'new' })];
+    const sent = renderLeadTab({ ...base, now: NOW, auto: [act({ token: 'c_auto', state: 'done' })], turns });
+    expect(sent.indexOf('data-key="old"')).toBeGreaterThan(sent.indexOf('lt-earlier'));
+    expect(sent.indexOf('data-key="old"')).toBeLessThan(sent.indexOf('</details>'));
+    const counting = renderLeadTab({ ...base, now: NOW, turns });
+    expect(counting).not.toContain('lt-earlier');
+  });
+
   test('every Auto action\'s session is a ref the tab may open', () => {
     expect(autoRef({ sessionId: 's-1', label: 'Answer “Graph API run”' })).toEqual({ kind: 'session', id: 's-1', title: 'Graph API run' });
     expect(autoRef({ label: 'Review “x”' })).toBeUndefined();
@@ -550,6 +560,12 @@ describe('owner asks in Auto', () => {
       ['mine', NOW - 1 * min], ['owner', NOW - 4 * min], ['failed', NOW - 30_000],
     ]);
     expect(ownerAsks(m, lookedAt(NOW - 10 * min), NOW).map((x) => x.ask.sessionId)).toEqual(['owner', 'failed']);
+  });
+
+  test('a reviewer the owner undid is theirs in Your move, but never told as "needs you"', () => {
+    const m = leadMove([review('pr')], { now: NOW, since: NOW, priorityOf: () => undefined, auto: [act({ token: 'r', action: 'review', state: 'cancelled', key: 'zion/pr/r' })] });
+    expect(m.yours.map((a) => [a.sessionId, a.undone])).toEqual([['pr', true]]);
+    expect(ownerAsks(m, [turn({ ask: '', trigger: 'asks', at: NOW })], NOW)).toEqual([]);
   });
 
   test('one notification per ask key, for what became the owner\'s after Auto was first read; a late-arriving old ask, an unknown mode and Ask first stay quiet', () => {

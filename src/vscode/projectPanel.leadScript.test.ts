@@ -424,6 +424,12 @@ test('the mode switch posts the other mode once, and never the one already on', 
   deliver({ type: 'leadActed' });
   deliver({ type: 'html', tab: 'lead', html: renderLeadTab(model({ mode: 'auto' })) });
   expect((el('[data-lead-mode="ask"]') as unknown as HTMLButtonElement).disabled).toBe(false);
+  // A change the CLI refused: the host answers with no redraw after it, and the switch works again.
+  el('[data-lead-mode="ask"]').click();
+  expect((el('[data-lead-mode="ask"]') as unknown as HTMLButtonElement).disabled).toBe(true);
+  deliver({ type: 'leadActed' });
+  expect((el('[data-lead-mode="ask"]') as unknown as HTMLButtonElement).disabled).toBe(false);
+  expect((el('[data-lead-mode="auto"]') as unknown as HTMLButtonElement).disabled).toBe(false);
   expect(el('[data-lead-mode="auto"]').getAttribute('aria-pressed')).toBe('true');
 });
 
