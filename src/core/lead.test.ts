@@ -235,6 +235,7 @@ describe('the surface switch', () => {
     }
   });
 
+  // Each step may wait out one 2 s stat when file events are late, so these two run past bun's 5 s.
   test('the Lead tab redraws on a written turn or the host starting, never on its log, and finds a folder that appears later', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-history-'));
     try {
@@ -266,7 +267,7 @@ describe('the surface switch', () => {
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   test('a Lead that first runs after the window opened is seen, with no ~/.agents/lead yet and with only the stat to go on', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-history-'));
@@ -294,7 +295,7 @@ describe('the surface switch', () => {
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   test('a missing folder is not created; the watcher notices when it appears, and after it is removed and recreated', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-surface-'));
