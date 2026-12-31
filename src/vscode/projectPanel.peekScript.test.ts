@@ -439,6 +439,81 @@ test('with the Overview at the top, a reply being written keeps the preview unti
   draw();
 });
 
+test('with the Overview at the top, a reply box you clicked into holds the preview even before you type', () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('b');
+  const box = document.createElement('textarea') as unknown as HTMLTextAreaElement;
+  (main.querySelector('.front-pin.top') as unknown as HTMLElement).appendChild(box as unknown as Node);
+  box.focus();
+  leave();
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  box.blur();
+  (box as unknown as { remove(): void }).remove();
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
+test('with the Overview at the top, sending a reply with the pointer outside ends the preview', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('b');
+  const box = document.createElement('textarea') as unknown as HTMLTextAreaElement;
+  (main.querySelector('.front-pin.top') as unknown as HTMLElement).appendChild(box as unknown as Node);
+  box.focus();
+  box.value = 'ship it';
+  leave();
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  box.value = '';
+  box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as Event);
+  await settle(5);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }, { type: 'peek' }]);
+  box.blur();
+  (box as unknown as { remove(): void }).remove();
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
+test('with the Overview at the top, dictation holds the preview and its end with the pointer outside ends it', async () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  sent.length = 0;
+  over('b');
+  // The host draws the preview, so the Overview's own reply box is b's.
+  deliver({ type: 'html', tab: 'sessions', html: renderSessions(rows, NOW, { ...opts, cards: { ...DEFAULT_CARD_SETTINGS, overview: 'top' }, peek: { sessionId: 'b', host: 'this-mac' } }) });
+  await settle(5);
+  deliver({ type: 'dictation', state: 'listening' });
+  leave();
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  deliver({ type: 'dictation', state: 'transcribing' });
+  over('b');
+  leave();
+  await settle(5);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }]);
+  deliver({ type: 'dictation', state: 'idle' });
+  await settle(5);
+  expect(peeks()).toEqual([{ type: 'peek', sessionId: 'b', host: 'this-mac' }, { type: 'peek' }]);
+  deliver({ type: 'unpeeked' });
+  draw();
+});
+
+test('with the Overview at the top, a preview ended before the host drew it lets go of the held height', () => {
+  draw({ overview: 'top' });
+  leave();
+  deliver({ type: 'unpeeked' });
+  delete document.documentElement.dataset.fch;
+  over('c');
+  expect(document.documentElement.dataset.fch).toBe('1');
+  leave();
+  expect(document.documentElement.dataset.fch).toBeUndefined();
+  deliver({ type: 'unpeeked' });
+});
+
 test('a peeked card says so in the Overview, and Back to the open tab ends the peek', () => {
   const html = renderOverview(rows, NOW, { ...opts, peek: { sessionId: 'c', host: 'this-mac' } });
   expect(html).toContain('Previewing');
