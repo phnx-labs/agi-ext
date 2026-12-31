@@ -4,12 +4,15 @@ All notable changes to AGI EXT (the VS Code extension) are documented here. Form
 [Keep a Changelog](https://keepachangelog.com/); `scripts/release.sh` requires a
 `## [<version>]` section for the version being published.
 
-## [0.9.537] - Unreleased
+## [0.9.538] - Unreleased
 
 - With the Overview at the top of the AGI panel, a card you hovered no longer stays in it after you move away. Leaving
   the panel, or resting off the cards for a moment, puts the Overview back on the tab that is open, unless you are
-  writing or dictating a reply in it (then it follows once you stop). Moving up from a card to the Overview still keeps the card there. With the Overview in the
-  right sidebar nothing changes, since you leave the panel to reach it.
+  writing or dictating a reply in it (then it follows once you stop). Moving up from a card to the Overview still keeps
+  the card there. With the Overview in the right sidebar nothing changes, since you leave the panel to reach it.
+
+## [0.9.537] - 2026-12-31
+
 - The Lead tab no longer shows the Lead's own steps as your words. A held action the Lead sent on its own, or one you
   confirmed, skipped or undid, shows as the Lead's line with what happened ("sent on its own", "you confirmed") and folds
   under Earlier. Before, it read "You: auto c_…: Answer …".
