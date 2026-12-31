@@ -78,7 +78,8 @@ import { openLink, openWebviewUrl } from './webviewSecurity';
 import { frontOpenPage, HomePages, onOpenBrowserPagesChange, openBrowserPages } from './pages.vscode';
 import { MADE_CSS, MADE_SCRIPT, PATCH_SCRIPT, RUSH_THEME_CSS, SERVICE_SPRITE, THUMB_SCRIPT, escapeHtml } from '../shared/sessionCards';
 import { REPLY_BOX_CSS, REPLY_SCRIPT } from '../shared/replyBox';
-import { LEAD_TAB_CSS, leadMove, leadSeenLeft, leadSeenSince, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
+import { LEAD_TAB_CSS, OwnerAskNotices, autoLeft, leadHandling, leadMove, leadSeenLeft, leadSeenSince, ownerAskText, ownerAsks, renderLeadTab, type LeadSessionFacts } from '../core/leadView';
+import { leadRan } from '../core/lead';
 import { leadPanel } from './lead.vscode';
 import { getNonce } from './htmlReader';
 import { parseTicketView, renderTicketPeek, ticketPrompt } from '../core/ticketPeek';
@@ -108,6 +109,8 @@ const PICKED_PROJECT_KEY = 'agents.projectPanel.project';
 const TAB_KEY = 'agents.projectPanel.tab';
 /** When the owner last left each project's Lead tab (`LeadSeen`): Moved without you lists what changed after it. */
 const LEAD_SEEN_KEY = 'agents.lead.seenAt';
+/** The attention keys of owner asks already told in a notification, shared by every window (last 200). */
+const LEAD_TOLD_KEY = 'agents.lead.toldAsks';
 const MILESTONE_KEY = 'agents.projectPanel.milestone';
 const SESSION_PREFS_KEY = 'agents.projectPanel.sessionPrefs';
 const REVIEW_PREFS_KEY = 'agents.projectPanel.reviewPrefs';
@@ -213,6 +216,9 @@ class ProjectView implements vscode.WebviewViewProvider {
       else if (msg.type === 'leadConfirm' && typeof msg.key === 'string') void leadPanel()?.confirm(msg.key, { ...(typeof msg.text === 'string' ? { text: msg.text } : {}), ...(msg.skip === true ? { skip: true } : {}) });
       else if (msg.type === 'leadConfirmAll' && typeof msg.tokens === 'string') void leadPanel()?.confirmAll(msg.tokens.split(' ').filter(Boolean));
       else if (msg.type === 'leadRef') void leadPanel()?.openRef(msg.ref, msg.external === true);
+      else if (msg.type === 'leadMode' && (msg.value === 'ask' || msg.value === 'auto')) void this.leadAct(leadPanel()?.setMode(msg.value));
+      else if (msg.type === 'leadUndo' && typeof msg.key === 'string') void this.leadAct(leadPanel()?.undo(msg.key));
+      else if (msg.type === 'leadReview' && typeof msg.key === 'string') void this.leadReview(msg.key);
       else if (msg.type === 'pick') void vscode.commands.executeCommand('agents.project.pick');
       // The Overview's Next and ‹, and a sideways swipe over its card: forward is Next Agent That Needs You, back the tab in front before.
       else if (msg.type === 'swipe' && (msg.dir === 1 || msg.dir === -1)) void (msg.dir === 1 ? this.controller.nextNeedsYou() : this.controller.previousFront());
@@ -308,11 +314,12 @@ class ProjectView implements vscode.WebviewViewProvider {
     const lead = leadPanel();
     if (!lead || this.active !== 'lead' || !this.view?.visible) return;
     const now = Date.now();
+    const model = lead.model(this.leadProject);
     const move = this.leadRef ? leadMove(this.controller.projectRows(this.leadRef), {
       now, since: this.leadSince ?? now, priorityOf: (id) => ticketFace(id).priority,
-      undo: cardSettings(getSettings(this.context).cards).answerUndo === 'five',
+      undo: cardSettings(getSettings(this.context).cards).answerUndo === 'five', handling: leadHandling(model.auto),
     }) : undefined;
-    this.post('lead', renderLeadTab({ ...lead.model(this.leadProject), sessions: this.leadSessionFacts(), ...(move ? { move } : {}) }));
+    this.post('lead', renderLeadTab({ ...model, sessions: this.leadSessionFacts(), ...(move ? { move } : {}) }));
   }
 
   /** Leaving the Lead tab (another tab, the panel hidden or closed) is the owner's last look. */
@@ -601,6 +608,20 @@ class ProjectView implements vscode.WebviewViewProvider {
       if (!error) await Promise.all([this.load('prs', true), this.controller.prsChanged()]);
     });
     await this.merging;
+  }
+
+  /** A Lead verb from the tab; what it refused is said at the panel's foot. */
+  private async leadAct(done: Promise<string | undefined> | undefined): Promise<void> {
+    const error = await done;
+    if (error) void this.view?.webview.postMessage({ type: 'notice', text: error });
+  }
+
+  /** Start reviewer on a Your move row: only a review ask the stream shows open in this project. */
+  private async leadReview(key: string): Promise<void> {
+    const lead = leadPanel();
+    const open = !!this.leadRef && this.controller.projectRows(this.leadRef).some((r) => r.attention?.state === 'open' && r.attention.kind === 'review' && r.attention.key === key);
+    const error = !lead ? 'The Lead is not loaded in this window.' : !open ? 'That review ask is no longer open.' : await lead.review(key);
+    void this.view?.webview.postMessage({ type: 'leadReviewed', key, ...(error ? { error } : {}) });
   }
 
   /** An answer from a card (at once, or after the 5 s Undo Settings asks for): one
@@ -1587,7 +1608,34 @@ class ProjectPanelController {
   }
 
   redrawSessions(): Promise<void> {
+    void this.noticeOwnerAsks();
     return Promise.all([this.view.redrawSessions(), this.board.redrawSessions(), this.overview.redrawSessions()]).then(() => undefined);
+  }
+
+  private readonly askNotices = new OwnerAskNotices();
+  private leadNoticeSub: vscode.Disposable | undefined;
+
+  /** In Auto, an ask the Lead read and left for the owner is one notification, never two for the same
+   *  key (owner, 2026-12-30). It reads the project's Lead only once that Lead has run here. */
+  private async noticeOwnerAsks(): Promise<void> {
+    const lead = leadPanel();
+    if (!lead) return;
+    if (!this.leadNoticeSub) {
+      this.leadNoticeSub = lead.onChange(() => { void this.noticeOwnerAsks(); });
+      this.context.subscriptions.push(this.leadNoticeSub);
+    }
+    const p = await this.project().catch(() => null);
+    if (!p || this.ticketsOnly(p) || !leadRan(p.name)) return;
+    void lead.load(p.name, false);
+    const m = lead.model(p.name);
+    const now = Date.now();
+    const move = leadMove(this.projectRows(p), { now, since: now, priorityOf: (id) => ticketFace(id).priority, handling: leadHandling(m.auto) });
+    const told = new Set(this.context.globalState.get<string[]>(LEAD_TOLD_KEY) ?? []);
+    const next = this.askNotices.next(m.mode, ownerAsks(move, m.turns, m.auto, now), told);
+    if (next.told.length) void this.context.globalState.update(LEAD_TOLD_KEY, [...told, ...next.told].slice(-200));
+    for (const a of next.tell) {
+      void vscode.window.showInformationMessage(ownerAskText(a), 'Open').then((c) => { if (c) void vscode.commands.executeCommand('agents.lead.open'); });
+    }
   }
 
   /** Agents: Home (⌘⇧K): every session in this project as the sidebar's own cards, in a grid,
@@ -2714,6 +2762,7 @@ ${PATCH_SCRIPT}
 ${THUMB_SCRIPT}
 ${REPLY_SCRIPT}
   ${relTime}
+  ${autoLeft}
 ${MADE_SCRIPT}
   // The pinned card's Made shelf: drawn from its data-made when that changes; the
   // patch keeps it otherwise (data-keep), so a scrolled shelf stays put.
@@ -3630,6 +3679,17 @@ ${MADE_SCRIPT}
     if (!text) { ta && ta.focus(); return; }
     vscode.postMessage({ type: 'leadConfirm', key: card.dataset.token, text });
   }
+  // Start reviewer's progress on a review ask, by attention key, until the ask closes.
+  const lmReview = new Map();
+  // Lead is handling: each countdown and bar ticks here once a second, so the host never redraws for it.
+  let laTimer = null;
+  function laTick() {
+    const now = Date.now(); let any = false;
+    for (const t of main.querySelectorAll('.la-left[data-run-at]')) { any = true; t.textContent = autoLeft(t.dataset.action, Number(t.dataset.runAt) - now); }
+    for (const b of main.querySelectorAll('.la-bar i[data-run-at]')) b.style.width = Math.max(0, Math.min(100, ((Number(b.dataset.runAt) - now) / Number(b.dataset.span)) * 100)) + '%';
+    if (any && !laTimer) laTimer = setInterval(laTick, 1000);
+    else if (!any && laTimer) { clearInterval(laTimer); laTimer = null; }
+  }
   // Your move lives in the page between redraws, by attention key: what the owner took out of
   // Send N drafts (×), the words they put in place of a draft (✎, kept once Enter commits them,
   // and while still being typed), words typed into an owner call's box, which questions are
@@ -3699,6 +3759,12 @@ ${MADE_SCRIPT}
       }
       for (const b of r.querySelectorAll('.lm-opt, [data-lm-reply]')) b.disabled = lmBusy(key);
     }
+    for (const r of main.querySelectorAll('.lm-row.review[data-ask]')) {
+      const rv = lmReview.get(r.dataset.ask); const st = r.querySelector('.st'); const b = r.querySelector('[data-lead-review]');
+      if (st) st.textContent = !rv ? '' : rv.state === 'starting' ? 'Starting a reviewer…' : rv.state === 'started' ? 'Reviewer started' : 'Not started: ' + rv.error;
+      if (b) b.disabled = !!rv && rv.state !== 'error';
+    }
+    laTick();
     const all = main.querySelector('[data-lm-send-all]');
     if (all) { const n = lmBatch().length; all.textContent = 'Send ' + n + ' draft' + (n === 1 ? '' : 's'); all.disabled = !n; }
     const editing = main.querySelector('.lm-ed');
@@ -3882,6 +3948,7 @@ ${MADE_SCRIPT}
       setDictation(box, m.state, m.text);
       if (m.error) showReplyError(box, m.error);
     }
+    else if (m.type === 'leadReviewed' && typeof m.key === 'string') { lmReview.set(m.key, m.error ? { state: 'error', error: m.error } : { state: 'started' }); syncLeadMove(); }
     else if (m.type === 'answered') {
       const kAsk = klist.querySelector('.kask[data-ask="' + CSS.escape(m.key) + '"]');
       if (kAsk) { const send = kAsk.querySelector('.asend'); send.textContent = m.error ? 'Not sent: ' + m.error : 'Sent. The agent picks it up in its terminal.'; if (m.error) for (const b of kAsk.querySelectorAll('.opt, [data-ask-input]')) b.disabled = false; }
@@ -4016,7 +4083,21 @@ ${MADE_SCRIPT}
         if (tokens.length) { all.disabled = true; vscode.postMessage({ type: 'leadConfirmAll', tokens: tokens.join(' ') }); }
         return;
       }
+      const mode = e.target.closest('[data-lead-mode]');
+      if (mode) {
+        if (mode.getAttribute('aria-pressed') === 'true' || mode.disabled) return;
+        for (const b of mode.parentElement.querySelectorAll('button')) b.disabled = true;
+        vscode.postMessage({ type: 'leadMode', value: mode.dataset.leadMode });
+        return;
+      }
+      const undo = e.target.closest('[data-lead-undo]');
+      if (undo) { if (!undo.disabled) { undo.disabled = true; undo.textContent = 'Undoing…'; vscode.postMessage({ type: 'leadUndo', key: undo.dataset.leadUndo }); } return; }
       const lm = e.target.closest('.lm-row');
+      if (lm && lm.dataset.ask && e.target.closest('[data-lead-review]')) {
+        const b = e.target.closest('[data-lead-review]');
+        if (!b.disabled) { lmReview.set(lm.dataset.ask, { state: 'starting' }); syncLeadMove(); vscode.postMessage({ type: 'leadReview', key: lm.dataset.ask }); }
+        return;
+      }
       if (lm && lm.dataset.ask) {
         const key = lm.dataset.ask;
         if (e.target.closest('[data-lm-skip]')) { if (lmSkip.has(key)) lmSkip.delete(key); else { lmSkip.add(key); lmUnqueue(key); } syncLeadMove(); return; }

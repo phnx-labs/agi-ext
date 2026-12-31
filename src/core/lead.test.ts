@@ -5,7 +5,7 @@ import * as path from 'path';
 import {
   leadAskArgs,
   LeadClient, applyLeadEvent, linkify, newTurn, parseLeadHistory, parseLeadLine,
-  isWebUrl, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
+  isWebUrl, leadMarks, leadRan, parseLeadStatus, parseSurface, readSurface, readSurfaceFile, stripLeadMarks, summaryOf, uniqueRefs, watchLeadHistory, watchSurface, writeSurface,
   type LeadEvent, type LeadRef,
 } from './lead';
 
@@ -144,6 +144,43 @@ test('parseLeadStatus reads one project, from an object or a list', () => {
   expect(parseLeadStatus('nope', 'rush')).toBeNull();
 });
 
+test('parseLeadStatus reads Auto: the mode, and each action it took or will take, dropping a malformed one', () => {
+  const s = parseLeadStatus(JSON.stringify({ project: 'rush', state: 'warm', mode: 'auto', auto: [
+    { token: 'a1', action: 'answer', label: 'Answer “X”', detail: 'yes', sessionId: 's', key: 'k', state: 'pending', runAtMs: 1767000005000, at: '2026-12-29T09:46:40.000Z' },
+    { token: 'a2', action: 'review', label: 'Review “Y”', state: 'failed', error: 'no reviewer', runAtMs: 1767000000000, at: 1767000001000 },
+    { token: 'a3', action: 'merge', label: 'x', state: 'done', runAtMs: 1 },
+    { token: '', action: 'answer', state: 'done', runAtMs: 1 },
+  ] }), 'rush');
+  expect(s?.mode).toBe('auto');
+  expect(s?.auto).toEqual([
+    { token: 'a1', action: 'answer', label: 'Answer “X”', detail: 'yes', sessionId: 's', key: 'k', state: 'pending', runAtMs: 1767000005000, at: Date.parse('2026-12-29T09:46:40.000Z') },
+    { token: 'a2', action: 'review', label: 'Review “Y”', state: 'failed', error: 'no reviewer', runAtMs: 1767000000000, at: 1767000001000 },
+  ]);
+  // An older CLI says neither, and the tab hides the switch.
+  const old = parseLeadStatus(JSON.stringify({ project: 'rush', state: 'warm', mode: 'sometimes' }), 'rush');
+  expect(old && 'mode' in old).toBe(false);
+  expect(old && 'auto' in old).toBe(false);
+});
+
+test('highlight marks pair on one line, never glued to a word, and strip to plain text', () => {
+  expect(leadMarks('==a== and !!b c!!')).toEqual([{ open: 0, close: 3, kind: 'y' }, { open: 10, close: 15, kind: 'r' }]);
+  expect(leadMarks('==a\nb==')).toEqual([]);
+  expect(leadMarks('==a !!b!! c==')).toEqual([{ open: 0, close: 11, kind: 'y' }]);
+  expect(stripLeadMarks('Handled 3. !!1 needs you!!: ==bank sign-ins==.')).toBe('Handled 3. 1 needs you: bank sign-ins.');
+  expect(stripLeadMarks('a == b, `x==y==z`, Wow!!')).toBe('a == b, `x==y==z`, Wow!!');
+});
+
+test('a project whose Lead never ran here has no folder, so nothing reads it', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lead-ran-'));
+  try {
+    expect(leadRan('rush', home)).toBe(false);
+    fs.mkdirSync(path.join(home, '.agents', 'lead', 'rush'), { recursive: true });
+    expect(leadRan('rush', home)).toBe(true);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('refs keep only http(s) urls and owner/repo PRs', () => {
   expect(isWebUrl('https://linear.app/x')).toBe(true);
   for (const u of ['mailto:a@b.c', 'command:workbench.action.reloadWindow', 'file:///etc/passwd', 'javascript:alert(1)', 'nope']) expect(isWebUrl(u)).toBe(false);
@@ -191,6 +228,13 @@ describe('the surface switch', () => {
       fs.writeFileSync(path.join(dir, 'host.json'), '{}');
       for (let i = 0; i < 50 && calls < 3; i++) await Bun.sleep(20);
       expect(calls).toBe(3);
+      // Auto's record and the project's mode are agents-cli JSON files too; a half-written temp file is not.
+      fs.writeFileSync(path.join(dir, 'auto.json.123.tmp'), '{');
+      await Bun.sleep(150);
+      expect(calls).toBe(3);
+      fs.appendFileSync(path.join(dir, 'auto.ndjson'), '{"token":"a_1","state":"pending"}\n');
+      for (let i = 0; i < 50 && calls < 4; i++) await Bun.sleep(20);
+      expect(calls).toBe(4);
       w.dispose();
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
@@ -402,6 +446,35 @@ describe('LeadClient against the fake `agents lead`', () => {
     const s = await client.status('rush');
     expect(s?.session).toBe('lead-sess-1');
     expect(s?.memory).toEqual(['Text only, no speech.', 'Stop needs a click.']);
+  });
+
+  test('Auto through the CLI: status reads the mode, mode switches it, Undo cancels a pending action, review starts a reviewer', async () => {
+    const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lead-auto-')), 'argv');
+    await withEnv({ LEAD_STUB_LOG: log }, async () => {
+      const client = new LeadClient({ resolveBin: stubBin });
+      const s = await client.status('rush');
+      expect([s?.mode, s?.auto?.map((a) => [a.token, a.state])]).toEqual(['auto', [['a_pending', 'pending'], ['a_done', 'done']]]);
+      expect(await client.setMode('rush', 'ask')).toBe('ask');
+      await client.cancelAuto('a_pending');
+      await expect(client.cancelAuto('a_done')).rejects.toThrow('a_done is not pending');
+      await client.review('rush', 'zion/pr/r');
+      await expect(client.review('rush', 'zion/other/r')).rejects.toThrow('no open review ask zion/other/r');
+      const argv = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]);
+      expect(argv.slice(1, 4)).toEqual([
+        ['lead', 'mode', 'ask', '--project', 'rush', '--json'],
+        ['lead', 'confirm', 'a_pending', '--cancel', '--json'],
+        ['lead', 'confirm', 'a_done', '--cancel', '--json'],
+      ]);
+      expect(argv[4]).toEqual(['lead', 'review', '--key', 'zion/pr/r', '--project', 'rush', '--json']);
+    });
+  });
+
+  test('a CLI from before Auto reports no mode, and lead mode is an error said as one', async () => {
+    await withEnv({ LEAD_STUB_MODE: 'oldmode' }, async () => {
+      const client = new LeadClient({ resolveBin: stubBin });
+      expect((await client.status('rush'))?.mode).toBeUndefined();
+      await expect(client.setMode('rush', 'auto')).rejects.toThrow('unknown lead verb mode');
+    });
   });
 
   test('a line split across stdout chunks is parsed once whole', async () => {

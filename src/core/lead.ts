@@ -335,6 +335,44 @@ export interface LeadStatus {
   brief: string[];
   memory: string[];
   tools: string[];
+  /** Ask first or Auto, per project; absent from a CLI without `agents lead mode`. */
+  mode?: LeadMode;
+  /** What the Lead did or will do on its own in Auto, newest first (agents-cli keeps the last 20). */
+  auto?: LeadAutoAction[];
+}
+
+/** `ask`: the Lead drafts and waits for the owner. `auto`: it sends routine answers and starts reviewers itself. */
+export type LeadMode = 'ask' | 'auto';
+
+/** One action the Lead takes on its own in Auto: pending until `runAtMs` (Undo cancels it), then done or failed. */
+export interface LeadAutoAction {
+  token: string;
+  action: 'answer' | 'send' | 'review';
+  label: string;
+  detail?: string;
+  sessionId?: string;
+  /** The attention key it answers or reviews. */
+  key?: string;
+  state: 'pending' | 'done' | 'cancelled' | 'failed';
+  runAtMs: number;
+  /** When it was decided (pending) or settled (otherwise). */
+  at: number;
+  error?: string;
+}
+
+const AUTO_ACTIONS = new Set(['answer', 'send', 'review']);
+const AUTO_STATES = new Set(['pending', 'done', 'cancelled', 'failed']);
+
+function parseAutoAction(v: unknown): LeadAutoAction | null {
+  if (!obj(v) || !str(v.token) || !v.token || !str(v.action) || !AUTO_ACTIONS.has(v.action) || !str(v.state) || !AUTO_STATES.has(v.state)) return null;
+  const runAtMs = parseAt(v.runAtMs);
+  const at = parseAt(v.at) ?? runAtMs;
+  if (runAtMs === undefined || at === undefined) return null;
+  return {
+    token: v.token, action: v.action as LeadAutoAction['action'], label: str(v.label) && v.label ? v.label : v.action, state: v.state as LeadAutoAction['state'], runAtMs, at,
+    ...(str(v.detail) && v.detail ? { detail: v.detail } : {}), ...(str(v.sessionId) && v.sessionId ? { sessionId: v.sessionId } : {}),
+    ...(str(v.key) && v.key ? { key: v.key } : {}), ...(str(v.error) && v.error ? { error: v.error } : {}),
+  };
 }
 
 const lines = (v: unknown): string[] => Array.isArray(v) ? v.filter(str).map((x) => x.trim()).filter(Boolean)
@@ -357,7 +395,54 @@ export function parseLeadStatus(stdout: string, project: string): LeadStatus | n
     ...(str(hit.host) ? { host: hit.host } : {}),
     ...(at !== undefined ? { startedAt: at } : {}),
     brief: lines(hit.brief), memory: lines(hit.memory), tools: lines(hit.tools ?? hit.allowedTools),
+    ...(hit.mode === 'ask' || hit.mode === 'auto' ? { mode: hit.mode } : {}),
+    ...(Array.isArray(hit.auto) ? { auto: hit.auto.map(parseAutoAction).filter((a): a is LeadAutoAction => !!a) } : {}),
   };
+}
+
+// ── Highlights (`==what to know==`, `!!broken or waiting on you!!`) ──
+
+/** A highlight the Lead wrote: `open` and `close` index each mark's two characters; `y` yellow, `r` red. */
+export interface LeadMark { open: number; close: number; kind: 'y' | 'r' }
+
+// Letters, digits and the mark characters themselves: a mark touching one is not a mark (`a==b`, `===`, `Wow!!`).
+const MARK_WORD = /[\p{L}\p{N}=!]/u;
+const MARK_LITERAL = /`[^`\n]*`|\bhttps?:\/\/\S+/g;
+
+/**
+ * The highlights in `s`, paired left to right on one line. An opener is `==` or `!!` not glued to a word
+ * before it and followed by a non-space; its closer is the next same pair preceded by a non-space and not
+ * glued to a word after it. Unpaired marks, and marks inside a code span or a URL, stay as written.
+ */
+export function leadMarks(s: string): LeadMark[] {
+  const literal: [number, number][] = [...s.matchAll(MARK_LITERAL)].map((m) => [m.index!, m.index! + m[0].length]);
+  const free = (i: number) => !literal.some(([a, b]) => i + 1 >= a && i < b);
+  const glued = (c: string | undefined) => c !== undefined && MARK_WORD.test(c);
+  const out: LeadMark[] = [];
+  for (let i = 0; i < s.length - 1;) {
+    const d = s.slice(i, i + 2);
+    const kind = d === '==' ? 'y' : d === '!!' ? 'r' : undefined;
+    const next = s[i + 2];
+    if (!kind || !free(i) || glued(s[i - 1]) || next === undefined || /\s/.test(next) || next === d[0]) { i++; continue; }
+    let close = -1;
+    for (let j = s.indexOf(d, i + 3); j >= 0; j = s.indexOf(d, j + 1)) {
+      if (s.slice(i + 2, j).includes('\n')) break;
+      if (free(j) && !/\s/.test(s[j - 1]) && s[j - 1] !== d[0] && !glued(s[j + 2])) { close = j; break; }
+    }
+    if (close < 0) { i++; continue; }
+    out.push({ open: i, close, kind });
+    i = close + 2;
+  }
+  return out;
+}
+
+/** The Lead's words with its highlight marks taken out, for plain text: the status bar, a notification, a tooltip. */
+export function stripLeadMarks(s: string): string {
+  const cut = new Set(leadMarks(s).flatMap((m) => [m.open, m.open + 1, m.close, m.close + 1]));
+  if (!cut.size) return s;
+  let out = '';
+  for (let i = 0; i < s.length; i++) if (!cut.has(i)) out += s[i];
+  return out;
 }
 
 // ── The shared surface switch (`~/.agents/lead/surface.json`) ──
@@ -463,9 +548,16 @@ export function watchSurface(onChange: (s: LeadSurface) => void, home: string = 
   };
 }
 
-/** agents-cli's own writes that change what the Lead tab shows: a finished turn (one it
- *  ran on its own included) and its host starting or stopping. */
-const LEAD_TAB_FILES = new Set(['history.ndjson', 'history.ndjson.1', 'host.json']);
+/** agents-cli's own writes that change what the Lead tab shows: a finished turn (one it ran on
+ *  its own included), its host starting or stopping, the project's mode and what it did in Auto.
+ *  Every JSON or NDJSON file of the project, so a new record needs no release here; never the
+ *  host's log, socket or lock, which change on every turn. */
+const LEAD_TAB_FILE = /^[\w.-]+\.(?:nd)?json(?:\.\d+)?$/;
+
+/** Whether the Lead ever ran for `project` here: its folder exists. Nothing reads a Lead that never ran. */
+export function leadRan(project: string, home: string = os.homedir()): boolean {
+  return fs.existsSync(path.join(leadDir(home), project));
+}
 
 /** Calls `onChange` (at most once per `settleMs`) when agents-cli writes the project's Lead
  *  history or host file, so the tab reads `history|status` again without a ⟳ or a timer. A
@@ -485,7 +577,7 @@ export function watchLeadHistory(project: string, onChange: () => void, home: st
     } catch { return undefined; }
   };
   const arm = () => {
-    if (!dirWatcher) dirWatcher = watch(dir, (name) => { if (LEAD_TAB_FILES.has(name)) fire(); });
+    if (!dirWatcher) dirWatcher = watch(dir, (name) => { if (LEAD_TAB_FILE.test(name)) fire(); });
   };
   arm();
   if (!dirWatcher && fs.existsSync(root)) rootWatcher = watch(root, (name) => { if (name === project && !dirWatcher) { arm(); fire(); } });
@@ -601,6 +693,10 @@ async function runLeadJson(args: string[], opts: LeadRunOptions): Promise<string
       else reject(new Error(upgradeHint(stderr.trim().split('\n').filter(Boolean).pop() || `agents lead ${args[0]} exited ${code ?? 'on a signal'}`)));
     });
   });
+}
+
+function jsonObject(out: string): Record<string, unknown> | undefined {
+  try { const v: unknown = JSON.parse(out.trim()); return obj(v) ? v : undefined; } catch { return undefined; }
 }
 
 // ── The client: one per window ──
@@ -721,6 +817,25 @@ export class LeadClient {
 
   status(project: string): Promise<LeadStatus | null> {
     return runLeadJson(['status', '--project', project, '--json'], this.opts).then((out) => parseLeadStatus(out, project));
+  }
+
+  /** `agents lead mode <ask|auto> --project <p> --json`: the mode agents-cli now holds for the project. */
+  async setMode(project: string, mode: LeadMode): Promise<LeadMode> {
+    const out = await runLeadJson(['mode', mode, '--project', project, '--json'], this.opts);
+    const v = jsonObject(out);
+    if (v?.mode !== 'ask' && v?.mode !== 'auto') throw new Error('agents lead mode answered without a mode. Upgrade agents-cli.');
+    return v.mode;
+  }
+
+  /** `agents lead confirm <token> --cancel --json`: Undo on an action the Lead would take on its own. */
+  async cancelAuto(token: string): Promise<void> {
+    await runLeadJson(['confirm', token, '--cancel', '--json'], this.opts);
+  }
+
+  /** `agents lead review --key <attention key> --project <p> --json`: start a reviewer on a review ask. */
+  async review(project: string, key: string): Promise<void> {
+    const v = jsonObject(await runLeadJson(['review', '--key', key, '--project', project, '--json'], this.opts));
+    if (v?.started !== true) throw new Error(str(v?.error) && v.error ? v.error : 'agents lead review did not start a reviewer.');
   }
 
   /** Window teardown: SIGTERM an unfinished `ask`/`confirm` child. The Lead's own process is agents-cli's and runs on. */

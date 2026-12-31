@@ -7,7 +7,7 @@
 // input, older turns folded. A held action (stop, answer, send, start, dispatch, a PR) is a
 // row with its own ✓. Every string from the Lead or an agent goes in escaped.
 
-import { SEND_LABEL, ageText, linkify, uniqueRefs, type LeadConfirmRow, type LeadHistoryTurn, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
+import { SEND_LABEL, ageText, leadMarks, linkify, stripLeadMarks, uniqueRefs, type LeadAutoAction, type LeadConfirmRow, type LeadHistoryTurn, type LeadMode, type LeadRef, type LeadSegment, type LeadTurn } from './lead';
 import { ballOf, sessionStateOf, urgencyOf, urgencyRank, type SessionStateKey } from '../shared/sessionState';
 import { escapeHtml } from '../shared/sessionCards';
 import { agentLine, askChoices, plain, priorityBars, streamTitle, type SessionLike } from './projectPanel';
@@ -80,6 +80,10 @@ export interface LeadTabModel {
   sessions?: Record<string, LeadSessionFacts>;
   /** Your move and Moved without you, from the project's stream rows (`leadMove`). */
   move?: LeadMove;
+  /** Ask first or Auto, from `agents lead status`; absent from a CLI without it, which hides the switch and Start reviewer. */
+  mode?: LeadMode;
+  /** What the Lead does or did on its own in Auto, newest first. */
+  auto?: LeadAutoAction[];
 }
 
 export interface LeadSessionFacts { state: SessionStateKey; lastActivityMs?: number; question?: string }
@@ -101,6 +105,8 @@ interface MoveAsk {
   /** The Lead's background draft (agents-cli `draft`): a choice id or words, and what to show. */
   draft?: { label: string; text?: string; choiceId?: string };
   choices: { id?: string; label: string }[];
+  /** The agent asked for a review (attention `review`): Start reviewer is its answer. */
+  review?: true;
 }
 
 /** Alerts agents-cli raised itself (`source: system`) with the same words, as one line. */
@@ -145,7 +151,7 @@ const alertWords = (t: string) => t.replace(/[\d.,$%]+/g, '#').trim();
 /** The project's rows as the Lead tab draws them: each session's open ask once, ranked by
  *  its ticket's Linear priority, then agents-cli's urgency, then the longest wait; alerts
  *  folded by their words; and what moved since `since` that does not need you. */
-export function leadMove(rows: SessionLike[], o: { now: number; since: number; priorityOf: (ticket: string) => number | undefined; undo?: boolean }): LeadMove {
+export function leadMove(rows: SessionLike[], o: { now: number; since: number; priorityOf: (ticket: string) => number | undefined; undo?: boolean; handling?: ReadonlySet<string> }): LeadMove {
   const seen = new Set<string>();
   const asks: (Omit<MoveAsk, 'n'> & { urgency: number })[] = [];
   const alerts = new Map<string, MoveAlert>();
@@ -156,8 +162,12 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
     const state = sessionStateOf(r);
     const title = streamTitle(r);
     const a = r.attention?.state === 'open' ? r.attention : undefined;
-    if (ballOf(state) === 'move') {
-      const question = plain((a?.question ?? r.question)?.text ?? '') || (state === 'stuck' ? 'Blocked' : 'Asks');
+    // An ask the Lead is answering or reviewing itself (Auto) is under Lead is handling, not here.
+    if (a?.key && o.handling?.has(a.key)) continue;
+    // A finished agent asking for a review waits on the owner here, though Sessions files it under Ready for review.
+    const review = state === 'review' && a?.kind === 'review';
+    if (ballOf(state) === 'move' || review) {
+      const question = plain((a?.question ?? r.question)?.text ?? '') || (review ? 'Asks for a review' : state === 'stuck' ? 'Blocked' : 'Asks');
       // An alert the owner cannot answer here folds by its words; one with a key or choices stays a row.
       if (a?.source === 'system' && !a.key && !askChoices(r).length) {
         const k = alertWords(question);
@@ -172,8 +182,9 @@ export function leadMove(rows: SessionLike[], o: { now: number; since: number; p
         ...(a?.key ? { key: a.key } : {}), sessionId: r.sessionId, host: r.host, title, question,
         ...(r.ticket ? { ticket: r.ticket } : {}), priority: r.ticket ? o.priorityOf(r.ticket) ?? 0 : 0,
         waitedMs: Number.isFinite(opened) ? Math.max(0, o.now - opened) : Math.max(0, o.now - r.lastActivityMs),
-        ...(a?.key && d?.label && (d.text || d.choiceId) ? { draft: { label: d.label, ...(d.text ? { text: d.text } : {}), ...(d.choiceId ? { choiceId: d.choiceId } : {}) } } : {}),
-        choices: a?.key ? askChoices(r).map((c) => ({ ...(c.id ? { id: c.id } : {}), label: c.label })) : [],
+        ...(!review && a?.key && d?.label && (d.text || d.choiceId) ? { draft: { label: d.label, ...(d.text ? { text: d.text } : {}), ...(d.choiceId ? { choiceId: d.choiceId } : {}) } } : {}),
+        choices: a?.key && !review ? askChoices(r).map((c) => ({ ...(c.id ? { id: c.id } : {}), label: c.label })) : [],
+        ...(review ? { review: true as const } : {}),
         urgency: urgencyRank(urgencyOf(a)),
       });
       continue;
@@ -205,10 +216,10 @@ const sessionLink = (s: { sessionId: string; host: string; title: string }, cls 
 /** One ask: its number, the ticket's priority bars, the agent, the wait; the question in two
  *  lines (a click opens it all); then the Lead's draft as the selected answer (✎ edits it, ×
  *  takes it out of Send N drafts), or, undrafted, the ask's own choices, each one click. */
-function askRow(a: MoveAsk): string {
+function askRow(a: MoveAsk, canReview: boolean): string {
   const head = `<div class="h"><span class="n">${a.n}</span>${priorityBars(a.priority)}${sessionLink(a)}` +
     `${a.ticket ? `<span class="tk">${escapeHtml(a.ticket)}</span>` : ''}<span class="m" title="Waiting on you">${escapeHtml(ageText(a.waitedMs))}</span></div>`;
-  const q = `<div class="q" data-lm-expand title="${escapeHtml(a.question)}">${escapeHtml(a.question)}</div>`;
+  const q = `<div class="q" data-lm-expand title="${escapeHtml(stripLeadMarks(a.question))}">${marksHtml(a.question)}</div>`;
   const key = a.key ? escapeHtml(a.key) : '';
   let body = '';
   if (a.draft && a.key) {
@@ -217,12 +228,15 @@ function askRow(a: MoveAsk): string {
     // so a draft the Lead rewrites is drawn fresh, and a queued answer can tell it changed.
     body = `<div class="dr" data-keep id="${draftId(a.key, a.draft)}" ${sends} data-label="${escapeHtml(a.draft.label)}" data-edit-from="${escapeHtml(a.draft.text ?? a.draft.label)}"><span class="rs" aria-hidden="true">★</span><span class="dt">${escapeHtml(a.draft.label)}</span>` +
       `<button class="ic" data-lm-edit title="Change the answer" aria-label="Change answer ${a.n}">✎</button><button class="ic" data-lm-skip title="Leave it out of Send" aria-label="Leave out answer ${a.n}">×</button></div>`;
+  } else if (a.review) {
+    // `agents lead review --key`; a CLI without it (no mode in its status) leaves the row to open its session.
+    body = a.key && canReview ? '<div class="acts"><button class="lm-rev" data-lead-review title="Start a reviewer agent on what it asks to have reviewed">Start reviewer</button></div>' : '';
   } else if (a.key) {
     // Every choice, then a box for any other answer (the card's Other…).
     const acts = a.choices.length ? `<div class="acts">${a.choices.map((c) => `<button class="lm-opt" ${c.id ? `data-choice="${escapeHtml(c.id)}"` : `data-text="${escapeHtml(c.label)}"`}>${escapeHtml(c.label)}</button>`).join('')}</div>` : '';
     body = `${acts}<div class="rp" data-keep><input data-lm-reply aria-label="Your answer to ${a.n}" placeholder="${a.choices.length ? 'Other answer' : 'Your answer'} (Enter sends)"></div>`;
   }
-  return `<div class="lm-row${a.draft ? ' drafted' : ''}" data-key="${key || `s:${escapeHtml(a.sessionId)}`}"${key ? ` data-ask="${key}"` : ''} data-n="${a.n}">${head}${q}${body}<div class="st" aria-live="polite"></div></div>`;
+  return `<div class="lm-row${a.draft ? ' drafted' : ''}${a.review ? ' review' : ''}" data-key="${key || `s:${escapeHtml(a.sessionId)}`}"${key ? ` data-ask="${key}"` : ''} data-n="${a.n}">${head}${q}${body}<div class="st" aria-live="polite"></div></div>`;
 }
 
 function alertLine(g: MoveAlert): string {
@@ -241,15 +255,107 @@ function movedHtml(m: LeadMove, now: number): string {
 }
 
 /** Your move: the batch button, the owner's own calls first, then the drafted asks, then alerts. */
-function moveHtml(m: LeadMove, now: number): string {
+function moveHtml(m: LeadMove, now: number, canReview: boolean): string {
   const count = m.yours.length + m.drafted.length;
   const send = m.drafted.length
     ? `<button class="go" data-lm-send-all>Send ${m.drafted.length} draft${m.drafted.length === 1 ? '' : 's'}</button>` : '';
   const head = `<div class="lm-h"><span class="lm-cap">Your move</span>${count ? `<span class="c">${count}</span>` : ''}${send ? `<span class="lm-ed" aria-live="polite"></span>${send}` : ''}</div>`;
-  const yours = m.yours.length ? `<div class="lm-g yours">${m.yours.map(askRow).join('')}</div>` : '';
-  const drafted = m.drafted.length ? `<div class="lm-g drafts">${m.drafted.map(askRow).join('')}</div>` : '';
+  const yours = m.yours.length ? `<div class="lm-g yours">${m.yours.map((a) => askRow(a, canReview)).join('')}</div>` : '';
+  const drafted = m.drafted.length ? `<div class="lm-g drafts">${m.drafted.map((a) => askRow(a, canReview)).join('')}</div>` : '';
   const empty = !count && !m.alerts.length ? '<div class="lm-none">Nothing needs you.</div>' : '';
   return `<div class="lm" role="region" aria-label="Your move" data-undo="${m.undo ? 5 : 0}">${head}${yours}${drafted}${m.alerts.map(alertLine).join('')}${empty}</div>${movedHtml(m, now)}`;
+}
+
+
+// ── Auto: what the Lead is handling and has handled on its own ──
+
+const AUTO_MARK: Record<LeadAutoAction['action'], string> = { answer: '↩', send: '✉', review: '⑂' };
+const HANDLED_SHOWN = 10;
+
+/** "Sends in 4 s", then "Sending…": a pending action's countdown. Self-contained, so the panel's
+ *  script carries this same function and ticks it each second without a redraw. */
+export function autoLeft(action: string, ms: number): string {
+  const s = Math.ceil(ms / 1000);
+  if (action === 'review') return s > 0 ? 'Starts in ' + s + ' s' : 'Starting…';
+  return s > 0 ? 'Sends in ' + s + ' s' : 'Sending…';
+}
+
+function autoSession(a: LeadAutoAction, m: LeadTabModel): string {
+  const title = a.sessionId ? /“(.+)”/.exec(a.label)?.[1] : undefined;
+  const ref: LeadRef | undefined = a.sessionId ? { kind: 'session', id: a.sessionId, ...(title ? { title } : {}) } : undefined;
+  const facts = a.sessionId ? m.sessions?.[a.sessionId] : undefined;
+  const dot = `<span class="d s-${facts?.state ?? 'unknown'}"></span>`;
+  return ref
+    ? `${dot}<button class="t lt-link" data-lead-ref="${escapeHtml(JSON.stringify(ref))}">${escapeHtml(stripLeadMarks(a.label))}</button>`
+    : `${dot}<b class="t">${escapeHtml(stripLeadMarks(a.label))}</b>`;
+}
+
+/** One action waiting out its Undo: what it will do, the countdown and the bar (both ticked by the page), and Undo. */
+function pendingRow(a: LeadAutoAction, m: LeadTabModel): string {
+  const left = Math.max(0, a.runAtMs - m.now);
+  const span = Math.max(1, a.runAtMs - Math.min(a.at, a.runAtMs));
+  const tok = escapeHtml(a.token);
+  return `<div class="la-row" data-auto="${tok}"><div class="h"><span class="k" aria-hidden="true">${AUTO_MARK[a.action]}</span>${autoSession(a, m)}` +
+    `<span class="m la-left" data-run-at="${a.runAtMs}" data-action="${a.action}" aria-live="off">${escapeHtml(autoLeft(a.action, left))}</span></div>` +
+    (a.detail ? `<div class="dr"><span class="rs" aria-hidden="true">★</span><span class="dt">${marksHtml(a.detail)}</span></div>` : '') +
+    `<div class="acts"><button class="alt" data-lead-undo="${tok}" title="Stop the Lead doing this; the ask stays in Your move">Undo</button></div>` +
+    `<div class="la-bar" aria-hidden="true"><i data-run-at="${a.runAtMs}" data-span="${span}" style="width:${Math.round((left / span) * 1000) / 10}%"></i></div></div>`;
+}
+
+function handledRow(a: LeadAutoAction, m: LeadTabModel): string {
+  const k = a.state === 'done' ? '✓' : a.state === 'failed' ? '✕' : '↶';
+  const what = a.state === 'failed' ? `Failed${a.error ? `: ${escapeHtml(a.error)}` : ''}`
+    : a.state === 'cancelled' ? 'You undid it' : a.detail ? marksHtml(a.detail) : '';
+  return `<div class="la-done s-${a.state}"><span class="h"><span class="k">${k}</span>${autoSession(a, m)}<span class="m">${escapeHtml(clock(a.at))}</span></span>${what ? `<span class="w">${what}</span>` : ''}</div>`;
+}
+
+/** Lead is handling (above Your move) and Lead handled (below it), each drawn only when it holds something. */
+function autoHtml(m: LeadTabModel): { handling: string; handled: string } {
+  const auto = m.auto ?? [];
+  const pending = auto.filter((a) => a.state === 'pending').sort((x, y) => x.runAtMs - y.runAtMs);
+  const settled = auto.filter((a) => a.state !== 'pending').sort((x, y) => y.at - x.at);
+  const cap = (name: string, n: number) => `<div class="lm-h"><span class="lm-cap">${name}</span><span class="c">${n}</span></div>`;
+  return {
+    handling: pending.length ? `<div class="la" role="region" aria-label="Lead is handling">${cap('Lead is handling', pending.length)}${pending.map((a) => pendingRow(a, m)).join('')}</div>` : '',
+    handled: settled.length ? `<div class="la handled" role="region" aria-label="Lead handled">${cap('Lead handled', settled.length)}${settled.slice(0, HANDLED_SHOWN).map((a) => handledRow(a, m)).join('')}</div>` : '',
+  };
+}
+
+/** The asks Auto keeps out of Your move: one the Lead is about to act on, or has. */
+export function leadHandling(auto: readonly LeadAutoAction[] | undefined): Set<string> {
+  return new Set((auto ?? []).flatMap((a) => (a.key && (a.state === 'pending' || a.state === 'done') ? [a.key] : [])));
+}
+
+// ── Auto: the owner's own asks, told once ──
+
+/** Asks only the owner can answer, in Auto: undrafted, not handled, and looked at by a Lead turn of its
+ *  own (`trigger: asks`) that ended after the ask opened, so an ask the Lead has yet to read waits. */
+export function ownerAsks(move: LeadMove, turns: readonly TabTurn[], auto: readonly LeadAutoAction[] | undefined, now: number): MoveAsk[] {
+  const handled = new Set((auto ?? []).flatMap((a) => (a.key ? [a.key] : [])));
+  const looked = Math.max(0, ...turns.filter((t) => t.trigger === 'asks' && t.at !== undefined && !t.live).map((t) => t.at!));
+  return move.yours.filter((a) => a.key && !handled.has(a.key) && looked >= now - a.waitedMs);
+}
+
+/** One notification per owner ask, from the first time this window sees Auto on: what was already
+ *  there then is taken as seen. `told` is shared by the windows (globalState), so none repeats one. */
+export class OwnerAskNotices {
+  private primed = false;
+  private readonly seen = new Set<string>();
+  /** The asks to tell now, and every key to add to `told`. */
+  next(mode: LeadMode | undefined, asks: readonly MoveAsk[], told: ReadonlySet<string>): { tell: MoveAsk[]; told: string[] } {
+    if (mode !== 'auto') { this.primed = false; return { tell: [], told: [] }; }
+    const fresh = asks.filter((a) => a.key && !told.has(a.key) && !this.seen.has(a.key));
+    for (const a of fresh) this.seen.add(a.key!);
+    const tell = this.primed ? fresh : [];
+    this.primed = true;
+    return { tell, told: fresh.map((a) => a.key!) };
+  }
+}
+
+/** "<title> needs you: <question>", plain and short, for the notification. */
+export function ownerAskText(a: Pick<MoveAsk, 'title' | 'question'>): string {
+  const q = stripLeadMarks(a.question).replace(/\s+/g, ' ').trim();
+  return `${stripLeadMarks(a.title)} needs you: ${q.length > 80 ? q.slice(0, 79).trimEnd() + '…' : q}`;
 }
 
 const ACTION_MARK: Record<string, string> = { stop: '■', answer: '↩', send: '✉', start: '＋', dispatch: '＋', pr: '⑂' };
@@ -258,10 +364,39 @@ function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-function segmentsHtml(segments: LeadSegment[]): string {
-  return segments.map((s) => s.kind === 'ref'
-    ? `<button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(s.ref))}">${escapeHtml(s.text)}</button>`
-    : escapeHtml(s.text)).join('');
+type RefSegment = Extract<LeadSegment, { kind: 'ref' }>;
+
+const refLink = (s: RefSegment) => `<button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(s.ref))}">${escapeHtml(s.text)}</button>`;
+
+/** Escaped text with the Lead's highlights drawn: `==x==` yellow, `!!x!!` red (`leadMarks`). A position
+ *  `drawAt` answers for (a link standing in one character) is drawn as it says, so a mark can hold a link. */
+function marksHtml(text: string, drawAt?: (i: number) => string | undefined): string {
+  const tags = new Map<number, string>();
+  for (const k of leadMarks(text)) { tags.set(k.open, `<mark class="hl ${k.kind}">`); tags.set(k.close, '</mark>'); }
+  let out = '';
+  let run = '';
+  for (let i = 0; i < text.length; i++) {
+    const tag = tags.get(i);
+    const drawn = tag ? undefined : drawAt?.(i);
+    if (tag === undefined && drawn === undefined) { run += text[i]; continue; }
+    out += escapeHtml(run) + (tag ?? drawn);
+    run = '';
+    if (tag) i++;
+  }
+  return out + escapeHtml(run);
+}
+
+// One private-use character per link while marks are paired, so a mark may open or close on a link.
+const LINK_SLOT = '\uE000';
+
+/** One line of the Lead's reply: its text with highlights, and each ref as a link. */
+function lineHtml(line: LeadSegment[]): string {
+  let flat = '';
+  const links = new Map<number, RefSegment>();
+  for (const s of line) {
+    if (s.kind === 'ref') { links.set(flat.length, s); flat += LINK_SLOT; } else flat += s.text;
+  }
+  return marksHtml(flat, (i) => { const r = links.get(i); return r ? refLink(r) : undefined; });
 }
 
 type Line = LeadSegment[];
@@ -279,21 +414,43 @@ function splitLines(segments: LeadSegment[]): Line[] {
 }
 
 const ROW_MARK = /^\s*[-•]\s+["“]?$/;
+// What may sit between the refs that open a list item: "A and B", "A, B", "A & B".
+const ROW_JOIN = /^["”]?\s*(?:,|and|&|\+|\/)?\s*(?:and\s*)?["“]?$/i;
+const ROW_SPLIT = /^["”]?\s*[:–—-]\s*/;
 
-/** `- <session title>: <what it is doing>`, the line the Lead writes per session when it
- *  reports on several (agents-cli LEAD_RULES), as a row: the panel's dot and age for that
- *  session, the title, then the rest of the line. The whole row opens the session. */
+/** `- <title>: <what it is doing>`, the line the Lead writes per session when it reports on
+ *  several (agents-cli LEAD_RULES), as a row: the panel's dot and age for that session, the
+ *  title, then the rest of the line, which opens the session. A list item that opens with
+ *  several refs ("A and B: …") is a row too, each ref its own link. */
 function sessionRow(line: Line, m: LeadTabModel): string | null {
-  const [mark, ref, ...rest] = line;
-  if (!mark || mark.kind !== 'text' || !ROW_MARK.test(mark.text) || !ref || ref.kind !== 'ref' || ref.ref.kind !== 'session') return null;
-  const tail = rest.map((x) => x.text).join('');
-  if (tail.trim() && !/^["”]?\s*[:–—-]/.test(tail)) return null;
-  const facts = m.sessions?.[ref.ref.id];
-  const said = tail.replace(/^["”]?\s*[:–—-]\s*/, '').trim();
-  const age = facts?.lastActivityMs ? ageText(m.now - facts.lastActivityMs) : '';
-  return `<button class="lt-row s-${facts?.state ?? 'unknown'}" data-lead-ref="${escapeHtml(JSON.stringify(ref.ref))}">` +
-    `<span class="d"></span><span class="t">${escapeHtml(ref.text)}</span>${age ? `<span class="m">${escapeHtml(age)}</span>` : ''}` +
-    `${said ? `<span class="l">${escapeHtml(said)}</span>` : ''}</button>`;
+  const [mark, ...rest] = line;
+  if (!mark || mark.kind !== 'text' || !ROW_MARK.test(mark.text) || rest[0]?.kind !== 'ref') return null;
+  const head: Line = [];
+  let tail: Line = [];
+  for (let i = 0; i < rest.length; i++) {
+    const x = rest[i];
+    if (x.kind === 'ref') { head.push(x); continue; }
+    const split = ROW_SPLIT.exec(x.text);
+    if (split) { tail = [{ kind: 'text', text: x.text.slice(split[0].length) }, ...rest.slice(i + 1)]; break; }
+    if (i === rest.length - 1 && /^["”]?\s*$/.test(x.text)) break;
+    if (rest[i + 1]?.kind === 'ref' && ROW_JOIN.test(x.text)) { head.push(x); continue; }
+    return null;
+  }
+  const refs = head.filter((x): x is RefSegment => x.kind === 'ref');
+  const first = refs.find((r) => r.ref.kind === 'session');
+  const facts = first?.ref.kind === 'session' ? m.sessions?.[first.ref.id] : undefined;
+  const age = facts?.lastActivityMs ? `<span class="m">${escapeHtml(ageText(m.now - facts.lastActivityMs))}</span>` : '';
+  const last = tail[tail.length - 1];
+  if (last?.kind === 'text') tail[tail.length - 1] = { kind: 'text', text: last.text.trimEnd() };
+  tail = tail.filter((x) => x.kind === 'ref' || x.text);
+  const state = `s-${facts?.state ?? 'unknown'}`;
+  if (refs.length === 1 && first) {
+    // The whole row is the session's button, so the rest of the line is text (a button holds no button).
+    const said = tail.map((x) => x.text).join('');
+    return `<button class="lt-row ${state}" data-lead-ref="${escapeHtml(JSON.stringify(first.ref))}">` +
+      `<span class="d"></span><span class="t">${marksHtml(first.text)}</span>${age}${said ? `<span class="l">${marksHtml(said)}</span>` : ''}</button>`;
+  }
+  return `<div class="lt-row many ${state}"><span class="d"></span><span class="t">${lineHtml(head)}</span>${age}${tail.length ? `<span class="l">${lineHtml(tail)}</span>` : ''}</div>`;
 }
 
 /** The reply as the tab draws it: sentences as text with inline links, and each session line as a row. */
@@ -302,7 +459,7 @@ function sayHtml(segments: LeadSegment[], m: LeadTabModel): string {
   let para: Line[] = [];
   const flush = () => {
     while (para.length && !para[para.length - 1].length) para.pop();
-    if (para.length) out.push(`<p class="lt-say">${para.map(segmentsHtml).join('\n')}</p>`);
+    if (para.length) out.push(`<p class="lt-say">${para.map(lineHtml).join('\n')}</p>`);
     para = [];
   };
   for (const line of splitLines(segments)) {
@@ -411,7 +568,11 @@ function askBox(m: LeadTabModel): string {
  *  row: it redraws when agents-cli writes the history (`watchLeadHistory`), and reading
  *  answers aloud is a setting (owner, 2026-10-27 4:51 AM). */
 export function renderLeadTab(m: LeadTabModel): string {
-  const id = `<div class="lead-id" title="One Claude session for this project, kept across every question"><span class="live${m.state === 'warm' || m.busy ? ' on' : ''}"></span><span class="who">Lead · ${escapeHtml(m.project || 'no project')}</span><span class="st">${escapeHtml([m.model, m.busy ? 'working' : m.state].filter(Boolean).join(' · '))}</span>${m.host ? `<span class="sid">${escapeHtml(m.host)}</span>` : ''}</div>`;
+  // Ask first or Auto, per project, shown only when agents-cli reports the mode.
+  const mode = m.mode ? `<span class="lmode" role="group" aria-label="Lead mode">` +
+    `<button data-lead-mode="ask" aria-pressed="${m.mode === 'ask'}" title="The Lead drafts; nothing goes until you send it">Ask first</button>` +
+    `<button data-lead-mode="auto" aria-pressed="${m.mode === 'auto'}" title="The Lead sends routine answers and starts reviewers itself, each after 5 s with Undo; what only you can decide stays in Your move">Auto</button></span>` : '';
+  const id = `<div class="lead-id"><span class="live${m.state === 'warm' || m.busy ? ' on' : ''}"></span><span class="who" title="One Claude session for this project, kept across every question">Lead · ${escapeHtml(m.project || 'no project')}</span><span class="st">${escapeHtml([m.model, m.busy ? 'working' : m.state].filter(Boolean).join(' · '))}</span>${m.host ? `<span class="sid">${escapeHtml(m.host)}</span>` : ''}${mode}</div>`;
   // The latest turn sits over the box; older ones fold away, except one still holding an action for your ✓.
   const last = m.turns.length - 1;
   const holds = (t: TabTurn) => t.confirms.some((c) => c.state === 'open' || c.state === 'running');
@@ -422,8 +583,9 @@ export function renderLeadTab(m: LeadTabModel): string {
     ? earlier + shown.map((t) => turnHtml(t, m, m.busy)).join('')
     : `<div class="empty">${m.loading ? 'Reading the Lead’s history…' : m.error ? '' : 'Ask about this project, or tell the Lead what to do: answer an agent, message a tab, start an agent, act on a PR. Anything that changes something waits for your ✓.'}</div>`;
   const err = m.error ? `<div class="lt-err">${escapeHtml(m.error)}</div>` : '';
-  const move = m.move ? moveHtml(m.move, m.now) : '';
-  return `<div class="lead">${id}${move}<div class="lt-talk">${err}${body}</div>${askBox(m)}</div>`;
+  const move = m.move ? moveHtml(m.move, m.now, m.mode !== undefined) : '';
+  const auto = autoHtml(m);
+  return `<div class="lead">${id}${auto.handling}${move}${auto.handled}<div class="lt-talk">${err}${body}</div>${askBox(m)}</div>`;
 }
 
 export const LEAD_TAB_CSS = `
@@ -557,5 +719,45 @@ export const LEAD_TAB_CSS = `
   .lm-moved > .lt-row { width: calc(100% + 12px); }
   .lm-more { font-size: 11px; color: var(--r-faint); padding: 2px 0; }
   .lt-talk { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--r-edge); padding-top: 8px; margin-top: 2px; }
+  .lead-id .lmode { margin-left: auto; flex: none; display: inline-flex; border: 1px solid var(--r-edge-hi); border-radius: 6px; overflow: hidden; }
+  .lead-id .sid + .lmode { margin-left: 8px; }
+  .lead-id .lmode button { font: 600 10.5px var(--r-sans); padding: 2px 8px; border: 0; background: transparent; color: var(--r-caption); cursor: pointer; }
+  .lead-id .lmode button:hover { color: var(--r-text); }
+  .lead-id .lmode button[aria-pressed="true"] { background: var(--r-gold); color: var(--r-on-gold); cursor: default; }
+  .lead-id .lmode button[disabled] { opacity: .6; cursor: default; }
+  .lead mark.hl { color: var(--r-text); padding: .05em .15em; margin: 0 -.1em; border-radius: .3em .5em .35em .45em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background: var(--r-hl-y); }
+  .lead mark.hl.r { background: var(--r-hl-r); font-weight: 600; }
+  .la { display: flex; flex-direction: column; gap: 6px; }
+  .la-row { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--r-gold-line); border-radius: 8px; padding: 6px 8px; background: var(--r-glass); }
+  .la-row .h, .la-done .h { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
+  .la-row .k, .la-done .k { flex: none; width: 14px; text-align: center; color: var(--r-gold-line); font-size: 11.5px; }
+  .la .d { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--r-faint); }
+  .la .d.s-working { background: var(--r-ok); }
+  .la .d.s-asks, .la .d.s-stuck, .la .d.s-review { background: var(--r-need); }
+  .la .t { font: inherit; font-weight: 600; color: var(--r-text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+  .la button.t:hover { text-decoration: underline; text-decoration-color: var(--r-edge-hi); }
+  .la .m { margin-left: auto; flex: none; font: 10px var(--r-mono); color: var(--r-faint); white-space: nowrap; }
+  .la-row .la-left { color: var(--r-caption); }
+  .la-row .dr { display: flex; align-items: flex-start; gap: 5px; padding: 4px 7px; border-radius: 6px; background: var(--r-well); font-size: 12px; line-height: 1.45; color: var(--r-text); }
+  .la-row .dr .rs { color: var(--r-gold-line); flex: none; }
+  .la-row .dr .dt { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .la-row .acts { display: flex; gap: 6px; }
+  .la-row .alt { font: 600 11px var(--r-sans); background: transparent; color: var(--r-text); border: 1px solid var(--r-edge-hi); border-radius: 5px; padding: 3px 12px; cursor: pointer; }
+  .la-row .alt:hover { background: var(--r-glass-hover); }
+  .la-row .alt[disabled] { opacity: .5; cursor: default; }
+  .la-bar { height: 2px; border-radius: 2px; background: var(--r-edge); overflow: hidden; }
+  .la-bar i { display: block; height: 100%; background: var(--r-gold-line); transition: width 1s linear; }
+  .la-done { display: flex; flex-direction: column; gap: 1px; padding: 2px 0; }
+  .la-done.s-done .k { color: var(--r-ok); }
+  .la-done.s-failed .k, .la-done.s-failed .w { color: var(--r-bad); }
+  .la-done.s-cancelled .k { color: var(--r-faint); }
+  .la-done .w { padding-left: 33px; font-size: 11.5px; line-height: 1.45; color: var(--r-caption); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lm-row .lm-rev { font: 600 11px var(--r-sans); border-radius: 5px; padding: 4px 10px; cursor: pointer; background: var(--r-gold); color: var(--r-on-gold); border: 0; }
+  .lm-row .lm-rev:hover { background: var(--r-gold-hover); }
+  .lm-row .lm-rev[disabled] { opacity: .5; cursor: default; }
+  .lt-row.many { cursor: default; }
+  .lt-row.many:hover { background: transparent; }
+  .lt-row.many .t .lt-link { font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .la-bar i { transition: none; } }
   @media (prefers-reduced-motion: reduce) { .lt-work .spin { animation: none; } }
 `;

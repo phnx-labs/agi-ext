@@ -259,6 +259,9 @@ export const RUSH_THEME_CSS = `  /* ── Rush register tokens (rush/DESIGN.md,
     --r-need: #E8C25A;
     --r-info: #a5b4fc;
     --r-merged: #a371f7;
+    /* The Lead's highlights (==what to know== yellow, !!what is broken!! red): deep enough under white type. */
+    --r-hl-y: rgba(226, 176, 20, 0.45);
+    --r-hl-r: rgba(232, 72, 52, 0.45);
     --r-av0: #7c3aed; --r-av1: #0891b2; --r-av2: #c2410c; --r-av3: #15803d; --r-av4: #be185d; --r-av5: #4338ca; --r-on-av: #FFFFFF;
   }
   body.vscode-light {
@@ -297,6 +300,8 @@ export const RUSH_THEME_CSS = `  /* ── Rush register tokens (rush/DESIGN.md,
     --r-need: #9A7414;
     --r-info: #4f46e5;
     --r-merged: #8250df;
+    --r-hl-y: rgba(245, 207, 63, 0.70);
+    --r-hl-r: rgba(240, 122, 90, 0.60);
     --r-av0: #7c3aed; --r-av1: #0e7490; --r-av2: #c2410c; --r-av3: #15803d; --r-av4: #be185d; --r-av5: #4338ca; --r-on-av: #FFFFFF;
   }
   body.vscode-high-contrast, body.vscode-high-contrast-light {

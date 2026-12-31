@@ -10,8 +10,8 @@
 
 import * as vscode from 'vscode';
 import {
-  LeadClient, ageText, isWebUrl, parseLeadRef, readSurface, refKey, watchLeadHistory, watchSurface, writeSurface,
-  type ConfirmChoice, type LeadContext, type LeadHistoryTurn, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
+  LeadClient, ageText, isWebUrl, parseLeadRef, readSurface, refKey, stripLeadMarks, watchLeadHistory, watchSurface, writeSurface,
+  type ConfirmChoice, type LeadContext, type LeadHistoryTurn, type LeadMode, type LeadRef, type LeadSnapshot, type LeadStatus, type LeadSurface,
 } from '../core/lead';
 import { MIC_IDLE, PressGate, nextMic, type MicEvent, type MicMachine, type MicUpdate } from '../core/leadInput';
 import { cardRef, mergeTurns, type LeadTabModel } from '../core/leadView';
@@ -65,6 +65,12 @@ export interface LeadPanelBridge {
   confirmAll(tokens: string[]): Promise<void>;
   /** Only a ref the tab was given opens; page text never becomes a target. */
   openRef(ref: unknown, external: boolean): Promise<void>;
+  /** Ask first or Auto for the project shown; resolves with the error to show, if any. */
+  setMode(mode: LeadMode): Promise<string | undefined>;
+  /** Undo on an action Auto is about to take (`confirm <token> --cancel`); only a token it listed as pending. */
+  undo(token: string): Promise<string | undefined>;
+  /** Start a reviewer on a review ask (`lead review --key`). */
+  review(key: string): Promise<string | undefined>;
 }
 
 let bridge: LeadPanelBridge | undefined;
@@ -212,6 +218,27 @@ class LeadController implements LeadPanelBridge {
     await this.client.confirmAll(tokens.filter((t) => this.client.hasOpenConfirm(t)));
   }
 
+  /** A verb that changes the Lead's record, then a fresh read so the tab shows what agents-cli now holds. */
+  private async act(run: (project: string) => Promise<unknown>): Promise<string | undefined> {
+    const project = this.historyFor;
+    if (!project) return 'The Lead tab has not loaded a project yet.';
+    try { await run(project); } catch (e) { return e instanceof Error ? e.message : String(e); } finally { void this.load(project, true); }
+    return undefined;
+  }
+
+  setMode(mode: LeadMode): Promise<string | undefined> {
+    return this.act((p) => this.client.setMode(p, mode));
+  }
+
+  undo(token: string): Promise<string | undefined> {
+    if (!this.leadStatus?.auto?.some((a) => a.token === token && a.state === 'pending')) return Promise.resolve('That action already ran or was undone.');
+    return this.act(() => this.client.cancelAuto(token));
+  }
+
+  review(key: string): Promise<string | undefined> {
+    return this.act((p) => this.client.review(p, key));
+  }
+
   async openRef(ref: unknown, external: boolean): Promise<void> {
     const r = parseLeadRef(ref);
     const shown = r ? this.shownRefs.get(refKey(r)) : undefined;
@@ -261,6 +288,8 @@ class LeadController implements LeadPanelBridge {
       ...(st?.model ? { model: st.model } : {}),
       ...(snap.engine ?? st?.state ? { state: snap.engine ?? st?.state } : {}),
       ...(st?.host ? { host: st.host } : {}),
+      ...(st?.mode ? { mode: st.mode } : {}),
+      ...(st?.auto ? { auto: st.auto } : {}),
       loading: sameProject && this.loading,
       ...(sameProject && this.loadError ? { error: this.loadError } : {}),
       now: Date.now(),
@@ -279,7 +308,7 @@ class LeadController implements LeadPanelBridge {
     const listening = this.mic.phase === 'listening';
     this.status.text = listening ? '$(mic-filled) Lead · listening…'
       : s.busy ? '$(sync~spin) Lead · working…'
-        : s.last ? `✳ Lead · ${s.last.summary} · ${ageText(Date.now() - s.last.at)}`
+        : s.last ? `✳ Lead · ${stripLeadMarks(s.last.summary)} · ${ageText(Date.now() - s.last.at)}`
           : bubble ? '✳ Lead · floating' : '✳ Lead';
     const md = new vscode.MarkdownString(undefined, true);
     md.isTrusted = { enabledCommands: ['agents.lead.open', 'agents.lead.talk', 'agents.lead.float', 'agents.lead.dock'] };

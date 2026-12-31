@@ -327,7 +327,12 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   Issues read, which also runs when the Lead shows under the same once-a-minute cache), then
   urgency, then wait; the Lead's `draft` on each is its answer, and Send N drafts posts one
   `answer` per drafted row (the card's own `agents feed answer` path), × and ✎ living in the page
-  only. An undrafted ask is the owner's own call, with its choices. Moved without you is what moved
+  only. An undrafted ask is the owner's own call, with its choices; an open `review` ask is one too, with Start reviewer
+  (`agents lead review --key`), though `sessionStateOf` keeps it Ready for review on Sessions. Ask first | Auto in the tab's
+  header is agents-cli's per-project `mode` (`agents lead mode`); Auto's actions come from `status --json` `auto`: pending
+  ones under Lead is handling with Undo (`confirm <token> --cancel`) and a countdown the page ticks (`autoLeft`, no redraw),
+  settled ones under Lead handled. `==x==` and `!!x!!` in the Lead's words are highlights (`leadMarks`), stripped
+  (`stripLeadMarks`) wherever text is plain. Moved without you is what moved
   after `agents.lead.seenAt` (globalState, one time per project, written when the tab is left;
   `leadSeenSince`, `leadSeenLeft`). With Settings > Undo, every send waits in one queue under one
   timer and one Undo, each entry the exact answer the owner saw at the click; × or ✎ takes a row
@@ -362,8 +367,9 @@ they are stale) · `scripts/build.sh <ver>` (VSIX) · `scripts/install.sh` (loca
   from the overview its tab stays in front, and from the list it selects that session
   without changing the tab in front (owner video, 2026-11-07 0:04). The project Lead's
   `draft` on an ask is one more such button, ★ on the question's line, and ▾ > Edit the draft
-  opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's. One exception: ⌘B's
-  plain "Sent to background" (owner, 2026-12-14).
+  opens Other… holding its words (`recButton`); the Lead sends nothing itself. The extension posts no notifications of its own; banners are the AGI Menu's. Two exceptions: ⌘B's
+  plain "Sent to background" (owner, 2026-12-14), and in Lead Auto an ask the Lead read and left for the owner, once per
+  attention key across windows (`OwnerAskNotices`, `agents.lead.toldAsks`; owner, 2026-12-30).
 - Project attribution is the CLI's own `confirmedProject` (`projectSessions`,
   `src/core/projectPanel.ts`); the extension never guesses a project from a cwd. One stopgap
   until agents-cli aliases ship: a row whose checkout is one of the project's own repository

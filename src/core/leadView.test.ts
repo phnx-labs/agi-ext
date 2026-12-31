@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { cardRef, leadMove, leadSeenLeft, leadSeenSince, mergeTurns, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
+import { OwnerAskNotices, autoLeft, cardRef, leadHandling, leadMove, leadSeenLeft, leadSeenSince, mergeTurns, ownerAskText, ownerAsks, renderLeadTab, type LeadTabModel, type TabTurn } from './leadView';
 import type { SessionLike } from './projectPanel';
-import { linkify, newTurn, parseLeadHistory, type LeadHistoryTurn } from './lead';
+import { linkify, newTurn, parseLeadHistory, type LeadAutoAction, type LeadHistoryTurn } from './lead';
+import { ballOf, sessionStateOf } from '../shared/sessionState';
 import { escapeHtml } from '../shared/sessionCards';
 
 const base: LeadTabModel = { project: 'agents', turns: [], busy: false, mic: 'idle', loading: false, now: 0 };
@@ -334,5 +335,171 @@ describe('agents.lead.seenAt', () => {
     // A value from before it was kept per project reads as no visit.
     expect(leadSeenSince(5000, 'rush', NOW)).toBe(NOW - 12 * 3600_000);
     expect(leadSeenLeft(seen, 'rush', 3000)).toEqual({ rush: 3000, agi: 2000 });
+  });
+});
+
+describe('highlights', () => {
+  const say = (text: string, refs: Parameters<typeof linkify>[1] = []) => renderLeadTab({ ...base, turns: [turn({ ask: '', segments: linkify(text, refs), refs: [...refs] })] });
+
+  test('==x== is a yellow highlight and !!x!! a red one, in the Lead\'s words', () => {
+    const html = say('The agent ==recommends A==. !!Approving it is yours!!.');
+    expect(html).toContain('<p class="lt-say">The agent <mark class="hl y">recommends A</mark>. <mark class="hl r">Approving it is yours</mark>.</p>');
+  });
+
+  test('marks go in after escaping: nothing inside or around one becomes markup', () => {
+    const html = say('==<img src=x onerror=alert(1)>== and !!</mark><script>x</script>!!');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('<mark class="hl y">&lt;img src=x onerror=alert(1)&gt;</mark>');
+    expect(html).toContain('<mark class="hl r">&lt;/mark&gt;&lt;script&gt;x&lt;/script&gt;</mark>');
+  });
+
+  test('unbalanced marks, comparisons, shouting and marks in a code span or a URL stay as written', () => {
+    for (const text of ['==half open', 'if a == b then', 'x === y', 'Wow!! Great!!', 'a==b==c', '`a ==b== c`', 'see https://x.dev/?q==a== now', '== spaced ==']) {
+      expect(say(text)).not.toContain('<mark');
+    }
+  });
+
+  test('a mark may hold a link, and a link stays a link inside it', () => {
+    const ref = { kind: 'session' as const, id: 's-1', title: 'Directory skills' };
+    const html = say('!!Directory skills can\'t run!! until the model changes.', [ref]);
+    expect(html).toContain(`<mark class="hl r"><button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(ref))}">Directory skills</button>${escapeHtml(" can't run")}</mark> until`);
+  });
+
+  test('Your move\'s question line draws the marks; its tooltip is plain', () => {
+    const html = renderLeadTab({ ...base, now: NOW, move: move([ask('q', { text: 'Ship it? !!The release is blocked!!' })]) });
+    expect(html).toContain('title="Ship it? The release is blocked">Ship it? <mark class="hl r">The release is blocked</mark></div>');
+  });
+});
+
+describe('list rows', () => {
+  test('a list item that opens with several sessions is one row, each title its own link, then the rest of the line', () => {
+    const a = { kind: 'session' as const, id: 's-a', title: 'Portfolio site visual redesign' };
+    const b = { kind: 'session' as const, id: 's-b', title: 'Apps for creating boards' };
+    const text = 'Still waiting on you:\n- Portfolio site visual redesign and Apps for creating boards: ==two drafts ready to send==';
+    const html = renderLeadTab({ ...base, now: 600_000, sessions: { 's-a': { state: 'asks', lastActivityMs: 540_000 } }, turns: [turn({ segments: linkify(text, [a, b]), refs: [a, b] })] });
+    expect(html).toContain(`<div class="lt-row many s-asks"><span class="d"></span><span class="t"><button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(a))}">Portfolio site visual redesign</button> and <button class="lt-link" data-lead-ref="${escapeHtml(JSON.stringify(b))}">Apps for creating boards</button></span><span class="m">1m</span><span class="l"><mark class="hl y">two drafts ready to send</mark></span></div>`);
+    expect(html).not.toContain('- <button');
+  });
+
+  test('a one-session row keeps its marks inside the row\'s button', () => {
+    const ref = { kind: 'session' as const, id: 's-1', title: 'Fix login' };
+    const html = renderLeadTab({ ...base, turns: [turn({ segments: linkify('- Fix login: !!needs a reviewer!!', [ref]), refs: [ref] })] });
+    expect(html).toContain('<span class="t">Fix login</span><span class="l"><mark class="hl r">needs a reviewer</mark></span></button>');
+  });
+});
+
+const review = (id: string, o: { noKey?: boolean } = {}): SessionLike => row({
+  sessionId: id, title: `Agent ${id}`,
+  attention: { ...(o.noKey ? {} : { key: `zion/${id}/r` }), kind: 'review', state: 'open', openedAt: new Date(NOW - 14 * min).toISOString(), question: { text: 'Review PR #76277 before merge', reason: 'review', options: [] } as never },
+});
+
+describe('review asks', () => {
+  test('an open review ask is the owner\'s move in the Lead tab, counted, with Start reviewer when the CLI can start one', () => {
+    const m = move([review('pr'), ask('d', { draft: { label: 'ok', text: 'ok' } })]);
+    expect(m.yours.map((a) => [a.sessionId, a.review, a.choices.length, a.draft])).toEqual([['pr', true, 0, undefined]]);
+    const html = renderLeadTab({ ...base, now: NOW, mode: 'ask', move: m });
+    expect(html).toContain('<span class="lm-cap">Your move</span><span class="c">2</span>');
+    expect(html).toContain('class="lm-row review" data-key="zion/pr/r" data-ask="zion/pr/r"');
+    expect(html).toContain('<button class="lm-rev" data-lead-review');
+    expect(html).not.toContain('aria-label="Your answer to 1"');
+  });
+
+  test('a CLI that reports no mode cannot start a reviewer: the row stays, without the button', () => {
+    const html = renderLeadTab({ ...base, now: NOW, move: move([review('pr')]) });
+    expect(html).toContain('lm-row review');
+    expect(html).not.toContain('data-lead-review');
+  });
+
+  test('the Sessions tab still files it under Ready for review, not Your move', () => {
+    const r = review('pr');
+    expect(sessionStateOf(r)).toBe('review');
+    expect(ballOf(sessionStateOf(r))).toBe('review');
+  });
+});
+
+const act = (o: Partial<LeadAutoAction> & Pick<LeadAutoAction, 'token' | 'state'>): LeadAutoAction => ({
+  action: 'answer', label: 'Answer “Agent a”', sessionId: 'a', key: 'zion/a/1', runAtMs: NOW + 4_000, at: NOW - 1_000, ...o,
+});
+
+describe('Auto', () => {
+  test('the switch shows only when agents-cli reports the mode, pressed on the project\'s mode', () => {
+    expect(renderLeadTab(base)).not.toContain('data-lead-mode');
+    const html = renderLeadTab({ ...base, mode: 'auto' });
+    expect(html).toContain('<button data-lead-mode="ask" aria-pressed="false"');
+    expect(html).toContain('<button data-lead-mode="auto" aria-pressed="true"');
+  });
+
+  test('Lead is handling sits above Your move: each pending action, its countdown and bar for the page to tick, and Undo', () => {
+    const auto = [act({ token: 'p1', state: 'pending', detail: 'Yes, ==start with the token run==.' })];
+    const html = renderLeadTab({ ...base, now: NOW, mode: 'auto', auto, move: move([ask('b')]) });
+    expect(html.indexOf('aria-label="Lead is handling"')).toBeLessThan(html.indexOf('aria-label="Your move"'));
+    expect(html).toContain('<span class="m la-left" data-run-at="' + (NOW + 4_000) + '" data-action="answer" aria-live="off">Sends in 4 s</span>');
+    expect(html).toContain('<mark class="hl y">start with the token run</mark>');
+    expect(html).toContain('data-lead-undo="p1"');
+    expect(html).toContain('<i data-run-at="' + (NOW + 4_000) + '" data-span="5000" style="width:80%"></i>');
+  });
+
+  test('the countdown reads seconds left, then what it is doing, for answers and reviews', () => {
+    expect([autoLeft('answer', 4_200), autoLeft('send', 900), autoLeft('answer', 0), autoLeft('review', 3_000), autoLeft('review', -5)])
+      .toEqual(['Sends in 5 s', 'Sends in 1 s', 'Sending…', 'Starts in 3 s', 'Starting…']);
+  });
+
+  test('Lead handled lists what settled, newest first and at most ten: ✓ done, failure in red with its error, "You undid it"', () => {
+    const auto = [
+      act({ token: 'old', state: 'done', detail: 'Sent: yes', at: NOW - 9 * min }),
+      act({ token: 'bad', state: 'failed', error: 'the ask closed', at: NOW - 2 * min }),
+      act({ token: 'undo', state: 'cancelled', at: NOW - 1 * min }),
+      ...Array.from({ length: 10 }, (_, i) => act({ token: `x${i}`, state: 'done', at: NOW - (20 + i) * min })),
+    ];
+    const html = renderLeadTab({ ...base, now: NOW, mode: 'auto', auto });
+    const handled = html.slice(html.indexOf('aria-label="Lead handled"'));
+    expect(handled).toContain('<span class="c">13</span>');
+    expect((handled.match(/class="la-done /g) ?? []).length).toBe(10);
+    expect(handled.indexOf('You undid it')).toBeLessThan(handled.indexOf('Failed: the ask closed'));
+    expect(handled.indexOf('Failed: the ask closed')).toBeLessThan(handled.indexOf('Sent: yes'));
+    expect(handled).toContain('<div class="la-done s-failed"><span class="h"><span class="k">✕</span>');
+    const withMove = renderLeadTab({ ...base, now: NOW, mode: 'auto', auto, move: move([ask('b')]) });
+    expect(withMove.indexOf('aria-label="Lead handled"')).toBeGreaterThan(withMove.indexOf('aria-label="Your move"'));
+  });
+
+  test('an ask the Lead is handling or handled leaves Your move; one you undid comes back', () => {
+    const auto = [act({ token: 'p', state: 'pending', key: 'zion/a/1' }), act({ token: 'd', state: 'done', key: 'zion/b/1' }), act({ token: 'c', state: 'cancelled', key: 'zion/c/1' })];
+    const m = leadMove([ask('a', { draft: { label: 'y', text: 'y' } }), ask('b'), ask('c')], { now: NOW, since: NOW, priorityOf: () => undefined, handling: leadHandling(auto) });
+    expect([...m.yours, ...m.drafted].map((a) => a.sessionId)).toEqual(['c']);
+  });
+});
+
+describe('owner asks in Auto', () => {
+  const lookedAt = (at: number): TabTurn[] => [turn({ ask: '', trigger: 'asks', at })];
+
+  test('an undrafted, unhandled ask the Lead has read since it opened is the owner\'s; one it has yet to read is not', () => {
+    const m = move([ask('mine', { waited: 5 }), ask('drafted', { waited: 5, draft: { label: 'y', text: 'y' } }), ask('handled', { waited: 5 })]);
+    const auto = [act({ token: 'h', state: 'failed', key: 'zion/handled/1' })];
+    expect(ownerAsks(m, lookedAt(NOW - 1 * min), auto, NOW).map((a) => a.sessionId)).toEqual(['mine']);
+    expect(ownerAsks(m, lookedAt(NOW - 10 * min), auto, NOW)).toEqual([]);
+  });
+
+  test('one notification per ask key: nothing for what was there when Auto was first seen, never twice, and none in Ask first', () => {
+    const n = new OwnerAskNotices();
+    const told = new Set<string>();
+    const asks = (ids: string[]) => move(ids.map((id) => ask(id))).yours;
+    const step = (mode: 'ask' | 'auto' | undefined, ids: string[]) => { const r = n.next(mode, asks(ids), told); r.told.forEach((k) => told.add(k)); return r.tell.map((a) => a.sessionId); };
+    expect(step('auto', ['old'])).toEqual([]);
+    expect(step('auto', ['old', 'new'])).toEqual(['new']);
+    expect(step('auto', ['old', 'new'])).toEqual([]);
+    expect(step('ask', ['old', 'new', 'later'])).toEqual([]);
+    // Another window told it already: the shared record keeps this one quiet too.
+    told.add('zion/shared/1');
+    expect(step('auto', ['shared'])).toEqual([]);
+    expect(step('auto', ['shared', 'next'])).toEqual(['next']);
+  });
+
+  test('the notification is plain: no marks, one line, about 80 characters of the question', () => {
+    const text = ownerAskText({ title: 'portfolio', question: '!!Sign in!! to Apple Card,\n Amex and BofA in Dia, then re-run the import so the ==three accounts== show up in the report' });
+    expect(text.startsWith('portfolio needs you: Sign in to Apple Card, Amex and BofA in Dia')).toBe(true);
+    expect(text).not.toMatch(/==|!!|\n/);
+    expect(text.length).toBeLessThanOrEqual('portfolio needs you: '.length + 80);
+    expect(text.endsWith('…')).toBe(true);
   });
 });
